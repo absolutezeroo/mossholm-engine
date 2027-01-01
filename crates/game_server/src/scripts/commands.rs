@@ -205,6 +205,7 @@ impl<'a> About<'a> {
                 .count(take.amount),
             Command::FluidsMove(moved) => Self::new("fluids.move").at(moved.at).count(moved.amount),
             Command::GroundRefuse(_) => Self::new("ground.refuse"),
+            Command::ProjectilesRefuse(_) => Self::new("projectiles.refuse"),
             // A look at the ground copies what lies in a chunk.
             Command::GroundDrop(drop) => Self::stacks("ground.drop")
                 .at(drop.at)

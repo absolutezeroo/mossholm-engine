@@ -1303,8 +1303,13 @@ impl ItemSystem<'_, '_> {
 
     /// The stack of `player` in `slot`.
     pub(crate) fn held(&self, player: Entity, slot: u16) -> Option<&HeldStack> {
+        self.inventory_of(player)?.get(slot)
+    }
+
+    /// All that `player` holds, to be read.
+    pub(crate) fn inventory_of(&self, player: Entity) -> Option<&Inventory> {
         let (_, inventory) = self.players.get(player).ok()?;
-        inventory.get(slot)
+        Some(inventory)
     }
 
     /// The player `player` consumed one of the stack `item` in `slot`: one less of it, or one use more

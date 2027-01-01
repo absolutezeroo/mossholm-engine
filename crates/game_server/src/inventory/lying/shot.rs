@@ -6,7 +6,7 @@ use std::num::NonZeroU16;
 
 use bevy::prelude::*;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, LyingPlace, Stack as SavedStack};
-use game_protocol::{ItemId, PlayerId};
+use game_protocol::{ItemId, LyingId, PlayerId};
 use game_sim::{LyingBody, VoxelWorld};
 use game_voxel::{ItemTypeId, SubBlockPos};
 
@@ -25,6 +25,13 @@ pub(crate) struct Ammunition {
     holder: Option<(u16, ItemId)>,
     slot: u16,
     item: ItemId,
+}
+
+impl Ammunition {
+    /// The slot of its player that it leaves, or that of the worn stack it is in.
+    pub(crate) fn leaves_slot(&self) -> u16 {
+        self.holder.map_or(self.slot, |(slot, _)| slot)
+    }
 }
 
 /// A stack of one that flies.
@@ -221,19 +228,19 @@ impl ItemSystem<'_, '_> {
 
     /// The stack `aloft`, thrown by `thrower`, has flown and lies as `body` says, `stuck` if it is: in the chunk that is, if
     /// that one is loaded and has room, else where it was thrown from. Nothing when its chunk left the memory meanwhile:
-    /// it lies there. Whether it lies where it was to.
+    /// it lies there. Its number among what lies.
     pub(crate) fn lands(
         &mut self,
         aloft: &Aloft,
         (body, stuck): (LyingBody, Option<Stuck>),
         thrower: PlayerId,
         world: &VoxelWorld,
-    ) -> bool {
+    ) -> Option<LyingId> {
         let (Some(items), Some(mut floor)) = (&self.items, self.ground.open()) else {
-            return false;
+            return None;
         };
         if !floor.lying.is_flying(aloft.at, aloft.item) {
-            return false;
+            return None;
         }
         let (chunk, slot) = aloft.at;
         floor.lying.landed(aloft.at);
@@ -263,15 +270,13 @@ impl ItemSystem<'_, '_> {
                 Some((to, place.slot))
             });
         }
-        let lies = there.is_some();
         let (at, body, stuck) = match there {
             Some(at) => (at, body, stuck),
             None => ((chunk, slot), LyingBody::still(aloft.from), None),
         };
         let lifetime = floor.lifetime_in(at);
         let source = (Some(LyingSource::Player), Some(thrower));
-        floor.comes(at, (body, stuck, lifetime), source, items, &mut self.saves);
-        lies
+        floor.comes(at, (body, stuck, lifetime), source, items, &mut self.saves)
     }
 
     /// The stack `aloft` has flown and is no more.

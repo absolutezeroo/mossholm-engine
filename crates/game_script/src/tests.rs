@@ -3010,7 +3010,7 @@ fn a_script_hears_what_is_drawn_and_what_flies_and_launches() {
             projectiles.launch("ns:bolt", 0, 0, 5, { x = 1, y = 2, z = 3 })
         end)
         projectiles.on_met(function(e)
-            print(e.projectile, e.item, e.by, e.at.x, e.block and e.block.y, e.player, e.creature, e.ends)
+            print(e.projectile, e.item, e.by, e.at.x, e.block and e.block.y, e.player, e.creature, e.ends, e.stack)
         end)"#,
     );
     host.push(Event::ItemsReleased(ItemsReleasedEvent {
@@ -3028,6 +3028,7 @@ fn a_script_hears_what_is_drawn_and_what_flies_and_launches() {
         player: None,
         creature: None,
         ends: false,
+        stack: None,
     };
     host.push(Event::ProjectilesMet(met.clone()));
     host.push(Event::ProjectilesMet(ProjectilesMetEvent {
@@ -3036,6 +3037,7 @@ fn a_script_hears_what_is_drawn_and_what_flies_and_launches() {
         block: None,
         creature: Some(9),
         ends: true,
+        stack: Some(12),
         ..met
     }));
     let tick = run(&mut host);
@@ -3044,8 +3046,8 @@ fn a_script_hears_what_is_drawn_and_what_flies_and_launches() {
         printed(&tick),
         [
             "7\tns:item\t60",
-            "ns:bolt\tnil\tnil\t1\t1\tnil\tnil\tfalse",
-            "ns:bolt\tns:item\t7\t1\tnil\tnil\t9\ttrue",
+            "ns:bolt\tnil\tnil\t1\t1\tnil\tnil\tfalse\tnil",
+            "ns:bolt\tns:item\t7\t1\tnil\tnil\t9\ttrue\t12",
         ]
     );
     let asked: Vec<&Command> = tick.commands.iter().map(|one| &one.command).collect();

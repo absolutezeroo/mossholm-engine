@@ -9,11 +9,11 @@ use game_protocol::MoveInput;
 use game_sim::{
     Bodies, BodyState, FlightBody, Items, PlayModes, PlayerInput, PlayerMode, SimPos, Tick,
 };
-use game_voxel::SubBlockPos;
+use game_voxel::{ItemTypeId, SubBlockPos};
 
 use super::{FlightLimits, FlightRules, Flights, Launch};
 use crate::creatures::harmed::Attacker;
-use crate::drawing::{Released, Releases};
+use crate::drawing::{AsksToDraw, Handles, Released, Releases};
 use crate::gauges::PlayerGauges;
 use crate::inventory::{Ammunition, ItemSystem};
 use crate::session::{Cooldowns, SessionPlayer};
@@ -51,6 +51,16 @@ struct Throwing<'a, 'w, 's> {
     flights: &'a mut Flights,
 }
 
+/// What is about to be thrown.
+#[derive(Clone, Copy, Debug)]
+struct Found {
+    /// What leaves.
+    kind: ItemTypeId,
+    /// Where it is taken, if it is taken from its player.
+    taken: Option<Ammunition>,
+    projectile: u16,
+}
+
 /// Who throws, and from where.
 struct Hand {
     by: Attacker,
@@ -69,6 +79,7 @@ pub(super) fn shoot(
     mut releases: ResMut<'_, Releases>,
     mut flights: ResMut<'_, Flights>,
     mut items: ItemSystem<'_, '_>,
+    mut asks: AsksToDraw<'_, '_>,
     mut players: Query<'_, '_, Thrower>,
     chances: Local<'_, RandomState>,
     mut commands: Commands<'_, '_>,
@@ -109,18 +120,36 @@ pub(super) fn shoot(
             free: rules_of_mode.free_items,
             strength: u32::try_from(gauges.fights().strikes(100)).unwrap_or(0),
         };
-        if item.throws.is_some() {
+        let mut with = Throwing {
+            kinds: &kinds,
+            rules: &rules,
+            limits: &limits,
+            items: &mut items,
+            flights: &mut flights,
+        };
+        let found = match item.throws.as_ref().map(|_| with.finds(&one, &from)) {
+            None => None,
+            Some(Ok(found)) => Some(found),
+            Some(Err(reason)) => {
+                debug!(player = ?one.player, reason, "nothing is thrown");
+                continue;
+            }
+        };
+        let thrown = found.and_then(|found| kinds.get(found.kind));
+        let lets_go = Handles::LetsGo {
+            power: one.power,
+            throws: thrown.map(|thrown| thrown.name.as_str()),
+            from: (found.and_then(|found| found.taken)).map(|taken| taken.leaves_slot()),
+        };
+        if !asks.lets(with.items, one.player, (item.name.as_str(), lets_go)) {
+            debug!(player = ?one.player, "a script keeps an item from being let go of");
+            continue;
+        }
+        if let Some(found) = &found {
             // Its bits, taken anew for each.
             let [a, b, c, d, ..] = chances.hash_one((one.player, now.0, count)).to_le_bytes();
             let draw = u32::from_le_bytes([a, b, c, d]);
-            let mut with = Throwing {
-                kinds: &kinds,
-                rules: &rules,
-                limits: &limits,
-                items: &mut items,
-                flights: &mut flights,
-            };
-            if let Err(reason) = with.throw(&one, &from, draw) {
+            if let Err(reason) = with.throw(&one, &from, (found, draw)) {
                 debug!(player = ?one.player, reason, "nothing is thrown");
                 continue;
             }
@@ -161,8 +190,8 @@ pub(super) fn beside_of(input: MoveInput, beside: u32, apart: i32) -> MoveInput 
 }
 
 impl Throwing<'_, '_, '_> {
-    /// What `one` throws leaves `from`. Why not, in words, having taken nothing.
-    fn throw(&mut self, one: &Released, from: &Hand, draw: u32) -> Result<(), &'static str> {
+    /// What `one` would throw from `from`. Why it would throw nothing, in words: nothing is taken yet.
+    fn finds(&mut self, one: &Released, from: &Hand) -> Result<Found, &'static str> {
         let item = self.kinds.get(one.kind).ok_or("no such item")?;
         let throws = item.throws.as_ref().ok_or("it throws nothing")?;
         let (slot, stack) = one.stack;
@@ -185,14 +214,35 @@ impl Throwing<'_, '_, '_> {
             .or_else(|| throws.takes.first().copied().filter(|_| from.free))
             .ok_or("its player has nothing to throw")?;
         let flies = self.kinds.get(kind).and_then(|item| item.projectile);
-        let projectile = flies.ok_or("it does not fly")?;
+        Ok(Found {
+            kind,
+            taken: found.filter(|_| !from.free),
+            projectile: flies.ok_or("it does not fly")?,
+        })
+    }
+
+    /// `found` leaves `from`, thrown by `one`. Why not, in words, having taken nothing.
+    fn throw(
+        &mut self,
+        one: &Released,
+        from: &Hand,
+        (found, draw): (&Found, u32),
+    ) -> Result<(), &'static str> {
+        let item = self.kinds.get(one.kind).ok_or("no such item")?;
+        let throws = item.throws.as_ref().ok_or("it throws nothing")?;
+        let slot = one.stack.0;
+        let &Found {
+            kind,
+            taken,
+            projectile,
+        } = found;
         let does = self.rules.does(projectile).ok_or("no such projectile")?;
 
         // Read before it goes, or wears out.
         let (more, apart) = (self.items.held(one.player, slot))
             .map_or((0, 0), |held| self.items.betters(held).thrown);
         let costs = (item.durability.as_ref()).map_or(0, |wears| wears.costs.throw);
-        let aloft = match found.filter(|_| !from.free) {
+        let aloft = match taken {
             Some(found) => self.leaves(
                 one,
                 &found,

@@ -341,6 +341,7 @@ pub(crate) fn answer_touches(
                 id,
                 item,
                 harm: None,
+                players: None,
             };
             let lets = !is_told
                 || (judge.as_mut()).is_none_or(|judge| judge.lets(world, creatures, &touching));

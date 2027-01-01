@@ -22,20 +22,22 @@ use lightyear::prelude::{ControlledBy, Lifetime};
 use super::*;
 use crate::between_players::PlayersHarmPlayers;
 use crate::creatures::tests::{Shipped, feet, field, gauge, shipped_and};
+use crate::creatures::{CreatureJudge, LetsTouch, Touching};
 use crate::creatures::{Creatures, Kinds};
-use crate::drawing::{Drawing, Releases};
+use crate::drawing::{DrawJudge, Drawing, Handles, Handling, LetsDraw, Releases};
 use crate::edit::EditLimits;
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::gauges::{BodyRules, GaugeRules, PlayerGauges};
 use crate::inventory::{
-    Draws, Inventory, InventoryLimits, ItemIds, LyingStacks, SelectedSlot, improve, improving,
+    Answer, Draws, Inventory, InventoryLimits, ItemIds, LyingStacks, SelectedSlot, improve,
+    improving,
 };
 use crate::lying::{Lying, LyingLimits};
 use crate::mechanisms::{FlowRules, TouchRules};
 use crate::player_interest::PlayerInterest;
 use crate::protected::{Area, AreaRules};
 use crate::rights::ServerRights;
-use crate::session::SessionPlayer;
+use crate::session::{SessionPlayer, Sessions};
 use crate::trail::PlayerTrail;
 use crate::world::{ChunkSaves, WorldClock};
 
@@ -704,4 +706,220 @@ fn one_in_reach_of_the_end_is_harmed_the_less_the_further() {
     let took = game.took();
     assert!((1..10).contains(&took[0]), "{took:?}");
     assert_eq!(took[1], 0);
+}
+
+/// Who is asked, as the mods' scripts are: what it keeps from being done, and all that it was asked.
+#[derive(Clone, Default)]
+struct Judges {
+    /// Nothing is drawn.
+    draws: bool,
+    /// Nothing leaves.
+    lets_go: bool,
+    /// Whom what flies goes through, and whether nobody could be asked about the others.
+    spares: Option<MeetsBody>,
+    unasked: bool,
+    heard: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+}
+
+impl Judges {
+    fn hears(&self, what: String) {
+        self.heard.lock().unwrap().push(what);
+    }
+
+    fn heard(&self) -> Vec<String> {
+        std::mem::take(&mut *self.heard.lock().unwrap())
+    }
+
+    fn judge(&self, game: &mut Game) {
+        (game.app)
+            .insert_resource(DrawJudge(Some(Box::new(self.clone()))))
+            .insert_resource(FlightJudge(Some(Box::new(self.clone()))))
+            .insert_resource(CreatureJudge(Some(Box::new(self.clone()))));
+    }
+}
+
+impl LetsDraw for Judges {
+    fn lets_draw(&mut self, _: &mut VoxelWorld, handling: &Handling<'_>) -> bool {
+        // What it is asked about is still there.
+        let sticks = (handling.who.inventory.iter()).filter(|(_, held)| held.name == STICK);
+        let sticks: u16 = sticks.map(|(_, held)| held.quantity.get()).sum();
+        let Handles::LetsGo {
+            power,
+            throws,
+            from,
+        } = handling.does
+        else {
+            self.hears(format!("draws {}", handling.item));
+            return !self.draws;
+        };
+        self.hears(format!("lets go {power} {throws:?} {from:?} of {sticks}"));
+        !self.lets_go
+    }
+}
+
+impl LetsStrike for Judges {
+    fn decides_strikes(&self) -> bool {
+        true
+    }
+
+    fn lets_strike(
+        &mut self,
+        _: &mut VoxelWorld,
+        _: &mut Creatures,
+        meeting: &Meeting<'_>,
+    ) -> Answer {
+        let read: Vec<u32> = (meeting.players.iter())
+            .map(|one| one.player.get())
+            .collect();
+        self.hears(format!("strikes {read:?}"));
+        if self.spares == Some(meeting.body) {
+            return Answer::Refuses;
+        }
+        if self.unasked {
+            return Answer::NotAsked;
+        }
+        Answer::Lets
+    }
+}
+
+impl LetsTouch for Judges {
+    fn lets_touch(&mut self, _: &mut VoxelWorld, _: &mut Creatures, to: &Touching<'_>) -> bool {
+        let read = to.players.map(<[_]>::len);
+        self.hears(format!("harms {read:?}"));
+        true
+    }
+}
+
+/// Refused as it begins, nobody sees it drawn. Refused as it is let go of, nothing is taken, worn nor thrown, and it is
+/// over: it is asked again once it is drawn again.
+#[test]
+fn a_script_keeps_an_item_from_being_drawn_and_from_being_let_go_of() {
+    let mut game = Game::new(&[], &dart(""));
+    let judges = Judges {
+        draws: true,
+        ..Judges::default()
+    };
+    judges.judge(&mut game);
+    game.begin(BOW);
+    let action = *game.app.world().get::<PlayerAction>(game.player).unwrap();
+    assert_eq!(action.act, Act::Nothing);
+    game.let_go();
+    assert_eq!(judges.heard(), [format!("draws {BOW}")]);
+
+    let judges = Judges {
+        lets_go: true,
+        ..Judges::default()
+    };
+    judges.judge(&mut game);
+    game.ticks(10);
+    game.shoot(15);
+    game.ticks(2);
+    assert_eq!((game.has(), game.flying()), ((10, 0), 0));
+    assert!(game.ops().is_empty(), "{:?}", game.ops());
+    let asked = format!("lets go 100 {:?} Some(1) of 10", Some(STICK));
+    assert_eq!(judges.heard(), [format!("draws {BOW}"), asked]);
+}
+
+/// One thrown at once is asked about as it leaves alone; one that could not be thrown, never.
+#[test]
+fn a_script_is_asked_of_what_is_thrown_and_not_of_what_cannot_be() {
+    let mut game = Game::new(&[], &dart(""));
+    let judges = Judges::default();
+    judges.judge(&mut game);
+    game.holds(1);
+    game.begin(STICK);
+    assert_eq!((game.has().0, game.flying()), (9, 1));
+    let asked = format!("lets go 100 {:?} Some(1) of 10", Some(STICK));
+    assert_eq!(judges.heard(), [asked]);
+    game.app.insert_resource(FlightLimits::of(1, 16));
+    game.ticks(6);
+    game.begin(STICK);
+    assert_eq!((game.has().0, game.flying()), (9, 1), "as many as may");
+    assert_eq!(judges.heard(), Vec::<String>::new());
+}
+
+/// Whom a script spares is not there for it: nothing is taken from them, and they are not one of those it may go through.
+/// It is asked once of each.
+#[test]
+fn what_flies_goes_through_whom_a_script_spares_and_on() {
+    let mut game = Game::new(&[(0, -4), (0, -6)], &dart(""));
+    let judges = Judges {
+        spares: Some(MeetsBody::Creature(game.creatures[0])),
+        ..Judges::default()
+    };
+    judges.judge(&mut game);
+    game.shoot(15);
+    judges.heard();
+    game.ticks(5);
+    assert_eq!((game.flying(), game.took()), (0, vec![0, 6]));
+    // No player of this game is known to be in it: nobody is read, rather than who was there long ago.
+    assert_eq!(
+        judges.heard(),
+        ["strikes []", "strikes []", "harms Some(0)"]
+    );
+}
+
+/// Nothing is left in the tick to ask with: it strikes nobody it could not ask about, and goes on.
+#[test]
+fn what_could_not_be_asked_about_is_not_struck() {
+    let mut game = Game::new(&[FAR], &dart(""));
+    let judges = Judges {
+        unasked: true,
+        ..Judges::default()
+    };
+    judges.judge(&mut game);
+    game.shoot(15);
+    // Past it, and not on the ground yet.
+    game.ticks(4);
+    assert_eq!((game.flying(), game.took()), (1, vec![0]));
+}
+
+/// Of a player that strikes another, both are read, as they are then.
+#[test]
+fn who_throws_and_who_is_struck_are_read_by_who_is_asked() {
+    let mut game = Game::new(&[], &dart(""));
+    game.app.insert_resource(PlayersHarmPlayers(true));
+    let link = game.link;
+    let other = archer(game.app.world_mut(), link, (2, (0, -6), 1 << 15));
+    let mut sessions = Sessions::default();
+    sessions.online.insert(PlayerId::FIRST, game.player);
+    sessions.online.insert(PlayerId::new(2).unwrap(), other);
+    game.app.insert_resource(sessions);
+    let judges = Judges {
+        spares: Some(MeetsBody::Player(PlayerId::new(2).unwrap())),
+        ..Judges::default()
+    };
+    judges.judge(&mut game);
+    let before = game.life(other);
+    game.shoot(15);
+    judges.heard();
+    game.ticks(5);
+    assert_eq!((game.life(other), game.flying()), (before, 1));
+    assert_eq!(judges.heard(), ["strikes [1, 2]"]);
+}
+
+/// What ends where it may be picked up again is told with its number among what lies.
+#[test]
+fn what_it_met_is_told_with_the_stack_that_lies_there() {
+    #[derive(Resource, Default)]
+    struct Told(Vec<(bool, Option<LyingId>)>);
+    for (rules, lies) in [("on_block: falls", true), ("on_block: gone", false)] {
+        let mut game = Game::new(&[], &dart(rules));
+        game.app.init_resource::<Told>().add_observer(
+            |met: On<'_, '_, FlightMetSomething>, mut told: ResMut<'_, Told>| {
+                told.0.push((met.ends, met.lies));
+            },
+        );
+        game.wall(8);
+        game.holds(1);
+        game.begin(STICK);
+        game.ticks(6);
+        let told = std::mem::take(&mut game.app.world_mut().resource_mut::<Told>().0);
+        let [(true, id)] = told[..] else {
+            panic!("{told:?}");
+        };
+        let lying = game.app.world().resource::<Lying>();
+        let found = id.and_then(|id| lying.get(id));
+        assert_eq!((id.is_some(), found.is_some()), (lies, lies), "{rules}");
+    }
 }

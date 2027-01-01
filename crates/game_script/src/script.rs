@@ -352,6 +352,7 @@ fn bounded(command: &Command) -> bool {
         Command::ItemsGiveLess(less) => name(&less.item),
         Command::CreaturesRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
         Command::GroundRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
+        Command::ProjectilesRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
         Command::PlayersTeleport(_) => true,
         Command::PlayersTell(tell) => tell.text.len() <= MAX_TOLD,
         Command::AreasProtect(area) => {
@@ -1290,6 +1291,8 @@ impl<W: ScriptWorld> Script<W> {
             Event::ItemsCreatureGives(event) => exports.call_items_creature_gives(store, event),
             Event::ItemsUsed(event) => exports.call_items_used(store, event),
             Event::ItemsCrafting(event) => exports.call_items_crafting(store, event),
+            Event::ItemsDrawing(event) => exports.call_items_drawing(store, event),
+            Event::ItemsReleasing(event) => exports.call_items_releasing(store, event),
             Event::ItemsWearing(event) => exports.call_items_wearing(store, event),
             Event::ItemsTakingOff(event) => exports.call_items_taking_off(store, event),
             Event::ItemsWorn(event) => exports.call_items_worn(store, event),
@@ -1332,6 +1335,7 @@ impl<W: ScriptWorld> Script<W> {
             Event::CreaturesMade(event) => exports.call_creatures_made(store, event),
             Event::CreaturesCame(event) => exports.call_creatures_came(store, event),
             Event::ProjectilesMet(event) => exports.call_projectiles_met(store, event),
+            Event::ProjectilesStriking(event) => exports.call_projectiles_striking(store, event),
             Event::CreaturesHarmed(event) => exports.call_creatures_harmed(store, event),
             Event::CreaturesDeed(event) => exports.call_creatures_deed(store, event),
         }

@@ -84,14 +84,18 @@ What is written here was read in the two references and in the code on 2026-12-3
   changes a projectile of another pack.
 - **Scripts**: `projectiles`: what a flight met, heard after (`projectiles.on_met`), and one launched (`projectiles.launch`), somebody's blow or nobody's,
   from eyes or from a cell. None steers one, nor reads which are in the air: its way is known at the start, and both sides compute it.
-  None is asked before one is thrown or strikes (`MS-27`).
+  Asked before with `items.on_drawing`, `items.on_releasing` (what would leave, and from which slot) and `projectiles.on_striking`, where
+  `projectiles.refuse` has it go through whom it comes to; `creatures.on_harming` is asked of a flight that is a player's as of a blow. `projectiles.on_met` says
+  which stack lies where it ended, which `ground.data` reads. None is asked about a block that is met, nor about those around where it ends: what harms
+  them there is the file's, and areas spare who is in them.
 - **Shown**: the item, its head ahead or turning over, how large, what is heard as it leaves (`flies` of `lying.ron` and of `ground` in an item's look); particles and a
   sound where it ends; the clip of who draws (`draw` in `assets/animations/`).
 - **Kept**: a stack in the air is saved where it was thrown from until it lands. What stuck falls once its chunk is read again.
 - **Server**: `projectiles_per_player`, `projectiles_moved_per_tick`; areas and places where nothing harms spare who is in them.
 - **Example**: `content/examples_hands/items/javelin.ron`, `content/examples_hands/items/bouncer.ron`, `content/examples_hands/items/buckler.ron`,
-  `content/examples_hands/scripts/snare.luau`, `content/examples_hands/tests/snare.ron`, `content/examples_worn/items/quiver.ron`
-- **Holes**: `MS-07`, `MS-27`
+  `content/examples_hands/scripts/snare.luau`, `content/examples_hands/tests/snare.ron`, `content/examples_hands/scripts/truce.luau`,
+  `content/examples_hands/tests/truce.ron`, `content/examples_worn/items/quiver.ron`
+- **Holes**: `MS-07`
 
 ### What improves a stack
 

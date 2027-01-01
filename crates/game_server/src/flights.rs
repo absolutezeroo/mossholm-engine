@@ -1,12 +1,13 @@
 //! What flies (ADR 0106): thrown by players as they let go of an item ([`shoot`]), or launched by a script. A flight is an
 //! entry of [`Flights`], moved each tick by the function its watchers draw it with ([`way`]), until it meets
-//! something; what it does then is a pack's ([`rules`]). Clients are told of its two ends alone ([`tell`]).
+//! something; what it does then is a pack's ([`rules`]), and whom it strikes is asked of the mods' scripts ([`asked`]). Clients are told of its two ends alone ([`tell`]).
 //!
 //! The stack that may be picked up again is the item system's (`inventory::Aloft`): moved as it leaves and as it lands,
 //! each time in the batch of the tick (INV-23). A flight kept in memory alone, lost with the server, loses no stack.
 //!
 //! The cost follows the flights (INV-30): with none, nothing is looked at.
 
+mod asked;
 mod rules;
 mod shoot;
 mod tell;
@@ -18,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
-use game_protocol::{CreatureId, FlightEnd, FlightId, Flying, PlayerId};
+use game_protocol::{CreatureId, FlightEnd, FlightId, Flying, LyingId, PlayerId};
 use game_sim::FlightBody;
 use game_voxel::{BlockPos, ChunkPos, Face, ItemTypeId, SubBlockPos};
 
@@ -31,6 +32,7 @@ use crate::lying::LyingTurn;
 use crate::schedule::{ServerSet, Step};
 use crate::striking::{Met, Strikes};
 
+pub(crate) use asked::{FlightJudge, LetsStrike, Meeting, MeetsBody};
 pub(crate) use rules::FlightRules;
 pub(crate) use shoot::ItemReleased;
 
@@ -93,6 +95,8 @@ struct Flies {
     age: u32,
     /// Those it went through.
     through: BTreeSet<Met>,
+    /// Those a script has it go through as if they were not there.
+    let_by: BTreeSet<Met>,
     /// The links told of it.
     told: BTreeSet<Entity>,
     /// It left, or came into another chunk, since the links were last looked at.
@@ -165,6 +169,7 @@ impl Flights {
             body: launch.body,
             age: 0,
             through: BTreeSet::new(),
+            let_by: BTreeSet::new(),
             told: BTreeSet::new(),
             moved_chunk: true,
             new: true,
@@ -203,6 +208,8 @@ pub(crate) struct FlightMetSomething {
     pub what: Hits,
     /// It flies no further.
     pub ends: bool,
+    /// What it is among the stacks that lie, where it ends.
+    pub lies: Option<LyingId>,
 }
 
 /// What a flight met.

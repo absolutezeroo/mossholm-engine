@@ -523,6 +523,7 @@ pub(super) fn run_scripts(
                 | Command::ContainersRefuse(_)
                 | Command::ItemsRefuse(_)
                 | Command::GroundRefuse(_)
+                | Command::ProjectilesRefuse(_)
                 | Command::CreaturesRefuse(_) => Some("only while an action is decided".to_owned()),
                 Command::ItemsGiveMore(more) => {
                     let carries =

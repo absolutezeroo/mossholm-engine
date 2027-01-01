@@ -10,10 +10,11 @@ use crate::bindings::{
     CreaturesUsingEvent, EmotesAskedEvent, GaugesReachedEvent, GroundPickedUpEvent,
     GroundPickingUpEvent, GroundThrowingEvent, GroundThrownEvent, HarmsDealtEvent, HarmsDiedEvent,
     HarmsRespawnedEvent, Hook, ItemsBlockGivesEvent, ItemsConsumedEvent, ItemsCraftedEvent,
-    ItemsCraftingEvent, ItemsCreatureGivesEvent, ItemsImprovedEvent, ItemsMendedEvent,
-    ItemsReleasedEvent, ItemsTakenOffEvent, ItemsTakingOffEvent, ItemsUsedEvent, ItemsWearingEvent,
-    ItemsWornEvent, ModesChangedEvent, ModsMessageEvent, NetworksChangedEvent, PlayersJoinedEvent,
-    PlayersLeftEvent, ProjectilesMetEvent, ScreensClosedEvent, ScreensEnteredEvent,
+    ItemsCraftingEvent, ItemsCreatureGivesEvent, ItemsDrawingEvent, ItemsImprovedEvent,
+    ItemsMendedEvent, ItemsReleasedEvent, ItemsReleasingEvent, ItemsTakenOffEvent,
+    ItemsTakingOffEvent, ItemsUsedEvent, ItemsWearingEvent, ItemsWornEvent, ModesChangedEvent,
+    ModsMessageEvent, NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent,
+    ProjectilesMetEvent, ProjectilesStrikingEvent, ScreensClosedEvent, ScreensEnteredEvent,
     ScreensPressedEvent, ServerRefusedEvent, Stack, StatusesEndedEvent, StatusesStartedEvent,
     StorageUpgradeEvent, TimePartEvent, TimersFiredEvent, TransactionsEndedEvent,
     WeatherChangedEvent,
@@ -52,6 +53,8 @@ pub enum Event {
     ItemsUsed(ItemsUsedEvent),
     /// Asked before the action, as [`Self::BlocksBreaking`].
     ItemsCrafting(ItemsCraftingEvent),
+    ItemsDrawing(ItemsDrawingEvent),
+    ItemsReleasing(ItemsReleasingEvent),
     ItemsWearing(ItemsWearingEvent),
     ItemsTakingOff(ItemsTakingOffEvent),
     ItemsWorn(ItemsWornEvent),
@@ -111,6 +114,8 @@ pub enum Event {
     CreaturesHarmed(CreaturesHarmedEvent),
     CreaturesDeed(CreaturesDeedEvent),
     ProjectilesMet(ProjectilesMetEvent),
+    /// Asked before, as [`Self::BlocksBreaking`].
+    ProjectilesStriking(ProjectilesStrikingEvent),
 }
 
 /// Whether a script that hears `hook` is asked to change what something gives.
@@ -151,6 +156,8 @@ impl Event {
             Self::ItemsCreatureGives(_) => Hook::ItemsCreatureGives,
             Self::ItemsUsed(_) => Hook::ItemsUsed,
             Self::ItemsCrafting(_) => Hook::ItemsCrafting,
+            Self::ItemsDrawing(_) => Hook::ItemsDrawing,
+            Self::ItemsReleasing(_) => Hook::ItemsReleasing,
             Self::ItemsWearing(_) => Hook::ItemsWearing,
             Self::ItemsTakingOff(_) => Hook::ItemsTakingOff,
             Self::ItemsWorn(_) => Hook::ItemsWorn,
@@ -195,6 +202,7 @@ impl Event {
             Self::CreaturesHarmed(_) => Hook::CreaturesHarmed,
             Self::CreaturesDeed(_) => Hook::CreaturesDeed,
             Self::ProjectilesMet(_) => Hook::ProjectilesMet,
+            Self::ProjectilesStriking(_) => Hook::ProjectilesStriking,
         }
     }
 }

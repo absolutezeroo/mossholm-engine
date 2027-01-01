@@ -35,7 +35,7 @@ use crate::creatures::harmed::{Attacker, Dies};
 use crate::creatures::{CreatureJudge, Creatures, Kinds, Touching};
 use crate::drawing::DrawsAndLetsGo;
 use crate::gauges::{BodyRules, Dead, GaugeStep, Source};
-use crate::inventory::{ItemSystem, SelectedSlot};
+use crate::inventory::{ItemSystem, PlayerNow, SelectedSlot};
 use crate::item_use::Uses;
 use crate::mechanisms::{HarmKind, TouchRules};
 use crate::protected::{Areas, SafePlaces};
@@ -518,7 +518,7 @@ fn strike(
                     let struck = strikes_creature(
                         world,
                         (&mut creatures, &creature_kinds, judge.as_deref_mut()),
-                        (id, *by),
+                        (id, *by, None),
                         (harm, deals.amount),
                     );
                     if struck {
@@ -555,11 +555,12 @@ pub(crate) fn is_spared(
     }
 }
 
-/// Takes `amount` by `harm` from the creature `id`, struck by `by`, if whoever is asked lets it: whether anything was taken.
+/// Takes `amount` by `harm` from the creature `id`, struck by `by`, if whoever is asked lets it, who reads the players
+/// `now` or those looked at in this frame ([`Touching::players`]): whether anything was taken.
 pub(crate) fn strikes_creature(
     world: &mut VoxelWorld,
     (creatures, kinds, judge): (&mut Creatures, &Kinds, Option<&mut CreatureJudge>),
-    (id, by): (CreatureId, Attacker),
+    (id, by, now): (CreatureId, Attacker, Option<&[PlayerNow<'_>]>),
     (harm, amount): (&HarmKind, i32),
 ) -> bool {
     let touching = Touching {
@@ -567,6 +568,7 @@ pub(crate) fn strikes_creature(
         id,
         item: by.with,
         harm: Some(&harm.name),
+        players: now,
     };
     // Asked only of what the blow would take from. One that is spared was still in its way.
     let lets = !creatures.takes_harm(id, harm, kinds)

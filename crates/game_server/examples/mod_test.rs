@@ -5,7 +5,7 @@
 //! A scenario is a RON list of what happens (`Joined`, `Left`, `Broken`, `Placed`, `Used`,
 //! `Typed`, `Pressed`, `Closed`, `Emoted`, `Reached`, `Started`, `Ended`, `Dealt`, `Died`,
 //! `Respawned`, `Crafted`, `Improved`, `Mended`, `Threw`, `PickedUp`, `Mode` for a player who changes mode, `Wait` in seconds), of what a player tries (`Breaking`, `Placing`, `Using`,
-//! `Putting`, `Taking`, `Wearing`, `TakingOff`, `Crafting`, `Throwing`, `PickingUp`, each with whether it is `refused`), of what a player has in hand
+//! `Putting`, `Taking`, `Wearing`, `TakingOff`, `Crafting`, `Throwing`, `PickingUp`, `Drawing`, `Releasing`, and `Striking` for what flies, each with whether it is `refused`), of what a player has in hand
 //! (`Holds`, and `Hands` to another), of what it gives an input of the screen it has open (`Entered`, `refused` or not: an option, or a row by its `id`), of what it wears (`Worn`, `TakenOff`), of what a block gives (`Gives`, with what the scripts make of it, `wanted`) or a creature leaves (`Dies`, the same) and of `Asks`: what the scripts asked since the last one, by name, in
 //! order, `Fails` for why the next transaction is not made, and `Lag` for how many seconds apart
 //! the scripts run from there on (0 again for all at once).
@@ -36,11 +36,12 @@ use game_script::{
     GroundPickedUpEvent, GroundPickingUpEvent, GroundStack, GroundThrowingEvent, GroundThrownEvent,
     Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Improvement, InnerStack, ItemKind,
     ItemsBlockGivesEvent, ItemsCraftedEvent, ItemsCraftingEvent, ItemsCreatureGivesEvent,
-    ItemsImprovedEvent, ItemsMendedEvent, ItemsReleasedEvent, ItemsTakenOffEvent,
-    ItemsTakingOffEvent, ItemsWearingEvent, ItemsWornEvent, Limits, ModesChangedEvent,
-    PlayersJoinedEvent, PlayersLeftEvent, Pos, ProjectilesMetEvent, ScreensClosedEvent,
-    ScreensEnteredEvent, ScreensPressedEvent, ScriptHost, ScriptWorld, Stack, StatusesEndedEvent,
-    StatusesStartedEvent, TransactionsEndedEvent, WornStack, read_rows, read_scalar, stored_value,
+    ItemsDrawingEvent, ItemsImprovedEvent, ItemsMendedEvent, ItemsReleasedEvent,
+    ItemsReleasingEvent, ItemsTakenOffEvent, ItemsTakingOffEvent, ItemsWearingEvent,
+    ItemsWornEvent, Limits, ModesChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, Pos,
+    ProjectilesMetEvent, ProjectilesStrikingEvent, ScreensClosedEvent, ScreensEnteredEvent,
+    ScreensPressedEvent, ScriptHost, ScriptWorld, Stack, StatusesEndedEvent, StatusesStartedEvent,
+    TransactionsEndedEvent, WornStack, read_rows, read_scalar, stored_value,
 };
 use game_server::known;
 use serde::Deserialize;
@@ -177,6 +178,38 @@ enum Step {
         count: u32,
         #[serde(default)]
         from_slot: Option<u32>,
+        refused: bool,
+    },
+    /// A player begins to draw an item.
+    Drawing {
+        player: u32,
+        item: String,
+        refused: bool,
+    },
+    /// A player lets go of an item, or throws one: what would leave, and the slot that leaves.
+    Releasing {
+        player: u32,
+        item: String,
+        #[serde(default = "whole")]
+        power: u32,
+        #[serde(default)]
+        throws: Option<String>,
+        #[serde(default)]
+        from_slot: Option<u32>,
+        refused: bool,
+    },
+    /// Something that flies comes to a player or a creature.
+    Striking {
+        projectile: String,
+        at: (i32, i32, i32),
+        #[serde(default)]
+        item: Option<String>,
+        #[serde(default)]
+        by: Option<u32>,
+        #[serde(default)]
+        player: Option<u32>,
+        #[serde(default)]
+        creature: Option<u32>,
         refused: bool,
     },
     /// A player walks over a stack: `id` as `Threw` names it.
@@ -363,6 +396,9 @@ enum Step {
         creature: Option<u32>,
         #[serde(default = "yes")]
         ends: bool,
+        /// What lies there from then on.
+        #[serde(default)]
+        stack: Option<u32>,
     },
     /// A player asked for an emote, as a script that decides them hears it.
     Emoted {
@@ -426,6 +462,11 @@ const fn yes() -> bool {
 
 const fn one() -> u32 {
     1
+}
+
+/// The power of what is not drawn, in percent.
+const fn whole() -> u32 {
+    100
 }
 
 /// The first slot of an inventory where something is worn, as scripts count them.
@@ -1215,6 +1256,7 @@ fn name(command: &Command) -> &'static str {
         Command::CreaturesTakeStatus(_) => "creatures.take_status",
         Command::CreaturesSetData(_) => "creatures.set_data",
         Command::ProjectilesLaunch(_) => "projectiles.launch",
+        Command::ProjectilesRefuse(_) => "projectiles.refuse",
     }
 }
 
@@ -1546,6 +1588,56 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
                 world = decide(&mut host, world, &event, refused)
                     .with_context(|| format!("step {number}"))?;
             }
+            Step::Drawing {
+                player,
+                item,
+                refused,
+            } => {
+                world.players.insert(player);
+                let event = Event::ItemsDrawing(ItemsDrawingEvent { player, item });
+                world = decide(&mut host, world, &event, refused)
+                    .with_context(|| format!("step {number}"))?;
+            }
+            Step::Releasing {
+                player,
+                item,
+                power,
+                throws,
+                from_slot,
+                refused,
+            } => {
+                world.players.insert(player);
+                let event = Event::ItemsReleasing(ItemsReleasingEvent {
+                    player,
+                    item,
+                    power,
+                    throws,
+                    from_slot,
+                });
+                world = decide(&mut host, world, &event, refused)
+                    .with_context(|| format!("step {number}"))?;
+            }
+            Step::Striking {
+                projectile,
+                at: cell,
+                item,
+                by,
+                player,
+                creature,
+                refused,
+            } => {
+                world.players.extend(by.into_iter().chain(player));
+                let event = Event::ProjectilesStriking(ProjectilesStrikingEvent {
+                    projectile,
+                    item,
+                    by,
+                    at: at(cell),
+                    player,
+                    creature,
+                });
+                world = decide(&mut host, world, &event, refused)
+                    .with_context(|| format!("step {number}"))?;
+            }
             Step::PickingUp {
                 player,
                 at: cell,
@@ -1716,6 +1808,7 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
                 player,
                 creature,
                 ends,
+                stack,
             } => {
                 world.players.extend(by.into_iter().chain(player));
                 host.push(Event::ProjectilesMet(ProjectilesMetEvent {
@@ -1727,6 +1820,7 @@ fn play(guest: &Guest, pack: &game_server::PackWorldgen, steps: Vec<Step>) -> an
                     player,
                     creature,
                     ends,
+                    stack,
                 }));
             }
             Step::Emoted { player, emote } => {

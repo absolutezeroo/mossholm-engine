@@ -135,6 +135,7 @@ pub(super) fn met(
         player,
         creature,
         ends: met.ends,
+        stack: met.lies.map(|id| id.0),
     });
     if let Some(mut frame) = frame {
         heard.take_deeds(&mut frame);

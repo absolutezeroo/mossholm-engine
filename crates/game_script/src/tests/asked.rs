@@ -29,6 +29,35 @@ fn picking_up(count: u32) -> Event {
     })
 }
 
+fn drawing(item: &str) -> Event {
+    Event::ItemsDrawing(ItemsDrawingEvent {
+        player: 7,
+        item: item.to_owned(),
+    })
+}
+
+fn releasing(throws: Option<&str>, from_slot: Option<u32>) -> Event {
+    Event::ItemsReleasing(ItemsReleasingEvent {
+        player: 7,
+        item: "ns:launcher".to_owned(),
+        power: 60,
+        throws: throws.map(str::to_owned),
+        from_slot,
+    })
+}
+
+/// What player 7 threw comes to the player or the creature.
+fn striking(player: Option<u32>, creature: Option<u32>) -> Event {
+    Event::ProjectilesStriking(ProjectilesStrikingEvent {
+        projectile: "ns:dart".to_owned(),
+        item: None,
+        by: Some(7),
+        at: Pos { x: 1, y: 2, z: 3 },
+        player,
+        creature,
+    })
+}
+
 /// Why each of `events` is refused, in turn; nothing for one that is not.
 fn asked(host: &mut ScriptHost<Flat>, events: &[Event]) -> Vec<Option<String>> {
     let mut world = Some(Flat);
@@ -89,6 +118,75 @@ fn a_script_refuses_a_recipe_a_throw_and_a_stack_picked_up() {
         why("too many"),
     ];
     assert_eq!(asked(&mut host, &events), expected);
+}
+
+#[test]
+fn a_script_refuses_what_is_drawn_let_go_of_and_about_to_strike() {
+    let mut host = loaded(
+        r#"items.on_drawing(function(e)
+            assert(e.player == 7)
+            if e.item == "ns:locked" then items.refuse("not yours") end
+        end)
+        items.on_releasing(function(e)
+            assert(e.player == 7 and e.item == "ns:launcher" and e.power == 60)
+            if e.throws == nil then items.refuse("nothing leaves") end
+            if e.from_slot == 3 then items.refuse(e.throws) end
+        end)
+        projectiles.on_striking(function(e)
+            assert(e.projectile == "ns:dart" and e.item == nil and e.by == 7 and e.at.z == 3)
+            if e.player == 8 then projectiles.refuse("a friend") end
+            if e.creature then projectiles.refuse() end
+        end)"#,
+    );
+    for hook in [
+        Hook::ItemsDrawing,
+        Hook::ItemsReleasing,
+        Hook::ProjectilesStriking,
+    ] {
+        assert!(host.decides(hook), "{hook:?}");
+    }
+    let events = [
+        drawing("ns:launcher"),
+        drawing("ns:locked"),
+        releasing(Some("ns:dart"), Some(1)),
+        releasing(Some("ns:dart"), None),
+        releasing(None, None),
+        releasing(Some("ns:dart"), Some(3)),
+        striking(Some(9), None),
+        striking(Some(8), None),
+        striking(None, Some(4)),
+    ];
+    let expected = [
+        None,
+        why("not yours"),
+        None,
+        None,
+        why("nothing leaves"),
+        why("ns:dart"),
+        None,
+        why("a friend"),
+        why(""),
+    ];
+    assert_eq!(asked(&mut host, &events), expected);
+}
+
+/// A volley comes to many: however much that costs, what players do and their blows on creatures are still judged.
+#[test]
+fn what_flies_costs_nothing_of_what_players_do() {
+    let mut host = host(Limits {
+        tick_steps: 1,
+        ..Limits::default()
+    });
+    let source = "projectiles.on_striking(function() end)
+        items.on_releasing(function() end)
+        ground.on_picking_up(function() end)";
+    host.load("ns:test", source).expect("loads");
+    assert_eq!(host.decide(Flat, &striking(Some(8), None)).1, None);
+    let (_, refused) = host.decide(Flat, &striking(Some(9), None));
+    assert!(refused.expect("nothing is left for it").not_asked);
+    for event in [releasing(None, None), picking_up(1)] {
+        assert_eq!(host.decide(Flat, &event).1, None, "{event:?}");
+    }
 }
 
 /// One refusal is enough, whichever script says it, and those after it are not asked.

@@ -124,6 +124,7 @@ const COMMANDS: &[(&str, &str)] = &[
         "at=1,2,3 name=ns:a count=2 cost=16 stacks",
     ),
     (r#"ground.refuse("why")"#, ""),
+    (r#"projectiles.refuse("why")"#, ""),
     ("ground.take(9, 2)", "count=2 cost=16 stacks"),
     ("ground.store(9, at, 2)", "at=1,2,3 count=2 cost=16 stacks"),
     (

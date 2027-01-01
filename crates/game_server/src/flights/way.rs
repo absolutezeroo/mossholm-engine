@@ -1,5 +1,6 @@
 //! One tick of what flies: its way against the blocks, by the function its watchers draw it with
-//! ([`game_sim::step_flight`]), then the bodies on that way, and what becomes of it.
+//! ([`game_sim::step_flight`]), then the bodies on that way, those the mods' scripts have it go through apart, and what
+//! becomes of it.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU8;
@@ -7,7 +8,7 @@ use std::num::NonZeroU8;
 use bevy::prelude::*;
 use game_content::projectiles::{OnBlock, OnBody};
 use game_protocol::{
-    FlightEnd, FlightId, ParticlesStarted, PlayerId, Points, SoundStarted, StartsAt,
+    FlightEnd, FlightId, LyingId, ParticlesStarted, PlayerId, Points, SoundStarted, StartsAt,
 };
 use game_sim::{
     Blocks, Blow, Bodies, FlightBody, FlightMet, Items, LYING_HALF, LyingBody, TICK_HZ, Tick,
@@ -15,14 +16,16 @@ use game_sim::{
 };
 use game_voxel::{Aabb, ChunkPos, SubBlockPos};
 
+use super::asked::{FlightJudge, Meeting, MeetsBody};
 use super::rules::{Around, Does, Gives, Harms, Impact};
 use super::{Flies, FlightLimits, FlightMetSomething, FlightRules, Flights, Hits, Over};
 use crate::creatures::{CreatureJudge, Creatures, Kinds};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::gauges::{BodyRules, Source};
-use crate::inventory::ItemSystem;
+use crate::inventory::{Answer, ItemSystem, PlayerNow};
 use crate::lying::Stuck;
 use crate::protected::{Areas, SafePlaces};
+use crate::session::Sessions;
 use crate::striking::{Hit, Met, Struck, is_spared, strikes_creature};
 
 /// The ticks during which what is thrown goes through who throws it: it leaves from their eyes.
@@ -69,6 +72,11 @@ struct Reach<'a, 'w, 's, 'p> {
     creatures: &'a mut Creatures,
     kinds: &'a Kinds,
     judge: Option<&'a mut CreatureJudge>,
+    /// Who is asked before one strikes, if something of it is decided.
+    strikes: Option<&'a mut FlightJudge>,
+    /// What the players hold, and which they are: read for who is asked.
+    items: &'a ItemSystem<'a, 'a>,
+    sessions: Option<&'a Sessions>,
     players: &'a mut Struck<'w, 's>,
     particles: &'a mut ParticlesAsked,
     sounds: &'a mut SoundsAsked,
@@ -88,15 +96,16 @@ pub(super) fn fly(
         Res<'_, FlightLimits>,
     ),
     (areas, safe): (Option<Res<'_, Areas>>, SafePlaces<'_>),
-    (mut creatures, creature_kinds, mut judge): (
+    (mut creatures, creature_kinds, mut judge, mut strikes): (
         ResMut<'_, Creatures>,
         Res<'_, Kinds>,
         Option<ResMut<'_, CreatureJudge>>,
+        Option<ResMut<'_, FlightJudge>>,
     ),
     (mut particles, mut sounds): (ResMut<'_, ParticlesAsked>, ResMut<'_, SoundsAsked>),
     mut flights: ResMut<'_, Flights>,
     mut items: ItemSystem<'_, '_>,
-    mut players: Struck<'_, '_>,
+    (sessions, mut players): (Option<Res<'_, Sessions>>, Struck<'_, '_>),
     mut commands: Commands<'_, '_>,
 ) {
     if flights.flying.is_empty() {
@@ -118,18 +127,31 @@ pub(super) fn fly(
         creatures: &mut creatures,
         kinds: &creature_kinds,
         judge: judge.as_deref_mut(),
+        strikes: (strikes.as_deref_mut()).filter(|judge| {
+            judge
+                .0
+                .as_ref()
+                .is_some_and(|judge| judge.decides_strikes())
+        }),
+        items: &items,
+        sessions: sessions.as_deref(),
         players: &mut players,
         particles: &mut particles,
         sounds: &mut sounds,
     };
     let flights = &mut *flights;
-    let mut ended: Vec<(FlightId, SubBlockPos, FlightEnd)> = Vec::new();
+    let mut turned: Vec<Turned> = Vec::new();
     // No more fly than move in a tick, unless the setting came down since.
     for (&id, flies) in flights.flying.iter_mut().take(limits.moved_per_tick) {
         let projectile = flies.launch.projectile;
         let known = kinds.flights().get(projectile).zip(rules.does(projectile));
         let Some(((_, flight), does)) = known else {
-            ended.push((id, flies.body.at, FlightEnd::Late));
+            let end = Some((flies.body.at, FlightEnd::Late, None));
+            turned.push(Turned {
+                id,
+                told: Vec::new(),
+                end,
+            });
             continue;
         };
         flies.age = flies.age.saturating_add(1);
@@ -146,40 +168,65 @@ pub(super) fn fly(
         );
         let over = u64::from(flies.age) * 1000 / u64::from(TICK_HZ) >= u64::from(flight.lasts_ms);
         let end = if let Some(at) = on_body {
-            Some((at, FlightEnd::Body, Ends::of_body(does.on_body)))
+            Some((at, FlightEnd::Body, Some(Ends::of_body(does.on_body))))
         } else if let Some(met) = turn.and_then(|turn| turn.met) {
             there.does(flies, &does.at_block, (to.at, None), &near);
             told.push((to.at, Hits::Block(met.cell, met.face), met.ends));
-            met.ends
-                .then(|| (to.at, FlightEnd::Block, Ends::of_block(does.on_block, met)))
+            met.ends.then(|| {
+                (
+                    to.at,
+                    FlightEnd::Block,
+                    Some(Ends::of_block(does.on_block, met)),
+                )
+            })
         } else if turn.is_none() || over {
             told.push((to.at, Hits::Nothing, true));
-            Some((to.at, FlightEnd::Late, Ends::Falls))
+            Some((to.at, FlightEnd::Late, Some(Ends::Falls)))
         } else {
             None
         };
         flies.body = to;
         flies.moved_chunk |= flies.chunk() != chunk;
+        if !told.is_empty() || end.is_some() {
+            turned.push(Turned { id, told, end });
+        }
+    }
+    // Once all of them moved: what the players hold was lent to who is asked until then.
+    for Turned { id, told, end } in turned {
+        let Some(flies) = flights.flying.get(&id) else {
+            continue;
+        };
+        let launch = flies.launch;
+        let lies = end.and_then(|(at, _, ends)| put_down(&mut items, &world, flies, (at, ends?)));
         for (at, what, ends) in told {
             commands.trigger(FlightMetSomething {
-                projectile,
-                item: flies.launch.item,
-                by: flies.launch.by.map(|by| by.player),
+                projectile: launch.projectile,
+                item: launch.item,
+                by: launch.by.map(|by| by.player),
                 at,
                 what,
                 ends,
+                lies: lies.filter(|_| ends),
             });
         }
-        if let Some((at, how, ends)) = end {
-            put_down(&mut items, there.world, flies, (at, ends));
-            ended.push((id, at, how));
-        }
-    }
-    for (id, at, how) in ended {
-        if let Some(flies) = flights.flying.remove(&id) {
+        if let Some((at, how, _)) = end
+            && let Some(flies) = flights.flying.remove(&id)
+        {
             flights.over.push(Over { id, flies, at, how });
         }
     }
+}
+
+/// What a flight met in the tick, where, each with whether it ended there.
+type Told = Vec<(SubBlockPos, Hits, bool)>;
+
+/// What came of the tick of a flight that met something, or is over.
+struct Turned {
+    id: FlightId,
+    told: Told,
+    /// Where and how it ended, if it did, and what becomes of its stack: nothing is done to that of one that no pack
+    /// knows any more.
+    end: Option<(SubBlockPos, FlightEnd, Option<Ends>)>,
 }
 
 /// What becomes of the stack that flew.
@@ -208,20 +255,18 @@ impl Ends {
     }
 }
 
-/// The stack of `flies` lies at `at`, or is no more, as `ends` says.
+/// The stack of `flies` lies at `at`, or is no more, as `ends` says: its number among what lies.
 fn put_down(
     items: &mut ItemSystem<'_, '_>,
     world: &VoxelWorld,
     flies: &Flies,
     (at, ends): (SubBlockPos, Ends),
-) {
-    let Some((aloft, by)) = flies.launch.aloft.zip(flies.launch.by) else {
-        return;
-    };
+) -> Option<LyingId> {
+    let (aloft, by) = flies.launch.aloft.zip(flies.launch.by)?;
     let (middle, stuck) = match ends {
         Ends::Gone => {
             items.spent(&aloft);
-            return;
+            return None;
         }
         Ends::Falls => (at, None),
         Ends::Stays(met) => {
@@ -236,7 +281,7 @@ fn put_down(
         }
     };
     let body = LyingBody::still(SubBlockPos::new(middle.x, middle.y - LYING_HALF, middle.z));
-    items.lands(&aloft, (body, stuck), by.player, world);
+    items.lands(&aloft, (body, stuck), by.player, world)
 }
 
 /// The way `vel` goes, as a look: the angles of [`game_sim::FlightBody::thrown`].
@@ -291,7 +336,7 @@ impl Reach<'_, '_, '_, '_> {
         (from, to): (SubBlockPos, SubBlockPos),
         (size, does): (i32, &Does),
         near: &Near,
-        told: &mut Vec<(SubBlockPos, Hits, bool)>,
+        told: &mut Told,
     ) -> Option<SubBlockPos> {
         let by = flies.launch.by;
         let own = |player: PlayerId| by.is_some_and(|by| by.player == player);
@@ -321,8 +366,19 @@ impl Reach<'_, '_, '_, '_> {
         // One in two columns is there twice.
         met.dedup_by_key(|(who, _)| *who);
         for (who, at) in met {
-            if !flies.through.insert(who) {
+            if flies.through.contains(&who) || flies.let_by.contains(&who) {
                 continue;
+            }
+            match self.lets_strike(flies, (who, at)) {
+                Answer::Lets => {
+                    flies.through.insert(who);
+                }
+                Answer::Refuses => {
+                    flies.let_by.insert(who);
+                    continue;
+                }
+                // Asked again if it is still in them at the next tick.
+                Answer::NotAsked => continue,
             }
             let through = match does.on_body {
                 OnBody::GoesThrough(most) => flies.through.len() <= usize::from(most),
@@ -341,6 +397,32 @@ impl Reach<'_, '_, '_, '_> {
             }
         }
         None
+    }
+
+    /// What the mods' scripts say of `flies` striking `who`, met at `at`.
+    fn lets_strike(&mut self, flies: &Flies, (who, at): (Met, SubBlockPos)) -> Answer {
+        let Some(judge) = (self.strikes.as_mut()).and_then(|judge| judge.0.as_mut()) else {
+            return Answer::Lets;
+        };
+        let by = flies.launch.by.map(|by| by.player);
+        let (body, struck) = match who {
+            Met::Player(player, entity) => (MeetsBody::Player(player), Some(entity)),
+            Met::Creature(id) => (MeetsBody::Creature(id), None),
+        };
+        let thrower = by.and_then(|by| self.sessions?.entity_of(by));
+        let read = [thrower, struck.filter(|_| struck != thrower)];
+        let players: Vec<PlayerNow<'_>> = (read.into_iter().flatten())
+            .filter_map(|player| self.players.now(player, self.items))
+            .collect();
+        let meeting = Meeting {
+            projectile: flies.launch.projectile,
+            item: flies.launch.item,
+            by,
+            at: at.block(),
+            body,
+            players: &players,
+        };
+        judge.lets_strike(self.world, self.creatures, &meeting)
     }
 
     /// Whether where `who` is keeps `flies` from doing anything to them.
@@ -408,12 +490,17 @@ impl Reach<'_, '_, '_, '_> {
             }
             Met::Creature(id) => {
                 let taken = match by {
-                    Some(by) => strikes_creature(
-                        self.world,
-                        (self.creatures, self.kinds, self.judge.as_deref_mut()),
-                        (id, by),
-                        (kind, amount),
-                    ),
+                    Some(by) => {
+                        // Long after any request: whose blow it is alone is read, as they are now.
+                        let thrower = (self.sessions).and_then(|all| all.entity_of(by.player));
+                        let read = thrower.and_then(|one| self.players.now(one, self.items));
+                        strikes_creature(
+                            self.world,
+                            (self.creatures, self.kinds, self.judge.as_deref_mut()),
+                            (id, by, Some(read.as_slice())),
+                            (kind, amount),
+                        )
+                    }
                     None => (self.creatures)
                         .harm_asked(id, (kind, amount), None, self.kinds)
                         .is_ok(),

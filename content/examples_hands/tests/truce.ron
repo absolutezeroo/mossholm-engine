@@ -1,0 +1,23 @@
+// Who keeps the peace throws nothing, and nothing thrown comes to them.
+[
+    Joined(1),
+    Joined(2),
+    Drawing(player: 1, item: "examples_hands:javelin", refused: false),
+    Releasing(player: 1, item: "examples_hands:javelin", power: 80, throws: Some("examples_hands:javelin"), from_slot: Some(1), refused: false),
+    Striking(projectile: "examples_hands:javelin", by: Some(2), at: (0, 1, 0), player: Some(1), refused: false),
+
+    Typed(player: 1, name: "truce"),
+    Asks(["players.tell"]),
+    Drawing(player: 1, item: "examples_hands:javelin", refused: true),
+    // Begun before, or thrown without being drawn.
+    Releasing(player: 1, item: "examples_hands:bouncer", throws: Some("examples_hands:bouncer"), from_slot: Some(1), refused: true),
+    // The wand throws nothing by itself.
+    Releasing(player: 1, item: "examples_hands:snare_wand", power: 50, refused: false),
+    Striking(projectile: "examples_hands:javelin", by: Some(2), at: (0, 1, 0), player: Some(1), refused: true),
+    Striking(projectile: "examples_hands:javelin", by: Some(1), at: (0, 1, 0), player: Some(2), refused: false),
+    Striking(projectile: "examples_hands:javelin", by: Some(2), at: (0, 1, 0), creature: Some(4), refused: false),
+
+    Typed(player: 1, name: "truce"),
+    Asks(["players.tell"]),
+    Drawing(player: 1, item: "examples_hands:javelin", refused: false),
+]

@@ -742,7 +742,7 @@ of the game). As written, it says this, which the plan left open or had otherwis
 - `drawn`: the use is held, as for `consumed`, with the same message. Let go before `least_s`, nothing. From there to
   `full_s`, the power goes from 0 to 100 percent and scales speed and harm. Its statuses last as long as it is held.
 - **`drawn` without `throws`** is also useful: with a status that `resists`, a shield; alone, a spell, whose release a
-  script hears with its power (`items.on_released`).
+  script hears with its power (`items.on_released`), and may refuse before (`items.on_drawing`, `items.on_releasing`).
 - Looks by power in `assets/items/`: `drawn: [(from: 40, picture: ...)]`; a `draw` entry in the character's clips.
 
 | Case | What happens |

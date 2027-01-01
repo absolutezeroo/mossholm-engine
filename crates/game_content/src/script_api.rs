@@ -14,15 +14,15 @@ pub use description::API;
 
 /// The version of the script API, apart from the content's and the protocol's. Before 1.0, any
 /// change of what a script sees raises the minor number.
-pub const VERSION: &str = "0.34.0";
+pub const VERSION: &str = "0.35.0";
 
 /// What holds for every script, as the reference and the definition file say it.
 pub const RULES: [&str; 10] = [
     "Scripts run on the server only: a player's computer never receives them.",
     "An event says what has happened, and no handler can cancel it, but for `blocks.on_breaking`, \
      `on_placing`, `on_using`, `containers.on_putting` and `on_taking`, `items.on_crafting`, \
-     `on_wearing` and `on_taking_off`, `ground.on_picking_up` and `on_throwing`, \
-     `creatures.on_using` and `on_harming`: they are asked before, \
+     `on_wearing`, `on_taking_off`, `on_drawing` and `on_releasing`, `ground.on_picking_up` and \
+     `on_throwing`, `creatures.on_using` and `on_harming`, `projectiles.on_striking`: they are asked before, \
      and the module's `refuse` there refuses. A script that fails as it decides refuses that one; \
      one that is stopped refuses everything it would be asked about, until a reload. \
      `items.on_block_gives` and `on_creature_gives` are asked before too, to change what is \

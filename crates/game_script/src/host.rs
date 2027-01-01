@@ -113,6 +113,7 @@ fn answers(hook: Hook, command: &Command) -> bool {
             | Command::ItemsRefuse(_)
             | Command::CreaturesRefuse(_)
             | Command::GroundRefuse(_)
+            | Command::ProjectilesRefuse(_)
     );
     if changes_gives(hook) {
         changes
@@ -129,6 +130,7 @@ fn refusal(command: Command) -> Option<String> {
         Command::ItemsRefuse(refuse) => Some(refuse.why),
         Command::CreaturesRefuse(refuse) => Some(refuse.why),
         Command::GroundRefuse(refuse) => Some(refuse.why),
+        Command::ProjectilesRefuse(refuse) => Some(refuse.why),
         _ => None,
     }
 }
@@ -393,6 +395,8 @@ pub struct ScriptHost<W: 'static> {
     deciding_stacks: u64,
     /// The same for what blocks and creatures give: a thousand that fall at once spend no step of a player's own actions.
     deciding_gives: u64,
+    /// The same for what flies, which goes on without its player: a volley spends nothing of what anyone does.
+    deciding_flights: u64,
     /// The script being loaded again, if one is, and how many were: one at a time.
     loading: Option<u64>,
     loadings: u64,
@@ -536,6 +540,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             deciding_creatures: 0,
             deciding_stacks: 0,
             deciding_gives: 0,
+            deciding_flights: 0,
             loading: None,
             loadings: 0,
         })
@@ -958,6 +963,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             self.deciding_creatures,
             self.deciding_stacks,
             self.deciding_gives,
+            self.deciding_flights,
         ];
         spent.iter().any(|&steps| steps > 0) || !self.deferred.is_empty()
     }
@@ -1104,6 +1110,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             Asking::Creatures => &mut self.deciding_creatures,
             Asking::Stacks => &mut self.deciding_stacks,
             Asking::Gives => &mut self.deciding_gives,
+            Asking::Flights => &mut self.deciding_flights,
             Asking::Players => &mut self.deciding,
         }
     }
@@ -1521,6 +1528,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
         self.deciding_creatures = 0;
         self.deciding_stacks = 0;
         self.deciding_gives = 0;
+        self.deciding_flights = 0;
         for hearing in &mut self.scripts {
             hearing.spent = 0;
         }

@@ -508,6 +508,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     `/give examples_hands:javelin`: thrown over the shoulder, the same one is picked up, worn by one use. `/give examples_hands:bouncer 5`: four bounces,
     turning over. `/give examples_hands:buckler`: up, a blow takes a fifth (`/harm`, a wolf), and it is worn; is it well before you, or too much in the way?
     `/give examples_hands:snare_wand`: a web grows where it goes. The recipes: a bow of three sticks and three pieces of leather, four arrows of a cobblestone, a stick and a feather.
+    `/truce`: nothing is drawn nor thrown any more, with a word why; arrows of a second player go through you. Again, and all is as before.
     The pictures are drawn by us: do they please beside Faithful's?
 11zzzz. **What improves an item** (ADR 0107), neither built nor tested yet: a world with the pack `examples_hands` and cheats, in survival.
     `/give mossholm_survival:iron_sword`, then `/improve examples_hands:honed`: its tooltip has a green line, "Honed 1"; again, 2, then 3, then it is refused.

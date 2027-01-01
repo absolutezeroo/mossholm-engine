@@ -41,16 +41,25 @@ pub(crate) enum Asking {
     Stacks,
     /// What blocks and creatures give: a thousand that fall at once take nothing from what players do.
     Gives,
+    /// Whom what flies comes to: a volley among a crowd asks about many, long after anybody did anything.
+    Flights,
 }
 
 impl Asking {
-    pub(crate) const ALL: [Self; 4] = [Self::Players, Self::Creatures, Self::Stacks, Self::Gives];
+    pub(crate) const ALL: [Self; 5] = [
+        Self::Players,
+        Self::Creatures,
+        Self::Stacks,
+        Self::Gives,
+        Self::Flights,
+    ];
 
     /// The kind of `hook`, which must be a question.
     pub(crate) fn of(hook: Hook) -> Self {
         match hook {
             Hook::CreaturesUsing | Hook::CreaturesHarming => Self::Creatures,
             Hook::GroundPickingUp => Self::Stacks,
+            Hook::ProjectilesStriking => Self::Flights,
             hook if changes_gives(hook) => Self::Gives,
             _ => Self::Players,
         }
@@ -65,6 +74,7 @@ pub(crate) struct Accounts {
     creatures: Account,
     stacks: Account,
     gives: Account,
+    flights: Account,
 }
 
 impl Accounts {
@@ -75,6 +85,7 @@ impl Accounts {
             Asking::Creatures => self.creatures,
             Asking::Stacks => self.stacks,
             Asking::Gives => self.gives,
+            Asking::Flights => self.flights,
         }
     }
 
@@ -84,6 +95,7 @@ impl Accounts {
             Asking::Creatures => &mut self.creatures,
             Asking::Stacks => &mut self.stacks,
             Asking::Gives => &mut self.gives,
+            Asking::Flights => &mut self.flights,
         }
     }
 

@@ -558,7 +558,8 @@ statuses are given (`gauges/given.rs`) and a harm wears it (`inventory/worn.rs`,
 `src/flights/shoot.rs` answers the releases: ammunition found (`ItemSystem::ammunition`), its stack moved (`Aloft`), the uses taken, then the flight, all
 in the tick's batch; nothing is taken when it is refused. `Flights` holds what flies, `flights/way.rs` moves each by `game_sim::step_flight`, looks
 for bodies on the segment of the tick (`flown_into`), and does what `FlightRules` says where it ends. Harms go the way blows go: the
-same areas, the same modes, the same push. `flights/tell.rs` tells a flight as it leaves and as it ends, to who holds its chunk.
+same areas, the same modes, the same push. What a script refuses (`drawing/asked.rs`, `flights/asked.rs`) is asked once nothing else does, with the
+players it is about as they are then: no request of the frame had `judge::look` copy them. `flights/tell.rs` tells a flight as it leaves and as it ends, to who holds its chunk.
 
 `inventory/lying/shot.rs`: the stack thrown lies in the chunk it was thrown from, marked as flying (`Lying::flies`): in no list, told to nobody, found by nothing. Where it
 ends, a second commit moves it. Killed in between, the world has it where it was thrown from. `Lies::stuck` is the cell that
@@ -882,7 +883,7 @@ observers of `scripts` queue. What scripts use on creatures (`creatures.add_use`
 nothing else refuses, before anything is spent or taken: a use that would be told of, a player's blow on a creature. The judge
 (`scripts/judge.rs`) is lent the world and the creatures for the call and gives both back, so a deciding script reads the creature it is
 asked about. It reads the players as `judge::look` copied them: `look` also runs for a use that is due and for a blow that may land at the
-next tick, in `Update` and in `FixedLast`. Decisions about creatures have their own steps, apart from those about edits. Harms of creatures
+next tick, in `Update` and in `FixedLast`. Of a flight it reads who threw alone, as they are by then (`Touching::players`). Decisions about creatures have their own steps, apart from those about edits. Harms of creatures
 and of scripts are not asked.
 
 **Asked and told** (`creatures.request_deed`, `on_deed`, `on_harmed`). A request is noted on the mind as the deed a use asks for is,

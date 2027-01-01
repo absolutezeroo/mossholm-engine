@@ -21,10 +21,13 @@ pub(crate) fn decides(hook: Hook) -> bool {
             | Hook::ItemsCrafting
             | Hook::ItemsWearing
             | Hook::ItemsTakingOff
+            | Hook::ItemsDrawing
+            | Hook::ItemsReleasing
             | Hook::GroundPickingUp
             | Hook::GroundThrowing
             | Hook::CreaturesUsing
             | Hook::CreaturesHarming
+            | Hook::ProjectilesStriking
     )
 }
 

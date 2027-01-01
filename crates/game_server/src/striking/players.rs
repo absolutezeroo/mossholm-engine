@@ -6,8 +6,8 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_protocol::PlayerId;
 use game_sim::{
-    Bodies, BodyState, HandsChange, MoveState, PlayModes, PlayerMode, SimPos, SimVel, Statuses,
-    Tick, hands_of,
+    Bodies, BodyState, HandsChange, MoveState, PlayModes, PlayerInput, PlayerMode, SimPos, SimVel,
+    Statuses, Tick, hands_of,
 };
 use game_voxel::{Aabb, SubBlockPos};
 
@@ -16,6 +16,7 @@ use crate::between_players::PlayersHarmPlayers;
 use crate::gauges::{
     BodyRules, Dead, Fights, GaugeRules, Lasting, Moment, PlayerGauges, Source, push_player,
 };
+use crate::inventory::{ItemSystem, PlayerNow, SelectedSlot};
 use crate::player_interest::PlayerInterest;
 use crate::session::{Placing, SessionPlayer};
 use crate::trail::PlayerTrail;
@@ -57,6 +58,7 @@ pub(crate) struct Struck<'w, 's> {
     rules: Option<Res<'w, GaugeRules>>,
     clock: Res<'w, WorldClock>,
     bodies: Query<'w, 's, Body, (Without<Placing>, Without<Dead>)>,
+    asked: Query<'w, 's, (Option<&'static SelectedSlot>, Option<&'static PlayerInput>)>,
 }
 
 impl Struck<'_, '_> {
@@ -95,6 +97,28 @@ impl Struck<'_, '_> {
     pub fn feet(&self, player: Entity) -> Option<SubBlockPos> {
         let (_, _, (feet, ..), ..) = self.bodies.get(player).ok()?;
         Some(feet.0)
+    }
+
+    /// `player` as it is now, for who is asked about it to read: none for one that died, or is being placed.
+    pub fn now<'a>(
+        &'a self,
+        player: Entity,
+        items: &'a ItemSystem<'_, '_>,
+    ) -> Option<PlayerNow<'a>> {
+        let (entity, session, (at, ..), mode, (gauges, statuses), _) =
+            self.bodies.get(player).ok()?;
+        let (slot, input) = self.asked.get(player).ok()?;
+        let parts = (
+            entity,
+            session,
+            at,
+            slot,
+            input,
+            Some(gauges),
+            Some(statuses),
+            mode,
+        );
+        Some(PlayerNow::of(parts, items.inventory_of(player)?))
     }
 
     /// The box of each player that harm may find, with who it is: those whose mode spares them are not there. Whoever

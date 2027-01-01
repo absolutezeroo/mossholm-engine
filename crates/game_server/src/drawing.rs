@@ -10,7 +10,10 @@
 //! or uses a block, or when its stack is no longer in the hand or is worn out. Once its client has let go, what it takes
 //! in hand next ends nothing: that message comes ahead of the ticks. One asked before the last was answered takes its
 //! place, a use let go of before it was seen to begin included. An item with a `cooldown` starts it as it is let go.
-//! What only `throws` is let go as it begins, with all its power. Its tests are those of `flights`.
+//! What only `throws` is let go as it begins, with all its power. The mods' scripts are asked before it begins and before it
+//! leaves ([`asked`]). Its tests are those of `flights`.
+
+mod asked;
 
 use bevy::prelude::*;
 use game_content::items::Drawn;
@@ -19,6 +22,8 @@ use game_protocol::ItemId;
 use game_sim::{Items, PlayModes, PlayerMode, TICK_HZ, Tick, blow_ticks};
 use game_voxel::ItemTypeId;
 use lightyear::prelude::ControlledBy;
+
+pub(crate) use asked::{AsksToDraw, DrawJudge, Handles, Handling, LetsDraw};
 
 use crate::consuming::Consumes;
 use crate::edit::EditLimits;
@@ -167,6 +172,7 @@ pub(crate) fn draw(
     kinds: Option<Res<'_, Items>>,
     (limits, modes): (Res<'_, EditLimits>, PlayModes<'_>),
     mut items: ItemSystem<'_, '_>,
+    mut asks: AsksToDraw<'_, '_>,
     mut releases: ResMut<'_, Releases>,
     (server, rights): (Option<Res<'_, ServerRights>>, Query<'_, '_, &Rights>),
     mut players: Query<'_, '_, Drawer, Without<Placing>>,
@@ -265,6 +271,12 @@ pub(crate) fn draw(
                         }
                         Ok((stack, early))
                     })();
+                    // Last: what the server refuses by itself is asked of nobody.
+                    let began = began.and_then(|began| {
+                        let lets = item.drawn.is_none()
+                            || asks.lets(&items, player, (item.name.as_str(), Handles::Draws));
+                        lets.then_some(began).ok_or("a script refuses it")
+                    });
                     let (stack, early) = match began {
                         Ok(began) => began,
                         Err(reason) => {

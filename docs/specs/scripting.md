@@ -885,6 +885,28 @@ The rules of "Refusing an action" hold here too. Cases, each settled:
 - **No loop**: no command puts anything on.
 - **The number of a slot** may change with the packs: a script keeps the `place`, never the `slot`.
 
+### Refusing what a player draws and throws, and whom it strikes
+
+Written 2027-01-01, neither compiled nor tested; API 0.35.0 (hole MS-27 of `docs/MODDING_SURFACE.md`). `items.on_drawing` and
+`items.on_releasing` with `items.refuse(why)`, `projectiles.on_striking` with `projectiles.refuse(why)`
+(`content/examples_hands/scripts/truce.luau`). The rules of "Refusing an action" hold here too. Cases, each settled:
+
+- **Refused as it begins**: the arm does not go up. **Refused as it is let go of**: nothing leaves, nothing is taken nor worn,
+  no cooldown starts, `items.on_released` is not heard, and the draw is over.
+- **Asked last**: once the server has nothing against it, so never of a bow without an arrow. What is thrown without being
+  drawn is asked about as it leaves alone.
+- **Several at once** (an improvement that throws more): asked once. Whom each of them comes to is asked about apart.
+- **Refused to strike**: it goes through them and on, as if they were not there: nothing is taken, `projectiles.on_met` is not
+  heard of them, and they do not count among those it may go through. It is not asked about them again.
+- **Where nothing harms, in an area, in a mode without harm**: one whose mode spares them is not met at all, nor any player where players do not harm one another; the others are,
+  and it is asked, as it would stop there.
+- **Around where it ends**: not asked of each. `creatures.on_harming` is, for what is a player's.
+- **What a script reads**: who threw and who is struck, as they are then, and no other player; nobody for one who left or
+  died. So does `creatures.on_harming` of a flight, which read the players of an older frame before.
+- **Cost**: whom flights come to has its own steps and commands a tick. Past them nobody is struck unasked: what flies goes
+  on, and is asked about again at the next tick if it is still in them.
+- **Launched by a script**: asked about as any other, its own script included.
+
 ### Refusing an action
 
 Written 2026-12-26, not yet built or tested.

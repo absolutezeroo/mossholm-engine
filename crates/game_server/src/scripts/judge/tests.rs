@@ -38,6 +38,7 @@ fn a_script_reads_the_creature_it_is_asked_about() {
         id: sheep,
         item: None,
         harm: Some("ns:blow"),
+        players: None,
     };
     // One that fails to read refuses: both answers are looked at.
     let other = Touching {
@@ -339,4 +340,130 @@ fn a_script_changes_what_a_creature_leaves_and_adds_what_carries_data() {
     let mut drawn = Drawn::from([(item(lost), 2)]);
     let carrying = judge.change_left(&mut world, &mut creatures, &leaving, &mut drawn);
     assert_eq!((drawn.get(&item(lost)), carrying.len()), (Some(&1), 0));
+}
+
+/// Asked of no request of the frame, a script reads the players it is about as they are then, and no other: those of the
+/// frame are there again after. Long after a throw, it is so for the harm of a creature too.
+#[test]
+fn a_script_reads_who_draws_throws_and_is_struck_as_they_are() {
+    let there = shipped();
+    let items = game_content::test_support::shipped().items;
+    let (_, flying) = (items.iter())
+        .find(|(_, item)| item.projectile.is_some())
+        .expect("an item that flies");
+    let projectile = flying.projectile.expect("just found");
+    let (name, _) = items.flights().get(projectile).expect("its file");
+    let item = "mossholm_survival:amber_lamp";
+    let mut world = field();
+    let mut creatures = Creatures::default();
+    let sheep = there.put(&mut creatures, &world, "sheep", 0, 0);
+    let limits = ScriptSettings::default().limits;
+    let guest = Guest::compile().expect("the guest compiles");
+    let mut host = ScriptHost::new(&guest, limits, &[]).expect("a runtime");
+    let source = format!(
+        r#"local function reads(player, all)
+            assert(#players.all() == all and items.count(player, "{item}") == 5)
+        end
+        items.on_drawing(function(e)
+            reads(e.player, 1)
+            if e.item == "ns:locked" then items.refuse() end
+        end)
+        items.on_releasing(function(e)
+            reads(e.player, 1)
+            assert(e.throws == "ns:dart" and e.from_slot == 3)
+            if e.power == 9 then items.refuse() end
+        end)
+        projectiles.on_striking(function(e)
+            reads(e.by, 2)
+            assert(e.projectile == "{name}" and e.at.y == 1)
+            if e.creature then
+                assert(creatures.get(e.creature).kind)
+                projectiles.refuse()
+            end
+        end)
+        creatures.on_harming(function(e)
+            reads(e.player, 1)
+            if e.harm == "ns:blow" then creatures.refuse() end
+        end)"#
+    );
+    host.load("ns:test", &source).expect("it loads");
+    let view = Judged::default();
+    let who = game_protocol::PlayerId::FIRST;
+    let other = who.next().expect("a second");
+    {
+        let mut view = view.0.lock().expect("not poisoned");
+        view.blocks = Some(Arc::new(there.blocks.clone()));
+        view.creature_kinds = Arc::new(there.kinds.clone());
+        view.items = Arc::new(Items(items.clone()));
+        for player in 1..=3 {
+            view.players.insert(player, seen(holding(item, 1)));
+        }
+    }
+    let mut judge = ScriptJudge {
+        host: Arc::new(Mutex::new(host)),
+        view,
+    };
+    let now = holding(item, 5);
+    let is = |player| PlayerNow {
+        entity: Entity::PLACEHOLDER,
+        player,
+        at: SimPos::default(),
+        slot: Some(0),
+        input: None,
+        gauges: None,
+        statuses: None,
+        mode: None,
+        inventory: &now,
+    };
+    let throws = |power| Handles::LetsGo {
+        power,
+        throws: Some("ns:dart"),
+        from: Some(2),
+    };
+    // One that fails to read refuses: both answers are looked at.
+    for (item, does, lets) in [
+        ("ns:item", Handles::Draws, true),
+        ("ns:locked", Handles::Draws, false),
+        ("ns:item", throws(8), true),
+        ("ns:item", throws(9), false),
+    ] {
+        let handling = Handling {
+            who: is(who),
+            item,
+            does,
+        };
+        assert_eq!(judge.lets_draw(&mut world, &handling), lets, "{does:?}");
+    }
+    let players = [is(who), is(other)];
+    for (body, expected) in [
+        (MeetsBody::Player(other), Answer::Lets),
+        (MeetsBody::Creature(sheep), Answer::Refuses),
+    ] {
+        let meeting = Meeting {
+            projectile,
+            item: None,
+            by: Some(who),
+            at: BlockPos::new(0, 1, 0),
+            body,
+            players: &players,
+        };
+        let answer = judge.lets_strike(&mut world, &mut creatures, &meeting);
+        assert_eq!(answer, expected, "{body:?}");
+    }
+    let harmed = Touching {
+        player: who,
+        id: sheep,
+        item: None,
+        harm: Some("ns:blow"),
+        players: Some(&players[..1]),
+    };
+    assert!(!judge.lets_touch(&mut world, &mut creatures, &harmed));
+    let other = Touching {
+        harm: Some("ns:other"),
+        ..harmed
+    };
+    assert!(judge.lets_touch(&mut world, &mut creatures, &other));
+    assert!(creatures.seen(sheep, &there.kinds).is_some(), "given back");
+    let view = judge.view.0.lock().expect("not poisoned");
+    assert_eq!(view.players.len(), 3, "all the players are there again");
 }

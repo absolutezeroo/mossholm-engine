@@ -1,9 +1,9 @@
 //! The scripts as judges of what players do (ADR 0050): their edits (`blocks.on_breaking`, `on_placing`,
-//! `on_using`), what they move, wear, make, throw and pick up, and what they do to creatures (`creatures.on_using`,
-//! `on_harming`); and as those who change what blocks and creatures give (`items.on_block_gives`, `on_creature_gives`).
-//! Asked before it is made. What a script reads of the players then is what [`look`] copied before the frame's requests
-//! were applied; of one that walks over a stack or killed a creature, which no request has looked at, what it is as it
-//! does.
+//! `on_using`), what they move, wear, make, draw, throw and pick up, what they do to creatures (`creatures.on_using`,
+//! `on_harming`) and whom what they threw strikes (`projectiles.on_striking`); and as those who change what blocks and
+//! creatures give (`items.on_block_gives`, `on_creature_gives`). Asked before it is made. What a script reads of the
+//! players then is what [`look`] copied before the frame's requests were applied; of one that walks over a stack, lets go
+//! of what it drew, threw what strikes or killed a creature, which no request has looked at, what it is as it does.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -17,8 +17,9 @@ use game_script::{
     Asked, BlocksBreakingEvent, BlocksPlacingEvent, BlocksUsingEvent, Command,
     ContainersPuttingEvent, ContainersTakingEvent, CreaturesHarmingEvent, CreaturesUsingEvent,
     Event, GroundPickingUpEvent, GroundThrowingEvent, Hook, ItemsBlockGivesEvent,
-    ItemsCraftingEvent, ItemsCreatureGivesEvent, ItemsGiveMoreCommand, ItemsTakingOffEvent,
-    ItemsWearingEvent, PlayersTellCommand, Pos, ScriptHost, Stack,
+    ItemsCraftingEvent, ItemsCreatureGivesEvent, ItemsDrawingEvent, ItemsGiveMoreCommand,
+    ItemsReleasingEvent, ItemsTakingOffEvent, ItemsWearingEvent, PlayersTellCommand, Pos,
+    ProjectilesStrikingEvent, ScriptHost, Stack,
 };
 use game_sim::{
     Blocks, GaugeNames, Gauges, Items, PlayModes, PlayerInput, PlayerMode, Recipes, SimPos, Skies,
@@ -35,7 +36,9 @@ use super::{ScriptSettings, Scripts};
 use crate::creatures::{
     ChangesLeft, Creatures, Kinds, Leaving, LetsTouch, TouchesCreature, Touching,
 };
+use crate::drawing::{Handles, Handling, LetsDraw};
 use crate::edit::{Ask, Doing, HeldEdits, Judge, Moving};
+use crate::flights::{LetsStrike, Meeting, MeetsBody};
 use crate::gauges::{GaugeRules, PlayerGauges};
 use crate::inventory::{
     Answer, Carrying, ChangesGives, Crafting, Giving, GroundView, Inventory, InventoryLimits,
@@ -63,6 +66,16 @@ const MOVES: [Hook; 2] = [Hook::ContainersPutting, Hook::ContainersTaking];
 const WEARS: [Hook; 2] = [Hook::ItemsWearing, Hook::ItemsTakingOff];
 /// The hooks asked before an action on slots makes a recipe or throws something.
 const HANDLES: [Hook; 2] = [Hook::ItemsCrafting, Hook::GroundThrowing];
+/// The hooks asked of what no request of the frame said: the players are read as they are by then, the rest as it was
+/// looked at in the frame.
+const BY_THEMSELVES: [Hook; 6] = [
+    Hook::GroundPickingUp,
+    Hook::GroundThrowing,
+    Hook::ItemsDrawing,
+    Hook::ItemsReleasing,
+    Hook::ProjectilesStriking,
+    Hook::CreaturesHarming,
+];
 
 /// What scripts see of the world beside its cells while an edit is decided.
 #[derive(Default)]
@@ -245,7 +258,99 @@ impl LetsTouch for ScriptJudge {
             creatures: Some(creatures),
             ..Beside::of(world)
         };
-        ask_scripts(&mut host, &mut view, beside, (player, true), &event)
+        let Some(players) = touching.players else {
+            return ask_scripts(&mut host, &mut view, beside, (player, true), &event);
+        };
+        let others = view.only(players);
+        let lets = ask_scripts(&mut host, &mut view, beside, (player, true), &event);
+        view.players = others;
+        lets
+    }
+}
+
+impl LetsDraw for ScriptJudge {
+    fn lets_draw(&mut self, world: &mut VoxelWorld, handling: &Handling<'_>) -> bool {
+        let mut host = self.host.lock().unwrap_or_else(PoisonError::into_inner);
+        let hook = match handling.does {
+            Handles::Draws => Hook::ItemsDrawing,
+            Handles::LetsGo { .. } => Hook::ItemsReleasing,
+        };
+        if !host.decides(hook) {
+            return true;
+        }
+        let mut view = self.view.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let (player, item) = (handling.who.player.get(), handling.item.to_owned());
+        let event = match handling.does {
+            Handles::Draws => Event::ItemsDrawing(ItemsDrawingEvent { player, item }),
+            Handles::LetsGo {
+                power,
+                throws,
+                from,
+            } => Event::ItemsReleasing(ItemsReleasingEvent {
+                player,
+                item,
+                power: power.into(),
+                throws: throws.map(str::to_owned),
+                // Scripts count slots from 1, as their lists.
+                from_slot: from.map(|from| u32::from(from) + 1),
+            }),
+        };
+        // Answered as the ticks go: no request of this frame had the players looked at for it.
+        let others = view.only(&[handling.who]);
+        let beside = Beside::of(world);
+        let lets = ask_scripts(&mut host, &mut view, beside, (player, true), &event);
+        view.players = others;
+        lets
+    }
+}
+
+impl LetsStrike for ScriptJudge {
+    fn decides_strikes(&self) -> bool {
+        let host = self.host.lock().unwrap_or_else(PoisonError::into_inner);
+        host.decides(Hook::ProjectilesStriking)
+    }
+
+    fn lets_strike(
+        &mut self,
+        world: &mut VoxelWorld,
+        creatures: &mut Creatures,
+        meeting: &Meeting<'_>,
+    ) -> Answer {
+        let mut host = self.host.lock().unwrap_or_else(PoisonError::into_inner);
+        if !host.decides(Hook::ProjectilesStriking) {
+            return Answer::Lets;
+        }
+        let mut view = self.view.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let flights = view.items.flights();
+        // One that no pack knows any more flies no further: nothing of it is asked.
+        let Some(projectile) = flights
+            .get(meeting.projectile)
+            .map(|(name, _)| name.to_owned())
+        else {
+            return Answer::Lets;
+        };
+        let (player, creature) = match meeting.body {
+            MeetsBody::Player(player) => (Some(player.get()), None),
+            MeetsBody::Creature(id) => (None, Some(id.0)),
+        };
+        let by = meeting.by.map(game_protocol::PlayerId::get);
+        let event = Event::ProjectilesStriking(ProjectilesStrikingEvent {
+            projectile,
+            item: meeting.item.and_then(|item| view.item_name(item)),
+            by,
+            at: script_pos(meeting.at),
+            player,
+            creature,
+        });
+        let others = view.only(meeting.players);
+        let beside = Beside {
+            creatures: Some(creatures),
+            ..Beside::of(world)
+        };
+        let told = (by.unwrap_or_default(), by.is_some());
+        let answer = answer_of(&mut host, &mut view, beside, told, &event);
+        view.players = others;
+        answer
     }
 }
 
@@ -336,7 +441,7 @@ impl LetsHandle for ScriptJudge {
             return answer_of(&mut host, &mut view, beside, told, &event);
         };
         // No request of this player had the players looked at in this frame.
-        let others = view.alone(who);
+        let others = view.only(&[*who]);
         let answer = answer_of(&mut host, &mut view, beside, told, &event);
         view.players = others;
         answer
@@ -367,7 +472,7 @@ impl LetsHandle for ScriptJudge {
             count: what.count,
         });
         // No request of this player had the others looked at: they may be as they were long ago.
-        let others = view.alone(&picking.who);
+        let others = view.only(&[picking.who]);
         let beside = Beside {
             ground: Some(ground),
             ..Beside::of(world)
@@ -388,13 +493,12 @@ impl View {
         }
     }
 
-    /// The only player to be read is `who`, as it is now. Those there were, to be put back.
-    fn alone(&mut self, who: &PlayerNow<'_>) -> BTreeMap<u32, Seen> {
-        let seen = self.seen_now(who);
-        std::mem::replace(
-            &mut self.players,
-            BTreeMap::from([(who.player.get(), seen)]),
-        )
+    /// The only players to be read are `who`, as they are now. Those there were, to be put back.
+    fn only(&mut self, who: &[PlayerNow<'_>]) -> BTreeMap<u32, Seen> {
+        let seen = (who.iter())
+            .map(|who| (who.player.get(), self.seen_now(who)))
+            .collect();
+        std::mem::replace(&mut self.players, seen)
     }
 
     /// A player as it is now. No screen is told to be open: it is not looked at.
@@ -702,7 +806,8 @@ fn answer_of(
 
 /// Copies what a judge's scripts may read of the players, when this frame has an edit to
 /// decide and a script that decides. What blocks and creatures give is asked later in the frame, of blocks that no player
-/// touched too, what is picked up as the stacks move, and what a grid throws as it closes: what is read beside the players is there for them each frame.
+/// touched too, what is picked up as the stacks move, what is thrown as the ticks go, and whom it strikes long after: what
+/// is read beside the players is there for them each frame.
 pub(super) fn look(
     scripts: Res<'_, Scripts>,
     judged: Res<'_, Judged>,
@@ -766,15 +871,14 @@ pub(super) fn look(
     let decided = |hooks: &[Hook]| hooks.iter().any(|&hook| host.decides(hook));
     let gives = host.hears(Hook::ItemsBlockGives);
     let left = host.hears(Hook::ItemsCreatureGives);
-    // A grid that closes throws in a frame where nobody asked anything.
-    let lies = decided(&[Hook::GroundPickingUp, Hook::GroundThrowing]);
+    let alone = decided(&BY_THEMSELVES);
     let asked = edits && (gives || decided(&EDITS))
         || moves && decided(&MOVES)
         || wears && decided(&WEARS)
         || moves && decided(&HANDLES)
         || touched && decided(&[Hook::CreaturesUsing])
         || struck && decided(&[Hook::CreaturesHarming]);
-    if !(asked || gives || left || lies) {
+    if !(asked || gives || left || alone) {
         return;
     }
     let mut view = judged.0.lock().unwrap_or_else(PoisonError::into_inner);
