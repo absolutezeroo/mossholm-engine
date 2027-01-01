@@ -93,10 +93,10 @@ fn a_file_without_features_has_none_and_the_shipped_section_loads() {
     let plain = load_worldgen(&bare, &registry()).unwrap();
     assert_eq!(plain.features, FeatureSettings::default());
     // The shipped file loads with its oaks and their library: twelve kinds of trees, five corals
-    // in branches and in mounds, and the icebergs; and what is strewn over its seas and its land.
+    // in branches and in mounds, the icebergs and two boulders; and what is strewn over its seas and its land.
     let shipped = load_worldgen(SHIPPED_WORLDGEN, &registry()).unwrap();
-    assert_eq!(shipped.features.kinds.len(), 23);
-    assert_eq!(shipped.features.scatters.len(), 19);
+    assert_eq!(shipped.features.kinds.len(), 25);
+    assert_eq!(shipped.features.scatters.len(), 20);
     assert!(
         shipped.features.programs["mossholm_survival:oak"]
             .iter()

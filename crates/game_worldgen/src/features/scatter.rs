@@ -134,7 +134,10 @@ impl Scatters {
                     settings
                         .iter()
                         .enumerate()
-                        .filter(|(_, scatter)| scatter.biomes.iter().any(|name| biome.is_named(name)))
+                        .filter(|(_, scatter)| {
+                            let mut names = scatter.biomes.iter();
+                            names.any(|name| biome.is_named(name))
+                        })
                         .filter(|(_, scatter)| (scatter.on == ScatterBase::Ground) == ground)
                         .filter(|(_, scatter)| sea || scatter.depth.is_none())
                         // At most 64 (validated).
