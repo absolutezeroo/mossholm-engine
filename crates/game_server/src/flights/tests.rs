@@ -378,9 +378,14 @@ fn one_drawn_takes_one_and_a_use_and_strikes_who_it_meets() {
 #[test]
 fn half_drawn_takes_half_and_hardly_drawn_nothing() {
     let mut game = Game::new(&[FAR], &dart(""));
+    // None let through for a start that was answered late: it would do the least it may.
+    let mut limits = game.app.world_mut().resource_mut::<EditLimits>();
+    limits.mining_tolerance_ticks = 0;
     game.begin(BOW);
     game.let_go();
     assert_eq!((game.has(), game.flying()), ((10, 0), 0));
+    // A start that comes too soon after the last one waits.
+    game.ticks(6);
     // From the 3rd tick to the 15th, the 9th is half of the way.
     game.shoot(9);
     game.ticks(8);

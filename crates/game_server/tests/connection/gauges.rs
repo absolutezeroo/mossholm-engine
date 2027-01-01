@@ -159,6 +159,7 @@ fn a_status_slows_its_player_on_both_sides_until_it_is_over() {
     loaded.rules.fluids.clear();
     loaded.rules.consumed = Default::default();
     loaded.rules.responds = Default::default();
+    loaded.rules.held = Default::default();
     loaded.gauges = Default::default();
     let statuses = game_content::pack_rules::load_statuses(&[statuses], &loaded, &harms).unwrap();
     game_server::insert_content_rules(

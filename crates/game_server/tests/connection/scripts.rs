@@ -1498,6 +1498,7 @@ fn what_a_script_asks_of_a_body_is_done_or_refused_with_why() {
     shipped.rules.fluids.clear();
     shipped.rules.consumed = Default::default();
     shipped.rules.responds = Default::default();
+    shipped.rules.held = Default::default();
     shipped.gauges = Default::default();
     let none = game_content::harms::PackHarms::default();
     let statuses = game_content::pack_rules::load_statuses(&[statuses], &shipped, &none).unwrap();

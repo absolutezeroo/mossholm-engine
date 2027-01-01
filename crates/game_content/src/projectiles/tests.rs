@@ -7,7 +7,7 @@ use crate::items::Drawn;
 use crate::pack_rules::{PackRules, settle};
 use crate::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST};
 
-const MANIFEST: &str = r#"(id: "mymod", name: "m", version: "0.1.0", api_version: 1, depends: [(id: "mossholm", version: "^0.1")])"#;
+const MANIFEST: &str = r#"(id: "mymod", version: "0.1.0", api_version: 1, depends: [(id: "mossholm", version: "^0.1")])"#;
 const LIFE: (&str, &str) = ("life.ron", "(max: 20)");
 const DART: &str = r##"(
     gravity: 80, size: 0.25, lasts_s: 5, through: ["#mymod:thin"],
@@ -48,9 +48,9 @@ fn load(projectiles: Files<'_>, items: Files<'_>) -> Result<LoadedPacks, crate::
         manifest: MANIFEST,
         block_files: &[
             ("floor.ron", "(color: (1, 1, 1))"),
-            ("reed.ron", "(color: (1, 1, 1))"),
+            ("reed.ron", r#"(color: (1, 1, 1), tags: ["mymod:thin"])"#),
         ],
-        tag_files: &[("thin.ron", r#"(blocks: ["mymod:reed"])"#)],
+        tag_files: &[("thin.ron", "()")],
         item_files: items,
         projectile_files: projectiles,
         gauge_files: &[LIFE],

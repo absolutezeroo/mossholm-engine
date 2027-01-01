@@ -210,6 +210,7 @@ fn a_fluid_gives_a_status_of_a_second_at_least() {
     // Those name other statuses.
     loaded.rules.consumed = Default::default();
     loaded.rules.responds = Default::default();
+    loaded.rules.held = Default::default();
     loaded.gauges = Default::default();
     let manifest = parse_manifest(GAME_MANIFEST).unwrap();
     let load = |burning: Option<&str>| {

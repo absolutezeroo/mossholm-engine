@@ -500,11 +500,12 @@ fn the_typed_encoding_is_postcards() {
     let expected = [
         vec![CONTENT_HASH_VERSION],
         postcard::to_stdvec(&ContentPreimage::of(&lamp)).unwrap(),
-        // No item type (ADR 0023), a bare hand that strikes nobody (ADR 0101), no body nor one players have (ADR 0055), no screen (ADR
+        // No item type (ADR 0023), a bare hand that strikes nobody (ADR 0101), nothing that flies (ADR 0106), no body nor
+        // one players have (ADR 0055), no screen (ADR
         // 0071), no sky nor one worlds have (ADR 0080), no gauge
         // (ADR 0086), no kind of place nor recipe (ADR 0092), no block worked (ADR 0041), no
         // fluid poured (ADR 0047), no mode nor one that worlds propose (ADR 0099).
-        vec![0; 14],
+        vec![0; 15],
     ]
     .concat();
     assert_eq!(preimage_of(&lamp), expected);
