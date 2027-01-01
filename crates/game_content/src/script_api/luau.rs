@@ -28,6 +28,7 @@ pub(super) const fn kind(of: Kind) -> &'static str {
         Kind::Stack => "Stack",
         Kind::InnerStack => "InnerStack",
         Kind::WornStack => "WornStack",
+        Kind::Improvement => "Improvement",
         Kind::LabelLine => "LabelLine",
         Kind::Recipe => "Recipe",
         Kind::GroundStack => "GroundStack",
@@ -120,11 +121,14 @@ pub(super) fn write() -> String {
          export type InnerStack = { slot: number, item: ItemName, count: number, wear: number }\n\
          --- What is worn: `place` is the slot of `player/worn_slots/`, `slot` the one of the inventory.\n\
          export type WornStack = { place: string, slot: number, item: ItemName, wear: number }\n\
+         --- What a stack is improved by: `name` is a file of `rules/improvements/`, `pack:name`.\n\
+         export type Improvement = { name: string, level: number }\n\
          --- A tooltip's line: a text or a language key, or one with what stands in it.\n\
          export type LabelLine = string | { string | number }\n\
-         --- What a recipe takes: any of `items`; `wears` uses of a tool, 0 for none.\n\
+         --- What a recipe takes: any of `items`; `wears` uses of a tool, 0 for none; `improves` what it is improved by on \
+         the way, to `level`, or by one more level for none.\n\
          export type Ingredient = { items: { ItemName }, count: number, wears: number, \
-         leaves: ItemName?, keeps_data: boolean }\n\
+         leaves: ItemName?, keeps_data: boolean, improves: string?, level: number? }\n\
          --- What a recipe gives, `chance` times out of 1000.\n\
          export type Given = { item: ItemName, count: number, chance: number }\n\
          export type Recipe = { name: string, at: { string }, takes: { Ingredient }, \

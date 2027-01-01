@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use bevy::prelude::*;
+use game_content::improvements::PackImprovements;
 use game_content::items::{ConsumedItems, HeldItems};
 use game_content::statuses::PackStatuses;
 use game_protocol::{ContentName, PlayerId};
@@ -74,6 +75,13 @@ impl BodyRules {
     #[must_use]
     pub fn with_held(mut self, packs: &HeldItems) -> Self {
         self.given = GivenKinds::new(packs, &self.statuses);
+        self
+    }
+
+    /// These, with what the improvements of stacks give: after what the items do.
+    #[must_use]
+    pub fn with_improvements(mut self, packs: &PackImprovements) -> Self {
+        self.given = self.given.and_improvements(packs, &self.statuses);
         self
     }
 

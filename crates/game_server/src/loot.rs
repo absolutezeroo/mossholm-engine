@@ -53,6 +53,8 @@ struct Entry {
     weight: u16,
     when: Option<When>,
     last: bool,
+    /// What the tool carries has it give more.
+    improved: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -114,6 +116,9 @@ impl Places {
     }
 }
 
+/// All there is, in thousandths of a percent: what [`Asked::more`] is counted in.
+pub(crate) const WHOLE: u32 = 100_000;
+
 /// A block that goes, as its list is asked.
 pub(crate) struct Asked<'a> {
     pub registry: &'a BlockRegistry,
@@ -121,6 +126,8 @@ pub(crate) struct Asked<'a> {
     pub way: Way,
     /// What the player who broke it holds.
     pub tool: Option<ItemTypeId>,
+    /// How much more the entries that say so give, for what that tool carries, in thousandths of a percent.
+    pub more: u32,
     /// The biomes of its place: worked out when an entry asks.
     pub biomes: &'a dyn Fn() -> BlockBiomes,
 }
@@ -260,6 +267,7 @@ impl LootRules {
                 weight: 0,
                 when: entry.when.as_ref().map(|when| names.when(when)),
                 last: entry.last,
+                improved: entry.improved,
             });
         }
         list
@@ -275,6 +283,7 @@ impl LootRules {
             weight: choice.weight,
             when: choice.when.as_ref().map(|when| names.when(when)),
             last: false,
+            improved: false,
         })
     }
 
@@ -385,6 +394,13 @@ impl LootRules {
             more => Some(draw(more + 1)),
         };
         let count = u32::from(entry.least).saturating_add(more.unwrap_or(0));
+        let count = match entry.what {
+            // Never the block's own item, whatever names it: it would be made by placing it.
+            What::Item(item) if entry.improved && self.itself.get(&block) != Some(&item) => {
+                with_more(count, asked.more, draw)
+            }
+            _ => count,
+        };
         tell(at.came(Came::Gave {
             chance,
             more,
@@ -456,6 +472,18 @@ impl LootRules {
         let placed = placements_in(asked.registry, asked.block);
         add(drawn, self.itself.get(&block), count.saturating_mul(placed));
     }
+}
+
+/// `count`, and `more` thousandths of a percent of it: what is under one comes that often.
+fn with_more(count: u32, more: u32, draw: &mut impl FnMut(u32) -> u32) -> u32 {
+    if more == 0 || count == 0 {
+        return count;
+    }
+    let added = u64::from(count) * u64::from(more);
+    let (whole, rest) = (added / u64::from(WHOLE), added % u64::from(WHOLE));
+    let one = rest > 0 && u64::from(draw(WHOLE)) < rest;
+    let added = u32::try_from(whole + u64::from(one)).unwrap_or(u32::MAX);
+    count.saturating_add(added)
 }
 
 fn add(drawn: &mut Drawn, item: Option<&ItemTypeId>, count: u32) {

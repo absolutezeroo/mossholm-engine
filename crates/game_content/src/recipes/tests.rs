@@ -192,6 +192,7 @@ pub(crate) fn sample(items: &ItemRegistry) -> RecipeTable {
         leaves: None,
         keeps_data: false,
         mends: 0,
+        improves: None,
     };
     let kind = |name: &str, icon| RecipeKind {
         name: name.to_owned(),

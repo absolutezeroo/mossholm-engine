@@ -119,6 +119,22 @@ pub struct IngredientFile {
     /// that `keeps_data` and has a `durability`; it is then taken only once worn.
     #[serde(default)]
     pub mends: u16,
+    /// The improvement put on what is given, with all that is kept of it: `(with: "mymod:keen")` for one level more
+    /// than it has, `(with: "mymod:keen", level: 2)` for that level where it has less. For one that `keeps_data`. What
+    /// it cannot be on, or not that high, or not beside what is there, is not made.
+    #[serde(default)]
+    pub improves: Option<ImprovesFile>,
+}
+
+/// What a recipe improves, and how high.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImprovesFile {
+    /// The improvement, `pack:name`, a file of `rules/improvements/`.
+    pub with: String,
+    /// The level it comes to; without this, one more than it has.
+    #[serde(default)]
+    pub level: Option<u8>,
 }
 
 /// One stack a recipe gives.
@@ -207,6 +223,8 @@ pub struct Ingredient {
     pub keeps_data: bool,
     /// How many of its uses are given back to the wear it hands on, in a hundred; 0 when it mends nothing.
     pub mends: u16,
+    /// The improvement put on what it hands on, and the level it comes to; `None` there for one more than it has.
+    pub improves: Option<(u16, Option<u8>)>,
 }
 
 impl Ingredient {
@@ -451,6 +469,20 @@ fn problem(recipe: &Recipe, kinds: usize, items: &ItemRegistry) -> Option<&'stat
         if !alone || !given_one || one.count != 1 || one.wears > 0 {
             return Some("`keeps_data` is for one item, taken whole, when one item is given first");
         }
+    }
+    let mut improving =
+        (recipe.ingredients.iter()).filter_map(|one| Some((one.keeps_data, one.improves?)));
+    if improving.any(|(keeps, (number, level))| {
+        let on = recipe.gives.first().map(|&(item, _)| item);
+        (items.improvements().get(number)).is_none_or(|one| {
+            !keeps
+                || level.is_some_and(|level| !(1..=one.levels).contains(&level))
+                || on.is_none_or(|item| one.on.binary_search(&item).is_err())
+        })
+    }) {
+        return Some(
+            "`improves` is for one that `keeps_data`, by a level there is, when the first item given may have it",
+        );
     }
     let shape = recipe.shape.as_ref();
     if shape.is_some_and(|shape| !shape.is_valid(recipe.ingredients.len())) {

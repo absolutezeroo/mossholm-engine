@@ -478,7 +478,11 @@ fn blows_are_drawn(hands: HandsChange) {
     let lands = |number: usize| hands.striking(blow_ticks(strikes.blows[number].lands_ms));
     assert_ne!(lands(0), lands(2), "or this proves nothing");
     let mut player = OtherPlayer::default();
-    player.hands.hear(90, PlayerHand { item: Some(sword) });
+    let hand = PlayerHand {
+        item: Some(sword),
+        improved: false,
+    };
+    player.hands.hear(90, hand);
     player.statuses.hear(90, statuses.unwrap());
     let struck = |struck| PlayerAction {
         struck,

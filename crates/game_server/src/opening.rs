@@ -14,7 +14,10 @@ mod scatter;
 mod scene;
 mod spawn_repair;
 
-pub use check::{MixedCell, PendingRemoval, WorldCheck, WorldCheckError, check_world};
+pub use check::{
+    ItemOverflow, MixedCell, Overflow, PendingRemoval, StackCheck, WorldCheck, WorldCheckError,
+    check_stacks, check_world,
+};
 pub use database::{
     ContentChange, DatabaseReport, LoadedWorld, OpenedStore, WorldCloser, WorldDatabaseError,
     WorldRules, open_world_database,

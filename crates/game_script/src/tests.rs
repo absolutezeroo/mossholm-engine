@@ -148,6 +148,8 @@ impl ScriptWorld for Flat {
                 wears: 0,
                 leaves: Some("ns:left".to_owned()),
                 keeps_data: false,
+                improves: Some("ns:keen".to_owned()),
+                level: Some(3),
             }],
             gives: vec![crate::Given {
                 item: "ns:thing".to_owned(),
@@ -277,6 +279,18 @@ impl ScriptWorld for Flat {
             wear: 0,
         });
         held.into_iter().collect()
+    }
+
+    fn improvements(&self, player: u32, slot: u32) -> Vec<Improvement> {
+        let keen = (player == 7 && slot == 3).then(|| Improvement {
+            name: "ns:keen".to_owned(),
+            level: 2,
+        });
+        keen.into_iter().collect()
+    }
+
+    fn container_improvements(&self, at: (i32, i32, i32), slot: u32) -> Vec<Improvement> {
+        self.improvements(if at == (1, 2, 3) { 7 } else { 0 }, slot)
     }
 
     fn container_inside(&self, at: (i32, i32, i32), slot: u32) -> Vec<InnerStack> {
@@ -2011,6 +2025,7 @@ fn a_script_reads_recipes_and_asks_them_made() {
             local taken, given = recipe.takes[1], recipe.gives[1]
             print(recipe.name, recipe.at[1], recipe.group)
             print(#taken.items, taken.count, taken.wears, taken.leaves, taken.keeps_data)
+            print(taken.improves, taken.level)
             print(given.item, given.count, given.chance)
             print(recipes.get("ns:none"), recipes.giving("ns:thing")[1], #recipes.taking("ns:thing"),
                 #recipes.at("ns:place", "ns:made"))
@@ -2026,6 +2041,7 @@ fn a_script_reads_recipes_and_asks_them_made() {
         [
             "ns:made\tns:place\tnil",
             "2\t2\t0\tns:left\tfalse",
+            "ns:keen\t3",
             "ns:thing\t4\t1000",
             "nil\tns:made\t0\t0",
         ]
@@ -3238,6 +3254,73 @@ fn a_slot_that_is_not_there_is_asked_as_any_other() {
     assert_eq!(tick.failures, []);
     let asked: Vec<&Command> = tick.commands.iter().map(|asked| &asked.command).collect();
     assert!(matches!(asked[..], [Command::ItemsSetData(set)] if set.slot == 0));
+}
+
+#[test]
+fn a_script_reads_what_improves_a_stack_and_asks_for_more() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function(event)
+            local at = { x = 1, y = 2, z = 3 }
+            local has = items.improvements(event.player, 3)
+            assert(#has == 1 and has[1].name == "ns:keen" and has[1].level == 2)
+            assert(not pcall(function() has[1].level = 9 end))
+            assert(#items.improvements(event.player, 1) == 0)
+            assert(#containers.improvements(at, 3) == 1)
+            items.improve(event.player, 3, "ns:keen")
+            items.improve(event.player, 3, "ns:keen", 0)
+            containers.improve(at, 2, "ns:tough", 4)
+        end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let asked: Vec<&Command> = tick.commands.iter().map(|asked| &asked.command).collect();
+    assert_eq!(asked.len(), 3, "{asked:?}");
+    assert!(
+        matches!(asked[0], Command::ItemsImprove(one) if one.player == 7 && one.slot == 3 && one.name == "ns:keen" && one.level.is_none())
+    );
+    assert!(matches!(asked[1], Command::ItemsImprove(one) if one.level == Some(0)));
+    assert!(
+        matches!(asked[2], Command::ContainersImprove(one) if one.slot == 2 && one.level == Some(4))
+    );
+    for source in [
+        "items.improve(event.player, 3)",
+        "items.improve(event.player, 3, 'ns:keen', -1)",
+        "items.improve(event.player, 3, 'ns:keen', 101)",
+        "items.improve(event.player, 3, 'ns:keen', 1.5)",
+    ] {
+        failure_of(source);
+    }
+}
+
+#[test]
+fn a_script_asks_to_mend_a_stack() {
+    let mut host = loaded(
+        "blocks.on_broken(function(event)
+            items.mend(event.player, 3, 20)
+            containers.mend({ x = 1, y = 2, z = 3 }, 2, 65535)
+        end)",
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let asked: Vec<&Command> = tick.commands.iter().map(|asked| &asked.command).collect();
+    assert!(
+        matches!(
+            asked[..],
+            [Command::ItemsMend(one), Command::ContainersMend(other)]
+                if (one.player, one.slot, one.uses) == (7, 3, 20) && (other.slot, other.uses) == (2, 65535)
+        ),
+        "{asked:?}"
+    );
+    for source in [
+        "items.mend(event.player, 3)",
+        "items.mend(event.player, 3, 0)",
+        "items.mend(event.player, 3, 65536)",
+        "items.mend(event.player, 3, 1.5)",
+    ] {
+        failure_of(source);
+    }
 }
 
 #[test]

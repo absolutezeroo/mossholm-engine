@@ -62,6 +62,7 @@ pub mod emotes;
 pub mod families;
 pub mod gauges;
 pub mod harms;
+pub mod improvements;
 pub mod item_looks;
 pub mod items;
 pub mod lang;
@@ -402,6 +403,9 @@ pub enum ContentError {
     /// A projectile that cannot be, or that nothing has (ADR 0106); `at` is what names it.
     #[error("{at}: {message}")]
     Projectile { at: String, message: String },
+    /// An improvement that cannot be, or that names what nothing has (ADR 0107); `at` is what names it.
+    #[error("{at}: {message}")]
+    Improvement { at: String, message: String },
     /// What a block gives, a table or a tag of items that cannot be, or that nothing has (ADR 0092); `at`
     /// is what names it.
     #[error("{at}: {message}")]

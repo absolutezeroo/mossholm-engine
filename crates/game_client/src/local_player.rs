@@ -23,6 +23,8 @@ pub struct PlayerCamera;
 pub struct LocalHand {
     /// `None`: nothing, or a block that no item places.
     pub item: Option<ItemTypeId>,
+    /// Whether the stack it is of is improved (ADR 0107).
+    pub improved: bool,
     /// The blocks it placed or used so far, wrapping: a change is one more.
     pub used: u32,
 }

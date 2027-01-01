@@ -785,7 +785,7 @@ fn what_is_worn_gives_from_its_slot_alone() {
         given_by(
             (mine, Some(SelectedSlot(0))),
             &CONTENT.items,
-            (&kinds, Some(&items)),
+            (&kinds, Some(&items), None),
         )
     };
     let times = |times: usize| ItemsGive::of(std::iter::repeat_n(7, times));

@@ -58,6 +58,8 @@ pub struct PlayerAction {
 pub struct PlayerHand {
     /// An item of the world's, or nothing.
     pub item: Option<ItemTypeId>,
+    /// What it is improved by is its own: the others only see that it is improved (ADR 0107).
+    pub improved: bool,
 }
 
 /// What a player wears, for itself and the others to draw.

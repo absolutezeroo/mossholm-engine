@@ -3,7 +3,7 @@
 // assets/blocks/iron_ore.ron (ADR 0022).
 (
     color: (143, 136, 130), tags: ["mossholm_survival:ores"],
-    drops: [(item: "mossholm_survival:raw_iron")],
+    drops: [(item: "mossholm_survival:raw_iron", improved: true)],
     // `tier`: the least pickaxe it yields to, 2 for stone or copper, 3 for iron.
     mining: (ticks: 90, tool: "mossholm_survival:pickaxe", tier: 2, requires_tool: true),
 )

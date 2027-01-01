@@ -656,6 +656,8 @@ pub struct Fill {
 /// A line the game writes of an item under the pointer, where there is something to say.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
 pub enum TipFact {
+    /// What it is improved by, one line each.
+    Improvements,
     /// How many of its uses are left.
     Uses,
     /// What mends it, and by how much.
@@ -666,7 +668,7 @@ pub enum TipFact {
 
 impl TipFact {
     /// Those of a look that says nothing of them.
-    pub const ALL: [Self; 3] = [Self::Uses, Self::Mends, Self::Cooldown];
+    pub const ALL: [Self; 4] = [Self::Improvements, Self::Uses, Self::Mends, Self::Cooldown];
 }
 
 /// Whether `code` is a colour: `RRGGBB` or `RRGGBBAA`.

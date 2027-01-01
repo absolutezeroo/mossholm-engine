@@ -262,6 +262,8 @@ struct Landing {
     harm: u16,
     deals: Deals,
     by: Attacker,
+    /// What it gives to each player it strikes.
+    gives: Vec<(u16, Option<u32>)>,
     /// The stack that wears once it strikes someone, and by how many uses.
     wears: Option<((u16, ItemId), u16)>,
 }
@@ -359,9 +361,12 @@ fn strike(
             };
             let blow = strikes.blows.get(begun.number)?;
             let deals = *weapon.blows.get(begun.number)?;
+            // What the weapon carries is its own: no bare hand has it.
+            let better = held.filter(|_| begun.own).map(|held| items.betters(held));
+            let better = better.unwrap_or_default();
             let (fights, _) = others.hands(player, now);
             let deals = Deals {
-                amount: fights.strikes(deals.amount),
+                amount: fights.strikes(deals.amount.saturating_add(better.strike)),
                 ..deals
             };
             // Hands so weakened that they take nothing push nobody, and wear nothing.
@@ -389,6 +394,7 @@ fn strike(
                     sensed: rules.sensed,
                     with: id,
                 },
+                gives: better.struck,
                 wears: (begun.stack.1.zip(costs))
                     .map(|(item, costs)| ((begun.stack.0, item), costs)),
             });
@@ -502,7 +508,11 @@ fn strike(
                         from: (by.feet, landing.blow.yaw),
                         push: deals.push,
                     };
-                    others.strike(player, &hit, &harms, now)
+                    let struck = others.strike(player, &hit, &harms, now);
+                    if struck && !landing.gives.is_empty() {
+                        others.give(player, &landing.gives, &harms, now);
+                    }
+                    struck
                 }
                 Met::Creature(id) => {
                     let struck = strikes_creature(

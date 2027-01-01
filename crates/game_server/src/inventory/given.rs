@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 use game_sim::Items;
 
-use super::{Inventory, SelectedSlot, WornItems, given_by};
+use super::{Improves, Inventory, SelectedSlot, WornItems, given_by};
 use crate::gauges::{BodyRules, ItemsGive};
 
 /// On a player: the slot of the item it draws (`crate::drawing`), if it draws one, which gives what it does then.
@@ -15,7 +15,7 @@ pub(crate) struct Draws(pub Option<u16>);
 pub(super) fn count_given(
     items: Option<Res<'_, Items>>,
     bodies: Option<Res<'_, BodyRules>>,
-    worn: Option<Res<'_, WornItems>>,
+    (worn, improves): (Option<Res<'_, WornItems>>, Option<Res<'_, Improves>>),
     mut players: Query<
         '_,
         '_,
@@ -28,7 +28,11 @@ pub(super) fn count_given(
     };
     for (inventory, selected, draws, mut gives) in &mut players {
         let held = (inventory, Some(*selected));
-        let all = given_by(held, &items, (&bodies.given, worn.as_deref()));
+        let all = given_by(
+            held,
+            &items,
+            (&bodies.given, worn.as_deref(), improves.as_deref()),
+        );
         let drawn = (draws.0.and_then(|slot| inventory.get(slot))).filter(|held| {
             let kind = items.id_of(&held.name).and_then(|id| items.get(id));
             kind.is_some_and(|kind| !kind.is_worn_out(held.wear))

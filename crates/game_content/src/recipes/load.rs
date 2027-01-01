@@ -150,6 +150,7 @@ fn mending(item: &str, mend: &Mend) -> RecipeFile {
         leaves: None,
         keeps_data: false,
         mends: 0,
+        improves: None,
     };
     let worn = IngredientFile {
         keeps_data: true,
@@ -359,6 +360,20 @@ impl Names<'_> {
             told.push(message);
             None
         });
+        let improves = file.improves.as_ref().and_then(|improves| {
+            let name = &improves.with;
+            let number = may_name(pack, "improvement", name).and_then(|()| {
+                (self.loaded.items.improvements().number(name))
+                    .ok_or_else(|| format!("no loaded pack has the improvement `{name}`"))
+            });
+            match number {
+                Ok(number) => Some((number, improves.level)),
+                Err(message) => {
+                    told.push(message);
+                    None
+                }
+            }
+        });
         Ingredient {
             items,
             count: file.count,
@@ -366,6 +381,7 @@ impl Names<'_> {
             leaves,
             keeps_data: file.keeps_data,
             mends: file.mends,
+            improves,
         }
     }
 

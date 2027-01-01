@@ -14,7 +14,7 @@ pub use description::API;
 
 /// The version of the script API, apart from the content's and the protocol's. Before 1.0, any
 /// change of what a script sees raises the minor number.
-pub const VERSION: &str = "0.32.0";
+pub const VERSION: &str = "0.33.0";
 
 /// What holds for every script, as the reference and the definition file say it.
 pub const RULES: [&str; 10] = [
@@ -84,6 +84,8 @@ pub enum Kind {
     InnerStack,
     /// A stack that is worn: where, then as a [`Kind::Stack`], one item.
     WornStack,
+    /// An improvement a stack carries: its name and its level.
+    Improvement,
     /// A line shown on a stack's tooltip: a text or a language key, and what stands in it.
     LabelLine,
     /// A quantity of a gauge, in the units its file writes, fractions included.

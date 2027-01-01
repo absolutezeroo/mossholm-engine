@@ -122,6 +122,7 @@ impl Told<'_> {
             block,
             way,
             tool,
+            more: 0,
             biomes: &|| biomes,
         };
         let mut numbers = numbers(question.seed);

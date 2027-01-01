@@ -177,8 +177,8 @@ The code destroys it (`inventory/system.rs`, `wear`). C1 puts it right.
   and one of what mends it, in any order. So the book shows it, blocks that work may do it, and another pack
   `replaces` it. Two of the same kind are joined by naming the item itself: the first worn one is mended, the other
   is used up. A recipe may also say it by hand: `(item: "ns:pick", keeps_data: true, mends: 25)`.
-- `/repair [percent]`, a cheat, mends what is in the hand. To come: `items.mend(player, slot, uses)` and
-  `containers.mend(at, slot, uses)` for the scripts.
+- `/repair [percent]`, a cheat, mends what is in the hand; `items.mend(player, slot, uses)` and `containers.mend(at, slot, uses)`
+  are the scripts' (written 2027-01-01), made with what the same handler takes for it, or not at all.
 - A new operation, `ItemOp::Mend { from, wear, to }`, checked against the wear it expects as `Wear` is.
 
 | Case | What happens |
@@ -766,25 +766,38 @@ of the game). As written, it says this, which the plan left open or had otherwis
 
 ## C8: improvements
 
-A file of a pack, neutral in name: an enchantment, a gem or a rune are the same thing.
+**Written 2027-01-01, ADR 0107** (protocol 83, content hash 44, script API 0.33.0; `content/examples_hands`). As written, it says this, which the
+plan left open or had otherwise:
+
+- The files are in `rules/improvements/`. What is never beside another names it, or both name one `group`: a tag of improvements would be a
+  second kind of tag for one use.
+- **`mine`, `reach` and `recover` are left out.** They are fields of a status (rule 2), which both sides already count for every player seen: an
+  improvement `gives` a status, once more for each level. What a struck player is given is `gives_struck`, a change of its own.
+- `amount_given` counts only for the entries of `drops` that say `improved: true`, never for the block's own item: placed and broken again, it
+  would come out of nothing. The ores of the game say it.
+- What `throws_more` sends beside the first is made of nothing and gone where it ends, whatever it flies as: no stack is copied.
+- A level is never lowered by improving: a lower one asked is refused, and 0 takes the improvement away.
+- A recipe that would be refused is not shown in the grid, which does not say why. The book says what a recipe improves.
+- Lying or flying, an improved stack looks as any other; in a slot, in the hand and seen by the others it has the picture `improved`.
+- A creature's blows, and what it yields, know no improvement (`MS-28`); nothing reads which packs' improvements there are (`MS-29`).
 
 ```ron
-// improvements/sharpness.ron
+// rules/improvements/sharpness.ron
 (
-    on: ["#mossholm_survival:blades"],
+    on: ["#mossholm_survival:swords"],
     levels: 5,
-    excludes: ["#mossholm_survival:blade_bonus"],
-    changes: [strike(first: 1, each: 0.5)],
+    group: "mossholm_survival:edge",
+    changes: [strike(first: 1, each: 0.5), gives("mossholm_survival:quick_hands")],
 )
 ```
 
-- `changes`, a closed list, each with a value for the first level and one for each more: `strike`, `mine`, `reach`,
-  `recover`, `wear` (percent of uses spared), `amount_given` (drops), `gives` (a status while held or worn, or to who is
-  struck), `throws_more`. What the list cannot say, a script does: it reads the level.
+- `changes`, a closed list, each with a value for the first level and one for each more: `strike`, `wear` (percent of uses spared),
+  `amount_given` (drops), `throws_more`, `gives` (a status while held or worn) and `gives_struck` (one to who is struck). What the list cannot
+  say, a script does: it reads the level.
 - **On the stack**: names and levels, at most 16, in the compartment of the engine's own pack. Splitting, merging
   and saving are those of data, with no migration.
-- **Sent to its client** with the slot, since mining and reach are predicted with it, and the hover box shows it. To
-  the others, only that there is some, for a look (`improved` in `assets/items/`).
+- **Sent to its client** with the label of its data, for the hover box and for what a grid makes. To the others, only that there is some,
+  for a look (`improved` in `assets/items/`).
 - **How it is had is not the engine's**: a recipe `improves` its ingredient (L3), a script does
   (`items.improve(player, slot, name, level)`), `/improve` for admins. A table with books, levels and chances is a screen
   and a script of a mod. The survival pack's own is decided then.
@@ -796,7 +809,7 @@ A file of a pack, neutral in name: an enchantment, a gem or a rune are the same 
 | The pack lowers `levels` | the stack keeps its number, the highest allowed counts |
 | The improvement is of no pack any more | kept on the stack, does nothing, listed as unknown |
 | `wear` that would spare every use | at most 95 percent |
-| Two of the same | the higher level; adding levels is a recipe's |
+| Two of the same | one alone is kept; a recipe or a script that names no level adds one |
 | Broken | none of its improvements act |
 | In a pile | an improved stack merges only with one improved alike |
 
@@ -814,7 +827,7 @@ A file of a pack, neutral in name: an enchantment, a gem or a rune are the same 
 | `held`, `worn` | the slot; the slots' files | what they give: it comes as statuses |
 | `strikes` | `every_s`, `reach` | the rest |
 | `drawn`, `projectiles` | what the way and the clip need | what it does at its end |
-| `improvements` | `mine`, `reach`, `recover`, names | the rest |
+| `improvements` | name, `levels`, `on`, `excludes` | `changes`: what they do to a body comes as statuses |
 
 ## Hostile clients
 
@@ -865,12 +878,17 @@ Before the code, one for each row of the tables above. Beyond them:
 `docs/design/gameplay/MOSSHOLM_ITEM_COMPONENTS.md`, revision `51aab77`, keeps C4 to C8 as they are here. Its checks are
 tests of the steps: boots taken off during a potion's effect leave the potion's (C4b), a slot switched during a
 drawn attack costs the new item nothing (C7), a quiver moved in part and a player who leaves and comes back (C5).
-Its two proposals, neither started:
+Its two proposals, **written 2027-01-01**, neither built nor tested yet:
 
-- **I1, what an update makes overflow**: `cargo xtask world-check` says, for each inventory, bag and chest, how many more
-  slots the stacks need under the incoming packs, and drops nothing.
-- **I2, why two stacks stay apart**: asked for, the server's own rule of merging says which it is of capacity, wear,
-  what is inside or data, never which data.
+- **I1, what an update makes overflow** (`opening/check/stacks.rs`, read by `WorldProbe::largest_stacks` and
+  `stacks_past`): `cargo xtask world-check` says, for each inventory, bag and chest, how many more slots the stacks need
+  under the incoming packs, and writes nothing. Stacks alike in wear and in data are counted together, as they would be
+  joined; the others each by themselves. Whether those slots are free is not said, nor is what lies on the ground
+  counted, which needs none. A player is named by their number.
+- **I2, why two stacks stay apart** (`HeldStack::apart_from`, which `stacks_with` asks; `commands/apart.rs`): `/apart`
+  compares what is in hand with another slot, or with the first stack of the same item that stays apart, and says which
+  it is of another item, what is inside, wear, data or a full stack, the first that holds. Never which data, nor whose.
+  Everyone may ask, of their own stacks.
 
 ## Not in it
 

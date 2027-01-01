@@ -36,7 +36,8 @@
 //! what of each list is searched and what orders it, last of the list; version 41 (ADR 0097) whether a body holds
 //! on to solid blocks, last of what it can, and how, last of the body; version 42 (ADR 0023 and 0091) what
 //! each item asks to place its block, all the tools it is, and how its stacks move; version 43 (ADR 0106) what is
-//! drawn, thrown and flies. Aliases are never hashed nor sent (a registry and its
+//! drawn, thrown and flies; version 44 (ADR 0107) what stacks may carry besides their type, after what flies, and what
+//! a recipe puts on the stack it hands on, last of each ingredient. Aliases are never hashed nor sent (a registry and its
 //! `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
@@ -64,7 +65,7 @@ use crate::skies::PackSkies;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 43;
+pub const CONTENT_HASH_VERSION: u8 = 44;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -305,6 +306,11 @@ pub(crate) fn encode_items(items: &ItemRegistry, out: &mut Vec<u8>) {
     for (name, flight) in items.flights().iter() {
         string(name, out);
         out.extend(postcard::to_stdvec(flight).unwrap_or_default());
+    }
+    varint(items.improvements().iter().len(), out);
+    for improvement in items.improvements().iter() {
+        // Names, numbers and lists of them: nothing postcard may refuse.
+        out.extend(postcard::to_stdvec(improvement).unwrap_or_default());
     }
 }
 
@@ -758,6 +764,7 @@ pub(crate) fn connection_flags(
 mod tests {
     use super::*;
     use crate::bodies::Body;
+    use crate::improvements::{Improvement, ImprovementTable};
     use crate::items::ItemType;
     use game_voxel::{
         AIR_NAME, BlockFlags, BlockId,
@@ -881,6 +888,15 @@ mod tests {
         let items = ItemRegistry::new(types, &shipped.registry).unwrap();
         let items = items.with_hand(hand.clone()).unwrap();
         shipped.items = items.with_flights(table).unwrap();
+        let improvement = |name: &str, excludes: &[u16]| Improvement {
+            name: name.to_owned(),
+            levels: 5,
+            on: vec![game_voxel::ItemTypeId(0), game_voxel::ItemTypeId(300)],
+            excludes: excludes.to_vec(),
+        };
+        let improvements = vec![improvement("a:blunt", &[1]), improvement("a:keen", &[0])];
+        let table = ImprovementTable::new(improvements.clone(), 301).unwrap();
+        shipped.items.set_improvements(table);
         let mut ours = Vec::new();
         encode_items(&shipped.items, &mut ours);
         assert!(
@@ -943,7 +959,10 @@ mod tests {
                 },
             )
             .collect();
-        assert_eq!(ours, postcard::to_stdvec(&(mirror, hand, flights)).unwrap());
+        assert_eq!(
+            ours,
+            postcard::to_stdvec(&(mirror, hand, flights, improvements)).unwrap()
+        );
     }
 
     /// Which one players have included: a `u16` postcard writes as our varint.

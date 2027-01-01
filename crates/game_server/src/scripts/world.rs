@@ -12,8 +12,8 @@ use game_content::modes::{ModeRule, ModeRules, ModeTable};
 use game_content::recipes::{Recipe, RecipeTable};
 use game_protocol::{CreatureId, PlayerId};
 use game_script::{
-    BlockBox, Command, Creature, Given, GroundStack, Ingredient, InnerStack, Pos, ScriptWorld,
-    Stack, WornStack, box_of,
+    BlockBox, Command, Creature, Given, GroundStack, Improvement, Ingredient, InnerStack, Pos,
+    ScriptWorld, Stack, WornStack, box_of,
 };
 use game_sim::{Gauges, Items, Statuses, TICK_HZ, Tick, VoxelWorld};
 use game_voxel::registry::PropertyId;
@@ -275,6 +275,12 @@ impl RecipeIndex {
                     wears: wanted.wears.into(),
                     leaves: wanted.leaves.and_then(name),
                     keeps_data: wanted.keeps_data,
+                    improves: (wanted.improves)
+                        .and_then(|(number, _)| items.improvements().get(number))
+                        .map(|one| one.name.clone()),
+                    level: (wanted.improves)
+                        .and_then(|(_, level)| level)
+                        .map(u32::from),
                 })
                 .collect(),
             gives: (recipe.gives.iter().enumerate())
@@ -661,6 +667,19 @@ impl ScriptWorld for Looked {
         data_of(stacks, slots, pack, slot)
     }
 
+    fn improvements(&self, player: u32, slot: u32) -> Vec<Improvement> {
+        let inventory = (self.players.get(&player)).and_then(|seen| seen.inventory.as_ref());
+        inventory.map_or_else(Vec::new, |inventory| {
+            improvements(inventory, u16::MAX, slot)
+        })
+    }
+
+    fn container_improvements(&self, at: (i32, i32, i32), slot: u32) -> Vec<Improvement> {
+        self.container(at).map_or_else(Vec::new, |(stacks, slots)| {
+            improvements(stacks, slots, slot)
+        })
+    }
+
     fn fluid_held(&self, at: (i32, i32, i32)) -> Option<String> {
         let (_, held) = self.reservoir(at)?;
         held.map(|(fluid, _)| fluid.to_owned())
@@ -803,6 +822,21 @@ fn data_of(inventory: &Inventory, slots: u16, pack: &str, slot: u32) -> Option<V
         .data
         .as_ref()?;
     data.compartment(pack).map(<[u8]>::to_vec)
+}
+
+/// What the stack in the slot `slot`, counted from 1, is improved by.
+fn improvements(inventory: &Inventory, slots: u16, slot: u32) -> Vec<Improvement> {
+    let held = (slot.checked_sub(1))
+        .and_then(|slot| u16::try_from(slot).ok())
+        .filter(|slot| *slot < slots)
+        .and_then(|slot| inventory.get(slot));
+    inventory::kept(held.and_then(|held| held.data.as_ref()))
+        .into_iter()
+        .map(|(name, level)| Improvement {
+            name: name.to_owned(),
+            level: level.into(),
+        })
+        .collect()
 }
 
 /// The stacks inside the stack in the slot `slot`, counted from 1: none for an item whose type

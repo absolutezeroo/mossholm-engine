@@ -47,6 +47,16 @@ One thing a recipe takes.
 | `leaves` | text | allowed | The item left in its place once it is taken, `pack:name`: what held it. |
 | `keeps_data` | `true` or `false` | allowed | Whether what mods keep on its stack and its wear go to the first thing given (false). One ingredient of a recipe at most, and one item, as is what is given. |
 | `mends` | whole number, 0 to 65535 | allowed | How many of its uses are given back to the wear it hands on, in a hundred, 1 to 100 (0: none). For one that `keeps_data` and has a `durability`; it is then taken only once worn. |
+| `improves` | [ImprovesFile](#improvesfile) | allowed | The improvement put on what is given, with all that is kept of it: `(with: "mymod:keen")` for one level more than it has, `(with: "mymod:keen", level: 2)` for that level where it has less. For one that `keeps_data`. What it cannot be on, or not that high, or not beside what is there, is not made. |
+
+## ImprovesFile
+
+What a recipe improves, and how high.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `with` | text | refused | The improvement, `pack:name`, a file of `rules/improvements/`. |
+| `level` | whole number, 0 to 255 | allowed | The level it comes to; without this, one more than it has. |
 
 ## GivenFile
 

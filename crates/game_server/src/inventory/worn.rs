@@ -26,7 +26,9 @@ use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack as SavedStack};
 use game_protocol::{BoundedList, FIRST_WORN_SLOT, ItemId, MAX_WORN, PlayerId};
 use game_sim::{Items, PlayModes, PlayerMode, Tick, VoxelWorld};
 
-use super::{Draws, HeldStack, Inventory, InventoryLimits, ItemSystem, SelectedSlot, actions};
+use super::{
+    Draws, HeldStack, Improves, Inventory, InventoryLimits, ItemSystem, SelectedSlot, actions,
+};
 use crate::gauges::{BodyRules, GivenKinds, ItemsGive, Struck};
 use crate::gaze::{GazeLimits, is_turn};
 use crate::session::SessionPlayer;
@@ -253,25 +255,38 @@ pub(super) fn show_worn(
 }
 
 /// The statuses that the items of `inventory` give: the one in the slot `selected`, if one is said, and those
-/// worn. Nothing for one that is worn out, as it mines nothing either.
+/// worn, and what these carry. Nothing for one that is worn out, as it mines nothing either.
 pub(crate) fn given_by(
     (inventory, selected): (&Inventory, Option<SelectedSlot>),
     items: &ItemRegistry,
-    (given, worn): (&GivenKinds, Option<&WornItems>),
+    (given, worn, improves): (&GivenKinds, Option<&WornItems>, Option<&Improves>),
 ) -> ItemsGive {
     let serves = |held: &&HeldStack| {
         let kind = items.id_of(&held.name).and_then(|id| items.get(id));
         kind.is_some_and(|kind| !kind.is_worn_out(held.wear))
     };
-    let in_hand = (selected.and_then(|slot| inventory.get(slot.0)))
-        .filter(serves)
-        .map(|held| given.held(&held.name));
+    let carries = |held: &HeldStack| {
+        let carried = improves.map(|improves| improves.of(held, items).gives);
+        carried.unwrap_or_default()
+    };
+    let in_hand = (selected.and_then(|slot| inventory.get(slot.0))).filter(serves);
     let on = (inventory.worn())
         .filter(|&at| worn.is_some_and(|worn| in_place(&worn.0, at)))
         .map(|(_, held)| held)
-        .filter(serves)
-        .map(|held| given.worn(&held.name));
-    ItemsGive::of(in_hand.into_iter().chain(on).flatten().copied())
+        .filter(serves);
+    let mut gives = Vec::new();
+    for held in in_hand {
+        gives.extend_from_slice(given.held(&held.name));
+        // What is made to be worn gives what it carries where it is worn alone.
+        if worn.is_none_or(|worn| worn.0.worn_in(&held.name).is_none()) {
+            gives.extend(carries(held));
+        }
+    }
+    for held in on {
+        gives.extend_from_slice(given.worn(&held.name));
+        gives.extend(carries(held));
+    }
+    ItemsGive::of(gives)
 }
 
 /// Puts back where it is worn each stack of `inventory`, which is `owner`'s, that lies in another of these slots,

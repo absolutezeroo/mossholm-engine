@@ -13,8 +13,16 @@ use game_voxel::ItemTypeId;
 
 /// On a player: what its client last said it holds (`ClientIntent::Hold`), any number.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Default, Debug)]
-#[require(PlayerHand)]
+#[require(PlayerHand, ImprovedHand)]
 pub(crate) struct SaidHand(pub Option<ItemTypeId>);
+
+/// On a player: the item in the slot it picked, if that stack is improved (ADR 0107), as the server holds it.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub(crate) struct ImprovedHand(pub Option<ItemTypeId>);
+
+/// Where what hands hold is shown to the others.
+#[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct ShowsHands;
 
 /// Default of `gaze_update_ticks` in `server.ron`: ten times a second. The others are drawn that
 /// far in the past, so a head turns on without a stop.
@@ -40,7 +48,7 @@ impl Default for GazeLimits {
 pub(crate) fn plugin(app: &mut App) {
     // Every tick, those simulated together in a late frame included: none skips a player's turn.
     app.init_resource::<GazeLimits>()
-        .add_systems(FixedPostUpdate, (show_gazes, show_hands));
+        .add_systems(FixedPostUpdate, (show_gazes, show_hands.in_set(ShowsHands)));
 }
 
 /// Whether it is the turn of `player` at `tick`.
@@ -53,17 +61,19 @@ fn show_hands(
     tick: Res<'_, Tick>,
     limits: Res<'_, GazeLimits>,
     items: Option<Res<'_, Items>>,
-    mut players: Query<'_, '_, (Entity, &SaidHand, &mut PlayerHand)>,
+    mut players: Query<'_, '_, (Entity, &SaidHand, &ImprovedHand, &mut PlayerHand)>,
 ) {
-    for (player, said, mut hand) in &mut players {
+    for (player, said, improved, mut hand) in &mut players {
         if is_turn(player, *tick, limits.every) {
             let known = |item: &ItemTypeId| {
                 items
                     .as_ref()
                     .is_some_and(|items| items.get(*item).is_some())
             };
+            let item = said.0.filter(known);
             hand.set_if_neq(PlayerHand {
-                item: said.0.filter(known),
+                item,
+                improved: item.is_some() && item == improved.0,
             });
         }
     }
@@ -177,6 +187,16 @@ mod tests {
         ] {
             let hands = (0..DEFAULT_GAZE_UPDATE_TICKS).map(|_| told(&mut app, said).1);
             assert_eq!(hands.last(), Some(shown), "{said:?}");
+        }
+        // Improved as the server holds it, for that item alone: an empty hand never is.
+        let improved = ImprovedHand(Some(ItemTypeId(1)));
+        app.world_mut().entity_mut(player).insert(improved);
+        for (said, shown) in [(Some(1), true), (Some(0), false), (None, false)] {
+            for _ in 0..DEFAULT_GAZE_UPDATE_TICKS {
+                told(&mut app, said);
+            }
+            let hand = app.world().get::<PlayerHand>(player).unwrap();
+            assert_eq!(hand.improved, shown, "{said:?}");
         }
     }
 }

@@ -91,6 +91,7 @@ const fn kind(of: Kind) -> &'static str {
         Kind::Stack => "stack",
         Kind::InnerStack => "inner-stack",
         Kind::WornStack => "worn-stack",
+        Kind::Improvement => "improvement",
         Kind::LabelLine => "label-line",
         Kind::Recipe => "recipe",
         Kind::GroundStack => "ground-stack",
@@ -166,6 +167,9 @@ pub(super) fn write() -> String {
          \x20   record worn-stack {{\n        /// The slot it is worn in, `pack:name`.\n        place: string,\n        \
          /// Which slot of the inventory that is, from 1.\n        slot: u32,\n        \
          item: item-name,\n        wear: u32,\n    }}\n\
+         \x20   /// What a stack is improved by.\n\
+         \x20   record improvement {{\n        /// A file of `rules/improvements/`, `pack:name`.\n        name: string,\n        \
+         level: u32,\n    }}\n\
          \x20   /// A line of a stack's tooltip.\n\
          \x20   record label-line {{\n        /// The text, or a language key.\n        text: string,\n        \
          /// What stands for `{{0}}`, `{{1}}`... in it.\n        args: list<string>,\n    }}\n\
@@ -174,7 +178,9 @@ pub(super) fn write() -> String {
          items: list<item-name>,\n        count: u32,\n        \
          /// The uses it takes of a tool instead of the tool: 0 for none.\n        wears: u32,\n        \
          /// What is left in its place.\n        leaves: option<item-name>,\n        \
-         /// Whether what is made has its data and wear.\n        keeps-data: bool,\n    }}\n\
+         /// Whether what is made has its data and wear.\n        keeps-data: bool,\n        \
+         /// What improves it on the way, a file of `rules/improvements/`.\n        improves: option<string>,\n        \
+         /// The level it comes to; none for one more than it has.\n        level: option<u32>,\n    }}\n\
          \x20   /// One thing a recipe gives.\n\
          \x20   record given {{\n        item: item-name,\n        count: u32,\n        \
          /// Out of 1000 times, how many it is given.\n        chance: u32,\n    }}\n\

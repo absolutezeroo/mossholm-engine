@@ -22,6 +22,7 @@ use game_voxel::motion::LyingMotion;
 use crate::blocks::MAX_WORKED_RULES;
 use crate::bodies::{Body, MAX_BODIES, PackBodies};
 use crate::gauges::{GaugeBounds, GaugeTable, MAX_GAUGES};
+use crate::improvements::{Improvement, ImprovementTable, MAX_IMPROVED_ITEMS, MAX_IMPROVEMENTS};
 use crate::items::{
     Consumed, Cooldown, Durability, ItemError, ItemRegistry, ItemType, MAX_BLOWS,
     MAX_CONSUMED_ENTRIES, MAX_ITEM_TYPES, Placing, StrikeBlow, Strikes, Throws,
@@ -76,6 +77,7 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
     let items = decode_items(&mut reader)?;
     let hand = reader.option(decode_strikes)?;
     let flights = decode_flights(&mut reader)?;
+    let improvements = decode_improvements(&mut reader)?;
     let body_count = reader.len("bodies", MAX_BODIES)?;
     // Not reserved ahead, as the items.
     let mut bodies = Vec::new();
@@ -98,7 +100,10 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
     } else {
         BlockRegistry::with_states_and_tags(defs, types, tags, rows)?
     };
-    let items = (ItemRegistry::new(items, &registry)?.with_hand(hand)?).with_flights(flights)?;
+    let items = ItemRegistry::new(items, &registry)?;
+    let mut items = (items.with_hand(hand)?).with_flights(flights)?;
+    let improvements = ImprovementTable::new(improvements, items.len());
+    items.set_improvements(improvements.map_err(ItemError::BadImprovements)?);
     let worked = WorkedTable::new(worked, &registry, &items).map_err(RecipeTableError::Worked)?;
     let pours = PoursTable::new(pours, &registry, &items).map_err(RecipeTableError::Pours)?;
     let recipes = RecipeTable::new(kinds, recipes, &items)?.with_worked(worked.with_pours(pours));
@@ -214,6 +219,30 @@ fn decode_flights(reader: &mut Reader<'_>) -> Result<FlightTable, SnapshotError>
     }
     FlightTable::new(flights)
         .map_err(|problem| SnapshotError::InvalidItems(ItemError::BadFlights(problem)))
+}
+
+/// What stacks may carry, each list's length checked before it is allocated; [`ImprovementTable::new`] holds them to the
+/// loader's rules, once it is known how many items there are.
+fn decode_improvements(reader: &mut Reader<'_>) -> Result<Vec<Improvement>, SnapshotError> {
+    let mut improvements = Vec::new();
+    for _ in 0..reader.len("improvements", MAX_IMPROVEMENTS)? {
+        let (name, levels) = (reader.text()?, reader.take()?);
+        let mut on = Vec::new();
+        for _ in 0..reader.len("items an improvement is on", MAX_IMPROVED_ITEMS)? {
+            on.push(reader.take()?);
+        }
+        let mut excludes = Vec::new();
+        for _ in 0..reader.len("what an improvement excludes", MAX_IMPROVEMENTS)? {
+            excludes.push(reader.take()?);
+        }
+        improvements.push(Improvement {
+            name,
+            levels,
+            on,
+            excludes,
+        });
+    }
+    Ok(improvements)
 }
 
 /// What an item asks to place its block, the names it goes on counted before they are read.
@@ -405,6 +434,7 @@ fn decode_recipes(
                 leaves: reader.take()?,
                 keeps_data: reader.take()?,
                 mends: reader.take()?,
+                improves: reader.take()?,
             });
         }
         let shape = reader.option(|reader| {

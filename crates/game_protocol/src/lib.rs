@@ -71,12 +71,12 @@ pub use pre_game::{
     RegistrySnapshot, SnapshotPayload, SnapshotTooLarge, WireContentHash, WorldPackIds,
 };
 pub use ui::{
-    Container, FIRST_GRID_SLOT, FIRST_WORN_SLOT, InputAnswer, InputValue, LABEL_BAR_FULL, Label,
-    LabelLine, ListExtent, ListRow, MAX_GONE_ROWS, MAX_LABEL_ARG_BYTES, MAX_LABEL_ARGS,
-    MAX_LABEL_LINE_BYTES, MAX_LABEL_LINES, MAX_ROW_NUMBER_BYTES, MAX_ROW_VALUES, MAX_ROWS_BYTES,
-    MAX_SCREEN_VALUE_BYTES, MAX_SLOT_CHANGES, MAX_SPLIT_SLOTS, MAX_WORN, RecipeStop, RowNumber,
-    RowSays, RowsBytes, RowsUnreadable, ScreenValue, Seen, SlotAction, SlotChange, SlotRef,
-    UiToClient, WireStack,
+    Container, FIRST_GRID_SLOT, FIRST_WORN_SLOT, Improved, InputAnswer, InputValue, LABEL_BAR_FULL,
+    Label, LabelLine, ListExtent, ListRow, MAX_GONE_ROWS, MAX_IMPROVED, MAX_LABEL_ARG_BYTES,
+    MAX_LABEL_ARGS, MAX_LABEL_LINE_BYTES, MAX_LABEL_LINES, MAX_ROW_NUMBER_BYTES, MAX_ROW_VALUES,
+    MAX_ROWS_BYTES, MAX_SCREEN_VALUE_BYTES, MAX_SLOT_CHANGES, MAX_SPLIT_SLOTS, MAX_WORN,
+    RecipeStop, RowNumber, RowSays, RowsBytes, RowsUnreadable, ScreenValue, Seen, SlotAction,
+    SlotChange, SlotRef, UiToClient, WireStack,
 };
 pub use world::{
     BlockPush, ChangedCell, ChunkPayload, DayTime, EncodedChunk, FallenColumn, GaugeNow, GaugesNow,
@@ -89,4 +89,4 @@ pub use world::{
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing
 /// or reordering a variant or field) increments this value and adds an entry to
 /// `PROTOCOL_CHANGELOG.md`. Checked by `cargo xtask protocol-check`.
-pub const PROTOCOL_VERSION: u32 = 82;
+pub const PROTOCOL_VERSION: u32 = 83;

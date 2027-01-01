@@ -9,6 +9,7 @@
 
 mod harms;
 mod holders;
+mod improved;
 mod item_tags;
 mod statuses;
 mod structures;
@@ -16,6 +17,7 @@ mod thrown;
 
 pub use harms::{HarmSource, load_harms};
 pub use holders::load_holders;
+pub use improved::settle_improvements;
 pub use item_tags::{ItemTagSource, load_item_tags};
 pub use statuses::{StatusSource, load_statuses};
 pub use structures::{StructureSource, load_structures};
@@ -24,6 +26,7 @@ pub use thrown::settle_thrown;
 use crate::blocks::{LoadedPacks, load_moved, load_reservoirs, load_sensed};
 use crate::creatures::{self, CreatureSource, PackCreatures, load_creatures};
 use crate::emotes::{EmoteSource, PackEmotes, load_emotes};
+use crate::improvements::{ImprovementSource, read_improvements};
 use crate::loot::{self, LootSource, PackLoot, load_loot};
 use crate::pack::PackManifest;
 use crate::recipes::{RecipeSource, RecipeTable, load_recipes};
@@ -47,6 +50,7 @@ pub struct PackRules {
     pub worn_slots: Files,
     pub harms: Files,
     pub statuses: Files,
+    pub improvements: Files,
     pub structures: Files,
     pub emotes: Files,
     pub item_tags: Files,
@@ -74,6 +78,7 @@ impl PackRules {
             worn_slots: read("player/worn_slots")?,
             harms: read("rules/harms")?,
             statuses: read("rules/statuses")?,
+            improvements: read("rules/improvements")?,
             structures: read("world/structures")?,
             emotes: read("player/emotes")?,
             item_tags: read("tags/items")?,
@@ -146,6 +151,16 @@ pub fn settle(loaded: &mut LoadedPacks, packs: &[PackRules]) -> Result<Settled, 
         })
         .collect();
     loaded.rules.harms = load_harms(&sources, loaded).map_err(doing("loading the packs' harms"))?;
+    // Before the statuses, which are held to what gives them.
+    let sources: Vec<_> = named(packs, loaded)
+        .map(|(pack, manifest)| ImprovementSource {
+            dir: &pack.dir,
+            manifest,
+            files: &pack.improvements,
+        })
+        .collect();
+    loaded.rules.improvements =
+        read_improvements(&sources).map_err(doing("loading the packs' improvements"))?;
     let sources: Vec<_> = named(packs, loaded)
         .map(|(pack, manifest)| StatusSource {
             dir: &pack.dir,
@@ -185,6 +200,8 @@ pub fn settle(loaded: &mut LoadedPacks, packs: &[PackRules]) -> Result<Settled, 
     let tags =
         load_item_tags(&sources, loaded).map_err(doing("loading the packs' tags of items"))?;
     settle_thrown(loaded, &tags).map_err(doing("loading what the packs' items throw"))?;
+    settle_improvements(loaded, &tags)
+        .map_err(doing("loading what the packs' improvements are on"))?;
 
     let sources: Vec<_> = named(packs, loaded)
         .map(|(pack, manifest)| CreatureSource {

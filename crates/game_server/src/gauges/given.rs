@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::Component;
+use game_content::improvements::{Change, PackImprovements};
 use game_content::items::HeldItems;
 use game_protocol::BoundedList;
 use game_sim::{MAX_STATUSES, Status, Statuses};
@@ -49,6 +50,17 @@ impl GivenKinds {
             drawn: BTreeMap::new(),
             decided,
         }
+    }
+
+    /// These, with what the improvements of stacks give (`crate::inventory::Improves`).
+    pub fn and_improvements(mut self, packs: &PackImprovements, statuses: &StatusKinds) -> Self {
+        let given = packs.iter().flat_map(|(_, rules)| &rules.changes);
+        let given = given.filter_map(|change| match change {
+            Change::Gives(status) => statuses.number(status),
+            _ => None,
+        });
+        self.decided.extend(given);
+        self
     }
 
     /// The same of an item that is drawn.

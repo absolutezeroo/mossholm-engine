@@ -14,6 +14,8 @@ WOOD = ("#3f2a18", "#7a5230", "#9c6d42")
 STEEL = ("#2b3138", "#7f8b96", "#b9c4cc")
 BRASS = ("#5c4312", "#b98a2e", "#ecca74")
 RUBBER = ("#5a1f1f", "#a83a34", "#d9695c")
+GLOW = ("#2a2f5c", "#6f7fd8", "#c3ccff")
+GLOW_THREAD = ("#4a2a66", "#a974e0", "#e6ccff")
 THREAD = ("#6f7280", "#c9ccd6", "#f2f3f7")
 
 
@@ -39,6 +41,15 @@ def auger(x, y):
         if abs(side) <= min(wide, (30 - far) * 2):
             return (BRASS if wide == 7 else STEEL), -side
     return None
+
+
+def auger_improved(x, y):
+    """The same, of a brighter metal: what an auger that carries an improvement looks like."""
+    here = auger(x, y)
+    if here is None:
+        return None
+    of, lit = here
+    return {STEEL: GLOW, BRASS: GLOW_THREAD}.get(of, of), lit
 
 
 def stake(x, y):
@@ -89,8 +100,8 @@ def snare_wand(x, y):
     return None
 
 
-ITEMS = {"auger": auger, "stake": stake, "javelin": javelin, "bouncer": bouncer, "buckler": buckler,
-         "snare_wand": snare_wand}
+ITEMS = {"auger": auger, "auger_improved": auger_improved, "stake": stake, "javelin": javelin,
+         "bouncer": bouncer, "buckler": buckler, "snare_wand": snare_wand}
 
 
 def picture(of):

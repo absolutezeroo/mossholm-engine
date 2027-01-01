@@ -49,6 +49,7 @@ pub(super) fn draw_icons(
     if changed {
         if !icons.0.is_empty() {
             icons.0.clear();
+            icons.1.clear();
         }
         // Once no hand holds what the files said before.
         models.forget(EMPTIED_FRAMES + 1);
@@ -109,6 +110,12 @@ pub(super) fn draw_icons(
         left -= 1;
         let icon = icon.map(|image| images.add(image));
         icons.0.insert(kind, icon);
+        let look = (items.0.get(kind)).and_then(|item| looks.0.looks.get(&item.name));
+        let improved = look.and_then(|look| looks.0.pictures.get(look.improved.as_ref()?));
+        if let Some(picture) = improved {
+            let image = shape::image(picture.side, picture.side, picture.rgba.clone());
+            icons.1.insert(kind, images.add(image));
+        }
     }
 }
 

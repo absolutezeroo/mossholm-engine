@@ -12,6 +12,7 @@ mod containers;
 mod data;
 mod given;
 mod ids;
+mod improved;
 mod inside;
 mod lying;
 mod movers;
@@ -55,7 +56,10 @@ pub use data::StackData;
 pub(crate) use data::{label_name, write_label};
 pub(crate) use given::Draws;
 pub use ids::ItemIds;
-pub(crate) use inside::Holders;
+#[cfg(test)]
+pub(crate) use improved::tests::{improve, improving};
+pub(crate) use improved::{Betters, Improves, kept};
+pub(crate) use inside::{Holders, most_inside};
 #[cfg(test)]
 pub(crate) use lying::LyingStacks;
 pub use lying::OwedGives;
@@ -74,7 +78,8 @@ pub(crate) use requests::{
 };
 pub use requests::{SelectedSlot, SlotActionLimits};
 pub(crate) use system::{
-    Changes, ContainerSlots, ItemSystem, NotMended, Refused, count_stocks, take_placed, wear_tools,
+    Changes, ContainerSlots, ItemSystem, NotBettered, NotMended, Refused, count_stocks,
+    take_placed, wear_tools,
 };
 pub(crate) use takes::Takes;
 pub use works::WorksLimits;
@@ -145,11 +150,37 @@ pub struct HeldStack {
     pub inside: Option<Arc<BTreeMap<u16, HeldStack>>>,
 }
 
+/// What keeps two stacks from being one, whatever their counts.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Apart {
+    /// Two types.
+    Item,
+    /// One of them holds stacks, which would be lost.
+    Inside,
+    /// Not as worn.
+    Wear,
+    /// Not the same data. Whose and which is the business of the mods that keep it.
+    Data,
+}
+
 impl HeldStack {
     /// Whether `other` may be one stack with this one: of one type, as worn and with the same
     /// data, neither holding stacks, which would be lost.
     pub fn stacks_with(&self, other: &Self) -> bool {
-        self.same_kind(other) && !self.holds_stacks() && !other.holds_stacks()
+        self.apart_from(other).is_none()
+    }
+
+    /// The first thing that keeps `other` from being one stack with this one; `None` when they may be.
+    pub(crate) fn apart_from(&self, other: &Self) -> Option<Apart> {
+        if self.name != other.name {
+            Some(Apart::Item)
+        } else if self.holds_stacks() || other.holds_stacks() {
+            Some(Apart::Inside)
+        } else if self.wear != other.wear {
+            Some(Apart::Wear)
+        } else {
+            (self.data != other.data).then_some(Apart::Data)
+        }
     }
 
     /// Whether `other` is of one type with this one, as worn and with the same data.
@@ -443,7 +474,11 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             FixedPostUpdate,
             // Once the dead left what they had. Every tick: none skips a player's turn.
-            worn::show_worn.after(crate::lying::LyingTurn),
+            (
+                worn::show_worn,
+                improved::show_improved.before(crate::gaze::ShowsHands),
+            )
+                .after(crate::lying::LyingTurn),
         )
         .add_systems(
             Update,

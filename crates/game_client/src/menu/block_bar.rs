@@ -124,13 +124,12 @@ fn fill(
         let stack = u16::try_from(at)
             .ok()
             .and_then(|at| mirror.as_ref()?.get(at));
+        let improved = (mirror.as_ref().zip(stack))
+            .is_some_and(|(mirror, stack)| mirror.is_improved(stack.mark));
         let shown = Shown {
             name,
             count: stack.map_or(1, |stack| stack.count.get()),
-            icon: held
-                .item
-                .and_then(|item| icons.0.get(&item))
-                .and_then(Option::as_ref),
+            icon: held.item.and_then(|item| icons.of(item, improved)),
             left: left(
                 item.and_then(ItemType::uses),
                 stack.map_or(0, |stack| stack.wear),

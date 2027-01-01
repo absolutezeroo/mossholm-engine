@@ -86,6 +86,25 @@ const PUT_INSIDE: &str = "Moves items from another slot into the stack in a slot
      and a stack that holds something goes into no other.";
 const TAKE_INSIDE: &str = "Moves items from a slot inside the stack in a slot out to the other \
      slots, in stacks of their usual size: all of the count, or none.";
+/// What a stack is improved by.
+const IMPROVEMENTS: &str = "What the stack in a slot is improved by, in the order of the names, with the level of \
+     each. One whose pack is gone is told too, and does nothing. None for an empty slot.";
+const IMPROVE: &str = "Improves the stack in a slot: one level more than it has, or the level said, 0 taking \
+     the improvement away. Refused when the improvement is not for that item, when what it \
+     has excludes it, or when it has as high a level already. Made with every command about \
+     items and fluids of its handler or not at all, as `set_data`: what is taken for it is \
+     taken only if it is done.";
+const MEND: &str = "Gives its uses back to the item in a slot, as many as it has lost at most. It stays the same \
+     stack, with what mods keep on it. Refused when it has all its uses, or when its item never \
+     wears. Made with every command about items and fluids of its handler or not at all, as \
+     `set_data`: what is taken for it is taken only if it is done.";
+const USES: Field = field("uses", Kind::Count, "How many, 1 to 65535.");
+const IMPROVEMENT: Field = field("name", Kind::Text, "The improvement, `pack:name`.");
+const LEVEL: Field = Field {
+    name: "level",
+    of: Type::Optional(Kind::Count),
+    doc: "The level, from 0 to 100; none for one more.",
+};
 const DATA_WRITE: &str = "Keeps a value of this mod on a stack: on each of its items, a split copying it. Stacks \
      merge only when what they carry is the same. In a handler that writes data, every command \
      about items and fluids is made at once or none is, and then nothing else it asked: see \
@@ -753,6 +772,12 @@ pub const API: &[Module] = &[
                 gives: Type::Optional(Kind::Value),
             },
             Read {
+                name: "improvements",
+                doc: IMPROVEMENTS,
+                takes: &[PLAYER, SLOT],
+                gives: Type::List(Kind::Improvement),
+            },
+            Read {
                 name: "count",
                 doc: "How many of an item a player holds, over all its slots, those with data \
                       (any mod's) and those it wears left out: what `take` may take.",
@@ -797,6 +822,16 @@ pub const API: &[Module] = &[
                 name: "set_data",
                 doc: DATA_WRITE,
                 takes: &[PLAYER, SLOT, DATA_SET],
+            },
+            Command {
+                name: "improve",
+                doc: IMPROVE,
+                takes: &[PLAYER, SLOT, IMPROVEMENT, LEVEL],
+            },
+            Command {
+                name: "mend",
+                doc: MEND,
+                takes: &[PLAYER, SLOT, USES],
             },
             Command {
                 name: "craft",
@@ -967,6 +1002,12 @@ pub const API: &[Module] = &[
                 gives: Type::Optional(Kind::Value),
             },
             Read {
+                name: "improvements",
+                doc: IMPROVEMENTS,
+                takes: &[AT, SLOT],
+                gives: Type::List(Kind::Improvement),
+            },
+            Read {
                 name: "items",
                 doc: "The items it holds, each named once; none as `count` gives nothing.",
                 takes: &[AT],
@@ -1012,6 +1053,16 @@ pub const API: &[Module] = &[
                 name: "set_data",
                 doc: DATA_WRITE,
                 takes: &[AT, SLOT, DATA_SET],
+            },
+            Command {
+                name: "improve",
+                doc: IMPROVE,
+                takes: &[AT, SLOT, IMPROVEMENT, LEVEL],
+            },
+            Command {
+                name: "mend",
+                doc: MEND,
+                takes: &[AT, SLOT, USES],
             },
             Command {
                 name: "craft",

@@ -133,7 +133,7 @@ pub struct InventoryMirror {
     stacks: BTreeMap<u16, WireStack>,
     /// The container of the screen the server opened, once told.
     container: Option<ContainerCopy>,
-    /// What mods show on the stacks of a mark ([`WireStack::mark`]).
+    /// What is told of the stacks of a mark ([`WireStack::mark`]).
     labels: BTreeMap<u32, Label>,
     /// How often the server sent all the stacks of a holder again.
     times_whole: u32,
@@ -254,9 +254,17 @@ impl InventoryMirror {
         (self.stacks.range(..FIRST_WORN_SLOT)).map(|(&slot, stack)| (slot, stack))
     }
 
-    /// What mods show on a stack of that mark.
+    /// What is told of a stack of that mark: what mods show on it, and what it is improved by.
     pub(crate) fn label(&self, mark: u32) -> Option<&Label> {
         self.labels.get(&mark)
+    }
+
+    /// Whether a stack of that mark is improved by something this world's packs have.
+    pub(crate) fn is_improved(&self, mark: u32) -> bool {
+        self.label(mark).is_some_and(|label| {
+            let mut improved = label.improved.as_slice().iter();
+            improved.any(|one| one.number.is_some())
+        })
     }
 
     /// Only once many, and after the last message of what the server tells at once (`told`

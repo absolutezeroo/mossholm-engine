@@ -1,7 +1,7 @@
 //! `cargo run -p game_server --example world_check -- <world dir> [--content DIR]` (what
 //! `cargo xtask world-check` runs, ADR 0037): what a world needs before it opens with the
 //! content folder's packs (the server's `content_dir`; default: the repository's `content/`),
-//! without opening it. Prints the report
+//! without opening it, and which stacks would be larger than the packs let one be. Prints the report
 //! (`game_server::missing_content::WorldCheck::to_text`) and exits non-zero when the world
 //! needs an action, or when it cannot be checked (another process holds it, a damaged file).
 //! Never writes to the world.
@@ -44,6 +44,9 @@ fn main() -> anyhow::Result<()> {
     let check = game_server::missing_content::check_world(&world, &content)
         .with_context(|| format!("checking {}", world.display()))?;
     print!("{}", check.to_text());
+    let stacks = game_server::missing_content::check_stacks(&world, &worldgen.content.items)
+        .with_context(|| format!("reading the stacks of {}", world.display()))?;
+    print!("{}", stacks.to_text());
     if check.needs_action() {
         bail!("{}: action needed", world.display());
     }

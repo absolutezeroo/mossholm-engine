@@ -9,7 +9,10 @@ use bevy::prelude::*;
 use game_content::items::{ItemRegistry, ItemType};
 use game_content::recipes::{Grid, Laid, RecipeTable};
 use game_content::screens::SlotGroup;
-use game_protocol::{Container, FIRST_GRID_SLOT, RecipeStop, SlotAction, SlotRef, WireStack};
+use game_protocol::{
+    BoundedList, Container, FIRST_GRID_SLOT, Improved, Label, RecipeStop, SlotAction, SlotRef,
+    WireStack,
+};
 use game_sim::{Items, Recipes};
 use game_voxel::ItemTypeId;
 
@@ -67,6 +70,40 @@ pub(super) struct Made {
     count: u16,
     /// What is left of that of the thing it is made of, for a recipe that hands it on.
     pub(super) wear: u16,
+    /// The mark of what it is made of, whose data it then has: 0 for none.
+    mark: u32,
+    /// The improvement the recipe puts on it, and the level it comes to (ADR 0107).
+    improves: Option<(u16, u8)>,
+}
+
+impl Made {
+    /// What will be told of it: what is told of the thing it is made of, with what the recipe puts on it.
+    pub(super) fn label(&self, mirror: &InventoryMirror) -> Option<Label> {
+        let label = mirror.label(self.mark);
+        let Some((number, level)) = self.improves else {
+            return label.cloned();
+        };
+        let mut label = label.cloned().unwrap_or_default();
+        let mut improved = label.improved.as_slice().to_vec();
+        let number = Some(number);
+        match improved.iter_mut().find(|one| one.number == number) {
+            Some(one) => one.level = level,
+            None => improved.push(Improved { number, level }),
+        }
+        // Never past the bound: one that would be is not put on.
+        label.improved = BoundedList::new(improved).unwrap_or_default();
+        Some(label)
+    }
+}
+
+/// What a stack of that label is improved by, by number, and how many more that no pack has.
+fn improved_by(label: Option<&Label>) -> (Vec<(u16, u8)>, usize) {
+    let all = label.map_or(&[][..], |label| label.improved.as_slice());
+    let known: Vec<_> = (all.iter())
+        .filter_map(|one| Some((one.number?, one.level)))
+        .collect();
+    let others = all.len() - known.len();
+    (known, others)
 }
 
 /// Whether the primary button was pressed on what is made, and is still held.
@@ -85,7 +122,8 @@ pub(super) fn laid(mirror: &InventoryMirror, place: usize) -> Option<&WireStack>
     mirror.at(slot_of(place)?)
 }
 
-/// What `grid` makes of what `mirror` holds in it, without what is `picked` up from it.
+/// What `grid` makes of what `mirror` holds in it, without what is `picked` up from it. Nothing when the recipe improves
+/// what does not let it: the server would refuse it.
 fn made(
     grid: &SlotGroup,
     (mirror, picked): (&InventoryMirror, &Picked),
@@ -116,16 +154,28 @@ fn made(
         let wanted = (recipe.ingredients.get(wanted)).filter(|wanted| wanted.keeps_data)?;
         let stack = laid(place)?;
         let uses = items.get(stack.kind).and_then(ItemType::uses);
-        Some(wanted.hands_on(stack.wear, uses))
+        Some((wanted, stack.mark, wanted.hands_on(stack.wear, uses)))
     });
+    let mark = kept.map_or(0, |(_, mark, _)| mark);
+    let improves = match kept.and_then(|(wanted, ..)| wanted.improves) {
+        Some((number, level)) => {
+            let (known, others) = improved_by(mirror.label(mark));
+            let has = (known.as_slice(), others);
+            let level = (items.improvements()).raised(item, has, (number, level));
+            Some((number, level.ok()?))
+        }
+        None => None,
+    };
     Some(Made {
         recipe: number,
         times: fit.times,
         item,
         count,
-        wear: kept.map_or(0, |wear| {
+        wear: kept.map_or(0, |(.., wear)| {
             items.get(item).map_or(0, |kind| kind.made_with(wear))
         }),
+        mark,
+        improves,
     })
 }
 
@@ -163,7 +213,7 @@ pub(super) fn draw(
     screens: Query<'_, '_, &ScreenRoot>,
     nodes: Query<'_, '_, (Entity, Ref<'_, MadeNode>, &SlotStyle, Option<&Children>)>,
     drawn: Query<'_, '_, (), With<SlotContent>>,
-    now: Res<'_, MadeNow>,
+    (now, mirror): (Res<'_, MadeNow>, Option<Res<'_, InventoryMirror>>),
     items: Option<Res<'_, Items>>,
     icons: Res<'_, ItemIcons>,
     theme: Res<'_, UiTheme>,
@@ -182,10 +232,12 @@ pub(super) fn draw(
             continue;
         };
         let item = items.as_ref().and_then(|items| items.get(made.item));
+        let improved = made.improves.is_some()
+            || (mirror.as_ref()).is_some_and(|mirror| mirror.is_improved(made.mark));
         let shown = Shown {
             name: item.map_or("?", |item| item.name.as_str()),
             count: made.count,
-            icon: icons.0.get(&made.item).and_then(Option::as_ref),
+            icon: icons.of(made.item, improved),
             left: left(item.and_then(ItemType::uses), made.wear),
             cooldown: None,
         };

@@ -8,6 +8,7 @@ use std::sync::Arc;
 use bevy::prelude::Resource;
 use game_content::blocks::{ScriptedBlock, ServerRules, WorkingBlock};
 use game_content::bodies::BodyNoises;
+use game_content::improvements::PackImprovements;
 use game_content::items::{
     ConsumedItems, FuelItems, HeldItems, HolderItems, LyingItems, StrikingItems, ThrownItems,
 };
@@ -126,6 +127,8 @@ pub struct ContentRules {
     pub holders: Arc<HolderItems>,
     /// What the items that strike do (ADR 0101), by name: likewise.
     pub striking: Arc<StrikingItems>,
+    /// What the improvements of stacks change (ADR 0107), by name: likewise.
+    pub improvements: Arc<PackImprovements>,
     /// What flies does, and what the items throw (ADR 0106), by name: likewise.
     pub projectiles: Arc<PackProjectiles>,
     pub thrown: Arc<ThrownItems>,
@@ -165,6 +168,7 @@ impl ContentRules {
             held,
             holders,
             striking,
+            improvements,
             projectiles,
             thrown,
             lying,
@@ -212,6 +216,7 @@ impl ContentRules {
             held: Arc::new(held.clone()),
             holders: Arc::new(holders.clone()),
             striking: Arc::new(striking.clone()),
+            improvements: Arc::new(improvements.clone()),
             projectiles: Arc::new(projectiles.clone()),
             thrown: Arc::new(thrown.clone()),
             lying: Arc::new(lying.clone()),

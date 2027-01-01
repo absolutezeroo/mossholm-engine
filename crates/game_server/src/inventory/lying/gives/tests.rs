@@ -13,8 +13,8 @@ use super::super::tests::{
     BLOCK, BLOCKS, HERE, ITEMS, OTHER, U, game, join, lying, recorded, sources, ticks,
 };
 use super::*;
-use crate::inventory::StackData;
 use crate::inventory::lying::{LyingStacks, lie};
+use crate::inventory::{SelectedSlot, StackData, improve, improving};
 use crate::loot::tests::{rules_giving, shipped_rules};
 use crate::lying::{Lying, LyingLimits};
 use std::num::NonZeroU32;
@@ -692,6 +692,46 @@ fn an_ore_asks_for_its_pickaxe() {
             assert_eq!(lying.len(), usize::from(good), "{ore} with {pick}");
             assert!(lying.iter().all(|(_, item, _)| *item == name(gives)));
         }
+    }
+}
+
+/// What the pickaxe that did the work carries has an ore give more: that of the hand, never of another one held, and not
+/// to who broke it at once with something else in hand.
+#[test]
+fn an_improved_pickaxe_has_an_ore_give_more() {
+    const COAL: &str = "mossholm_survival:coal";
+    let files = [(
+        "lucky.ron",
+        r#"(on: ["mossholm_survival:wooden_pickaxe"], changes: [amount_given(first: 200)])"#,
+    )];
+    for (selected, found) in [(1, 3), (0, 1), (2, 3)] {
+        let mut app = giving();
+        improving(app.world_mut(), &files);
+        // A plain one, the improved one, and a block in the hand: then the first that does the work is the improved one.
+        let mut stacks = vec![(0, PICK, 1), (1, PICK, 1), (2, BLOCK, 1)];
+        if selected == 2 {
+            stacks.remove(0);
+        }
+        let player = join(&mut app, 1, 50 * U, &stacks);
+        let asked = ("mossholm_survival:lucky", None);
+        improve(app.world_mut(), player, 1, asked).unwrap();
+        app.world_mut()
+            .entity_mut(player)
+            .insert(SelectedSlot(selected));
+        let by = Breaker {
+            player,
+            tool: ITEMS.id_of(PICK),
+            at_once: false,
+        };
+        goes(
+            &mut app,
+            AT,
+            "mossholm_survival:coal_ore",
+            Way::Broken,
+            Some(by),
+        );
+        ticks(&mut app, 1);
+        assert_eq!(lying(&app), [here(COAL, found)], "slot {selected}");
     }
 }
 

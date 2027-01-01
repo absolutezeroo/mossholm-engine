@@ -1,0 +1,8 @@
+// A blade that bites deeper at each level, put on by a recipe (`crafting/recipes/honed_sword.ron`). Another pack adds its
+// own improvement of the edge by naming the same group: one blade never has two of them.
+(
+    on: ["#mossholm_survival:swords"],
+    levels: 3,
+    group: "examples_hands:edge",
+    changes: [strike(first: 1, each: 1)],
+)

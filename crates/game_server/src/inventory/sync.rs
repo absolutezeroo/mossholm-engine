@@ -8,11 +8,12 @@ use bevy::prelude::*;
 use game_content::items::ItemRegistry;
 use game_net::UiChannel;
 use game_protocol::{
-    BoundedList, Container, Label, MAX_SLOT_CHANGES, SlotChange, UiToClient, WireStack,
+    BoundedList, Container, Improved, Label, MAX_SLOT_CHANGES, SlotChange, UiToClient, WireStack,
 };
 use game_sim::Items;
 use lightyear::prelude::{ControlledBy, MessageSender};
 
+use super::improved::kept;
 use super::{Inventory, StackData};
 use crate::streaming::ChunkStream;
 
@@ -71,7 +72,7 @@ pub(crate) fn send_inventories(
             || differences(&BTreeMap::new(), &now),
             |told| differences(&told.slots, &now),
         );
-        let mut labels = labels(inventory);
+        let mut labels = labels(inventory, &items);
         // Even told all again, the client still has the labels of what it was told.
         leave_out(&mut labels, told.as_deref().map(|told| &told.slots));
         for message in messages((Container::Player, revision), whole, &changes, &labels) {
@@ -108,11 +109,22 @@ pub(super) fn shown(inventory: &Inventory, items: &ItemRegistry) -> BTreeMap<u16
         .collect()
 }
 
-/// What the mods show on the stacks of `inventory`, by the mark of each.
-pub(super) fn labels(inventory: &Inventory) -> BTreeMap<u32, Label> {
+/// What the mods show on the stacks of `inventory` and what these are improved by, by the mark of each.
+pub(super) fn labels(inventory: &Inventory, items: &ItemRegistry) -> BTreeMap<u32, Label> {
+    let table = items.improvements();
+    let label = |data: &StackData| {
+        let improved = kept(Some(data)).into_iter().map(|(name, level)| Improved {
+            number: table.number(name),
+            level,
+        });
+        let label = Label {
+            improved: BoundedList::new(improved.collect()).unwrap_or_default(),
+            ..data.label().unwrap_or_default()
+        };
+        (label != Label::default()).then(|| (data.mark(), label))
+    };
     (inventory.all())
-        .filter_map(|(_, held)| held.data.as_ref())
-        .filter_map(|data| Some((data.mark(), data.label()?)))
+        .filter_map(|(_, held)| label(held.data.as_ref()?))
         .collect()
 }
 

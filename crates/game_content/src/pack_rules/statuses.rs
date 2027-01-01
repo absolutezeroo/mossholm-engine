@@ -160,13 +160,21 @@ fn given_by_items(
     loaded: &LoadedPacks,
     harms: &PackHarms,
 ) -> Vec<ContentError> {
-    let by_items = loaded.rules.held.statuses();
-    let in_hand = loaded.rules.held.in_hand();
+    let (held, improvements) = (&loaded.rules.held, &loaded.rules.improvements);
+    let item = |(status, item)| (status, format!("item `{item}`"));
+    let improvement = |(status, name)| (status, format!("improvement `{name}`"));
+    // What an improvement gives may be given in hand, whatever it is on.
+    let mut in_hand: BTreeMap<&str, String> = held.in_hand().into_iter().map(item).collect();
+    let mut by_items: BTreeMap<&str, String> = held.statuses().into_iter().map(item).collect();
+    for (status, by) in improvements.given().into_iter().map(improvement) {
+        in_hand.entry(status).or_insert_with(|| by.clone());
+        by_items.entry(status).or_insert(by);
+    }
     let mut found = Vec::new();
-    for (&status, &item) in &by_items {
+    for (&status, item) in &by_items {
         let Some(rules) = written.get(status).map(|one| &one.rules) else {
             if !broken.contains(status) {
-                found.push(problem(&format!("item `{item}`"), unknown(status)));
+                found.push(problem(item, unknown(status)));
             }
             continue;
         };
@@ -184,9 +192,17 @@ fn given_by_items(
         }
         for wrong in wrong {
             let message = format!("it gives `{status}` as long as it is held or worn: {wrong}");
-            found.push(problem(&format!("item `{item}`"), message));
+            found.push(problem(item, message));
         }
     }
+    for (status, name) in improvements.given_struck() {
+        if !written.contains_key(status) && !broken.contains(status) {
+            let at = format!("improvement `{name}`");
+            found.push(problem(&at, unknown(status)));
+        }
+    }
+    let struck = (improvements.given_struck())
+        .map(|(status, name)| (format!("improvement `{name}`"), status));
     let gauges = loaded.gauges.iter().flat_map(|(gauge, rules)| {
         let given = rules.gives.iter().map(|given| &*given.status);
         given.map(move |status| (loaded.gauge_at(gauge), status))
@@ -211,9 +227,8 @@ fn given_by_items(
     for (block, rule) in &loaded.rules.fluids {
         for status in &rule.contact.ends {
             if let Some(item) = by_items.get(status.as_str()) {
-                let message = format!(
-                    "it ends `{status}`, which item `{item}` gives as long as it is held or worn"
-                );
+                let message =
+                    format!("it ends `{status}`, which {item} gives as long as it is held or worn");
                 found.push(problem(&format!("block `{block}`"), message));
             }
         }
@@ -222,7 +237,7 @@ fn given_by_items(
         let then = one.rules.then.as_deref()?;
         Some((one.file.clone(), then))
     });
-    let others = (gauges.chain(of_harms).chain(fluids))
+    let others = (gauges.chain(of_harms).chain(fluids).chain(struck))
         .chain(blocks)
         .chain(consumed)
         .chain(followed);
@@ -231,9 +246,9 @@ fn given_by_items(
         .filter(|(_, status)| by_items.contains_key(status))
         .collect();
     for (at, status) in twice {
-        let item = by_items.get(status).copied().unwrap_or_default();
+        let item = by_items.get(status).map_or("", String::as_str);
         let message =
-            format!("it gives `{status}`, which item `{item}` gives as long as it is held or worn");
+            format!("it gives `{status}`, which {item} gives as long as it is held or worn");
         found.push(problem(&at, message));
     }
     found

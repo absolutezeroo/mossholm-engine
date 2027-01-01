@@ -29,6 +29,8 @@ pub const FLUID: &str = "mossholm.fluid";
 pub const GIVE: &str = "mossholm.give";
 /// The capability to mend the item in one's hand: `/repair`. A cheat.
 pub const REPAIR: &str = "mossholm.repair";
+/// The capability to put improvements on the item in one's hand, and to take them away: `/improve`. A cheat.
+pub const IMPROVE: &str = "mossholm.improve";
 
 /// The capability to take another body (ADR 0055): `/body`. A cheat: a body may jump higher, run
 /// faster or reach further.
@@ -90,7 +92,7 @@ pub struct CapabilityDef {
 pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
     (
         "mossholm.basic",
-        "Run the basic commands (help, whoami)",
+        "Run the basic commands (help, whoami, apart)",
         "visitor",
         false,
     ),
@@ -118,6 +120,7 @@ pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
     (GAUGE, "Set one's own gauges", "admin", true),
     (GIVE, "Give oneself items", "admin", true),
     (REPAIR, "Mend the item in one's hand", "admin", true),
+    (IMPROVE, "Improve the item in one's hand", "admin", true),
     (TIME, "Set the hour", "admin", true),
     (WEATHER, "Choose the weather", "admin", true),
     (CREATURE, "Put creatures in the world", "admin", true),

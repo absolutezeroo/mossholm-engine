@@ -1142,6 +1142,38 @@ int containers_inside(lua_State* L) {
     return 1;
 }
 
+// Pushes what a stack is improved by, and frees it.
+void push_improvements(lua_State* L, mossholm_script_api_types_improvement_t* all, size_t len) {
+    lua_createtable(L, static_cast<int>(len), 0);
+    for (size_t i = 0; i < len; i++) {
+        lua_createtable(L, 0, 2);
+        push_name(L, &all[i].name);
+        lua_setfield(L, -2, "name");
+        lua_pushnumber(L, all[i].level);
+        lua_setfield(L, -2, "level");
+        lua_setreadonly(L, -1, true);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(all);
+}
+
+int items_improvements(lua_State* L) {
+    reading(L);
+    mossholm_script_api_items_list_improvement_t found{};
+    mossholm_script_api_items_improvements(player(L, 1), slot_number(L, 2), &found);
+    push_improvements(L, found.ptr, found.len);
+    return 1;
+}
+
+int containers_improvements(lua_State* L) {
+    reading(L);
+    mossholm_script_api_containers_pos_t at = position(L, 1);
+    mossholm_script_api_containers_list_improvement_t found{};
+    mossholm_script_api_containers_improvements(&at, slot_number(L, 2), &found);
+    push_improvements(L, found.ptr, found.len);
+    return 1;
+}
+
 int items_put_inside(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_ITEMS_PUT_INSIDE);
     out.val.items_put_inside.player = player(L, 1);
@@ -1450,6 +1482,28 @@ int items_set_data(lua_State* L) {
         carry(out.val.items_set_data.value.val, kept);
     asked.push_back(out);
     set_here[stack_of_player(out.val.items_set_data.player, out.val.items_set_data.slot)] = kept;
+    return 0;
+}
+
+int items_improve(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_ITEMS_IMPROVE);
+    bool asks = !lua_isnoneornil(L, 4);
+    out.val.items_improve.level.is_some = asks;
+    if (asks)
+        out.val.items_improve.level.val = static_cast<uint32_t>(whole(L, 4, 0, 100, "a level"));
+    out.val.items_improve.player = player(L, 1);
+    out.val.items_improve.slot = slot_number(L, 2);
+    out.val.items_improve.name = name(L, 3);
+    asked.push_back(out);
+    return 0;
+}
+
+int items_mend(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_ITEMS_MEND);
+    out.val.items_mend.player = player(L, 1);
+    out.val.items_mend.slot = slot_number(L, 2);
+    out.val.items_mend.uses = static_cast<uint32_t>(whole(L, 3, 1, 65535, "a number of uses"));
+    asked.push_back(out);
     return 0;
 }
 
@@ -2028,6 +2082,28 @@ int containers_set_data(lua_State* L) {
     return 0;
 }
 
+int containers_improve(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CONTAINERS_IMPROVE);
+    bool asks = !lua_isnoneornil(L, 4);
+    out.val.containers_improve.level.is_some = asks;
+    if (asks)
+        out.val.containers_improve.level.val = static_cast<uint32_t>(whole(L, 4, 0, 100, "a level"));
+    out.val.containers_improve.at = position(L, 1);
+    out.val.containers_improve.slot = slot_number(L, 2);
+    out.val.containers_improve.name = name(L, 3);
+    asked.push_back(out);
+    return 0;
+}
+
+int containers_mend(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CONTAINERS_MEND);
+    out.val.containers_mend.at = position(L, 1);
+    out.val.containers_mend.slot = slot_number(L, 2);
+    out.val.containers_mend.uses = static_cast<uint32_t>(whole(L, 3, 1, 65535, "a number of uses"));
+    asked.push_back(out);
+    return 0;
+}
+
 int containers_take(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CONTAINERS_TAKE);
     out.val.containers_take.at = position(L, 1);
@@ -2182,7 +2258,7 @@ int recipes_get(lua_State* L) {
     lua_createtable(L, static_cast<int>(found.takes.len), 0);
     for (size_t i = 0; i < found.takes.len; i++) {
         auto* taken = &found.takes.ptr[i];
-        lua_createtable(L, 0, 5);
+        lua_createtable(L, 0, 7);
         push_names(L, taken->items.ptr, taken->items.len);
         lua_setfield(L, -2, "items");
         lua_pushnumber(L, taken->count);
@@ -2193,6 +2269,12 @@ int recipes_get(lua_State* L) {
             push_word_field(L, &taken->leaves.val, "leaves");
         lua_pushboolean(L, taken->keeps_data);
         lua_setfield(L, -2, "keeps_data");
+        if (taken->improves.is_some)
+            push_word_field(L, &taken->improves.val, "improves");
+        if (taken->level.is_some) {
+            lua_pushnumber(L, taken->level.val);
+            lua_setfield(L, -2, "level");
+        }
         lua_setreadonly(L, -1, true);
         lua_rawseti(L, -2, static_cast<int>(i) + 1);
     }
@@ -2758,6 +2840,9 @@ const std::vector<Module>& modules() {
           {"take", items_take},
           {"take_slot", items_take_slot},
           {"set_data", items_set_data},
+          {"improvements", items_improvements},
+          {"improve", items_improve},
+          {"mend", items_mend},
           {"craft", items_craft},
           {"set_label", items_set_label},
           {"worn", items_worn},
@@ -2783,6 +2868,9 @@ const std::vector<Module>& modules() {
           {"take", containers_take},
           {"take_slot", containers_take_slot},
           {"set_data", containers_set_data},
+          {"improvements", containers_improvements},
+          {"improve", containers_improve},
+          {"mend", containers_mend},
           {"craft", containers_craft},
           {"set_label", containers_set_label},
           {"inside", containers_inside},

@@ -62,10 +62,13 @@ What is written here was read in the two references and in the code on 2026-12-3
   the server reads the placement: one who changes slot at once may be refused, as with what works a block.
 - **Other packs**: join a tag from their own item; nothing changes an item of another pack.
 - **Scripts**: `items`, `transactions`; heard with `items.on_used`, `items.on_consumed`, `items.on_released` (with its power) and `items.on_crafted`, data with `items.set_data`.
-  None reads what an item's file says, its tools and where it is placed (`MS-20`).
+  They mend with `items.mend` and `containers.mend`. None reads what an item's file says, its tools and where it is placed (`MS-20`).
 - **Shown**: models, tooltips and sounds of packs, a picture for each part of its power as it is drawn (`drawn` of its look); a slot shows the item's picture, else its model or its block turned as `icon` says; a script writes on a tooltip with `items.set_label`.
 - **Kept**: a stack without its pack stays, drawn as the unknown item. A renamed item is another one.
-- **Server**: `inventory_slots`, `stack_data_bytes`, `slot_action_burst`; `/give` is a cheat.
+  Two stacks are one if of one item, as worn, with the same data and nothing inside: a mod that keeps a number of its own on each
+  keeps them apart. No script is asked. `/apart` says which of these it is, never whose data nor which.
+- **Server**: `inventory_slots`, `stack_data_bytes`, `slot_action_burst`; `/give` is a cheat. A `max` lowered by an update cuts nothing:
+  `cargo xtask world-check` says who would need more slots.
 - **Example**: `content/examples/items`, `content/examples/scripts/ledger.luau`, `content/examples_hands`
 - **Holes**: `MS-07`, `MS-10`, `MS-20`
 
@@ -88,6 +91,28 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Example**: `content/examples_hands/items/javelin.ron`, `content/examples_hands/items/bouncer.ron`, `content/examples_hands/items/buckler.ron`,
   `content/examples_hands/scripts/snare.luau`, `content/examples_hands/tests/snare.ron`, `content/examples_worn/items/quiver.ron`
 - **Holes**: `MS-07`, `MS-27`
+
+### What improves a stack
+
+- **Files**: `improvements`
+- **Data**: the items it is on, its levels, what it is never beside (`excludes`, `group`), and what it changes: blows, wear, drops, how many are
+  thrown, statuses to who holds or wears it and to who is struck. Mining, reach and the pace of blows are the status's. In the code: 16 on one stack, 95
+  percent of the uses spared, ten times more of what a block gives and 8 more thrown, for all a stack carries together; 45 degrees between two thrown;
+  a level never goes down by improving; the uses that consuming or a recipe takes are not spared.
+- **Other packs**: put their own on the items of another, by name or by tag; join a `group`; have a recipe improve any item (`improves`). Nothing
+  changes an improvement of another pack, and a block whose `drops` do not say `improved` gives no more.
+- **Scripts**: read with `items.improvements` and `containers.improvements`, asked with `items.improve` and `containers.improve`, made with what the
+  same handler takes for it, or not at all. A craft that improves is read with `recipes.get` (what improves it, to which level), asked before with
+  `items.on_crafting` and heard with `items.on_crafted`; what a script or the command improves is asked and told to no other (`MS-30`). What the list of changes cannot say, a
+  script does as it hears of a blow or of a use, by the level it reads. None lists the improvements there are (`MS-29`).
+- **Shown**: its name is `<pack>.improvement.<name>` of the language files; its line on a tooltip is where `tip_facts` says (`Improvements`); the picture
+  `improved` of an item's look, in slots and in hands. Not on the ground, in the air, nor on the body of who wears it (`MS-28`).
+- **Kept**: by name, among the stack's data: one whose pack is gone stays, does nothing and is told as such; one whose `levels` were lowered
+  counts as the highest there is. A renamed one is another.
+- **Server**: `stack_data_bytes` bounds what scripts and `/improve` put there, not what a recipe does (16 names at most); `/improve` is a cheat.
+- **Example**: `content/examples_hands/rules/improvements/honed.ron`, `content/examples_hands/crafting/recipes/honed_sword.ron`,
+  `content/examples_hands/scripts/lasting.luau`, `content/examples_hands/tests/lasting.ron`
+- **Holes**: `MS-07`, `MS-28`, `MS-29`, `MS-30`
 
 ### What is worn
 

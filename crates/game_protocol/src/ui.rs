@@ -43,6 +43,8 @@ pub const MAX_LABEL_ARGS: usize = 4;
 pub const MAX_LABEL_ARG_BYTES: usize = 32;
 /// A label's bar when full.
 pub const LABEL_BAR_FULL: u16 = 10_000;
+/// The most improvements one stack carries.
+pub const MAX_IMPROVED: usize = 16;
 
 /// A container the client may name a slot of.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
@@ -140,7 +142,7 @@ pub struct WireStack {
     /// Uses taken from a tool that wears, 0 for the rest.
     pub wear: u16,
     /// Tells apart stacks that carry different data, which the client is not sent: 0 for a stack
-    /// with none. What its tooltip shows is the [`UiToClient::Label`] of the same number.
+    /// with none. What is told of it is the [`UiToClient::Label`] of the same number.
     pub mark: u32,
 }
 
@@ -153,12 +155,22 @@ pub struct LabelLine {
     pub args: BoundedList<BoundedText<MAX_LABEL_ARG_BYTES>, MAX_LABEL_ARGS>,
 }
 
-/// What mods show on a stack's tooltip.
+/// What a stack is improved by (ADR 0107).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Improved {
+    /// Its number in the registry snapshot; `None` for one that no pack of this world has any more.
+    pub number: Option<u16>,
+    pub level: u8,
+}
+
+/// What a stack says of itself besides its type: what mods show on its tooltip, and what it is improved by.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub struct Label {
     pub lines: BoundedList<LabelLine, MAX_LABEL_LINES>,
     /// A bar, up to [`LABEL_BAR_FULL`].
     pub bar: Option<u16>,
+    /// In the order of their names.
+    pub improved: BoundedList<Improved, MAX_IMPROVED>,
 }
 
 /// What a slot holds after a change, `None` when it was emptied.

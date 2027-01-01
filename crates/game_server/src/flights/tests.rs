@@ -27,7 +27,9 @@ use crate::drawing::{Drawing, Releases};
 use crate::edit::EditLimits;
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::gauges::{BodyRules, GaugeRules, PlayerGauges};
-use crate::inventory::{Draws, Inventory, InventoryLimits, ItemIds, LyingStacks, SelectedSlot};
+use crate::inventory::{
+    Draws, Inventory, InventoryLimits, ItemIds, LyingStacks, SelectedSlot, improve, improving,
+};
 use crate::lying::{Lying, LyingLimits};
 use crate::mechanisms::{FlowRules, TouchRules};
 use crate::player_interest::PlayerInterest;
@@ -639,6 +641,43 @@ fn players_are_struck_where_they_may_harm_one_another_and_never_from_a_safe_plac
     assert_eq!(struck(true, Some(-6)), 0);
     // Nobody strikes from where they may not be struck.
     assert_eq!(struck(true, Some(0)), 0);
+}
+
+/// The others take nothing from the player, go to both sides and leave nothing where they end; as many as may fly.
+#[test]
+fn an_improved_launcher_sends_more_out_of_nothing() {
+    let files = [(
+        "many.ron",
+        r#"(on: ["mossholm_survival:stone_sword"], changes: [throws_more(first: 2, apart: 45)])"#,
+    )];
+    for (most, fly) in [(16, 3), (2, 2)] {
+        let mut game = Game::new(&[FAR], &dart(""));
+        game.app.insert_resource(FlightLimits::of(most, 16));
+        improving(game.app.world_mut(), &files);
+        let asked = ("mossholm_survival:many", None);
+        improve(game.app.world_mut(), game.player, 0, asked).unwrap();
+        game.shoot(15);
+        assert_eq!((game.has(), game.flying()), ((9, 1), fly));
+        game.ticks(70);
+        assert_eq!((game.flying(), game.took()), (0, vec![6]), "straight ahead");
+        assert_eq!(game.lying(), []);
+    }
+}
+
+#[test]
+fn those_beside_go_to_one_side_and_the_other() {
+    let ahead = MoveInput {
+        yaw: 100,
+        pitch: 9,
+        ..MoveInput::default()
+    };
+    let quarter = 1 << 14;
+    let yaws = |beside| shoot::beside_of(ahead, beside, 90_000);
+    assert_eq!(yaws(1).yaw, 100 + quarter);
+    assert_eq!(yaws(2).yaw, 100_u16.wrapping_sub(quarter));
+    assert_eq!(yaws(3).yaw, 100 + 2 * quarter);
+    assert_eq!(yaws(1).pitch, 9);
+    assert_eq!(shoot::beside_of(ahead, 5, 0), ahead);
 }
 
 #[test]

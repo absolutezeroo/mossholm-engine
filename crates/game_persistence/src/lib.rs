@@ -79,8 +79,8 @@ pub use player::{
     StoredMode, StoredStatus,
 };
 pub use probe::{
-    BACKUP_DATABASE, Backup, BackupCounts, BackupError, TMP_SUFFIX, WorldProbe,
-    latest_schema_version, remove_stale_backups, retry_refused, set_meta_before_open,
+    AlikeStacks, BACKUP_DATABASE, Backup, BackupCounts, BackupError, LargestStack, TMP_SUFFIX,
+    WorldProbe, latest_schema_version, remove_stale_backups, retry_refused, set_meta_before_open,
 };
 pub use request::{ChunkKeyPage, MAX_CHUNK_KEYS_PAGE, Outcome, Reply, Request, RequestId, Rewrite};
 pub use settings::{

@@ -8,7 +8,7 @@
 //! first held, and shared by every hand ([`Drawn`]); what the packs' files or the world's content
 //! change builds them all again. In first person its own player sees an arm raised before the eyes, not
 //! one that hangs: the same item is held another way there ([`Places`]). One that is drawn before it is let go
-//! (ADR 0106) goes through the pictures its pack gives for its power ([`Stage`]). Lit as the character is
+//! (ADR 0106) goes through the pictures its pack gives for its power, and one that is improved (ADR 0107) may have its own ([`Stage`]). Lit as the character is
 //! (`super::material`, `super::light`).
 
 mod icons;
@@ -45,9 +45,17 @@ const EMPTIED_FRAMES: u8 = 2;
 #[derive(Resource, Clone, Default, Debug)]
 pub(crate) struct ItemLooks(pub ItemsInHand);
 
-/// The place, in its look, of the picture an item is shown as while it gathers power (`ItemLook::by_power`); `None`: it is
-/// as it always is.
-type Stage = Option<usize>;
+/// Which of the pictures of its look an item is shown as.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default, Debug)]
+enum Stage {
+    /// As it always is.
+    #[default]
+    Plain,
+    /// As one that is improved (`ItemLook::improved`).
+    Improved,
+    /// While it gathers power: the place of the picture in `ItemLook::by_power`.
+    Power(usize),
+}
 
 /// The item a character's model holds, or none: what was last put in its hand.
 #[derive(Component, Clone, Copy, Debug, Default)]
@@ -233,19 +241,34 @@ struct Workshop<'w> {
 }
 
 impl Workshop<'_> {
-    /// Which picture `item` is shown as once drawn for `ticks` ticks.
-    fn stage(&self, item: ItemTypeId, ticks: u32) -> Stage {
-        let item = self.items.as_ref()?.0.get(item)?;
-        let power = power_after(item.drawn?, ticks).unwrap_or(0);
-        self.looks.0.looks.get(&item.name)?.at_power(power)
+    /// Which picture `item` is shown as, drawn for `ticks` ticks if it is, and improved or not.
+    fn stage(&self, item: ItemTypeId, ticks: Option<u32>, improved: bool) -> Stage {
+        let item = self.items.as_ref().and_then(|items| items.0.get(item));
+        let look = item.and_then(|item| self.looks.0.looks.get(&item.name));
+        let Some((item, look)) = item.zip(look) else {
+            return Stage::Plain;
+        };
+        let power = ticks.and_then(|ticks| {
+            let power = power_after(item.drawn?, ticks).unwrap_or(0);
+            look.at_power(power)
+        });
+        match power {
+            Some(place) => Stage::Power(place),
+            None if improved && look.improved.is_some() => Stage::Improved,
+            None => Stage::Plain,
+        }
     }
 
     /// `item` as any hand holds it at `stage`; `None` when it has no look and places no block.
     fn build(&mut self, item: ItemTypeId, stage: Stage) -> Option<(Look, Places)> {
         let item = self.items.as_ref()?.0.get(item)?;
         let look = self.looks.0.looks.get(&item.name);
-        if let Some(stage) = stage {
-            let (_, picture) = look?.by_power.get(stage)?;
+        let picture = match stage {
+            Stage::Plain => None,
+            Stage::Improved => Some(look?.improved.as_ref()?),
+            Stage::Power(place) => Some(&look?.by_power.get(place)?.1),
+        };
+        if let Some(picture) = picture {
             let shape = shape::of_picture(self.looks.0.pictures.get(picture)?);
             let places = Places::new(look, UPRIGHT);
             return Some((self.mesh(shape), places));
@@ -360,20 +383,23 @@ fn hold_items(
     for (model, parent, bones, in_model) in &mut models {
         let character = parent.parent();
         // With each, for how many ticks it has been drawn.
-        let (item, drawn_for, first_person) = match characters.get(character) {
+        let (item, improved, drawn_for, first_person) = match characters.get(character) {
             Ok((Some(other), _)) => {
                 let drawn_for = other.consuming().map(|act| act.elapsed as u32);
-                (other.item(), drawn_for, false)
+                (other.item(), other.improved(), drawn_for, false)
             }
             Ok((None, true)) => {
                 let own = consuming.as_ref().zip(tick.as_deref());
                 let own = own.and_then(|(consuming, tick)| consuming.under_way(*tick));
-                let item = hand.as_ref().and_then(|hand| hand.item);
-                (item, own.map(|own| own.spent), from_eyes)
+                let hand = hand.as_deref().copied().unwrap_or_default();
+                let drawn_for = own.map(|own| own.spent);
+                (hand.item, hand.improved, drawn_for, from_eyes)
             }
-            _ => (None, None, false),
+            _ => (None, false, None, false),
         };
-        let stage = (item.zip(drawn_for)).and_then(|(item, ticks)| workshop.stage(item, ticks));
+        let stage = item.map_or(Stage::Plain, |item| {
+            workshop.stage(item, drawn_for, improved)
+        });
         let before = in_model.as_deref().copied().unwrap_or_default();
         if (before.item, before.stage) == (item, stage) {
             // The same item, seen from elsewhere.

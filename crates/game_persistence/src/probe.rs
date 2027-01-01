@@ -18,6 +18,7 @@
 //! anything the backup is made for is written to it.
 
 mod backup;
+mod stacks;
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -36,6 +37,7 @@ pub use backup::{
     BACKUP_DATABASE, Backup, BackupCounts, BackupError, TMP_SUFFIX, remove_stale_backups,
     retry_refused,
 };
+pub use stacks::{AlikeStacks, LargestStack};
 
 /// How long a probe waits for a lock: a list never waits for a busy world.
 const PROBE_BUSY_TIMEOUT: Duration = Duration::from_millis(200);

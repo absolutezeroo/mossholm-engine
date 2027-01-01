@@ -756,6 +756,10 @@ ADR 0106. `consuming.rs` holds the button on an item that is `drawn` too: `Consu
 item for any other end. The server says that it is drawn (`Act::Drawing`); one it never says so of within a second was refused, and is lowered. What only `throws` is sent
 once a press. The clip is `draw`'s, fitted to the time it takes to have all its power; `character/held.rs` puts the picture of that power in the hand (`Stage`).
 
+**What is improved** (ADR 0107): `UiToClient::Label` says it with the mark of a stack's data; `InventoryMirror::is_improved` counts only what the world's packs have. It changes the picture of a slot (`ItemIcons::of`) and of the
+hand (`held::Stage::Improved`; `LocalHand::improved` for the own player, `OtherPlayer::improved` for the others, who are told one bit), and the lines of a tooltip (`TipFact::Improvements`). `screens/made.rs` works out with
+`ImprovementTable::raised` what a recipe will put on, shows nothing the server would refuse, and tells the result as the label it will have.
+
 `src/flying.rs` holds what flies (`net::FlightsTold`), moved by `game_sim::step_flight` on the clock of `turns.rs`. Stopped by a block here, it waits for the server's word; told of its end, it
 goes there in one tick and is gone, so that one that left and ended in one message is seen too. `character/held/lying.rs` draws it as a stack that lies, its
 head ahead (`FliesLook`), and a stack stuck in a block the same way (`LyingStack::points`). What it does where it ends, seen and heard, comes from the server as any effect.

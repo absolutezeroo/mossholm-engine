@@ -73,6 +73,10 @@ struct ItemLookFile {
     /// power, in growing order: `[(from: 0, picture: "..."), (from: 60, picture: "...")]`; 16 at most.
     #[serde(default)]
     drawn: Vec<DrawnPictureFile>,
+    /// The picture of a stack that carries an improvement (`rules/improvements/`), in the slots and in the hand, drawn as
+    /// `picture` is. One that is drawn goes through `drawn` all the same. Left out, it looks as any other.
+    #[serde(default)]
+    improved: Option<String>,
     /// How the item is held: its size and its place in the hand.
     #[serde(default)]
     hand: HandPlace,
@@ -164,6 +168,8 @@ pub struct ItemLook {
     pub drawn: ItemDrawn,
     /// The pictures it goes through as it gathers power, each with the percent from which it is shown, in growing order.
     pub by_power: Vec<(u8, String)>,
+    /// The picture of one that is improved; `None`: as any other.
+    pub improved: Option<String>,
     pub hand: HandPlace,
     /// Over `hand`, for its own player in first person.
     pub first_person: HandPlace,
@@ -201,6 +207,7 @@ impl ItemLook {
         };
         own.into_iter()
             .chain(self.by_power.iter().map(|(_, picture)| picture.as_str()))
+            .chain(self.improved.as_deref())
     }
 }
 
@@ -284,6 +291,9 @@ fn read(pack: &str, file: &str, src: &str) -> Result<ItemLook, ContentError> {
     let by_power = (read.drawn.into_iter())
         .map(|one| Ok((one.from, within(one.picture, "png")?)))
         .collect::<Result<Vec<_>, ContentError>>()?;
+    let improved = (read.improved)
+        .map(|picture| within(picture, "png"))
+        .transpose()?;
     for (field, place) in [("hand", read.hand), ("first_person", read.first_person)] {
         check_place(place).map_err(|wrong| refused(format!("`{field}`: {wrong}")))?;
     }
@@ -338,6 +348,7 @@ fn read(pack: &str, file: &str, src: &str) -> Result<ItemLook, ContentError> {
     Ok(ItemLook {
         drawn,
         by_power,
+        improved,
         hand: read.hand,
         first_person: read.first_person,
         icon,

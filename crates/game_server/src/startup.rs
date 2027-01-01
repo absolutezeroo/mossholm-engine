@@ -806,7 +806,12 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
         crate::gauges::BodyRules::new(Arc::clone(&rules.flow), Arc::clone(&rules.touch), &names)
             .with_statuses(&rules.statuses, &names)
             .with_consumed(&rules.consumed, &names)
-            .with_held(&rules.held);
+            .with_held(&rules.held)
+            .with_improvements(&rules.improvements);
+    world.insert_resource(crate::inventory::Improves::new(
+        &rules.improvements,
+        &bodies,
+    ));
     let flights = crate::flights::FlightRules::new(&rules.projectiles, &rules.thrown, &bodies);
     world.insert_resource(flights);
     world.insert_resource(bodies);
@@ -1061,6 +1066,36 @@ mod tests {
             assert!(item.drawn.is_some() && item.throws.is_none(), "{released}");
         }
         assert!(flights.number("examples_hands:snare").is_some());
+    }
+
+    /// Two edges are never on one blade, a pack's recipe improves the game's sword, and what an ore gives may be more.
+    #[test]
+    fn the_example_improvements_go_on_what_they_say() {
+        let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        let (_, worldgen) = load_content(content, &choice(GAME, &["examples_hands"])).unwrap();
+        let items = &worldgen.content.items;
+        let (table, id) = (items.improvements(), |name: &str| {
+            items.id_of(name).unwrap()
+        });
+        let number = |name: &str| table.number(&format!("examples_hands:{name}")).unwrap();
+        let (sword, auger) = (
+            id("mossholm_survival:iron_sword"),
+            id("examples_hands:auger"),
+        );
+        let raised = |item, has: &[(u16, u8)], name: &str| {
+            table.raised(item, (has, 0), (number(name), None)).ok()
+        };
+        assert_eq!(raised(sword, &[], "honed"), Some(1));
+        assert_eq!(raised(sword, &[(number("honed"), 2)], "honed"), Some(3));
+        assert_eq!(raised(sword, &[(number("honed"), 2)], "searing"), None);
+        assert_eq!(raised(sword, &[(number("honed"), 2)], "lasting"), Some(1));
+        assert_eq!(raised(auger, &[(number("brisk"), 1)], "bountiful"), None);
+        assert_eq!(raised(auger, &[], "honed"), None);
+
+        let recipes = &worldgen.content.recipes;
+        let honing = recipes.named("examples_hands:honed_sword").unwrap();
+        let improves = honing.ingredients.iter().find_map(|one| one.improves);
+        assert_eq!(improves, Some((number("honed"), None)));
     }
 
     /// What the game's bow throws is what is tagged, and the example quiver supplies it.

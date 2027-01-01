@@ -152,6 +152,7 @@ fn what_is_never_seen_is_told() {
     let look = |drawn: ItemDrawn| ItemLook {
         drawn,
         by_power: Vec::new(),
+        improved: None,
         hand: HandPlace::default(),
         first_person: HandPlace::default(),
         icon: IconPlace::default(),
