@@ -99,10 +99,12 @@
       "id": "far-tile-estimated",
       "unit": "us",
       "budget": 1000,
+      "debt": 1600,
+      "debt_since": "2027-01-01",
       "suite": "gate",
       "owner": "game_worldgen::far",
       "source": {"divan": {"package": "game_worldgen", "bench": "generate", "function": "far_tile_estimated"}},
-      "why": "A far view tile of untouched land by the estimated path (ADR 0046): what a player's ring costs the server per tile beyond level 1, about 1,200 tiles a fresh ring. 0.30 to 0.48 ms in prototype P0 (2026-12-21)."
+      "why": "A far view tile of untouched land by the estimated path (ADR 0046): what a player's ring costs the server per tile beyond level 1, about 1,200 tiles a fresh ring. 0.30 to 0.48 ms in prototype P0 (2026-12-21), before the seas, the rivers and the trees of the far view. Debt accepted by the owner on 2027-01-01: 1.35 ms since the mountains (1.95 before what is multiplied by 0 was left out), about 0.4 s more of the generation threads a fresh ring, off the tick. The tile measured is a coast with a little relief: a sample of the heights reads the land in four more columns, for the slope its cliffs ask. About 20 % above it."
     },
     {
       "id": "far-tile-exact",
