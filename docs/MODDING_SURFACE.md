@@ -62,7 +62,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   the server reads the placement: one who changes slot at once may be refused, as with what works a block.
 - **Other packs**: join a tag from their own item; nothing changes an item of another pack.
 - **Scripts**: `items`, `transactions`; heard with `items.on_used`, `items.on_consumed` and `items.on_crafted`, data with `items.set_data`.
-  None reads what an item's file says, its tools and its `places` (`MS-20`).
+  None reads what an item's file says, its tools and where it is placed (`MS-20`).
 - **Shown**: models, tooltips and sounds of packs; a slot shows the item's picture, else its model or its block turned as `icon` says; a script writes on a tooltip with `items.set_label`.
 - **Kept**: a stack without its pack stays, drawn as the unknown item. A renamed item is another one.
 - **Server**: `inventory_slots`, `stack_data_bytes`, `slot_action_burst`; `/give` is a cheat.
@@ -91,7 +91,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Other packs**: say again how stacks lie, item by item or for all.
 - **Scripts**: `containers`, `ground`; asked before with `containers.on_putting` and `containers.on_taking`, and with
   `ground.on_throwing` and `ground.on_picking_up`, where `ground.refuse` leaves the stack where it is; heard after with
-  `ground.on_thrown` and `ground.on_picked_up`, whose `source` says where the stack came from when that is sure;
+  `ground.on_thrown` and `ground.on_picked_up`, whose event says where the stack came from when that is sure;
   `blocks.on_item_rested` for a block of their own. A mode says who may throw and pick up. Not theirs: how soon a stack
   refused is asked about again (2 s), and how many are in a tick (64). A refusal is no lock: a block that gathers stacks takes
   them past `ground.on_picking_up`, and `containers.on_taking` cannot read what is kept on the stack it is about. Nor is
@@ -144,7 +144,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 
 ### Gauges, harms and statuses
 
-- **Files**: `gauges`, `gauge-changes`, `harms`, `statuses`, `harm-looks`, `status-looks`, `displays`
+- **Files**: `gauges`, `gauge-changes`, `harms`, `statuses`, `harm-looks`, `status-looks`; its displays are with the screens
 - **Data**: bounds, what moves a gauge, its ends, kinds of harm, how often a block or a fluid harms, what a status changes of the
   body and the hands.
 - **Other packs**: add their own; change a gauge of a pack they depend on (`rules/gauge_changes/`: a bound, where it starts, its
@@ -187,10 +187,10 @@ What is written here was read in the two references and in the code on 2026-12-3
   look's model or from one of their own with the same bones, the sound of a new call, a coat...) or replace it whole. Two that say one thing of
   a creature or of its look otherwise are refused, unless one depends on the other. A change of looks names each creature, no group: who is in one is said by the files of
   creatures, which the client does not read. Nor can it change an entry whose clip is in another pack's `.glb` without a copy of that file.
-- **Scripts**: `creatures`; asked before with `creatures.on_using` and `creatures.on_harming` (a player's blow alone: what a fall, a block, a fluid or a status does is heard with `creatures.on_harmed`, and spared by `resists` or by a place where nothing harms), a deed with `creatures.request_deed`, data with
+- **Scripts**: `creatures`; asked before with `creatures.on_using` and `creatures.on_harming` (a player's blow alone: what a fall, a block, a fluid or a status does is heard with `creatures.on_harmed`, and spared by what its file resists or by a place where nothing harms), a deed with `creatures.request_deed`, data with
   `creatures.set_data`; what one leaves as it dies is changed with `items.on_creature_gives`. What one gives alive is
-  not told, nor changed by a script (`MS-21`); that it became another is, with `creatures.on_came`, and that it was born, but not of whom, and no script refuses a birth, nor reads or sets a trait (`MS-23`). That one eats what lies is heard of its deed
-  (`told`), and not refused before (`MS-24`). How many live in a region is not told (`MS-26`); one that a script made counts there as any other when it dies, and one that becomes a kind no file of `world/spawns/` names is not missed.
+  not told, nor changed by a script (`MS-21`); that it became another is, with `creatures.on_came`, and that it was born, but not of whom, and no script refuses a birth, nor reads or sets a trait (`MS-23`). That one eats what lies is heard of its deed,
+  and not refused before (`MS-24`). How many live in a region is not told (`MS-26`); one that a script made counts there as any other when it dies, and one that becomes a kind that no file of the world's spawns names is not missed.
 - **Shown**: model, clips, sounds, coats and particles, by packs.
 - **Kept**: one without its pack sleeps in the save, and comes back with it.
 - **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`; no setting turns off what the world does to them; `/creature`, `/creature_region` and `/why`; `cargo xtask creature-lab`.

@@ -7,7 +7,7 @@ use std::fmt::Debug;
 use super::based::{all_whole, every_name, said_twice, whole_names, whole_part};
 use super::{Known, Written, parsed, problem};
 use crate::ContentError;
-use crate::changes::{Clash, Needs, Parts, Said, clashes, pack_of, place};
+use crate::changes::{Clash, FileParts, Needs, Parts, clashes, pack_of, place};
 use crate::checks::{Checks, named_files, whole_name};
 use crate::creatures::{
     CreatureChangeFile, CreatureFile, CreatureSource, MAX_CREATURE_CHANGES, MAX_CREATURE_NAMES,
@@ -170,8 +170,8 @@ impl<'a> Changes<'a> {
 
     /// Refuses two files that say one thing of one creature otherwise.
     fn refuse_clashes(&self, needs: &Needs<'_>, errors: &mut Vec<ContentError>) {
-        let said: Vec<Said<'_>> = (self.all.iter())
-            .map(|one| Said {
+        let said: Vec<FileParts<'_>> = (self.all.iter())
+            .map(|one| FileParts {
                 file: &one.file,
                 pack: one.pack,
                 parts: parts(&one.says),

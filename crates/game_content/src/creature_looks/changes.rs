@@ -8,7 +8,7 @@ use super::based::{Done, PARTS, Written};
 use super::load::{ModelUse, Usable};
 use super::{CreatureLookChangeFile, CreatureLookFile, CreatureLookPack, parsed, problem};
 use crate::ContentError;
-use crate::changes::{Clash, Needs, Parts, Said, clashes, depends, pack_of, place};
+use crate::changes::{Clash, FileParts, Needs, Parts, clashes, depends, pack_of, place};
 use crate::checks::{Checks, named_files, whole_name};
 use crate::creatures::{MAX_CREATURE_CHANGES, MAX_CREATURE_NAMES};
 
@@ -145,8 +145,8 @@ impl<'a> Changes<'a> {
 
     /// Each two files that say one thing of one look otherwise.
     fn clashes(&self, needs: &Needs<'_>) -> Vec<Clash> {
-        let said: Vec<Said<'_>> = (self.all.iter())
-            .map(|one| Said {
+        let said: Vec<FileParts<'_>> = (self.all.iter())
+            .map(|one| FileParts {
                 file: &one.file,
                 pack: one.pack,
                 parts: parts(&one.says),

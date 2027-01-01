@@ -13,7 +13,7 @@ use super::{
     MAX_GAUGE_STATUSES, MaxMoves, ShownTo, thousandths_or_none,
 };
 use crate::ContentError;
-use crate::changes::{Clash, Needs, Parts, Said, clashes, depends, holds, pack_of, place};
+use crate::changes::{Clash, FileParts, Needs, Parts, clashes, depends, holds, pack_of, place};
 use crate::checks::named_files;
 use crate::pack::{PackManifest, pack_set};
 
@@ -216,8 +216,8 @@ impl<'a> Changes<'a> {
 
     /// Refuses two files that say one thing of one gauge otherwise.
     fn refuse_clashes(&mut self, errors: &mut Vec<ContentError>) {
-        let said: Vec<Said<'_>> = (self.all.iter())
-            .map(|one| Said {
+        let said: Vec<FileParts<'_>> = (self.all.iter())
+            .map(|one| FileParts {
                 file: &one.file,
                 pack: one.pack,
                 parts: parts(&one.says),
