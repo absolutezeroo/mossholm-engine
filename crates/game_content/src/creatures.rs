@@ -1191,7 +1191,7 @@ pub enum Step {
         /// How many, `(least, most)`, 1 to 8.
         #[serde(default = "alone")]
         count: (u8, u8),
-        /// None comes where as many of the kind are within 32 blocks of it already, 1 to 16.
+        /// None comes where as many of the kind are within 36 blocks of it already, 1 to 16.
         most: u8,
         /// How far from it they come, in blocks: a number, or the least and the most, 2 to 32.
         #[serde(default = "brings_away")]

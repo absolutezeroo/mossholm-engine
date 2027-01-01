@@ -16,6 +16,7 @@
             "#mossholm_survival:conifers",
             "core:snowy_taiga",
             "core:cherry_grove",
+            "mossholm_survival:flood_plain",
         ],
         on: ["#pasture"],
     ),

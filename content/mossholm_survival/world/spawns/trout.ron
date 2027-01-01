@@ -15,6 +15,7 @@
             "core:dark_forest",
             "core:taiga",
             "#mossholm_survival:heights",
+            "#mossholm_survival:wet",
         ],
         under_sky: true,
     ),

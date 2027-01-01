@@ -13,6 +13,7 @@
             "core:cherry_grove",
             "core:savanna",
             "core:jungle",
+            "mossholm_survival:flood_plain",
         ],
         on: ["#pasture"],
         under_sky: true,

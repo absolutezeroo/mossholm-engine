@@ -1,10 +1,10 @@
-# The order of the domains (top-level modules) of a library, from the lowest to the highest, checked by
+# The order of the domains (top-level modules) of each library, from the lowest to the highest, checked by
 # `cargo xtask deps-check` (`order.rs`). A domain uses only those listed before it.
 #   crate <name>            what follows is of this crate
 #   domain <name>           its domains, the lowest first
 #   up <from> <to> # why    a link that still goes up
-# A new link that goes up fails. A line whose link is gone must be taken out. A crate with an order has no
-# line in `mutual_domains.txt`: one of two domains that name each other always goes up.
+# A new link that goes up fails. A line whose link is gone must be taken out. Every library whose domains use
+# one another is here. Where several orders hold, those that say nothing of each other are by name.
 
 crate game_server
 
@@ -201,3 +201,149 @@ domain skins
 domain test_support
 domain creature_looks
 domain item_looks
+
+crate game_protocol
+
+domain far
+domain flight
+domain input
+domain item
+domain lan
+domain command
+domain appearance
+domain biomes
+domain lying
+domain names
+domain creatures
+domain player
+domain pre_game
+domain ui
+domain edit
+domain world
+
+crate game_profiler
+
+domain clock
+domain histogram
+domain os_threads
+domain pool
+domain record
+domain measure
+domain journey
+domain capture
+domain perfetto
+domain report
+
+crate game_script
+
+domain bindings
+domain block_box
+domain event
+domain account
+domain kept
+domain limits
+domain mods
+domain storage
+domain timers
+domain script
+domain faults
+domain host
+
+crate game_sim
+
+domain ambiguity
+domain appearance
+domain day
+domain mining
+domain placement
+domain timed
+domain world
+domain physics
+domain edit
+domain gauges
+domain modes
+domain strike
+domain flight
+
+crate game_net
+
+domain connection
+domain input
+domain replication
+domain faults
+domain seen
+domain tick
+domain protocol
+domain unconfirmed
+
+crate game_persistence
+
+domain error
+domain chunk
+domain failpoints
+domain item
+domain kill_harness
+domain meta
+domain mod_data
+domain permission
+domain player
+domain creature
+domain batch
+domain request
+domain settings
+domain database
+domain writer
+domain probe
+domain peek
+
+up error player # an error names the session it refuses
+up error request # a request that could not be queued is given back with its error
+
+crate game_worldgen
+
+domain climate
+domain ground
+domain biome
+domain hash
+domain noise
+domain density
+domain overview
+domain spline
+domain fields
+domain courses
+domain field_sampler
+domain places
+domain sea
+domain surface
+domain column
+domain caves
+domain features
+domain veins
+domain work
+domain build
+domain chunk
+domain far
+domain tops
+
+up sea column # how many columns a chunk has, and nothing else
+
+crate game_bots
+
+domain behaviour
+domain requires
+domain session
+domain bot
+domain config
+domain scenario
+domain runner
+
+up behaviour bot # it reads and writes the components of the bot it drives
+
+crate game
+
+domain contents
+domain lan
+domain integrated
+domain log_file
+domain solo
+domain folder

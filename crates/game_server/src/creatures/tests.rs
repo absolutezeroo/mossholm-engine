@@ -105,7 +105,7 @@ impl Shipped {
         self.put_at(creatures, world, name, feet(x, 0, z))
     }
 
-    fn put_at(
+    pub fn put_at(
         &self,
         creatures: &mut Creatures,
         world: &VoxelWorld,

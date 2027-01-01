@@ -1,9 +1,9 @@
 //! The order of a crate's domains, from the lowest to the highest: a domain names only those below it. Two
 //! that name each other are the shortest way round; an order refuses the longer ones too, since a way round
 //! has at least one link that goes up.
-//! `domain_order.txt` holds the order of each crate that has one, and the links that still go up, with why.
-//! `cargo xtask deps-check` refuses a link that goes up without being there, and a line that says no more
-//! than what is: the list only shrinks unless someone writes a reason in it.
+//! `domain_order.txt` holds the order of each crate whose domains use one another, and the links that still go
+//! up, with why. `cargo xtask deps-check` refuses a crate without its order, a link that goes up without being
+//! there, and a line that no longer says what is: the list only shrinks unless someone writes a reason in it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,7 +21,7 @@ pub(super) struct Order {
     up: BTreeSet<(String, String)>,
 }
 
-/// The crates that have an order.
+/// The order of each crate, by its name.
 pub(super) type Orders = BTreeMap<String, Order>;
 
 pub(super) fn read() -> Result<Orders> {
@@ -100,7 +100,16 @@ pub(super) fn problems(
     all: &BTreeSet<(String, String)>,
     links: &BTreeSet<Link>,
 ) -> Vec<String> {
-    let mut problems = Vec::new();
+    let linked: BTreeSet<&String> = links.iter().map(|(krate, ..)| krate).collect();
+    let mut problems: Vec<String> = (linked.into_iter())
+        .filter(|krate| !orders.contains_key(*krate))
+        .map(|krate| {
+            format!(
+                "`{krate}`: its domains use one another and have no order. Write `crate {krate}`, then \
+                 `domain <name>` for each, those it uses before it"
+            )
+        })
+        .collect();
     for (krate, order) in orders {
         let there: BTreeSet<&str> = (all.iter())
             .filter(|(of, _)| of == krate)
@@ -221,10 +230,17 @@ mod tests {
     }
 
     #[test]
-    fn another_crate_is_not_judged() {
-        let (all, links) = code("a>b b>a");
-        let orders = parse("crate two\n").unwrap();
-        assert_eq!(problems(&orders, &all, &links), Vec::<String>::new());
+    fn a_crate_whose_domains_use_one_another_has_its_order() {
+        let none = parse("").unwrap();
+        let (all, links) = code("a>b");
+        let told_of_it = problems(&none, &all, &links);
+        assert_eq!(told_of_it.len(), 1, "{told_of_it:?}");
+        assert!(told_of_it[0].starts_with("`one`: its domains use one another"));
+        // Those of another say nothing of it, and domains apart need none.
+        assert_eq!(
+            problems(&none, &all, &BTreeSet::new()),
+            Vec::<String>::new()
+        );
     }
 
     #[test]

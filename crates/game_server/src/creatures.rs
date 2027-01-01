@@ -450,6 +450,18 @@ impl Creatures {
         (self.all.len(), self.moving.len())
     }
 
+    /// Forgets what the tick has to tell, where there is neither a player, a script nor a world to hear it: what nobody takes
+    /// grows without end. The calls made are apart (`called`), for who counts them.
+    fn nobody_hears(&mut self) {
+        self.news.clear();
+        self.renews.clear();
+        self.hurt.clear();
+        self.gone.clear();
+        self.died.clear();
+        self.changed.clear();
+        self.acted.clear();
+    }
+
     pub(crate) fn get(&self, id: CreatureId) -> Option<&Creature> {
         self.all.get(&id)
     }

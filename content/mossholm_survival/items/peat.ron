@@ -1,0 +1,2 @@
+// The item of the block `mossholm_survival:peat`: it burns half as long as coal, and is dug without a pickaxe.
+(fuel: (burns_s: 40))

@@ -272,13 +272,9 @@ fn live(
     for tick in 0..ticks {
         let over = Over::under(daylight, day.hour(tick));
         creatures.tick(kinds, land, over, usize::MAX);
-        // No script hears of it.
-        creatures.news.clear();
         creatures.look_now(kinds, land, DEFAULT_CREATURE_WAY_PLACES as usize);
         // There is no player to be struck.
         creatures.land_blows(kinds, land, harms, |_| false);
-        // Their statuses are not played.
-        creatures.renews.clear();
         // What they do to blocks is done, and the field stays as it is.
         let mut works = Vec::new();
         creatures.take_works(&mut works);
@@ -295,12 +291,7 @@ fn live(
             }
         }
         creatures.bury(kinds);
-        // Nobody is told.
-        creatures.hurt.clear();
-        creatures.gone.clear();
-        creatures.died.clear();
-        creatures.changed.clear();
-        creatures.acted.clear();
+        creatures.nobody_hears();
         for (id, _) in creatures.called.drain(..) {
             if let Some(lived) = lived.get_mut(&id) {
                 lived.calls += 1;

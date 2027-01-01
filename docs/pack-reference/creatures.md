@@ -764,7 +764,7 @@ one that is to hunt with it says so there. Scripts hear each come as `wild`. Non
 |---|---|---|---|
 | `creature` | text | refused | The creature that comes: `name` of this pack, or `pack:name`. |
 | `count` | `(…)` of whole number, 0 to 255, whole number, 0 to 255 | allowed | How many, `(least, most)`, 1 to 8. |
-| `most` | whole number, 0 to 255 | refused | None comes where as many of the kind are within 32 blocks of it already, 1 to 16. |
+| `most` | whole number, 0 to 255 | refused | None comes where as many of the kind are within 36 blocks of it already, 1 to 16. |
 | `away` | [Between](#between) | allowed | How far from it they come, in blocks: a number, or the least and the most, 2 to 32. |
 | `leaves` | [SpawnLeaves](#spawnleaves) | allowed | When each goes, as in `world/spawns/`: 48 blocks from every player for 10 seconds without it. |
 

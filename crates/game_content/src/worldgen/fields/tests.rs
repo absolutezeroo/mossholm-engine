@@ -263,6 +263,7 @@ fn what_the_fluid_is_like_has_bounds() {
     let fluid = KnownCourses {
         courses: Some(&courses),
         sea_level: 0,
+        relief: &[],
     };
     assert_eq!(of("distance", fluid), (0.0, 256.0));
     // Cut 12 under the level at most, and never under the sea.
@@ -273,6 +274,7 @@ fn what_the_fluid_is_like_has_bounds() {
     let dry = KnownCourses {
         courses: None,
         sea_level: 9,
+        relief: &[],
     };
     assert_eq!(of("distance", dry), (0.0, 512.0));
     assert_eq!(of("level", dry), (9.0, 9.0));
@@ -305,6 +307,7 @@ fn the_fluid_is_refused_behind_itself() {
         let fluid = KnownCourses {
             courses: Some(&courses),
             sea_level: 0,
+            relief: &[],
         };
         let errors = graph_by(fields, height, temperature, fluid).unwrap_err();
         let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();

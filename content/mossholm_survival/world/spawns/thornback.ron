@@ -13,6 +13,7 @@
             "core:dark_forest",
             "core:taiga",
             "core:cherry_grove",
+            "mossholm_survival:bog",
         ],
         on: ["#pasture", "#soil"],
         under_sky: true,

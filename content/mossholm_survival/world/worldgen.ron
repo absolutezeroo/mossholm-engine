@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 24,
+    version: 25,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -338,7 +338,84 @@
             field("mossholm_survival:uplift"),
             const(-1.0),
         ]),
+        // The valleys. How high the land may stand over the nearest water: a flat floor, then slopes a player
+        // walks up, and past 500 blocks whatever it is. Wide along a great river, narrow along a brook; where two waters meet,
+        // one passes into the other.
+        "mossholm_survival:valley_rise": product([
+            spline(
+                of: course(distance),
+                points: [(x: 50.0, y: 3.0), (x: 110.0, y: 5.0), (x: 240.0, y: 45.0), (x: 500.0, y: 400.0)],
+            ),
+            // By its width in blocks; a lake is as a brook.
+            spline(
+                of: course(width),
+                points: [(x: 4.0, y: 5.0), (x: 9.0, y: 1.7), (x: 16.0, y: 1.2), (x: 44.0, y: 0.7)],
+            ),
+        ]),
+        // The same as a height, a little uneven.
+        "mossholm_survival:valley_ceiling": sum([
+            course(level),
+            product([
+                field("mossholm_survival:valley_rise"),
+                sum([const(1.0), product([const(0.3), field("mossholm_survival:detail")])]),
+            ]),
+        ]),
+        // And no overhang stands on its floor.
+        "mossholm_survival:valley_overhang": product([const(0.5), field("mossholm_survival:valley_rise")]),
+        // The places of the water (`place` of the biomes below), each above 0 where it is. What is near is asked
+        // first: nothing else is worked out far from it.
+        "mossholm_survival:is_flood_plain": product([
+            spline(of: course(distance), points: [(x: 200.0, y: 1.0), (x: 220.0, y: 0.0)]),
+            product([
+                spline(of: course(width), points: [(x: 8.5, y: 0.0), (x: 9.5, y: 1.0)]),
+                spline(
+                    of: sum([
+                        field("mossholm_survival:valley_rise"),
+                        product([const(1.5), field("mossholm_survival:ground_patches")]),
+                    ]),
+                    points: [(x: 7.0, y: 1.0), (x: 8.0, y: 0.0)],
+                ),
+            ]),
+        ]),
+        // How high the lowlands stand over the nearest water.
+        "mossholm_survival:over_water": min([
+            field("mossholm_survival:valley_rise"),
+            sum([
+                field("mossholm_survival:base_height"),
+                product([field("mossholm_survival:roughness"), field("mossholm_survival:detail")]),
+                product([const(-1.0), course(level)]),
+            ]),
+        ]),
+        "mossholm_survival:is_marsh": product([
+            spline(of: course(distance), points: [(x: 200.0, y: 1.0), (x: 220.0, y: 0.0)]),
+            product([
+                spline(
+                    of: noise(salt: Some("mossholm_survival:marshes"), period: 600.0, octaves: 2),
+                    points: [(x: 0.0, y: 0.0), (x: 0.1, y: 1.0)],
+                ),
+                product([
+                    spline(of: field("mossholm_survival:air_humidity"), points: [(x: 0.15, y: 0.0), (x: 0.2, y: 1.0)]),
+                    spline(of: field("mossholm_survival:over_water"), points: [(x: 3.0, y: 1.0), (x: 4.0, y: 0.0)]),
+                ]),
+            ]),
+        ]),
+        // Where nothing runs off: the flat and wet parts of the dark woods, cold or not.
+        "mossholm_survival:is_bog": product([
+            spline(
+                of: noise(salt: Some("mossholm_survival:bogs"), period: 500.0, octaves: 2),
+                points: [(x: 0.35, y: 0.0), (x: 0.45, y: 1.0)],
+            ),
+            product([
+                spline(of: field("mossholm_survival:roughness"), points: [(x: 7.0, y: 1.0), (x: 8.0, y: 0.0)]),
+                spline(of: field("mossholm_survival:air_humidity"), points: [(x: 0.05, y: 0.0), (x: 0.1, y: 1.0)]),
+            ]),
+        ]),
     },
+    // What the water makes of the land, once it is known where it runs. A range is so crossed by a valley.
+    course_relief: [
+        (slot: height, how: lower, by: "mossholm_survival:valley_ceiling"),
+        (slot: amplitude, how: lower, by: "mossholm_survival:valley_overhang"),
+    ],
     // Watercourses, found in one pass over the whole world, then shaped into the land they cross
     // (docs/specs/worldgen.md steps R1, R3 and M4). Areas are in square kilometres. Other packs
     // change any of this, one value at a time, from their own `worldgen/` files.
@@ -455,6 +532,15 @@
             top: "mossholm_survival:gravel",
             filler: Some("mossholm_survival:gravel"),
         ),
+        // The bank of what runs through a wet place, where the reeds stand.
+        (
+            name: "mossholm_survival:wet_bank",
+            priority: 7,
+            biomes: ["#mossholm_survival:wet"],
+            course: Some((0.0, 3.0)),
+            top: "mossholm_survival:mud",
+            filler: Some("mossholm_survival:mud"),
+        ),
         // The heights: bare rock where it is steep, snow above its line, and patches of it under.
         (
             name: "mossholm_survival:bare_cliffs",
@@ -504,6 +590,21 @@
             biomes: ["core:dark_forest"],
             height: Some((3, 511)),
             where: Some("mossholm_survival:bare_patches"),
+            top: "mossholm_survival:podzol",
+        ),
+        // Half of a marsh is mud, half of a bog the litter of its spruces.
+        (
+            name: "mossholm_survival:marsh_mud",
+            priority: 1,
+            biomes: ["mossholm_survival:marsh"],
+            where: Some("mossholm_survival:ground_patches"),
+            top: "mossholm_survival:mud",
+        ),
+        (
+            name: "mossholm_survival:bog_litter",
+            priority: 1,
+            biomes: ["mossholm_survival:bog"],
+            where: Some("mossholm_survival:ground_patches"),
             top: "mossholm_survival:podzol",
         ),
         // The bottom of the rifts and of the volcanoes: magma in patches.
@@ -605,7 +706,7 @@
         (
             // Moved drier at forests stage F3: the forests take the humid side.
             name: "core:plains",
-            tags: ["mossholm_survival:open"],
+            tags: ["mossholm_survival:open", "mossholm_survival:lowlands"],
             climate: (temperature: 0.05, humidity: -0.3, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
@@ -678,21 +779,21 @@
         // the temperate forests by humidity, then the cold ones.
         (
             name: "core:forest",
-            tags: ["mossholm_survival:wood"],
+            tags: ["mossholm_survival:wood", "mossholm_survival:lowlands"],
             climate: (temperature: -0.1, humidity: 0.05, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
         ),
         (
             name: "core:birch_forest",
-            tags: ["mossholm_survival:wood"],
+            tags: ["mossholm_survival:wood", "mossholm_survival:lowlands"],
             climate: (temperature: 0.05, humidity: 0.25, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
         ),
         (
             name: "core:dark_forest",
-            tags: ["mossholm_survival:wood"],
+            tags: ["mossholm_survival:wood", "mossholm_survival:lowlands"],
             climate: (temperature: 0.05, humidity: 0.6, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
@@ -715,7 +816,7 @@
         // Minecraft's plateau rule).
         (
             name: "core:savanna",
-            tags: ["mossholm_survival:hot", "mossholm_survival:open"],
+            tags: ["mossholm_survival:hot", "mossholm_survival:open", "mossholm_survival:lowlands"],
             climate: (temperature: 0.45, humidity: -0.25, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
@@ -729,6 +830,44 @@
             layers: [(block: "mossholm_survival:dirt", thick: 4), (block: "mossholm_survival:mud", thick: 2)],
             // Its coasts are mud down to 6 under the sea, where the mangroves root.
             shore: Some((block: "mossholm_survival:mud", depth: 6)),
+        ),
+        // Places (`docs/specs/geography.md`): no climate chooses them, each takes over what it is `within` where its field
+        // is above 0. Along the great rivers, the plain they flood: open, on deep soil.
+        (
+            name: "mossholm_survival:flood_plain",
+            tags: ["mossholm_survival:wet", "mossholm_survival:open"],
+            place: Some((within: ["#mossholm_survival:lowlands"], where: "mossholm_survival:is_flood_plain", priority: 1)),
+            top: "mossholm_survival:grass_block",
+            filler: "mossholm_survival:dirt",
+            layers: [(block: "mossholm_survival:dirt", thick: 3), (block: "mossholm_survival:clay", thick: 2)],
+        ),
+        (
+            name: "mossholm_survival:marsh",
+            tags: ["mossholm_survival:wet"],
+            place: Some((
+                within: ["core:plains", "core:forest", "core:birch_forest", "core:dark_forest"],
+                where: "mossholm_survival:is_marsh",
+                priority: 3,
+            )),
+            top: "mossholm_survival:grass_block",
+            filler: "mossholm_survival:mud",
+            layers: [(block: "mossholm_survival:mud", thick: 3), (block: "mossholm_survival:clay", thick: 3)],
+            // Where it meets the sea: mud, no beach.
+            shore: Some((block: "mossholm_survival:mud", depth: 3)),
+        ),
+        (
+            // Peat is dug under its moss.
+            name: "mossholm_survival:bog",
+            tags: ["mossholm_survival:wet", "mossholm_survival:conifers"],
+            place: Some((
+                within: ["core:taiga", "core:dark_forest"],
+                where: "mossholm_survival:is_bog",
+                priority: 2,
+            )),
+            top: "mossholm_survival:moss_block",
+            filler: "mossholm_survival:peat",
+            layers: [(block: "mossholm_survival:peat", thick: 5)],
+            shore: Some((block: "mossholm_survival:peat", depth: 3)),
         ),
         // The seas, by warmth alone: each lies as deep as its `depth` says, in blocks of water over
         // its ground. Down to 2 blocks the coast keeps its land's biome and shore.
@@ -1661,6 +1800,32 @@
                 dither: 6,
             ),
             (
+                // The flood plain: a tree here and there, far apart.
+                biome: "mossholm_survival:flood_plain",
+                salt: "mossholm_survival:flood_plain_trees",
+                cell: 16,
+                spread: 5,
+                chance: 0.35,
+                groves: None,
+                max_slope: 2,
+                ground: ["mossholm_survival:grass_block"],
+                kinds: [(kind: "mossholm_survival:birch", weight: 60), (kind: "mossholm_survival:oak", weight: 40)],
+                dither: 6,
+            ),
+            (
+                // The bog: a few spruces, on its litter more than in its moss. None stands in a marsh.
+                biome: "mossholm_survival:bog",
+                salt: "mossholm_survival:bog_spruces",
+                cell: 8,
+                spread: 3,
+                chance: 0.25,
+                groves: None,
+                max_slope: 2,
+                ground: ["mossholm_survival:podzol", "mossholm_survival:moss_block"],
+                kinds: [(kind: "mossholm_survival:spruce", weight: 1)],
+                dither: 6,
+            ),
+            (
                 // The savanna: acacias, a few oaks, in clumps where a slow noise rises (an open land, never an even scatter).
                 biome: "core:savanna",
                 salt: "mossholm_survival:savanna_trees",
@@ -1927,9 +2092,20 @@
             ),
             // The land. Its plants are written by `tools/plants/to_pack.py`.
             (
+                // Reeds on the mud: along the water, and in the wet of a marsh. Close together in beds.
+                salt: "mossholm_survival:reeds",
+                biomes: ["#mossholm_survival:wet"],
+                ground: ["mossholm_survival:mud"],
+                chance: 0.6,
+                groves: Some((noise: (salt: "mossholm_survival:reed_beds", period: 32.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: -0.3, high: 0.4)),
+                stacks: [
+                    (block: "mossholm_survival:reeds_stem", top: Some("mossholm_survival:reeds"), height: (min: 1, max: 3), weight: 1),
+                ],
+            ),
+            (
                 // Meadow flowers, in beds. The first of the list that leaves something has the column: flowers, then grass.
                 salt: "mossholm_survival:meadow_flowers",
-                biomes: ["core:plains"],
+                biomes: ["core:plains", "mossholm_survival:flood_plain"],
                 ground: ["mossholm_survival:grass_block"],
                 chance: 0.35,
                 groves: Some((noise: (salt: "mossholm_survival:flower_beds", period: 48.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: 0.1, high: 0.6)),
@@ -1949,7 +2125,10 @@
             (
                 // And one here and there.
                 salt: "mossholm_survival:stray_flowers",
-                biomes: ["core:plains", "core:forest", "core:birch_forest", "core:cherry_grove", "mossholm_survival:foothills"],
+                biomes: [
+                    "core:plains", "core:forest", "core:birch_forest", "core:cherry_grove", "mossholm_survival:foothills",
+                    "mossholm_survival:flood_plain", "mossholm_survival:marsh",
+                ],
                 ground: ["mossholm_survival:grass_block"],
                 chance: 0.012,
                 stacks: [
@@ -2011,7 +2190,7 @@
             (
                 // The floor of the cold woods.
                 salt: "mossholm_survival:cold_wood_flowers",
-                biomes: ["core:taiga"],
+                biomes: ["core:taiga", "mossholm_survival:bog"],
                 ground: ["mossholm_survival:podzol"],
                 chance: 0.25,
                 groves: Some((noise: (salt: "mossholm_survival:heaths", period: 56.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: 0.05, high: 0.5)),
@@ -2081,7 +2260,10 @@
             (
                 // The sand of the coasts.
                 salt: "mossholm_survival:shore_plants",
-                biomes: ["core:plains", "core:forest", "core:birch_forest", "core:dark_forest", "core:savanna", "core:taiga", "core:cherry_grove"],
+                biomes: [
+                    "core:plains", "core:forest", "core:birch_forest", "core:dark_forest", "core:savanna", "core:taiga",
+                    "core:cherry_grove", "mossholm_survival:flood_plain",
+                ],
                 ground: ["mossholm_survival:sand"],
                 chance: 0.18,
                 groves: Some((noise: (salt: "mossholm_survival:dunes", period: 40.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: 0.0, high: 0.5)),
@@ -2105,7 +2287,7 @@
             (
                 // Tall grass in patches.
                 salt: "mossholm_survival:tall_grass",
-                biomes: ["#mossholm_survival:open", "core:jungle", "core:cherry_grove"],
+                biomes: ["#mossholm_survival:open", "core:jungle", "core:cherry_grove", "mossholm_survival:marsh"],
                 ground: ["mossholm_survival:grass_block"],
                 chance: 0.3,
                 groves: Some((noise: (salt: "mossholm_survival:tall_patches", period: 40.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: 0.1, high: 0.6)),
@@ -2116,7 +2298,7 @@
             (
                 // Short grass nearly everywhere there is grass, thicker in places.
                 salt: "mossholm_survival:short_grass",
-                biomes: ["#mossholm_survival:open", "core:cherry_grove"],
+                biomes: ["#mossholm_survival:open", "core:cherry_grove", "mossholm_survival:marsh"],
                 ground: ["mossholm_survival:grass_block"],
                 chance: 0.3,
                 groves: Some((noise: (salt: "mossholm_survival:grass_patches", period: 64.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: -0.8, high: 0.4)),

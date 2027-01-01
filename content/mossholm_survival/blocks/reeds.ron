@@ -1,0 +1,17 @@
+// Block `mossholm_survival:reeds`. Format: `BlockEntry` in crates/game_content/src/blocks.rs. The head of reeds with its plumes, on its
+// stalks (`reeds_stem`) or alone on the bank. `color` is only the map colour; the in-game look is in assets/blocks/reeds.ron.
+(
+    color: (140, 150, 84),
+    solid: false,
+    opaque: false,
+    render: cutout,
+    components: [
+        shape(collision: empty, selection: boxes([(1, 0, 1, 15, 16, 15)])),
+        requires_support(side: below, area: area([(6, 6, 10, 10)]), on: [
+            "#mossholm_survival:soil", "#mossholm_survival:sand", "mossholm_survival:reeds_stem",
+        ]),
+        // Its foot may be in the water, which stays there.
+        holds_fluid,
+        push(reaction: breaks),
+    ],
+)

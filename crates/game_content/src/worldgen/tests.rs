@@ -311,14 +311,14 @@ fn a_place_is_refused_at_its_path() {
         ("depth", |b| b.depth = Some(Span { min: 1, max: 9 })),
         ("place.within", |b| place(b).within.clear()),
         ("place.within[0]", |b| {
-            place(b).within = vec!["#ns:gone".into()]
+            place(b).within = vec!["#ns:gone".into()];
         }),
         ("place.within[1]", |b| {
             place(b).within.push("mossholm_survival:warm_sea".into());
         }),
         // A place within another: which comes first would be a second order.
         ("place.within[1]", |b| {
-            place(b).within.push("ns:place".into())
+            place(b).within.push("ns:place".into());
         }),
         ("place.where", |b| place(b).mask = "ns:gone".into()),
         ("place.priority", |b| place(b).priority = 1001),

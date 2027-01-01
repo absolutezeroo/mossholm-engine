@@ -11,6 +11,7 @@
             "core:forest",
             "core:birch_forest",
             "core:cherry_grove",
+            "mossholm_survival:flood_plain",
         ],
         on: ["#pasture"],
     ),

@@ -14,6 +14,8 @@ use game_protocol::{ContentName, DeathLine, DeathPart};
 
 use crate::mechanisms::{FlowRules, TouchRules};
 
+mod swings;
+
 const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,
     depends: [(id: "mossholm", version: "*")])"#;
 const HARMS: [(&str, &str); 3] = [
@@ -71,6 +73,26 @@ struct Game {
 
 impl Game {
     fn new() -> Self {
+        let gauges = [
+            ("life.ron", "(max: 20, at_min: die)"),
+            (
+                "power.ron",
+                r#"(max: 20, gives: [
+                    (status: "m:weak", when: gauge(name: "m:power", under: 6)),
+                ])"#,
+            ),
+        ];
+        let items = [("charm.ron", r#"(held: (gives: ["m:deft", "m:heavy"]))"#)];
+        Self::of((&gauges, &items), &HARMS, &STATUSES).0
+    }
+
+    /// A player of a world with these files of the pack `m`, and what the content report says of its statuses that go on and
+    /// off.
+    fn of(
+        (gauges, items): (&[(&str, &str)], &[(&str, &str)]),
+        harms: &[(&str, &str)],
+        statuses: &[(&str, &str)],
+    ) -> (Self, Vec<String>) {
         let engine = PackSource {
             dir: ENGINE_DIR,
             manifest: ENGINE_MANIFEST,
@@ -93,17 +115,9 @@ impl Game {
             dir: "content/m",
             manifest: MANIFEST,
             block_files: &[],
-            item_files: &[("charm.ron", r#"(held: (gives: ["m:deft", "m:heavy"]))"#)],
+            item_files: items,
             item_change_files: &[],
-            gauge_files: &[
-                ("life.ron", "(max: 20, at_min: die)"),
-                (
-                    "power.ron",
-                    r#"(max: 20, gives: [
-                        (status: "m:weak", when: gauge(name: "m:power", under: 6)),
-                    ])"#,
-                ),
-            ],
+            gauge_files: gauges,
             ..engine
         };
         let loaded = load_packs(&[engine, pack]).unwrap();
@@ -111,17 +125,18 @@ impl Game {
         let harms = HarmSource {
             dir: "content/m",
             manifest: &manifest,
-            files: &HARMS,
+            files: harms,
         };
         // Those that name a status are checked with the statuses.
         let harms = load_harms(&[harms], &loaded).unwrap();
         let statuses = StatusSource {
             dir: "content/m",
             manifest: &manifest,
-            files: &STATUSES,
+            files: statuses,
             changes: &[],
         };
         let statuses = load_statuses(&[statuses], &loaded, &harms).unwrap();
+        let notes = statuses.swing_notes(&loaded.gauges, &harms);
         let touch = TouchRules::new(&loaded.rules.touch, &harms, &loaded.registry);
         let names = GaugeNames(loaded.gauges.table());
         let bodies = BodyRules::new(FlowRules::default().into(), touch.into(), &names)
@@ -138,7 +153,7 @@ impl Game {
             clock: 0,
         };
         game.ticks(1);
-        game
+        (game, notes)
     }
 
     fn ticks(&mut self, count: u64) {

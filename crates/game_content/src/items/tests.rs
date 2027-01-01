@@ -246,6 +246,22 @@ fn the_shipped_tools_wear_and_blocks_stack() {
     assert_eq!(loaded.items.id_of(AIR_NAME), None);
 }
 
+/// What a bog is dug for: half the time of a coal, without a pickaxe.
+#[test]
+fn the_shipped_peat_burns_half_as_long_as_coal() {
+    let loaded = shipped();
+    let burns = |name: &str| {
+        let mut fuels = loaded.rules.fuels.iter();
+        fuels.find(|(item, _)| *item == name).unwrap().1.burns_ms
+    };
+    let peat = burns("mossholm_survival:peat");
+    assert_eq!(peat * 2, burns("mossholm_survival:coal"));
+    // It is still a block that can be put back.
+    let item = loaded.items.id_of("mossholm_survival:peat").unwrap();
+    let places = loaded.items.get(item).unwrap().places.as_deref();
+    assert_eq!(places, Some("mossholm_survival:peat"));
+}
+
 #[test]
 fn an_item_change_changes_the_content_hash_and_the_snapshot_carries_the_items() {
     let loaded = load(

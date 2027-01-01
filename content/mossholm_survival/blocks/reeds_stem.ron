@@ -1,0 +1,21 @@
+// Block `mossholm_survival:reeds_stem`. Format: `BlockEntry` in crates/game_content/src/blocks.rs. The stalks of reeds higher than one
+// block; `reeds` ends them. Cut, all that stood on it goes. `color` is only the map colour; the in-game look is in
+// assets/blocks/reeds_stem.ron.
+(
+    drops: [(item: "mossholm_survival:reeds")],
+    color: (118, 140, 66),
+    solid: false,
+    opaque: false,
+    render: cutout,
+    components: [
+        shape(collision: empty, selection: boxes([(1, 0, 1, 15, 16, 15)])),
+        requires_support(side: below, area: area([(6, 6, 10, 10)]), on: [
+            "#mossholm_survival:soil", "#mossholm_survival:sand", "mossholm_survival:reeds_stem",
+        ]),
+        // For the next of its own only: nothing else stands on so little.
+        support(faces: { up: area([(6, 6, 10, 10)]) }),
+        // Its foot may be in the water, which stays there.
+        holds_fluid,
+        push(reaction: breaks),
+    ],
+)

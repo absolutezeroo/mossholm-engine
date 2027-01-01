@@ -260,6 +260,9 @@ And by `tools/pixel_art/art/cold.py`:
 And by `tools/pixel_art/art/leaves.py`:
 - `oak_leaves.png`, `dark_oak_leaves.png`, `birch_leaves.png`, `acacia_leaves.png`, `jungle_leaves.png`, `mangrove_leaves.png`, `spruce_leaves.png`, `cherry_leaves.png`, `moss_block.png`
 
+And by `tools/pixel_art/art/wetland.py`:
+- `peat.png`, `reeds.png`, `reeds_stem.png`
+
 ## Creatures
 
 Our own, no third-party shape, pixel or clip: `assets/models/creatures/`, written by

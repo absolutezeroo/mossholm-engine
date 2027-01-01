@@ -1,8 +1,0 @@
-# Pairs of domains (top-level modules of a library) that name each other, checked by
-# `cargo xtask deps-check` (`domains.rs`): `<crate> <domain> <domain>`, in order. Those below were
-# there when the check was written: every cheap cut was looked at, none was simpler alone. A new
-# line needs its reason after a `#`. A crate that has an order (`domain_order.txt`) is not judged here.
-game_bots behaviour bot
-game_persistence error player
-game_persistence error request
-game_worldgen column sea

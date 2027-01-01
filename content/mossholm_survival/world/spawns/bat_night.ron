@@ -15,6 +15,7 @@
             "core:cherry_grove",
             "core:savanna",
             "core:jungle",
+            "#mossholm_survival:wet",
         ],
         on: ["#pasture", "#soil"],
         under_sky: true,

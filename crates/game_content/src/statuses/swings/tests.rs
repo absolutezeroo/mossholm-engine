@@ -6,6 +6,14 @@ use crate::pack::parse_manifest;
 use crate::parse_ron_with;
 
 fn notes(gauges: &[(&str, &str)], statuses: &[(&str, &str)]) -> Vec<String> {
+    notes_with(gauges, statuses, &[])
+}
+
+fn notes_with(
+    gauges: &[(&str, &str)],
+    statuses: &[(&str, &str)],
+    harms: &[(&str, &str)],
+) -> Vec<String> {
     let manifest = parse_manifest(r#"(id: "m", version: "0.1.0", api_version: 1)"#).unwrap();
     let source = GaugeSource {
         dir: "content/m",
@@ -18,7 +26,10 @@ fn notes(gauges: &[(&str, &str)], statuses: &[(&str, &str)]) -> Vec<String> {
     let statuses = (statuses.iter())
         .map(|(name, text)| ((*name).to_owned(), parse_ron_with(&options, text).unwrap()))
         .collect();
-    PackStatuses(statuses).swing_notes(&gauges)
+    let harms = (harms.iter())
+        .map(|(name, text)| ((*name).to_owned(), parse_ron_with(&options, text).unwrap()))
+        .collect();
+    PackStatuses(statuses).swing_notes(&gauges, &PackHarms(harms))
 }
 
 /// It falls by 1 a second, and its status gives 2 back under 6.
@@ -84,4 +95,36 @@ fn one_that_heals_past_its_mark_and_stays_there_is_not_told() {
     let hurt = r#"(gauges: [(gauge: "m:life", each_s: 1)])"#;
     let told = notes(&[("life.ron", life)], &[("m:hurt", hurt)]);
     assert_eq!(told, Vec::<String>::new());
+}
+
+/// It loses what both take, and only what walking does once it may not sprint.
+#[test]
+fn who_sprints_walks_too() {
+    let stamina = r#"(max: 10, changes: [
+            (each_s: 1.5),
+            (each_s: -1, when: walking),
+            (each_s: -1, when: sprinting),
+        ], gives: [(status: "m:tired", when: gauge(name: "m:stamina", under: 1))])"#;
+    let told = notes(
+        &[("stamina.ron", stamina)],
+        &[("m:tired", "(cannot: [sprint])")],
+    );
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("while `sprinting`"), "{told:?}");
+}
+
+#[test]
+fn what_resists_a_harm_resists_its_kinds() {
+    let life = r#"(max: 20, changes: [(each_s: 1), (each_s: -2, harm: "m:lava")],
+        gives: [(status: "m:proof", when: gauge(name: "m:life", under: 6))])"#;
+    let (gauges, proof) = (
+        [("life.ron", life)],
+        [("m:proof", r#"(resists: {"m:burn": 100})"#)],
+    );
+    let burn = ("m:burn", r#"(takes_from: "m:life")"#);
+    let alone = ("m:lava", r#"(takes_from: "m:life")"#);
+    let kind = ("m:lava", r#"(takes_from: "m:life", kind_of: "m:burn")"#);
+    let none = Vec::<String>::new();
+    assert_eq!(notes_with(&gauges, &proof, &[burn, alone]), none);
+    assert_eq!(notes_with(&gauges, &proof, &[burn, kind]).len(), 1);
 }

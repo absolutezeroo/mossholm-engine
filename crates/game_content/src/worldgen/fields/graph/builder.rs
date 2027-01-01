@@ -47,7 +47,7 @@ impl<'a> Builder<'a> {
         let relief = self.fluid.relief;
         let mut changes: Vec<(usize, &ShapeChange)> = relief.iter().enumerate().collect();
         changes.retain(|(_, change)| change.slot == name);
-        changes.sort_by(|(_, a), (_, b)| a.cmp(b));
+        changes.sort_by_key(|(_, change)| *change);
         let (low, high) = range;
         let mut so_far = slot;
         // Each kind with the value that changes nothing: what a mask at 0 gives.

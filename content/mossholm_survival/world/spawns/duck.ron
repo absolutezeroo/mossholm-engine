@@ -14,6 +14,7 @@
             "core:cherry_grove",
             "core:savanna",
             "core:dark_forest",
+            "#mossholm_survival:wet",
         ],
         under_sky: true,
     ),
