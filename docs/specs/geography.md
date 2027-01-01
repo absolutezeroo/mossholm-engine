@@ -1,6 +1,6 @@
 # Geography: overall design
 
-**Status: approved by the owner on 2027-01-01. Delivery 1 is written, not built nor run yet.** The owner chose the approach (2) and the seven deliveries the same
+**Status: approved by the owner on 2027-01-01. Delivery 1 is merged, its tests pass and the owner likes it in game.** The owner chose the approach (2) and the seven deliveries the same
 day. Each delivery gets its own detailed plan, and its ADRs, when its turn comes: delivery 1 is
 [`geography-1-climate-and-mountains.md`](geography-1-climate-and-mountains.md).
 
