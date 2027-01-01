@@ -86,7 +86,7 @@ impl Around<'_> {
     }
 
     /// `feet` brought against what is at most a block away `toward` there, if something is.
-    fn against(&self, feet: SubBlockPos, toward: SubBlockPos) -> Option<SubBlockPos> {
+    fn brought_against(&self, feet: SubBlockPos, toward: SubBlockPos) -> Option<SubBlockPos> {
         let by = times(toward, SUB_BLOCK_UNITS);
         let aabb = self.body.aabb(feet);
         let went = move_aabb(self.world, self.blocks, aabb, by, Collide::Blocks);
@@ -127,7 +127,7 @@ impl Around<'_> {
             if !is_there(1) {
                 return None;
             }
-            let from = self.against(foot, side(yaw))?;
+            let from = self.brought_against(foot, side(yaw))?;
             let (mut feet, mut high) = (from, 0);
             while high < most && is_there(high + 1) {
                 let Some(next) = self.moved(feet, times(UP, SUB_BLOCK_UNITS)) else {
@@ -156,7 +156,7 @@ impl Around<'_> {
         let corner = SubBlockPos::from_block(over(up - 1));
         let half = SUB_BLOCK_UNITS / 2;
         let under = SubBlockPos::new(corner.x + half, corner.y, corner.z + half);
-        self.against(under, UP)
+        self.brought_against(under, UP)
             .filter(|&feet| self.moved(feet, times(UP, -SUB_BLOCK_UNITS)).is_some())
     }
 
@@ -273,7 +273,7 @@ impl Mind {
                     if !faces || around.is_of(block, kinds).is_none() || !around.has_room(beside) {
                         return None;
                     }
-                    let feet = around.against(beside, side(yaw))?;
+                    let feet = around.brought_against(beside, side(yaw))?;
                     (around.wet(feet) == Some(Wet::Dry)).then_some((feet, Some(yaw)))
                 })
             }),
