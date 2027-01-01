@@ -1,5 +1,5 @@
-// Animation of tall_seagrass_bottom.png (`TextureMeta` in crates/game_content/src/texture_meta.rs): 19
-// frames.
+// How `tall_seagrass_bottom.png` moves (`TextureMeta` in crates/game_content/src/texture_meta.rs): 20
+// frames, the last of which leads to the first.
 (
     animation: (
         frame_ms: 100,

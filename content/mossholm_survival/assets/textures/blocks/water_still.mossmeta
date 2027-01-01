@@ -1,5 +1,5 @@
-// Animation of water_still.png (`TextureMeta` in crates/game_content/src/texture_meta.rs): 32
-// frames.
+// How `water_still.png` moves (`TextureMeta` in crates/game_content/src/texture_meta.rs): 32
+// frames, the last of which leads to the first.
 (
     animation: (
         frame_ms: 100,

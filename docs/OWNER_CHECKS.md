@@ -570,6 +570,10 @@ now: does it stand right on a leaning torch? To go back: revert "Draw what stand
 sandstone of each colour: stone, or boards? Its ledge is at the top of each wall, once. Magma: does it breathe without a jump? Spikes, standing and hanging: round, lit from one side? Slime, seen
 through as before, its core inside? Copper is also the traces of the gates and the pipes: still clean on them? To go back: revert "Draw what is quarried and what minerals are kept in".
 
+**The sea, water and lava are ours** (`tools/pixel_art/art/sea.py`), chosen by the owner in Python (`target/pixel_art/sea_proposals.png`, in motion `film_sea.gif`). In the game: a lake at noon and from
+afar: calm, or rows? Under water, looking up. A fall of water, a fall of lava: do they run down, without a jump? A lake of lava: does one see the block repeat? Kelp of ten blocks: one stalk, whose
+bends go on from block to block? The fans of coral on the ground and the wall. To go back: revert "Draw the sea, water and lava".
+
 **How the animals move** (`tools/animation/`, `tools/creature_models/stage.py`), their gaits made again and `fidgets` in the client; neither built nor seen in
 the game yet. Films are made by `python tools/creature_models/stage.py film wolf` (`target/creature_models/film_*.gif`, at their speed and at a quarter of it). In the game:
 walk beside a cow, a wolf, a horse, a hen: do their feet stay where they are put, large ones and small ones? Strike a stag, a rabbit, a boar: do they

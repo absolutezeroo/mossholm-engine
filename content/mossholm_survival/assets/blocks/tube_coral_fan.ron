@@ -1,6 +1,6 @@
 // Appearance of `mossholm_survival:tube_coral_fan` (client side, ADR 0022). Format: `AppearanceEntry` in
-// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Faithful
-// 32x's texture (CREDITS.md).
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. CREDITS.md
+// says whose the texture is.
 // Four sheets that lean out from the middle, a way each, past the sides of the cell (`model`,
 // ADR 0076): each laid down by three quarters of a quarter turn about its foot. `shaded: false`: as
 // bright from every side.

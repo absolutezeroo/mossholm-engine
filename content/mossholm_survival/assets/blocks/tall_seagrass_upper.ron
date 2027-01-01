@@ -1,6 +1,6 @@
 // Appearance of `mossholm_survival:tall_seagrass_upper` (client side, ADR 0022). Format: `AppearanceEntry` in
-// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Faithful
-// 32x's texture (CREDITS.md).
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. CREDITS.md
+// says whose the texture is.
 // Four upright sheets, two each way (`model`, ADR 0076): a sheet is an element flat along one axis.
 // `shaded: false`: as bright from every side.
 (

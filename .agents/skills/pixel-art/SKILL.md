@@ -96,6 +96,9 @@ item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
   pale iron are prison bars: dark iron. A tool on wood needs a dark handle and its shade (`Work.hung`). Books are worn leather, never pure hues. Show it in a room.
 - **Quarried blocks, metals** (`art/quarry.py`): a bedded stone is flat worn slabs; long level strokes alone are planks, in a warm hue above all. Metals differ by how they are
   worked (brushed, polished, hammered), not by hue alone. Crystals stand, two sides and a ridge each; facets strewn anyhow are a zebra. Pick the evenest of sixty seeds.
+- **What grows** (`growth.py`, `art/sea.py`): round limbs that taper, the near ones laid last, each rim darker than what is behind. A block whose look has `random_rotation`
+  is drawn with no way up: tongues that all stood made a parquet, which only the sheet's 8 x 8 shows. **Water** is waves with whole numbers of crests, level; **lava** is
+  lumps that swell and drift: waves make a lattice of it. A loop leads from its last picture to its first; look at three frames side by side, not one.
 - **What shines or moves** (`ore.Gleam`, `Picture.meta`): a strip of frames and its `.mossmeta`, the first frame as it is at rest. Metal shines now and then: a light that
   goes over it, a few sparks, seconds of rest, `start: scattered`. Look at the frames on the sheet, then at `studio.py film NAME...`. Drawn so, it takes the light of the
   place; a `_glow` shines in the dark too, and would tell of an ore from afar.

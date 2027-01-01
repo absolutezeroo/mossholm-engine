@@ -1,5 +1,6 @@
 // Appearance of `mossholm_survival:water` (client side, ADR 0022). Format: `AppearanceEntry` in
-// crates/game_content/src/appearance.rs. Faithful 32x's water, still and flowing, both animated.
+// crates/game_content/src/appearance.rs. The water, still and flowing, both animated
+// (tools/pixel_art/art/sea.py).
 (
     textures: all("water_still"),
     // Both textures are greyscale: Minecraft's default water colour tints them.

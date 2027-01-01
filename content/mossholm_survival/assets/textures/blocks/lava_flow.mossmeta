@@ -1,8 +1,7 @@
-// Animation of lava_flow.png (`TextureMeta` in crates/game_content/src/texture_meta.rs): 16
-// frames, each 2 pixels (1/16 of a block) further down the texture, which is along the current.
+// How `lava_flow.png` moves (`TextureMeta` in crates/game_content/src/texture_meta.rs): 16
+// frames, the last of which leads to the first.
 (
     animation: (
         frame_ms: 150,
-        order: forward,
     ),
 )

@@ -19,39 +19,7 @@ Block textures from the **Faithful 32x** resource pack by the Faithful Resource 
 <https://faithfulpack.net>. Licence: <https://faithfulpack.net/license>, copied unmodified in
 `LICENSE-Faithful.txt` next to this file (Faithful License, version 4, 2026-07-31).
 
-Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
-`assets/minecraft/textures/block/`):
-
-- `brain_coral.png`
-- `brain_coral_block.png`
-- `brain_coral_fan.png`
-- `bubble_coral.png`
-- `bubble_coral_block.png`
-- `bubble_coral_fan.png`
-- `fire_coral.png`
-- `fire_coral_block.png`
-- `fire_coral_fan.png`
-- `horn_coral.png`
-- `horn_coral_block.png`
-- `horn_coral_fan.png`
-- `tube_coral.png`
-- `tube_coral_block.png`
-- `tube_coral_fan.png`
-
-Used unmodified (animation strips; their `.mossmeta` files are ours):
-
-- `kelp.png` (Faithful `kelp.png`)
-- `kelp_plant.png` (Faithful `kelp_plant.png`)
-- `seagrass.png` (Faithful `seagrass.png`)
-- `tall_seagrass_bottom.png` (Faithful `tall_seagrass_bottom.png`)
-- `tall_seagrass_top.png` (Faithful `tall_seagrass_top.png`)
-
-Modified (animation strips, converted to RGBA; their `.mossmeta` files are ours):
-
-- `lava_still.png` (Faithful `lava_still.png`)
-- `lava_flow.png` (Faithful `lava_flow.png`: a quarter of each frame, 32 × 32 from row 12)
-- `water_flow.png` (Faithful `water_flow.png`: the upper left quarter of each frame)
-- `water_still.png` (Faithful `water_still.png`)
+Its two textures of amber are all that is left of it here (under "Faithful's 32x textures for mods"): every other picture that came from it was drawn anew, see "Blocks" and "Items".
 
 Our own, no third-party pixels (painted by `tools/screen_textures/build.py`, in
 `assets/textures/gui/`, for the preview screen and the menus):
@@ -193,6 +161,13 @@ And by `tools/pixel_art/art/quarry.py`:
 - `dripstone_block.png`, `dripstone_spike_base.png`, `dripstone_spike_middle.png`, `dripstone_spike_tip.png`
 - `stone_spike_base.png`, `stone_spike_middle.png`, `stone_spike_tip.png`
 - `iron_block.png`, `gold_block.png`, `copper_block.png`, `coal_block.png`, `amethyst_block.png`
+
+And by `tools/pixel_art/art/sea.py`:
+- `brain_coral.png`, `brain_coral_fan.png`, `brain_coral_block.png`, `tube_coral.png`, `tube_coral_fan.png`, `tube_coral_block.png`
+- `bubble_coral.png`, `bubble_coral_fan.png`, `bubble_coral_block.png`, `fire_coral.png`, `fire_coral_fan.png`, `fire_coral_block.png`
+- `horn_coral.png`, `horn_coral_fan.png`, `horn_coral_block.png`
+- `kelp.png`, `kelp_plant.png`, `seagrass.png`, `tall_seagrass_top.png`, `tall_seagrass_bottom.png`
+- `water_still.png`, `water_flow.png`, `lava_still.png`, `lava_flow.png`
 
 ## Creatures
 

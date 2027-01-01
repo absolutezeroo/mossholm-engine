@@ -4,7 +4,7 @@
 // `color` is only the map colour; the in-game look is in assets/blocks/signal_block.ron.
 (
     mining: (ticks: 50),
-    color: (170, 24, 5),
+    color: (206, 84, 25),
     tags: ["mossholm_survival:signals"],
     components: [
         signal(gives: [(level: 15)]),

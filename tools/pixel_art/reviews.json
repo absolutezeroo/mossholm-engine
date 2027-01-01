@@ -209,10 +209,52 @@
       "rounds": 1,
       "rules": 3
     },
+    "brain_coral": {
+      "notes": "Seen on its sheet and standing in a reef in Python: known in white, clean, and what moves comes back to where it was.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "f705f021200911ffc58234999a5042e6d72cde767c5477bcc1f7a54a495ee998",
+      "rounds": 1,
+      "rules": 3
+    },
+    "brain_coral_block": {
+      "notes": "Seen on the sheet, as walls turned at random, in a reef and in motion. Mended: a parquet of fire coral, lava like a lattice then like wood, water like clouds, horn like mustard.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "e1907cd3eec09df45f8b38d4088e1a8da8eb295df73b71c3d14848a5f1257801",
+      "rounds": 1,
+      "rules": 3
+    },
+    "brain_coral_fan": {
+      "notes": "Seen on its sheet and standing in a reef in Python: known in white, clean, and what moves comes back to where it was.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "af00a5c910e508d5949151631d9da1be74f5e33180e526fee8c054b65fe14d26",
+      "rounds": 1,
+      "rules": 3
+    },
     "bread": {
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
       "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
       "picture": "1ad9d10761846a78e4fd44b9ef4bccaee2c14447ec3c3915081af99749469e65",
+      "rounds": 1,
+      "rules": 3
+    },
+    "bubble_coral": {
+      "notes": "Seen on its sheet and standing in a reef in Python: known in white, clean, and what moves comes back to where it was.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "b3da333f52959285eb918002708eb01437cfb7109a4567131175f0ca05451b77",
+      "rounds": 1,
+      "rules": 3
+    },
+    "bubble_coral_block": {
+      "notes": "Seen on the sheet, as walls turned at random, in a reef and in motion. Mended: a parquet of fire coral, lava like a lattice then like wood, water like clouds, horn like mustard.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "888355ea6ee6a53955b386ae4c18b5b66c02d825b5d465c67de590b6b0341d0e",
+      "rounds": 1,
+      "rules": 3
+    },
+    "bubble_coral_fan": {
+      "notes": "Seen on its sheet and standing in a reef in Python: known in white, clean, and what moves comes back to where it was.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "3c4914cb6806791f42d79d0e6f0c42a16c7a4cdd0f2adabe1db01d6369473675",
       "rounds": 1,
       "rules": 3
     },
@@ -619,6 +661,27 @@
       "rounds": 1,
       "rules": 3
     },
+    "fire_coral": {
+      "notes": "Seen on its sheet and standing in a reef in Python: known in white, clean, and what moves comes back to where it was.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "9ee4eb3f9d0ff9a7e6f67a17e984d77c5fcb0785a1d289bc2f781d4315c40c56",
+      "rounds": 1,
+      "rules": 3
+    },
+    "fire_coral_block": {
+      "notes": "Seen on the sheet, as walls turned at random, in a reef and in motion. Mended: a parquet of fire coral, lava like a lattice then like wood, water like clouds, horn like mustard.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "8445cb189faef9c0e469e6a0c85e30393e97cb2ce8fe75a27576194b07a626df",
+      "rounds": 2,
+      "rules": 3
+    },
+    "fire_coral_fan": {
+      "notes": "Seen on its sheet and standing in a reef in Python: known in white, clean, and what moves comes back to where it was.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "94c52377884bb1082bdeecdc3a960058862ccbc04d0afb29f3d2a48e853aadf6",
+      "rounds": 1,
+      "rules": 3
+    },
     "furnace_front": {
       "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
       "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
@@ -806,6 +869,27 @@
       "rounds": 1,
       "rules": 3
     },
+    "horn_coral": {
+      "notes": "Seen on its sheet and standing in a reef in Python: known in white, clean, and what moves comes back to where it was.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "0a2fe4832da55cd2af0acc0003123e5df4edd1ae166abdadbd1d3920e06c2f74",
+      "rounds": 1,
+      "rules": 3
+    },
+    "horn_coral_block": {
+      "notes": "Seen on the sheet, as walls turned at random, in a reef and in motion. Mended: a parquet of fire coral, lava like a lattice then like wood, water like clouds, horn like mustard.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "d48bb16275e35c475c01801506500fdb4d10fd30f72fc6d60301fbccd4f11050",
+      "rounds": 2,
+      "rules": 3
+    },
+    "horn_coral_fan": {
+      "notes": "Seen on its sheet and standing in a reef in Python: known in white, clean, and what moves comes back to where it was.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "fc9ef810eb284f7bea8b4fe66bbdd5000dc1ecd8306870e1e525a5ae5c62f637",
+      "rounds": 1,
+      "rules": 3
+    },
     "ice": {
       "notes": "Seen large, laid 8 by 8, in a small place, beside Faithful's. Mended: all were two or three times as contrasted as Faithful's; packed ice was a paved floor, mud coffee beans, blue ice pebbles; the crack of ice made a grid of sparks, blue ice a white comma counted on each block; ice had lost its clearness. directional_bias, meant: drifts of snow, strokes of clay and folds of mud lie level; to be looked at on a large wall in the game. Clay is less even than Faithful's once laid again, the owner prefers it.",
       "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they love it",
@@ -900,6 +984,20 @@
       "rounds": 1,
       "rules": 3
     },
+    "kelp": {
+      "notes": "Seen on its sheet and standing in a reef in Python: known in white, clean, and what moves comes back to where it was.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "19b8cc97d04698db2771e7578c0a0f1a7e83d4803b1cb4d2fce02fef1f8c2a44",
+      "rounds": 1,
+      "rules": 3
+    },
+    "kelp_plant": {
+      "notes": "Seen on its sheet and standing in a reef in Python: known in white, clean, and what moves comes back to where it was.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "e7c6162d5d1d32d5dc410627cb85387c2d85f6b6b80d8059b7b7d44ed06680da",
+      "rounds": 1,
+      "rules": 3
+    },
     "key": {
       "notes": "Thin and dull before: the gold of the ingot, a light along the stem, two thick teeth.",
       "picture": "25e540199c1419d220737e460d1065ffd1d3a9d31812a105b6b7787b71bc03fd"
@@ -915,6 +1013,20 @@
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
       "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
       "picture": "8450387b3338c79568b8e0f56c8346016d088494541d746785e1ab97e4c99f9d",
+      "rounds": 1,
+      "rules": 3
+    },
+    "lava_flow": {
+      "notes": "Seen on the sheet, as walls turned at random, in a reef and in motion. Mended: a parquet of fire coral, lava like a lattice then like wood, water like clouds, horn like mustard.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "3bd6c6f3db19412b654d011111ada0729ed63e94fbc2b6af170fa126b87bde59",
+      "rounds": 1,
+      "rules": 3
+    },
+    "lava_still": {
+      "notes": "Seen on the sheet, as walls turned at random, in a reef and in motion. Mended: a parquet of fire coral, lava like a lattice then like wood, water like clouds, horn like mustard.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "5ec04d4b4c72893453ee2efae6ec6e1b01f5a26c4b3d52d7f3b9d5f287bb4f6f",
       "rounds": 1,
       "rules": 3
     },
@@ -1465,6 +1577,13 @@
       "notes": "Was flat: light on the upper left of the flap, a shadow under it, a strap with two sides.",
       "picture": "7d6ba246fd1a41848f19d62fa9a9520f9b51ee19de4c88ee459c208f0022be51"
     },
+    "seagrass": {
+      "notes": "Seen on its sheet and standing in a reef in Python: known in white, clean, and what moves comes back to where it was.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "1e57824cad5324422648b255836d875da79733e5999340cfd28bea799b79271c",
+      "rounds": 1,
+      "rules": 3
+    },
     "seeds": {
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
       "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
@@ -1625,6 +1744,20 @@
       "notes": "Was 16 pixels wide. Short strokes of straw, the shade of the band on the brim.",
       "picture": "0d033393c9653ea34e95a92669ba652bf38da451195c4264cda359f7ed8d0458"
     },
+    "tall_seagrass_bottom": {
+      "notes": "Seen on its sheet and standing in a reef in Python: known in white, clean, and what moves comes back to where it was.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "d4d27643a03a515ce0462db291eb0aa65c685df2f8c55f4cb76661142d1cbd05",
+      "rounds": 1,
+      "rules": 3
+    },
+    "tall_seagrass_top": {
+      "notes": "Seen on its sheet and standing in a reef in Python: known in white, clean, and what moves comes back to where it was.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "ac539badcee3687b91ab71413d6f1dceb013ef0a6a4cbd86aa3b8a3dc1613800",
+      "rounds": 1,
+      "rules": 3
+    },
     "torch": {
       "notes": "Seen on its sheet and in a room in Python: its holes are clean and it is known in white; cords, flame and glints mended.",
       "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
@@ -1635,6 +1768,27 @@
     "trout": {
       "notes": "The tail was a flat lump: a straight edge and rays. Spots laid by hand, one pink band.",
       "picture": "92f418b0a796f06c4b2ecce520031c44148104799782746d93bf0295e1c0d495"
+    },
+    "tube_coral": {
+      "notes": "Seen on its sheet and standing in a reef in Python: known in white, clean, and what moves comes back to where it was.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "4ce6917bcbce2654f2e314184cc4cf8c1e91f3c78d011e8f41259c865ed9ec36",
+      "rounds": 1,
+      "rules": 3
+    },
+    "tube_coral_block": {
+      "notes": "Seen on the sheet, as walls turned at random, in a reef and in motion. Mended: a parquet of fire coral, lava like a lattice then like wood, water like clouds, horn like mustard.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "9dad876718faf32a7fff86c9f5e64b948e8974cb545eaaf8d53fc98ff5b61bc6",
+      "rounds": 1,
+      "rules": 3
+    },
+    "tube_coral_fan": {
+      "notes": "Seen on its sheet and standing in a reef in Python: known in white, clean, and what moves comes back to where it was.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "729309b27f53601d772dd4973608e5ec43191286feb89fb7e972453e1c449c57",
+      "rounds": 1,
+      "rules": 3
     },
     "tuff": {
       "notes": "Tuff and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
@@ -1677,6 +1831,20 @@
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
       "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
       "picture": "0f33a15ece8a9b05cc2de690850a31f8a50b7d4cf8f0a3fc093789d18bcf3bec",
+      "rounds": 1,
+      "rules": 3
+    },
+    "water_flow": {
+      "notes": "Seen on the sheet, as walls turned at random, in a reef and in motion. Mended: a parquet of fire coral, lava like a lattice then like wood, water like clouds, horn like mustard.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "12fd6e70c5d20422f7d22bb0b84ac128a7c262546aaaede5d5de9fc8789e2b42",
+      "rounds": 1,
+      "rules": 3
+    },
+    "water_still": {
+      "notes": "Seen on the sheet, as walls turned at random, in a reef and in motion. Mended: a parquet of fire coral, lava like a lattice then like wood, water like clouds, horn like mustard.",
+      "once": "drawn several times in scratch sheets and shown to the owner in a 3D reef and in motion beside Faithful's before this sheet",
+      "picture": "6e1f66df606393ae17279165289de38061497aa50bf8d0a81970dd2f9179079f",
       "rounds": 1,
       "rules": 3
     },

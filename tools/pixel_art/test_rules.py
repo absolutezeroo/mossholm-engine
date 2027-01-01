@@ -412,6 +412,29 @@ class Workshop(unittest.TestCase):
         from art.quarry import PICTURES
         self.assertEqual(set(np.unique(np.asarray(PICTURES["slime_block"].draw())[..., 3])), {180})
 
+    def test_what_moves_comes_back_to_where_it_was(self):
+        from art.sea import MOVING, PICTURES
+        for name in ("water_still", "lava_still", "kelp_plant"):
+            strip = np.asarray(PICTURES[name].draw().convert("RGB"), int)
+            frames = strip.reshape(MOVING[name][2], 32, 32, 3)
+            steps = [abs(frames[k] - frames[k - 1]).mean() for k in range(len(frames))]
+            # `steps[0]` is that from the last to the first: no larger than the others.
+            self.assertLess(steps[0], 1.3 * max(steps[1:]), name)
+
+    def test_weeds_go_on_from_block_to_block(self):
+        from art.sea import PICTURES
+        kelp = np.asarray(PICTURES["kelp_plant"].draw())[..., 3].reshape(-1, 32, 32) > 0
+        low, top = (np.asarray(PICTURES[f"tall_seagrass_{part}"].draw())[..., 3].reshape(-1, 32, 32) > 0 for part in ("bottom", "top"))
+        for k in range(len(kelp)):
+            self.assertGreaterEqual((kelp[k][0] & kelp[k][31]).sum(), 2, k)
+            self.assertGreater((top[k][31] & low[k][0]).sum(), 0.6 * top[k][31].sum(), k)
+
+    def test_water_is_grey_and_seen_through(self):
+        from art.sea import PICTURES
+        for name in ("water_still", "water_flow"):
+            water = np.asarray(PICTURES[name].draw())
+            self.assertTrue((water[..., 0] == water[..., 2]).all() and (water[..., 3] == 180).all(), name)
+
     def test_fewer_colours_keep_those_seen_most(self):
         import workshop
         pixels = np.zeros((4, 4, 4), np.uint8)
