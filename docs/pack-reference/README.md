@@ -50,6 +50,7 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`rules/modes/<name>.ron`](modes.md) | What a player may do and what the world does to them: one mode, such as living on what one finds or building freely. |
 | [`rules/harms/<name>.ron`](harms.md) | A kind of harm: the gauge it takes from, and whether a fall does it. |
 | [`rules/statuses/<name>.ron`](statuses.md) | What lasts on a player: the gauges it moves, how it changes the way the body moves. |
+| [`rules/dangers/<name>.ron`](dangers.md) | How dangerous a world is: how often what is dangerous comes, and how hard creatures strike players. |
 | [`rules/improvements/<name>.ron`](improvements.md) | What a stack may carry besides its type, with a level: what it changes, and on which items. |
 | [`world/structures/<name>.ron`](structures.md) | What players build block by block around a block that says whether it is there. |
 | [`assets/animations/<name>.ron`](animations.md) | What a character plays. |
