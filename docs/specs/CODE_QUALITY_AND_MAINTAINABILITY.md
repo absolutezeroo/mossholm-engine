@@ -1,6 +1,6 @@
 # CODE QUALITY AND MAINTAINABILITY
 
-**Proposed, 2027-01-01. Nothing here is built; it waits for the owner's review.**
+**Proposed, 2027-01-01; it waits for the owner's review.** Built: CQ-12 (a), which the owner allowed the same day.
 
 It goes on from two pages that stay as they are until then: the plan and its first fifteen extractions
 (`docs/design/architecture/MOSSHOLM_CODE_QUALITY.md`, CQ-01 to CQ-10) and the report it gave
@@ -139,6 +139,10 @@ Priority: P0 a risk now, P1 prevents debt, P2 mends it, P3 optional. Level: sect
   fails, every failure is somebody else's. The definition of done ("by the CI's run of the commit") cannot be met.
 - **Also.** In the job `architecture` the steps follow one another: a stale code map hides the budgets and the licences.
   `pack-reference --check` and `script-api --check` are in `cargo xtask ci` and not in the workflow.
+- **Since.** The run of `48f194875`, read once it was over: seven jobs of nine pass. Three tests are left, the same on both systems:
+  `rivers_of_the_heights_stand_still` (`game_worldgen/tests/heights.rs:166`), a hole without its `MS-..` name under "Drops and recipes"
+  of `MODDING_SURFACE.md`, and four types read from RON that `pack_reference.rs` does not know (`Fields`, `Making`, `RawEntries`,
+  `WayReport`). `modding-surface` and `pack-reference` find the last two in under a second.
 - **Mend.** CQ-11, CQ-12.
 
 ### F-02 · Long functions grow back a few lines at a time · P1 · IMPORTANT
@@ -439,8 +443,8 @@ Cargo lets a crate inherit the workspace's lints or have its own, not both. So a
 | Each week | `long-tests`; the trend (CQ-29) | CI |
 
 - **Why the cheap checks are cheap.** `xtask` has no dependency. Those above read text and call `cargo metadata`: they build
-  `xtask` and no engine. `families`, `grow`, `config-template` and `script-api` build game crates, and stay the owner's. How long a first
-  build of `xtask` takes was not measured here.
+  `xtask` and no engine. `families`, `grow`, `config-template` and `script-api` build game crates, and stay the owner's. Measured on
+  2027-01-01: 13 s the first time in a worktree, then 0.2 to 1.3 s a check, 2.5 s for `quality diff` over twenty commits.
 - **Modes.** They exist: `all` writes, `ci` verifies and writes nothing, `check` is quick. No new one.
 - **Formats.** The JSON exists. The text goes in the summary of the GitHub job as it is. No Markdown writer, and no comment on pull
   requests: work lands by direct pushes.
@@ -502,7 +506,7 @@ Size: S one file or two; M one module and its tests; L several.
 - Solution: one branch that does only this, from the failures of one run, in this order: Clippy, generated files, tests on Linux, then
   Windows. Meanwhile `tools/ci/errors.py` also says, for each failed job, the first run of the series that failed: an agent sees at once
   if it is its own. Once green, a red job is mended or reverted before other work is pushed.
-- Touches: what fails; `tools/ci/errors.py` and its tests. Depends on: nothing. Size: L, unknown until the errors are read.
+- Touches: what fails; `tools/ci/errors.py` and its tests. Depends on: nothing. Size: S, three tests as of `48f194875`.
 - Done when: three runs in a row pass, and a push that breaks a test is named by the script.
 - Check: `python tools/ci/errors.py --wait all`. Performance: none.
 
@@ -622,7 +626,6 @@ hash. The algorithms of meshing, light, generation and physics are left alone.
 ## 18. Decisions for the owner
 
 1. **May agents run the checks of `xtask` that only read text** (`quality diff`, `codemap`, `deps-check`, `env-check`, `engine-names`,
-   `modding-surface`, `pack-reference`)? They build `xtask`, never Bevy. Recommended: yes. Without it CQ-12 (a) falls, and the reviewers
-   depend on the owner's `cargo xtask all`.
+   `modding-surface`, `pack-reference`)? They build `xtask`, never Bevy. **Yes, 2027-01-01**: CQ-12 (a) is written in `AGENTS.md`.
 2. **May `.github/workflows/ci.yml` change** as CQ-12 and CQ-14 say? Recommended: yes.
 3. **Is it agreed that no measure of shape fails the CI?** Recommended: yes, and to ask again in a month.

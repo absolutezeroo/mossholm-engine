@@ -17,6 +17,8 @@ Every important "always" rule must also be enforced by a lint, a test, CI or a h
 
 **Agents do not compile here** (the owner's rule: the machine cannot take the builds of every session). No `cargo check`, `build`, `clippy`, `test`, `run` or `xtask` unless the owner asks for it in the session: the owner runs them, and GitHub's CI builds and tests every push. Read its errors yourself rather than wait for the owner to paste them: `python tools/ci/errors.py <commit> --wait` some minutes after the push says whether it builds (`clippy`), without `--wait` what every job over by now says, tests included. A job that failed before your commit too is not yours: say so, do not mend it in passing. Never write that something builds or passes unless a run says so; before the push, write "not compiled". The commands below are for the owner, and for a session told to build.
 
+**But for the checks that only read text**, which the owner allows every agent since 2027-01-01: `cargo xtask` followed by `quality diff`, `codemap`, `deps-check`, `env-check`, `engine-names`, `modding-surface` or `pack-reference`, and no other. They build `xtask`, which has no dependency, never Bevy nor a crate of the game. Run them before a push that changes Rust files, `codemap` and `pack-reference` without `--check` so that they write their pages, and commit those. In a worktree, `touch crates/xtask/src/main.rs` first: the binary is shared, and another tree's would answer.
+
 Show the command you ran and its output before saying "it passes".
 
 | Goal | Command |

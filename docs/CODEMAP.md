@@ -554,7 +554,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::names`, `blocks`, `pack`
   - used by: `sounds`, `game_client::net::pre_game`, `game_client::net::server_files`, `game_server::joining::assets`
 - **`between`** `crates/game_content/src/between.rs`: A number a file writes alone, or as the least and the most of what may be drawn.
-  - used by: `checks`, `creatures::load`, `creatures::spawns`, `particles::file`, `particles::load`, `sounds`, `sounds::file`, `sounds::load`, `sounds::places`, `game_client::critters::life`, `game_server::creatures::brings`, `game_server::creatures::mind::clings` and 5 more
+  - used by: `checks`, `creatures::load`, `creatures::spawns`, `particles::file`, `particles::load`, `sounds`, `sounds::file`, `sounds::load`, `sounds::places`, `game_client::character::animation::fidgets`, `game_client::critters::life`, `game_server::creatures::brings` and 6 more
 - **`block_names`** `crates/game_content/src/block_names.rs`: The blocks a file names, one by one or by tag (`#pack:name`), looked for among those of the packs.
   - uses: `gauges::load`, `pack`
   - used by: `blocks::packs`, `items::load`, `items::places`, `projectiles::load`
@@ -1853,13 +1853,16 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `character::animation`, `character::animation::states`
 - **`character::animation::clips`** `crates/game_client/src/character/animation/clips.rs`: The clips of a character's model, read once into tables, and the pose they are laid in, one over another (ADR 0074).
   - uses: `game_content::skins`, `character::animation::first_person`
-  - used by: `character::animation`, `character::animation::carry`, `character::animation::creature`, `character::animation::fades`, `character::animation::first_person`, `character::animation::overlay`, `character::animation::part`, `character::animation::slots`, `character::animation::stance`, `character::animation::standing`, `character::animation::states`, `character::animation::swing` and 1 more
+  - used by: `character::animation`, `character::animation::carry`, `character::animation::creature`, `character::animation::fades`, `character::animation::fidgets`, `character::animation::first_person`, `character::animation::overlay`, `character::animation::part`, `character::animation::slots`, `character::animation::stance`, `character::animation::standing`, `character::animation::states` and 2 more
 - **`character::animation::creature`** `crates/game_client/src/character/animation/creature.rs`: What a creature plays (ADR 0096): the clips of its own model, or of another with the same bones, picked from its simulated body as a player's are (`next_anim`), without the layers of a player: no arm, no emote.
-  - uses: `game_content::animations`, `game_content::creature_looks`, `game_protocol::input`, `game_protocol::names`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::physics::swim`, `game_sim::world`, `character::animation`, `character::animation::clips`, `character::animation::fades`, `character::animation::part`, `character::animation::slots`
+  - uses: `game_content::animations`, `game_content::creature_looks`, `game_protocol::input`, `game_protocol::names`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::physics::swim`, `game_sim::world`, `character::animation`, `character::animation::clips`, `character::animation::fades`, `character::animation::fidgets`, `character::animation::part`, `character::animation::slots`
   - used by: `character::creatures`, `character::creatures::critters`, `character::creatures::gives`, `character::creatures::swarm`
 - **`character::animation::fades`** `crates/game_client/src/character/animation/fades.rs`: The clips of the whole body, each fading in over the one before (ADR 0074's locomotion layer); those of a part it wears too (`super::part`).
   - uses: `game_content::animations`, `character::animation::clips`, `character::animation::slots`
   - used by: `character::animation`, `character::animation::creature`, `character::animation::part`
+- **`character::animation::fidgets`** `crates/game_client/src/character/animation/fidgets.rs`: The small things a creature does by itself now and then (`fidgets` of its look, ADR 0096): each a clip that is played once, at times drawn for this one creature.
+  - uses: `game_content::between`, `character::animation::clips`
+  - used by: `character::animation::creature`
 - **`character::animation::first_person`** `crates/game_client/src/character/animation/first_person.rs`: What a player sees of its own body in first person (ADR 0074): the body the others see, under and a little behind its eyes, so that its torso hides neither its legs nor its feet.
   - uses: `game_sim::physics::body`, `character::animation::clips`, `character::animation::stance`, `units`
   - used by: `character::animation`, `character::animation::carry`, `character::animation::clips`, `character::animation::overlay`, `character::animation::swing`
