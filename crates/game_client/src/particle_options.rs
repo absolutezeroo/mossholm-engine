@@ -119,6 +119,12 @@ impl ParticleSettings {
         };
         (most as f32 * share).round() as usize
     }
+
+    /// Of the places of `most` kept for the warnings, those that are for the first particles of each alone: a third.
+    #[must_use]
+    pub fn first_signs(&self, most: usize) -> usize {
+        (most as f32 * self.kept_for_warnings / 3.0).round() as usize
+    }
 }
 
 impl Default for ParticleSettings {

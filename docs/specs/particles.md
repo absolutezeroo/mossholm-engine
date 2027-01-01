@@ -83,7 +83,7 @@ A client whose packs lack the effect shows nothing.
 
 ## Known limits
 
-- 4,096 particles at once: what only decorates stops coming at 60% (30% far away), events at 90%, warnings at the end. `decor_share` and `kept_for_warnings` in `client.ron`.
+- 4,096 particles at once: what only decorates stops coming at 60% (30% far away), events at 90%, warnings at the end. A third of what is kept for the warnings is for the first 6 particles of each alone, so that of twenty dangers at once none shows nothing because it started last. `decor_share` and `kept_for_warnings` in `client.ron`.
 - A particle in a fluid or behind it is drawn over it.
 - `biomes` and `weathers` are those the world's sky lists: the others are not told to a client.
 - Rain and snow are the sky's (ADR 0081), not effects.

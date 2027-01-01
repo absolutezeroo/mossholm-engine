@@ -728,6 +728,9 @@ person: are they of the same family? Does the bow bend without a jump between it
 15l. **An item with a model, in its slot.** No shipped item has one: in `content/examples_worn/assets/items/straw_hat.ron`, for the time of the check, write
     `model: "assets/models/straw_hat.glb"` in the place of `picture`. Its slot shows the hat, whole and in its colours, then turned by `icon: (turn: (25, 30, 0))`.
 
+15m. **What packs are told** (`docs/specs/pack-checks.md`), not built yet: `cargo xtask content-report`, its warnings: is each one true, and is any missing? Then `cargo xtask loot` on a block that
+    gives by chance: do the odds read well? The death screen is 11q.
+
 ## Stopping (5 minutes)
 
 16. **A clean stop.** Each must log "stop requested", "world saved", "world closed": Ctrl+C and closing

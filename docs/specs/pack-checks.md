@@ -51,8 +51,9 @@ the lists the server draws from, by the same `When::unmet`.
   5 lines, the last first, harms of one kind added up, how long ago, and the protections that had just ended. A gauge the
   player may not see is not sent. Buttons: **Respawn** and **Main menu**. In the look the pack has today; a new protocol
   version, since `Died` carries them.
-- [ ] **P2, a first sign for each danger.** A test: 20 warnings at once in a pool that is nearly full. Changed only if some
-  show nothing.
+- [x] **P2, a first sign for each danger** (`game_client/src/particles/pool.rs`). 20 warnings of 100 particles in a pool that
+  is nearly full: the first four took the 410 places kept for warnings, the sixteen others showed nothing. So a third of
+  those places is now for the first 6 particles of each warning alone. Nothing is tracked nor taken from who is there.
 
 S2 (one loop of sound for many machines) is there already: what goes on is heard as one, from the nearest, louder when
 they are many (`game_client/src/sounds/given.rs`). Kept aside until a hall of machines tires somebody.
