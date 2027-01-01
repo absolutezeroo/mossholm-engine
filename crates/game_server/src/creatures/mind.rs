@@ -25,6 +25,7 @@ use game_sim::{DAY_HOURS, GaugesHeld, PlayerState, Sway, TICK_HZ, doing};
 use game_voxel::{BlockId, BlockPos, SubBlockPos};
 use game_worldgen::splitmix64;
 
+use super::brings::Brings;
 use super::herd::{GATHERS_EVERY, Herd};
 use super::over::Over;
 use super::rules::{Deed, Moves, Rests, Rules, Step, Test, Worth};
@@ -227,6 +228,8 @@ pub(super) struct Mind {
     /// The stack it is to have one of, whether it had it once that is known, and the last it went to without having any: another
     /// is tried first.
     eats: Option<LyingId>,
+    /// Those it has come around it.
+    brings: Vec<Brings>,
     /// What it asks of the blocks against it, each as it saw it.
     works: Option<(Vec<(BlockPos, BlockId)>, WorksOn)>,
     /// The number of what it asked for last, and what came of it.
@@ -273,6 +276,8 @@ pub(super) struct Thought {
     pub gives: Vec<Box<str>>,
     /// The one it has young with now, if they still may.
     pub breeds: Option<CreatureId>,
+    /// Those that are to come around it.
+    pub brings: Vec<Brings>,
     /// The stack that lies beside it, of which it asks for one.
     pub eats: Option<LyingId>,
     /// The cells of what it breaks or uses.
@@ -403,6 +408,7 @@ impl Mind {
             gives: Vec::new(),
             breeds: None,
             eats: None,
+            brings: Vec::new(),
             works: None,
             awaits: 0,
             answer: None,
@@ -541,6 +547,7 @@ impl Mind {
             gives: std::mem::take(&mut self.gives),
             breeds: self.breeds.take(),
             eats: self.eats.take(),
+            brings: std::mem::take(&mut self.brings),
             works: self.works.take(),
         }
     }

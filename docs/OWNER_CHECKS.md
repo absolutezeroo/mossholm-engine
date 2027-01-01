@@ -535,6 +535,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     `/danger calm`: its quills take nothing. Two of them, one behind the other: the first is struck. Its rattle is computed: does it please? A quill and a feather make two arrows: enough?
     Strike it with a sword, then with bare hands against it: pricked from near alone.
     With the pack `examples_creatures`, the night hounds are slow in the light; boars dig flowers up; a raccoon shut in with a closed door opens it by night; shoot a donkey from ten blocks: it kicks a clod of earth at you.
+11zzzzzzzzz. **The elder** (`docs/specs/monsters.md`), neither built nor tested yet: survival, by day in a clear place of a dark wood, `/creature elder` twenty blocks away. It grazes. Come to ten blocks: it lifts its head, snorts, then
+    charges. Step aside as its head goes down. Strike it: its life is written at the top of the window, and goes away when you do. Under two thirds it bellows with its head up, and two or three stags come: do you see them appear? Under a third, shut
+    yourself in a hut of planks, then in one of stone: it breaks the first and not the second. Is it too hard with iron and a bow, or too easy? Do its hooves sink in the ground, does it pass between the trees? Do the two voices, a stag's played
+    low, please? Two antlers make a bow: look at it in the hand, drawn, and shoot far.
+    Its bar is the first script of the game itself: every world now prepares the scripts as it opens, a second or two. Is that seen, in single player?
+    With the pack `examples_creatures`, strike a wolf: one or two others come.
 
 12. **Character.** Its look from every side, its face and hair, in the hand and in third person.
     Its back, arms and legs bend in one piece: waist, chest, elbows, wrists, knees, ankles.

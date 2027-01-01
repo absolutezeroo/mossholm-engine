@@ -1,5 +1,5 @@
-"""The clips of the animals that strike, and of those that go to ground: `bite`, `ram`, `maul`, `stomp`, `volley` and `hide`, each
-named as the strike or the act of the kind's file in `content/mossholm_survival/creatures/`. Which animal has which is said
+"""The clips of the animals that strike, of those that go to ground and of the one that calls others to it: `bite`, `ram`, `maul`, `stomp`,
+`volley`, `hide` and `bellow`, each named as the strike or the act of the kind's file in `content/mossholm_survival/creatures/`. Which animal has which is said
 here; the young have those of their elders, whose look they are based on.
 
 A blow lands at `LANDS` seconds of its clip: `lands_s` of the strike says the same, and `every_s` how long the clip is.
@@ -13,12 +13,13 @@ WAYS = {
     "badger": BITES + ("hide",), "badger_cub": BITES + ("hide",),
     "bear": MAULS, "bear_cub": MAULS, "polar_bear": MAULS, "polar_cub": MAULS,
     "boar": RAMS, "boarlet": RAMS, "cow": RAMS, "calf": RAMS, "bull": RAMS, "ram": RAMS, "ram_shorn": RAMS,
+    "stag": RAMS, "elder": RAMS + STOMPS + ("bellow",),
     "goat": RAMS, "kid": RAMS,
     "moose": RAMS, "moose_cow": RAMS, "moose_calf": RAMS,
     "horse": STOMPS, "foal": STOMPS, "donkey": STOMPS, "donkey_foal": STOMPS, "pack_donkey": STOMPS,
     "rabbit": ("hide",), "kit": ("hide",), "otter": BITES, "beaver": BITES, "marmot": ("hide",), "marmot_pup": ("hide",), "mouse": ("hide",), "rat": ("hide",),
 }
-LONG = {"bite": 1.0, "ram": 1.4, "maul": 1.4, "stomp": 1.4, "volley": 1.6, "hide": 4.0}
+LONG = {"bite": 1.0, "ram": 1.4, "maul": 1.4, "stomp": 1.4, "volley": 1.6, "hide": 4.0, "bellow": 2.6}
 LANDS = {"bite": 0.3, "ram": 0.4, "maul": 0.5, "stomp": 0.5, "volley": 0.6}
 
 
@@ -104,8 +105,19 @@ def hide(beast, nod, names):
     return {"body": {"position": breath}, nod: {"rotation": [(0, (-22, 0, 0)), (n, (-22, 0, 0))]}}
 
 
+def bellow(beast, nod, names):
+    """A breath with its head low, then all its neck up and its muzzle to the sky, for as long as it has breath."""
+    n = LONG["bellow"]
+    shakes = [(0.9 + 0.12 * k, 1.5 if k % 2 else -1.5) for k in range(9)]
+    out = {nod: {"rotation": keys(n, (0.45, -20), (0.8, 20), *[(t, (20, 0, turn)) for t, turn in shakes], (2.2, 10))},
+           "body": {"position": keys(n, (0.45, (0, -0.5, 0.8)), (0.8, (0, 0.3, -0.8)), (1.9, (0, 0.3, -0.8)), (2.2, (0, 0, -0.3)))}}
+    if nod == "neck":
+        out["head"] = {"rotation": keys(n, (0.45, -10), (0.8, 19), (1.9, 21), (2.2, 6))}
+    return out
+
+
 def blows(beast, nod):
     """[(name, seconds, loops, tracks)] of those this animal has."""
     names = {b for b, *_ in beast.bones}
-    made = {"bite": bite, "ram": ram, "maul": maul, "stomp": stomp, "volley": volley, "hide": hide}
+    made = {"bite": bite, "ram": ram, "maul": maul, "stomp": stomp, "volley": volley, "hide": hide, "bellow": bellow}
     return [(way, LONG[way], True, made[way](beast, nod, names)) for way in WAYS.get(beast.name, ())]

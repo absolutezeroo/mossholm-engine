@@ -1,0 +1,37 @@
+// A stag that answers the elder (`creatures/elder.ron`), and comes from nowhere else: it strikes who the elder is after, and is gone once it is calm and
+// far from all. What each field is: `docs/pack-reference/creatures.md`.
+(
+    based_on: "stag",
+    // Nobody feeds one that came to fight.
+    without: ["takes", "does.tempted", "does.eat_from_hand", "does.turn_away"],
+    gauges: {
+        "anger": (max: 100, start: 60, changes: [(each_s: -3)]),
+    },
+    feels: [
+        (of: one_of(["#hunters"]), gauge: "fear", within: 22, each_s: 120, at_once: 30),
+        (of: stranger(70), gauge: "fear", within: 9, each_s: 70, at_once: 15),
+        (of: player, gauge: "anger", within: 24, each_s: 12, when: knows(who: one_of(["elder"]))),
+    ],
+    does: [
+        // Until it has too little left: it runs as any stag then.
+        (name: "stand_by", rank: 31, when: all([gauge(name: "anger", at_least: 50), gauge(name: "life", at_least: 4), knows(who: cause("anger"))]),
+            while: gauge(name: "life", at_least: 4), do: attack(who: cause("anger"), by: "ram", s: (4, 8), blows: 1), then: [
+            flee(from: cause("anger"), to: 7),
+        ], again_s: (1, 4)),
+        (name: "fight_back", rank: 32, when: all([harmed_within(4), gauge(name: "life", at_least: 4)]),
+            while: gauge(name: "life", at_least: 4), do: attack(who: striker, by: "ram", s: (3, 6), blows: 1), again_s: (3, 6)),
+        // Struck with too little left, it runs from who did it.
+        (name: "bolt", rank: 30, when: all([harmed_within(6), gauge(name: "life", under: 4)]), while: harmed_within(6), do: flee(from: striker, to: 28)),
+        // A player alone does not frighten one that is angry.
+        (name: "flee", rank: 20, when: all([gauge(name: "fear", at_least: 50), gauge(name: "anger", under: 30)]), while: gauge(name: "fear", at_least: 15),
+            do: flee(from: cause("fear"), to: 36)),
+    ],
+    heeds: [
+        // It fears what another of them saw, before it sees it.
+        (call: "alarm", of: one_of(["doe", "fawn", "roe", "roebuck", "roe_fawn", "stag", "young_stag"]), gauge: "fear", adds: 50),
+        (call: "summons", of: one_of(["elder"]), gauge: "anger", adds: 60),
+    ],
+    strikes: {
+        "ram": (harm: "charge", amount: 3, reach: 0.9, push: 6, lands_s: 0.4, every_s: 1.4),
+    },
+)

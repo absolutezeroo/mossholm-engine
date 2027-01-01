@@ -1006,7 +1006,11 @@ mod tests {
         assert!(kicks(donkey) && !kicks(porter) && !kicks("mossholm_survival:donkey_foal"));
         let clod = changed.get(donkey).unwrap().strikes["clod"].throws.as_ref();
         assert_eq!(clod.unwrap().projectile, "examples_creatures:clod");
-        for (name, deed) in [("boar", "dig_up"), ("raccoon", "let_itself_in")] {
+        for (name, deed) in [
+            ("boar", "dig_up"),
+            ("raccoon", "let_itself_in"),
+            ("wolf", "call_the_pack"),
+        ] {
             let named = |creatures: &PackCreatures| {
                 let creature = creatures.get(&format!("mossholm_survival:{name}"));
                 let mut deeds = creature.unwrap().does.iter();

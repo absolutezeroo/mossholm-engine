@@ -1,0 +1,17 @@
+// What a young stag that answers the elder looks like: a stag, darker and a little smaller.
+(
+    based_on: "stag",
+    acts: {
+        // Over its steps too: it strikes on the run.
+        "ram": (clip: "ram", fade_ms: 90, moving: true, sounds: [(sound: "mossholm_survival:barks", from: "head")]),
+    },
+    calls: {
+        "alarm": [(sound: "mossholm_survival:barks", from: "head")],
+        "bellow": [(sound: "mossholm_survival:bellows", from: "head")],
+    },
+    coats: [
+        (tint: (196, 178, 164)),
+        (tint: (180, 166, 154)),
+    ],
+    sizes: (0.86, 0.96),
+)

@@ -1,0 +1,23 @@
+// What the elder has left, over the game while a script shows it (`scripts/elder.luau`). Its names are those of `screens/elder.ron`.
+(
+    shows: "elder",
+    place: (at: Top, line: 1, priority: Extra),
+    root: (
+        kind: Panel,
+        layout: (direction: Column, width: Px(260), padding: 6, gap: 5, center: true),
+        frame: (background: "backdrop", radius: 3),
+        children: [
+            (kind: Text(text: "mossholm_survival.hud.elder", size: 14)),
+            (kind: Progress(value: "life"), layout: (width: Px(244), height: Px(7))),
+        ],
+    ),
+    // Where there is no room for all that is over the game.
+    short: (
+        kind: Panel,
+        layout: (padding: 5),
+        frame: (background: "backdrop", radius: 3),
+        children: [
+            (kind: Progress(value: "life"), layout: (width: Px(120), height: Px(6))),
+        ],
+    ),
+)

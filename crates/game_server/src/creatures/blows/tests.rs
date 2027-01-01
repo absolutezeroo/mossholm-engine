@@ -546,6 +546,38 @@ fn night_hounds_run_in_by_turns() {
     assert_eq!(builds.struck, []);
 }
 
+/// The elder strikes who comes near. With less left, others of the wood come and strike too; with less still, it rages.
+#[test]
+fn the_elder_fights_by_what_it_has_left() {
+    let mut fight = Fight::among(shipped());
+    let elder = fight.put("elder", -8, 0);
+    fight.players = vec![player(feet(0, 0, 0))];
+    let stags = |fight: &Fight| {
+        let kind = fight.shipped.kinds.named("young_stag").unwrap();
+        let all = fight.creatures.all.values();
+        all.filter(|one| one.kind == kind).count()
+    };
+    let leave = |fight: &mut Fight, left: i32| {
+        let by = left - fight.has(elder, LIFE).unwrap();
+        let kinds = &fight.shipped.kinds;
+        (fight.creatures.add_to_gauge(elder, (LIFE, by), kinds)).unwrap();
+    };
+    let rages = |fight: &Fight| {
+        let mut all = fight.creatures.renews.iter();
+        all.any(|(id, status)| *id == elder && &**status == "mossholm_survival:old_rage")
+    };
+    fight.lives(30);
+    assert!(!fight.struck.is_empty());
+    assert_eq!(stags(&fight), 0);
+    leave(&mut fight, 60_000);
+    fight.lives(15);
+    assert!((2..=3).contains(&stags(&fight)), "{}", stags(&fight));
+    assert!(!rages(&fight));
+    leave(&mut fight, 20_000);
+    fight.lives(5);
+    assert!(rages(&fight));
+}
+
 /// Who stands by a lamp is waited for, and not run to.
 #[test]
 fn night_hounds_keep_out_of_the_light() {

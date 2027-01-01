@@ -99,6 +99,11 @@ pub const CREATURE_THROW_RANGE: RangeInclusive<f32> = 1.0..=40.0;
 pub const MAX_CREATURE_SHOTS: u8 = 8;
 /// The most blocks that one step breaks.
 pub const MAX_CREATURE_BREAKS: u8 = 8;
+/// How many a step of a deed has come at most, and how many there may be of them around one.
+pub const MAX_CREATURE_BRINGS: u8 = 8;
+pub const MAX_CREATURE_BROUGHT: u8 = 16;
+/// How far from it those come, in blocks.
+pub const BRINGS_AWAY_RANGE: RangeInclusive<f32> = 2.0..=32.0;
 /// The time from one blow of a creature to the next, in seconds.
 pub const CREATURE_BLOW_EVERY_S_RANGE: RangeInclusive<f32> = 0.2..=10.0;
 /// The most blows one step strikes before it is over.
@@ -1177,6 +1182,39 @@ pub enum Step {
         /// Names of blocks, `pack:name`, or of tags, `"#pack:name"`.
         blocks: Vec<String>,
     },
+    /// Has others come around it, at once, on dry ground (or in the fluid, for those that live there) and out of sight of the players where there is
+    /// such a place: what it plays as it calls them is for an `act` before. They are not kept with the world, belong to nobody and live by their own file:
+    /// one that is to hunt with it says so there. Scripts hear each come as `wild`. None comes past the `most` around it, or once the world has as many creatures as it may.
+    Brings {
+        /// The creature that comes: `name` of this pack, or `pack:name`.
+        creature: String,
+        /// How many, `(least, most)`, 1 to 8.
+        #[serde(default = "alone")]
+        count: (u8, u8),
+        /// None comes where as many of the kind are within 32 blocks of it already, 1 to 16.
+        most: u8,
+        /// How far from it they come, in blocks: a number, or the least and the most, 2 to 32.
+        #[serde(default = "brings_away")]
+        away: Between,
+        /// When each goes, as in `world/spawns/`: 48 blocks from every player for 10 seconds without it.
+        #[serde(default = "brought_leaves")]
+        leaves: SpawnLeaves,
+    },
+}
+
+const fn alone() -> (u8, u8) {
+    (1, 1)
+}
+
+const fn brings_away() -> Between {
+    Between::new(8.0, 20.0)
+}
+
+const fn brought_leaves() -> SpawnLeaves {
+    SpawnLeaves {
+        beyond: 48.0,
+        after_s: 10.0,
+    }
 }
 
 /// Where a creature holds on to a block.
@@ -1256,6 +1294,7 @@ impl Step {
             | Self::Breed
             | Self::Breaks { .. }
             | Self::Opens { .. }
+            | Self::Brings { .. }
             | Self::Adds { .. } => None,
         }
     }

@@ -1,0 +1,24 @@
+// What the elder has left is over the game from the first blow until it dies, is left alone, or the player is far.
+[
+    Joined(1),
+    Creature(id: 7, kind: "mossholm_survival:elder", at: (6, 0, 0), gauges: {"mossholm_survival:life": 110}),
+    Creature(id: 8, kind: "mossholm_survival:stag", at: (4, 0, 0), gauges: {"mossholm_survival:life": 12}),
+    Harmed(id: 8, harm: "mossholm_survival:blow", by: Some(1)),
+    Asks([]),
+    Harmed(id: 7, harm: "mossholm_survival:blow", by: Some(1)),
+    Asks(["displays.show", "displays.set_number"]),
+    Wait(1),
+    Asks(["displays.show", "displays.set_number"]),
+    // It went far away.
+    Creature(id: 7, kind: "mossholm_survival:elder", at: (80, 0, 0), gauges: {"mossholm_survival:life": 100}),
+    Wait(1),
+    Asks(["displays.hide"]),
+    Wait(1),
+    Asks([]),
+    // It is back, and dies.
+    Creature(id: 7, kind: "mossholm_survival:elder", at: (6, 0, 0), gauges: {"mossholm_survival:life": 3}),
+    Harmed(id: 7, harm: "mossholm_survival:shot", by: Some(1)),
+    Asks(["displays.show", "displays.set_number"]),
+    Dies(id: 7, kind: "mossholm_survival:elder", at: (6, 0, 0), by: Some(1), wanted: []),
+    Asks(["displays.hide"]),
+]
