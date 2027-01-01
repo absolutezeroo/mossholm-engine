@@ -1,0 +1,82 @@
+// A hound of the night, in packs of two or three, which hunts players: it keeps round them, calls the others, and one runs in, bites and goes back
+// among them. What holds it off: a fence, a wall behind one's back, raw meat on the ground, the morning. It goes as the night does.
+// What each field is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:bramblehound",
+    tags: ["hunters"],
+    gauges: {
+        // What the harms of players take from, by its name; it heals in a few minutes.
+        "life": (max: 14, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
+        // Fifteen seconds with its eyes under what it cannot breathe, then it drowns.
+        "breath": (max: 15, changes: [(each_s: -1, when: breathless), (each_s: 4, when: not(breathless))]),
+        // For the one it hunts: it follows, then it runs in.
+        "eager": (max: 100, start: 0, changes: [(each_s: -5)]),
+        "hunger": (max: 100, start: 40, changes: [(each_s: -0.1)]),
+    },
+    // It swims where it must; a fence keeps it out.
+    ways: (never: ["#fences"], fluids: swims),
+    senses: (sees: (range: 32, angle: 220, dark: 1), hears: 1.6, smells: 18),
+    feels: [
+        // Bold among its own, slow to make up its mind alone. A player whom creatures do not sense moves nothing.
+        (of: player, gauge: "eager", within: 32, each_s: 16, at_once: 8, when: group_of(2)),
+        (of: player, gauge: "eager", within: 32, each_s: 8, when: not(group_of(2))),
+    ],
+    group: (within: 40, most: 4),
+    calls: {
+        // Heard from afar, before anything is seen.
+        "whoop": (reaches: 48),
+        // Where the one it hunts is.
+        "rally": (reaches: 40, about: cause("eager")),
+        "giggle": (reaches: 24),
+    },
+    voice: [
+        (call: "whoop", when: all([hours(from: 19, to: 5), gauge(name: "eager", under: 10)]), every_s: (30, 90)),
+        (call: "rally", when: gauge(name: "eager", at_least: 15), every_s: (9, 20)),
+        (call: "giggle", when: gauge(name: "eager", at_least: 55), every_s: (3, 8)),
+    ],
+    heeds: [
+        (call: "rally", gauge: "eager", adds: 15),
+    ],
+    does: [
+        // Day comes: it is gone.
+        (name: "slink_off", rank: 40, when: all([hours(from: 5, to: 19), knows(who: cause("eager"), within: 48)]),
+            do: flee(from: cause("eager"), to: 60), then: [
+            adds(gauge: "eager", amount: -100),
+        ], again_s: (0.5, 2)),
+        // Too little left: it leaves it there, and hunts nobody until it has healed.
+        (name: "break_off", rank: 35, when: all([harmed_within(8), gauge(name: "life", under: 5)]), do: flee(from: striker, to: 36)),
+        // Struck, it turns on who did it.
+        (name: "turn_on", rank: 31, when: all([harmed_within(3), gauge(name: "life", at_least: 5)]), while: gauge(name: "life", at_least: 5),
+            do: attack(who: striker, by: "bite", s: (3, 6), blows: 1), again_s: (4, 8)),
+        // Meat that lies: it lets go of its hunt for it, once or twice.
+        (name: "find_food", rank: 30, when: gauge(name: "hunger", under: 75), do: eat_item(items: ["#raw_meat"], within: 14, pace: run), then: [
+            act(name: "graze", s: (4, 7)),
+            adds(gauge: "hunger", amount: 30),
+        ], again_s: (1, 3)),
+        // In, one bite, and out of reach again: then it is the turn of another.
+        (name: "run_in", rank: 20, when: all([gauge(name: "eager", at_least: 60), gauge(name: "life", at_least: 5), knows(who: cause("eager"), within: 18)]),
+            do: attack(who: cause("eager"), by: "bite", s: (4, 7), blows: 1), then: [
+            flee(from: cause("eager"), to: 8),
+        ], again_s: (2, 6)),
+        // Round them, neither near nor far.
+        (name: "shadow", rank: 15, when: all([gauge(name: "eager", at_least: 15), gauge(name: "life", at_least: 5), knows(who: cause("eager"))]),
+            do: follow(who: cause("eager"), least: 8, most: 12, s: (1.5, 4), pace: run)),
+        (name: "side_step", rank: 15, weight: 0.7, when: all([gauge(name: "eager", at_least: 15), gauge(name: "life", at_least: 5), knows(who: cause("eager"), within: 16)]),
+            do: wander(within: 6, pace: run)),
+        // One that nobody hunts by day sleeps.
+        (name: "sleep", rank: 5, when: hours(from: 8, to: 17), do: sleep(s: (60, 240))),
+        (name: "rejoin", weight: 7, when: all([knows(who: leader), not(knows(who: leader, within: 12))]), do: approach(who: leader, stops: 5, pace: run)),
+        (name: "scent", weight: 2, do: look_around(s: (1.5, 4))),
+        (name: "prowl", weight: 5, do: wander(within: 28), again_s: (0.5, 3)),
+        (name: "lope", weight: 1, do: wander(within: 30, pace: run), again_s: (10, 30)),
+        (name: "rest", weight: 0.5, do: act(name: "lie", s: (8, 20)), again_s: (60, 120)),
+    ],
+    // What it leaves where it dies.
+    gives: "mossholm_survival:bramblehound",
+    // How it strikes: the act of that name is played meanwhile.
+    strikes: {
+        "bite": (harm: "bite", amount: 3, reach: 0.8, push: 3, lands_s: 0.3, every_s: 1.0),
+    },
+    struck: (gauges: [(gauge: "eager", by: 30)]),
+    resists_push: 20,
+)

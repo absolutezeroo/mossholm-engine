@@ -1,0 +1,23 @@
+// Small packs, out of the dark of the night, where the land is open to the sky. None is kept with the world, and none comes to a calm one
+// (`rules/dangers/`). What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "bramblehound",
+    dangerous: true,
+    over_time: (every_s: 170, most_near: 3, near: 72, away: (28, 48), group: (2, 3)),
+    hours: (20.5, 4),
+    leaves: (beyond: 56, after_s: 8),
+    where: (
+        biomes: [
+            "core:plains",
+            "core:forest",
+            "core:birch_forest",
+            "core:dark_forest",
+            "core:taiga",
+            "core:savanna",
+        ],
+        on: ["#pasture", "#soil"],
+        under_sky: true,
+        // What a torch lights, they do not come to.
+        lit: (0, 5),
+    ),
+)

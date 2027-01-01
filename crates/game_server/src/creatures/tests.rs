@@ -157,7 +157,7 @@ pub(super) fn sea(shipped: &Shipped, deep: u16) -> VoxelWorld {
     world
 }
 
-/// Eight in the morning: all of the game's are awake.
+/// Eight in the morning: all of the game's are awake, but those of the night.
 pub(super) const MORNING: Over<'static> = Over::at(8 * HOUR);
 
 /// Each list says the same as the creatures themselves.

@@ -8,7 +8,7 @@ import math
 
 BITES, RAMS, MAULS, STOMPS = ("bite",), ("ram",), ("maul",), ("stomp",)
 WAYS = {
-    "wolf": BITES, "wolf_pup": BITES, "lynx": BITES, "lynx_kitten": BITES,
+    "wolf": BITES, "wolf_pup": BITES, "bramblehound": BITES, "lynx": BITES, "lynx_kitten": BITES,
     "fox": BITES + ("hide",), "fox_cub": BITES + ("hide",), "arctic_fox": BITES + ("hide",), "arctic_fox_cub": BITES + ("hide",),
     "badger": BITES + ("hide",), "badger_cub": BITES + ("hide",),
     "bear": MAULS, "bear_cub": MAULS, "polar_bear": MAULS, "polar_cub": MAULS,
