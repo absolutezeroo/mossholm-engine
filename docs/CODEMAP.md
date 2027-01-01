@@ -447,8 +447,11 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - uses: `(crate root)`, `deps_check::domains`, `protocol_check`, `quality::compare`, `quality::cycles`, `quality::report`, `quality::revision`, `quality::week`
   - used by: `(crate root)`, `all`, `quality::revision`
 - **`quality::compare`** `crates/xtask/src/quality/compare.rs`: What changed between two revisions, function by function, and what of it is worth a look.
-  - uses: `codemap::model`, `deps_check::domains`, `quality::revision`, `quality::scan`
-  - used by: `quality`, `quality::report`, `quality::week`
+  - uses: `codemap::model`, `deps_check::domains`, `quality::compare::copies`, `quality::revision`, `quality::scan`
+  - used by: `quality`, `quality::compare::copies`, `quality::report`, `quality::week`
+- **`quality::compare::copies`** `crates/xtask/src/quality/compare/copies.rs`: Runs of code that a change writes and that another function has already, word for word: a rule written again among other lines, which two whole functions compared do not show.
+  - uses: `quality::compare`, `quality::scan`
+  - used by: `quality::compare`
 - **`quality::cycles`** `crates/xtask/src/quality/cycles.rs`: The domains of a crate that lead back to one another, directly or through others, against those that did before.
   - uses: `deps_check::domains`
   - used by: `quality`, `quality::report`
@@ -460,7 +463,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `quality`, `quality::compare`, `quality::report`
 - **`quality::scan`** `crates/xtask/src/quality/scan.rs`: What the report reads from one Rust file, by a text scan as the code map does (no `syn`: xtask has no dependency): its functions, each with its length and the points where it may go one way or another, the fields of its structs, and its constants that are a number.
   - uses: `codemap::source`
-  - used by: `quality::compare`, `quality::report`, `quality::revision`, `quality::week`
+  - used by: `quality::compare`, `quality::compare::copies`, `quality::report`, `quality::revision`, `quality::week`
 - **`quality::week`** `crates/xtask/src/quality/week.rs`: How much the functions that a change makes longer have grown in the last days.
   - uses: `(crate root)`, `quality::compare`, `quality::scan`
   - used by: `quality`

@@ -10,7 +10,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use crate::codemap::source::{block_comment_end, quote_end, raw_string_end, string_end};
 
 /// Changes when the same text would be read otherwise: two reports are compared only at the same one.
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 
 /// Words that are no operand and no macro's name: `return !(a)` calls nothing.
 const KEYWORDS: &[&str] = &[
@@ -32,6 +32,8 @@ pub struct Function {
     pub last: usize,
     /// One number per line that holds code: the same lines have the same numbers.
     pub code: Vec<u64>,
+    /// The words of its body, marks included.
+    pub words: Vec<Word>,
     /// The same for two functions that differ by their name, their comments and their layout alone.
     pub body: u64,
     /// `if`, `while`, `for`, match arms, `&&`, `||` and `?`, but for those in a macro's arguments. A count of
@@ -43,6 +45,16 @@ pub struct Function {
     pub for_tests: bool,
     /// A test itself.
     pub test: bool,
+}
+
+/// A word or a mark of the code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Word {
+    /// The same for the same text.
+    pub code: u64,
+    pub line: usize,
+    /// A `;`, which ends a statement.
+    pub ends: bool,
 }
 
 impl Function {
@@ -220,6 +232,7 @@ impl<'a> Reader<'a> {
                             first: self.tokens[start].first,
                             last: self.tokens[close].last,
                             code: self.code(start..close + 1),
+                            words: self.words(open..close + 1),
                             body: self.hash(at + 2..close + 1),
                             branches: self.branches(open + 1..close),
                             depth: self.depth(open + 1..close),
@@ -467,6 +480,16 @@ impl<'a> Reader<'a> {
             token.text.hash(&mut hasher);
         }
         hasher.finish()
+    }
+
+    fn words(&self, range: std::ops::Range<usize>) -> Vec<Word> {
+        (self.tokens[range.clone()].iter().zip(range))
+            .map(|(token, at)| Word {
+                code: self.hash(at..at + 1),
+                line: token.first,
+                ends: token.text == ";",
+            })
+            .collect()
     }
 
     fn code(&self, range: std::ops::Range<usize>) -> Vec<u64> {

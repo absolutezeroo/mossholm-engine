@@ -11,6 +11,7 @@
 | CQ-15 | Written and kept by the owner on 2027-01-01, after two readings of the five (end of section 10) |
 | CQ-16 | `AGENTS.md` is 22,921 bytes, from 34,938; the details of the commands and of the build folders are in `docs/COMMANDS.md`, word for word. The stale sentences of F-12 are mended. The two tasks of `EVALS.md` were not played |
 | CQ-17 | `too_many_arguments` on in twelve crates, the seven functions past seven each with its reason. `type_complexity` stays off (section 12). Waits for a run of Clippy |
+| CQ-18 | Written: `quality/compare/copies.rs`, runs of 45 words and not 60. Its tests wait for a run; what it was tried on is in `quality-report.md` |
 | CQ-19 | Every library whose domains use one another has its order; the four pairs are four links that go up, each with its reason, and `mutual_domains.txt` is gone. Its tests pass (the same run) |
 | Others | Not begun |
 
@@ -322,7 +323,7 @@ Five parts, each an addition to something that is there.
 | Fields of a struct | Keep, 15, told when a change gets there | 98 structs; 30 are files or wire formats |
 | Parameters | Clippy, where there is no Bevy (CQ-17) | 103 systems pass 7, by nature. 20 other functions do |
 | Links, ways round | Keep; blocks through `deps-check` | Right every time it says no |
-| Same code | Keep whole functions, **add** runs of 60 tokens (CQ-18) | Found F-03, F-05 and F-10, which the report cannot see |
+| Same code | Keep whole functions, **add** runs of 45 tokens (CQ-18; 60 was the plan, and F-10 has 48) | Found F-03, F-05 and F-10, which the report cannot see |
 | Public items | No | `unreachable_pub` and private modules do it better, and a `pub(crate)` count says nothing |
 | How often a file changes, and with which | P3, on demand (CQ-28) | Useful to choose what to read, useless on one change |
 | Cohesion (LCOM and others) | No | Rust splits `impl` blocks and Bevy splits state over resources: the number would be noise |
