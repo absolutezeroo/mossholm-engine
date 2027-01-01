@@ -14,7 +14,8 @@
 | CQ-18 | Done: `quality/compare/copies.rs`, runs of 45 words and not 60. Its tests pass; what it was tried on is in `quality-report.md` |
 | CQ-19 | Every library whose domains use one another has its order; the four pairs are four links that go up, each with its reason, and `mutual_domains.txt` is gone. Its tests pass (the same run) |
 | CQ-20 | Written: `commands/own.rs`, for 19 commands and those of mods, where the plan counted thirteen files: `/particle`, `/sound` and `/creature` asked through `/pour`'s `feet`. Its tests pass (the owner's run of `game_server`) |
-| CQ-21 | Written: `ReadPack` in `blocks/packs.rs`, one list of the packs in load order. Its test of the order of errors waits for a run |
+| CQ-21 | Written: `ReadPack` in `blocks/packs.rs`, one list of the packs in load order. Its tests pass (the owner's run of `game_content`) |
+| CQ-22 | Written, and not as planned: the registry has the first id of each state already (`states`, its canonical ids), so the tables are gone rather than shared. `BlockRegistry::state_at` reads it. `responses.rs` had a fourth, in other words. Waits for a run |
 | Others | Not begun |
 
 **The rivers of the heights.** `rivers_of_the_heights_stand_still` asked that more than half of the twelve most raised reaches stand

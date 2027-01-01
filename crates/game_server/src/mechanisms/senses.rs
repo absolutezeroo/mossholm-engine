@@ -286,22 +286,13 @@ impl SenseRules {
             let Some(block) = registry.type_of(name) else {
                 continue;
             };
-            let own: Vec<BlockId> = registry
+            let own = registry
                 .ids()
-                .filter(|&id| registry.block_type(id) == Some(block))
-                .collect();
-            // By state index: an id of its own for each, in whichever order the world has them.
-            let mut states: Vec<Option<BlockId>> = vec![None; own.len()];
-            for &id in &own {
-                let index = registry.state_index(id).map(usize::from);
-                if let Some(slot) = index.and_then(|index| states.get_mut(index)) {
-                    slot.get_or_insert(id);
-                }
-            }
+                .filter(|&id| registry.block_type(id) == Some(block));
             let takes = rule.takes.clone().map(Arc::new);
             for id in own {
                 let sensor = registry.state_index(id).and_then(|state| {
-                    let id_of = |state: usize| states.get(state).copied().flatten();
+                    let id_of = |state| registry.state_at(block, state);
                     Sensor::new(rule, state.into(), takes.as_ref(), id_of)
                 });
                 // As many as blocks at most, which are numbered so.

@@ -325,6 +325,12 @@ impl BlockRegistry {
         entry.states.get(usize::from(index)).copied()
     }
 
+    /// The canonical id of state number `index` of type `block`: the one to write. A world made with an older content may
+    /// have other ids of that state, which are only read ([`BlockRegistry::canonical`]).
+    pub fn state_at(&self, block: BlockType, index: usize) -> Option<BlockId> {
+        self.entry(block)?.states.get(index).copied()
+    }
+
     /// The canonical id of type `block`'s default state.
     pub fn default_state(&self, block: BlockType) -> Option<BlockId> {
         let entry = self.entry(block)?;
