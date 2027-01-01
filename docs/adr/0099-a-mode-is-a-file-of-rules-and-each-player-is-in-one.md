@@ -50,6 +50,9 @@ Option 1.
    `catalogue`, bounded by a stack. The client sends no stack, no data and no wear.
 8. **One path changes a mode**, whoever asks (`ModeChanger`): mining, consuming and the open screen end, grids are given
    back, stacks are exchanged, abilities follow in the same tick.
+9. **A pack changes a mode of a pack it depends on** (`rules/mode_changes/<name>.ron`, 2027-01-01), a rule at a time. Two that say
+   one rule of it otherwise are refused, unless one depends on the other. Not `proposes_cheats`, which the form that makes a
+   world reads before any pack is chosen. Done before the table is made: both sides know the mode as it comes out.
 
 ### Consequences
 

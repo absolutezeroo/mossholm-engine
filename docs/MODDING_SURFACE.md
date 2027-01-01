@@ -55,12 +55,15 @@ What is written here was read in the two references and in the code on 2026-12-3
 
 ### Items
 
-- **Files**: `items`, `item-tags`, `item-looks`, `every-item`
+- **Files**: `items`, `item-changes`, `item-tags`, `item-looks`, `every-item`
 - **Data**: stack, wear, tools of one class or several, what it asks to place its block (how many, how far, on what), what consuming
   does, cooldown, what it does held, fuel, blows, how it is drawn and what it throws. In the code: the arm plays the clip of the first class that has one; how fast a
   stack sinks (1.9 blocks a second), a look alone. An item that asks something to place its block is placed from the hand as it is when
   the server reads the placement: one who changes slot at once may be refused, as with what works a block.
-- **Other packs**: join a tag from their own item; nothing changes an item of another pack.
+- **Other packs**: join a tag from their own item; change an item of a pack they depend on, the one a block makes too
+  (`item_changes/`: any field of any section, an entry of a list by its name, and `without` for what goes). Two that say one thing
+  of an item otherwise are refused, unless one depends on the other. Each item is named: a tag names none there, since what an item
+  says, once changed, is what puts it in its tags. An item is not taken away whole: recipes, saves and other packs name it.
 - **Scripts**: `items`, `transactions`; heard with `items.on_used`, `items.on_consumed`, `items.on_released` (with its power) and `items.on_crafted`, data with `items.set_data`.
   They mend with `items.mend` and `containers.mend`. What an item's file says is read with
   `items.kind`, `items.goes_on` and `items.shoots`.
@@ -70,8 +73,9 @@ What is written here was read in the two references and in the code on 2026-12-3
   keeps them apart. No script is asked. `/apart` says which of these it is, never whose data nor which.
 - **Server**: `inventory_slots`, `stack_data_bytes`, `slot_action_burst`; `/give` is a cheat. A `max` lowered by an update cuts nothing:
   `cargo xtask world-check` says who would need more slots.
-- **Example**: `content/examples/items`, `content/examples/scripts/ledger.luau`, `content/examples_hands`
-- **Holes**: `MS-07`, `MS-10`
+- **Example**: `content/examples/items`, `content/examples/scripts/ledger.luau`, `content/examples_hands`,
+  `content/examples_hands/item_changes/hardier_wood.ron`
+- **Holes**: `MS-10`
 
 ### What flies
 
@@ -201,14 +205,16 @@ What is written here was read in the two references and in the code on 2026-12-3
 
 ### Gauges, harms and statuses
 
-- **Files**: `gauges`, `gauge-changes`, `harms`, `statuses`, `harm-looks`, `status-looks`; its displays are with the screens
+- **Files**: `gauges`, `gauge-changes`, `harms`, `statuses`, `status-changes`, `harm-looks`, `status-looks`; its displays are with the screens
 - **Data**: bounds, what moves a gauge, its ends, kinds of harm, how often a block or a fluid harms, what a status changes of the
   body and the hands.
 - **Other packs**: add their own; change a gauge of a pack they depend on (`rules/gauge_changes/`: a bound, where it starts, its
   end, a status it gives, and what moves it, by the `name` of the change; a change without a name only goes with all the others).
   Two that say one thing of a gauge otherwise are refused, unless one depends on the other. A gauge is named alone: they are few,
   and in no group. It is not taken away whole, since harms, statuses, items and saved players name it: `without: ["changes", "gives"]`
-  and `shown_to: nobody` leave one that neither moves nor shows. Replace the looks of harms and statuses, not yet their rules.
+  and `shown_to: nobody` leave one that neither moves nor shows. Change a status the same way (`rules/status_changes/`: any field,
+  what it does to a gauge by the gauge's name, `without` for what goes). Replace the looks of harms and statuses, not yet the
+  rules of a harm.
 - **Scripts**: `gauges`, `statuses`, `harms`. Nobody is asked before a harm, by decision: a shield is a status that resists it, a safe
   place is an area (`areas.protect`), so that the rule holds when the script fails.
 - **Shown**: icons, colours, particles, sounds and the displays over the game, by packs.
@@ -216,20 +222,21 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Server**: `creatures_strike_players`, `strike_rewind_ms`; a mode says who is `harmed` and `drained`; `/gauge`, `/harm` and `/status` are
   cheats.
 - **Example**: `content/examples/rules/statuses`, `content/examples_worn/rules/statuses`,
-  `content/examples_creatures/rules/gauge_changes`
+  `content/examples_creatures/rules/gauge_changes`, `content/examples_hands/rules/status_changes`
 - **Holes**: `MS-07`, `MS-10`, `MS-11`, `MS-18`
 
 ### Modes
 
-- **Files**: `modes`, `catalogue`
+- **Files**: `modes`, `mode-changes`, `catalogue`
 - **Data**: each rule of a mode, its inventory and its screen, the tabs of the catalogue.
-- **Other packs**: add modes, and items to a tab with `adds_to`; nothing changes a mode of another pack.
+- **Other packs**: add modes, and items to a tab with `adds_to`; change the rules of a mode of a pack they depend on
+  (`rules/mode_changes/`), but for `proposes_cheats`: the form that makes a world reads it before any pack is chosen.
 - **Scripts**: `modes`; `modes.rule` rather than a name, since other packs bring their own.
 - **Shown**: names by keys, the screen by the pack.
 - **Kept**: a player whose mode is gone is in the world's; the name stays saved.
 - **Server**: the world's mode is chosen at its creation; `/mode` asks for a right.
-- **Example**: none: no example has a mode of its own
-- **Holes**: `MS-07`, `MS-11`
+- **Example**: `content/examples_hands/rules/mode_changes`; no example has a mode of its own
+- **Holes**: `MS-11`
 
 ### How dangerous a world is
 

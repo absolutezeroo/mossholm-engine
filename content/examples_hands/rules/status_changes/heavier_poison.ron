@@ -1,0 +1,10 @@
+// Poison weighs more on the legs, which do not run any more, and is over sooner. What it takes of life stays as it is.
+// What each field is: `docs/pack-reference/status-changes.md`.
+(
+    statuses: ["mossholm_survival:poison"],
+    changes: (
+        lasts_s: 8,
+        body: (walk: -30),
+        cannot: [sprint],
+    ),
+)

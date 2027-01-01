@@ -75,6 +75,7 @@ impl Game {
             block_files: &ENGINE_BLOCK_FILES,
             tag_files: &[],
             item_files: &[],
+            item_change_files: &[],
             projectile_files: &[],
             body_files: &[],
             body_change_files: &[],
@@ -83,6 +84,7 @@ impl Game {
             gauge_files: &[],
             gauge_change_files: &[],
             mode_files: &[],
+            mode_change_files: &[],
             hand_files: &[],
         };
         let pack = PackSource {
@@ -90,6 +92,7 @@ impl Game {
             manifest: MANIFEST,
             block_files: &[],
             item_files: &[("charm.ron", r#"(held: (gives: ["m:deft", "m:heavy"]))"#)],
+            item_change_files: &[],
             gauge_files: &[
                 ("life.ron", "(max: 20, at_min: die)"),
                 (
@@ -114,6 +117,7 @@ impl Game {
             dir: "content/m",
             manifest: &manifest,
             files: &STATUSES,
+            changes: &[],
         };
         let statuses = load_statuses(&[statuses], &loaded, &harms).unwrap();
         let touch = TouchRules::new(&loaded.rules.touch, &harms, &loaded.registry);
@@ -573,6 +577,7 @@ fn the_shipped_statuses_name_what_is_there() {
         dir: GAME_DIR,
         manifest: &manifest,
         files: &GAME_STATUS_FILES,
+        changes: &[],
     };
     let statuses = load_statuses(&[statuses], &loaded, &harms).unwrap();
     let touch = TouchRules::new(&loaded.rules.touch, &harms, &loaded.registry);

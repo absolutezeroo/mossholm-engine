@@ -13,6 +13,7 @@ fn read(section: &str) -> Result<ItemType, String> {
         ],
         tag_files: &[("ground.ron", r#"(description: "What is under one's feet")"#)],
         item_files: &[("thing.ron", section)],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -21,6 +22,7 @@ fn read(section: &str) -> Result<ItemType, String> {
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     };
     let engine = PackSource {
@@ -29,6 +31,7 @@ fn read(section: &str) -> Result<ItemType, String> {
         block_files: &ENGINE_BLOCK_FILES,
         tag_files: &[],
         item_files: &[],
+        item_change_files: &[],
         ..pack
     };
     match crate::blocks::load_packs(&[engine, pack]) {

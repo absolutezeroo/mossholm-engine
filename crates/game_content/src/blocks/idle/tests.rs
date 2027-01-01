@@ -19,6 +19,7 @@ fn idle(files: &[(&str, &str)]) -> Vec<IdleComponent> {
         block_files: &all,
         tag_files: &[],
         item_files: &[],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -27,6 +28,7 @@ fn idle(files: &[(&str, &str)]) -> Vec<IdleComponent> {
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     };
     idle_components(&[pack], &registry)
@@ -167,6 +169,7 @@ fn the_shipped_packs_have_none() {
         block_files,
         tag_files: &[],
         item_files: &[],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -175,6 +178,7 @@ fn the_shipped_packs_have_none() {
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     };
     let packs = [

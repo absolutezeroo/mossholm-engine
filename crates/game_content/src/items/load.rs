@@ -11,14 +11,16 @@ use serde::{Deserialize, Deserializer};
 
 use super::{
     AtEnd, ConsumedItems, ConsumedRules, CooldownRules, DEFAULT_STACK, DrawnRules, Durability,
-    FuelItems, FuelRules, HeldItems, HeldRules, HolderItems, Holds, ItemError, ItemJoins, ItemType,
-    LyingItems, LyingRules, MAX_ITEM_FILE_BYTES, MAX_MENDS, MAX_USE_COST, Mend, Placing,
-    PouringItems, PoursRules, StrikesRules, StrikingItems, ThrownItems, ThrowsRules, UseCosts,
-    WornRules, check, holders::HolderRules, places::PlacesSection,
+    FuelItems, FuelRules, HeldItems, HeldRules, HolderItems, Holds, ItemChanges, ItemError,
+    ItemJoins, ItemType, LyingItems, LyingRules, MAX_ITEM_FILE_BYTES, MAX_MENDS, MAX_USE_COST,
+    Mend, Placing, PouringItems, PoursRules, StrikesRules, StrikingItems, ThrownItems, ThrowsRules,
+    UseCosts, WornRules, changes::ITEM_FILES, check, holders::HolderRules, places::PlacesSection,
 };
 use crate::block_names::TaggedBlocks;
+use crate::changed_files::{ChangeSource, Changed, Own, changed};
+use crate::checks::named_files;
 use crate::gauges::may_name;
-use crate::{ContentError, file_stem, pack::PackManifest, parse_ron_with};
+use crate::{ContentError, pack::PackManifest, parse_ron_with};
 
 /// One pack's items as the loader has them.
 pub(crate) struct ItemPack<'a, S> {
@@ -28,6 +30,8 @@ pub(crate) struct ItemPack<'a, S> {
     pub blocks: Vec<ItemBlock<'a>>,
     /// `items/`: `(file name, contents)`.
     pub item_files: &'a [(S, S)],
+    /// `item_changes/`, the same way.
+    pub item_changes: &'a [(S, S)],
 }
 
 /// What the items ask of a block of the pack.
@@ -201,6 +205,8 @@ pub(crate) struct LoadedItems {
     pub rules: ItemRules,
     /// The tags their files join.
     pub joins: Vec<ItemJoins>,
+    /// Who changed those that packs change, by name.
+    pub changes: BTreeMap<String, ItemChanges>,
 }
 
 /// What items do, by name: each goes in the field of the same name of [`crate::blocks::ServerRules`].
@@ -254,237 +260,236 @@ pub(crate) fn load_items<S: AsRef<str>>(
     // Where the items that wear were read.
     let mut wearing: Vec<(String, String)> = Vec::new();
     let mut unread: BTreeSet<String> = BTreeSet::new();
-    for pack in packs {
-        for (path, src) in pack.item_files {
-            let (path, src) = (path.as_ref(), src.as_ref());
-            let file = format!("{}/items/{path}", pack.dir);
-            let Some(stem) = file_stem(path, "ron") else {
-                errors.push(ContentError::InvalidFileName {
-                    file,
-                    extension: "ron",
-                });
+    let mut texts = item_texts(packs, errors);
+    let changed = changed_items(packs, &mut texts, errors);
+    for (name, own) in &texts {
+        let (name, change) = (name.clone(), changed.get(name));
+        // As messages name it, and the pack whose names it may say.
+        let (file, pack) = match change {
+            Some(change) => (change.at.clone(), &change.pack),
+            None => (own.file.clone(), own.pack),
+        };
+        let read = match change {
+            Some(change) => parse_changed(&file, change),
+            None => parse(&file, own.text),
+        };
+        let mut read: ItemFile = match read {
+            Ok(read) => read,
+            Err(error) => {
+                errors.push(error);
+                unread.insert(name);
                 continue;
+            }
+        };
+        let rules_of_use = read.consumed.take();
+        let lies = read.lies.take();
+        if let Some(rules) = read.fuel.take() {
+            if let Some(left) = &rules.leaves {
+                leaves.push((file.clone(), name.clone(), "fuel", left.clone()));
+            }
+            fuels.insert(name.clone(), rules);
+        }
+        if let Some(rules) = read.pours.take() {
+            pouring.insert(name.clone(), rules);
+        }
+        if let Some(holds) = &mut read.holds {
+            let rules = HolderRules {
+                accepts: holds.accepts.take(),
+                rejects: std::mem::take(&mut holds.rejects),
+                collects: holds.collects,
+                supplies: holds.supplies,
+                screen: holds.screen.take(),
             };
-            let name = format!("{}:{stem}", pack.manifest.id);
-            let mut read: ItemFile = match parse(&file, src) {
-                Ok(read) => read,
-                Err(error) => {
-                    errors.push(error);
-                    unread.insert(name);
-                    continue;
-                }
-            };
-            let rules_of_use = read.consumed.take();
-            let lies = read.lies.take();
-            if let Some(rules) = read.fuel.take() {
-                if let Some(left) = &rules.leaves {
-                    leaves.push((file.clone(), name.clone(), "fuel", left.clone()));
-                }
-                fuels.insert(name.clone(), rules);
-            }
-            if let Some(rules) = read.pours.take() {
-                pouring.insert(name.clone(), rules);
-            }
-            if let Some(holds) = &mut read.holds {
-                let rules = HolderRules {
-                    accepts: holds.accepts.take(),
-                    rejects: std::mem::take(&mut holds.rejects),
-                    collects: holds.collects,
-                    supplies: holds.supplies,
-                    screen: holds.screen.take(),
-                };
-                let mut wrong = rules.problems();
-                if let Some(screen) = &rules.screen {
-                    wrong.extend(may_name(pack.manifest, "screen", screen).err());
-                    // Its own name puts a block down too, when there is one of it.
-                    let places = read.places.is_some()
-                        || (items.get(&name)).is_some_and(|item| item.places.is_some());
-                    let by_use = read.worn.as_ref().is_some_and(|worn| worn.by_use);
-                    let used = rules_of_use.is_some() || pouring.contains_key(&name);
-                    if places || by_use || used {
-                        wrong.push(
-                            "`screen`: it is `consumed`, `places` a block, `pours` or is worn \
-                             `by_use`: one use for one item"
-                                .to_owned(),
-                        );
-                    }
-                }
-                for problem in wrong {
-                    let name = name.clone();
-                    errors.push(ContentError::Item {
-                        at: file.clone(),
-                        error: ItemError::BadHolder { name, problem },
-                    });
-                }
-                if rules.says_something() {
-                    holders.written.insert(name.clone(), rules);
-                }
-            }
-            if let Some(rules) = read.held.take() {
-                for problem in rules.problems(pack.manifest) {
-                    let name = name.clone();
-                    errors.push(ContentError::Item {
-                        at: file.clone(),
-                        error: ItemError::BadHeld { name, problem },
-                    });
-                }
-                held.held.insert(name.clone(), rules);
-            }
-            if let Some(rules) = read.worn.take() {
-                let mut wrong = rules.problems(pack.manifest);
+            let mut wrong = rules.problems();
+            if let Some(screen) = &rules.screen {
+                wrong.extend(may_name(pack, "screen", screen).err());
                 // Its own name puts a block down too, when there is one of it.
                 let places = read.places.is_some()
                     || (items.get(&name)).is_some_and(|item| item.places.is_some());
-                if rules.by_use && (places || rules_of_use.is_some() || pouring.contains_key(&name))
-                {
+                let by_use = read.worn.as_ref().is_some_and(|worn| worn.by_use);
+                let used = rules_of_use.is_some() || pouring.contains_key(&name);
+                if places || by_use || used {
                     wrong.push(
-                        "`by_use`: it is `consumed`, `places` a block or `pours`: one use for one item"
+                        "`screen`: it is `consumed`, `places` a block, `pours` or is worn \
+                         `by_use`: one use for one item"
                             .to_owned(),
                     );
                 }
-                for problem in wrong {
-                    let name = name.clone();
-                    errors.push(ContentError::Item {
-                        at: file.clone(),
-                        error: ItemError::BadWorn { name, problem },
-                    });
-                }
-                held.worn.insert(name.clone(), rules);
             }
-            if let Some(rules) = &read.strikes {
-                for problem in rules.problems(pack.manifest) {
-                    let name = name.clone();
-                    errors.push(ContentError::Item {
-                        at: file.clone(),
-                        error: ItemError::BadStrikes { name, problem },
-                    });
-                }
-                striking.insert(name.clone(), rules.clone());
-            }
-            let used = [
-                (rules_of_use.is_some(), "is `consumed`"),
-                (pouring.contains_key(&name), "`pours`"),
-                (read.places.is_some(), "`places` a block"),
-                (items.contains_key(&name), "places the block of its name"),
-                (held.worn_by_use(&name), "is worn `by_use`"),
-                (holders.screen(&name).is_some(), "opens a `screen`"),
-            ];
-            let mut wrong = thrown_problems(&name, &read, pack.manifest);
-            if read.drawn.is_some() || read.throws.is_some() {
-                let section = if read.drawn.is_some() {
-                    "drawn"
-                } else {
-                    "throws"
-                };
-                wrong.extend(
-                    (used.iter().filter(|(does, _)| *does))
-                        .map(|(_, what)| (section, format!("it {what}: one use for one item"))),
-                );
-            }
-            errors.extend(
-                wrong
-                    .into_iter()
-                    .map(|(section, problem)| ContentError::Item {
-                        at: file.clone(),
-                        error: ItemError::BadThrown {
-                            name: name.clone(),
-                            section,
-                            problem,
-                        },
-                    }),
-            );
-            if let Some(rules) = &read.drawn {
-                held.drawn.insert(name.clone(), rules.clone());
-            }
-            if let Some(rules) = &read.throws {
-                thrown.throws.insert(name.clone(), rules.clone());
-            }
-            if let Some(projectile) = read.projectile.take() {
-                thrown.projectile.insert(name.clone(), projectile);
-            }
-            let harmed = (read.durability.iter()).flat_map(|wears| wears.costs.harmed.keys());
-            for harm in harmed {
-                let problem = if held.worn.contains_key(&name) {
-                    may_name(pack.manifest, "harm", harm).err()
-                } else {
-                    Some("`harmed` is the cost of what is `worn`, which it is not".to_owned())
-                };
-                errors.extend(problem.map(|problem| ContentError::Item {
-                    at: file.clone(),
-                    error: ItemError::BadWear {
-                        name: name.clone(),
-                        problem,
-                    },
-                }));
-            }
-            if !read.tags.is_empty() {
-                joins.push(ItemJoins {
-                    item: name.clone(),
-                    file: file.clone(),
-                    tags: std::mem::take(&mut read.tags),
-                });
-            }
-            let placing = (read.places.as_ref()).map(|PlacesSection(rules)| {
-                let mut wrong = Vec::new();
-                let placing = rules.placing(pack.manifest, (&blocks, tags), &mut wrong);
-                errors.extend(wrong.into_iter().map(|problem| ContentError::Item {
-                    at: file.clone(),
-                    error: ItemError::BadPlaces {
-                        name: name.clone(),
-                        problem,
-                    },
-                }));
-                placing
-            });
-            let mut item = item_of(name.clone(), read, items.get(&name));
-            item.placing = placing.unwrap_or_default();
-            if let Some(rules) = rules_of_use {
-                for problem in rules.problems(pack.manifest) {
-                    let name = name.clone();
-                    errors.push(ContentError::Item {
-                        at: file.clone(),
-                        error: ItemError::BadConsumed { name, problem },
-                    });
-                }
-                item.consumed = Some(rules.told());
-                if let Some(left) = &rules.leaves {
-                    leaves.push((file.clone(), name.clone(), "consumed", left.clone()));
-                }
-                consumed.insert(name.clone(), rules);
-            }
-            if let Some(lies) = lies {
-                if let Some(problem) = lies.problem() {
-                    let name = name.clone();
-                    errors.push(ContentError::Item {
-                        at: file.clone(),
-                        error: ItemError::BadLies { name, problem },
-                    });
-                } else {
-                    item.lies = lies.motion.told();
-                }
-                lying.insert(name.clone(), lies);
-            }
-            if item.cooldown.is_some() && item.places.is_some() && item.consumed.is_none() {
+            for problem in wrong {
+                let name = name.clone();
                 errors.push(ContentError::Item {
                     at: file.clone(),
-                    error: ItemError::BadCooldown {
-                        name: name.clone(),
-                        problem: "its use puts a block down, which waits for nothing".to_owned(),
-                    },
+                    error: ItemError::BadHolder { name, problem },
                 });
             }
-            match check(&item, |block| blocks.contains(block)) {
-                Ok(()) => {
-                    if let Some(durability) = &mut item.durability {
-                        durability.settle(item.consumed.is_some(), item.holds.is_some());
-                        wearing.push((file, name.clone()));
-                    }
-                    items.insert(name, item);
+            if rules.says_something() {
+                holders.written.insert(name.clone(), rules);
+            }
+        }
+        if let Some(rules) = read.held.take() {
+            for problem in rules.problems(pack) {
+                let name = name.clone();
+                errors.push(ContentError::Item {
+                    at: file.clone(),
+                    error: ItemError::BadHeld { name, problem },
+                });
+            }
+            held.held.insert(name.clone(), rules);
+        }
+        if let Some(rules) = read.worn.take() {
+            let mut wrong = rules.problems(pack);
+            // Its own name puts a block down too, when there is one of it.
+            let places = read.places.is_some()
+                || (items.get(&name)).is_some_and(|item| item.places.is_some());
+            if rules.by_use && (places || rules_of_use.is_some() || pouring.contains_key(&name)) {
+                wrong.push(
+                    "`by_use`: it is `consumed`, `places` a block or `pours`: one use for one item"
+                        .to_owned(),
+                );
+            }
+            for problem in wrong {
+                let name = name.clone();
+                errors.push(ContentError::Item {
+                    at: file.clone(),
+                    error: ItemError::BadWorn { name, problem },
+                });
+            }
+            held.worn.insert(name.clone(), rules);
+        }
+        if let Some(rules) = &read.strikes {
+            for problem in rules.problems(pack) {
+                let name = name.clone();
+                errors.push(ContentError::Item {
+                    at: file.clone(),
+                    error: ItemError::BadStrikes { name, problem },
+                });
+            }
+            striking.insert(name.clone(), rules.clone());
+        }
+        let used = [
+            (rules_of_use.is_some(), "is `consumed`"),
+            (pouring.contains_key(&name), "`pours`"),
+            (read.places.is_some(), "`places` a block"),
+            (items.contains_key(&name), "places the block of its name"),
+            (held.worn_by_use(&name), "is worn `by_use`"),
+            (holders.screen(&name).is_some(), "opens a `screen`"),
+        ];
+        let mut wrong = thrown_problems(&name, &read, pack);
+        if read.drawn.is_some() || read.throws.is_some() {
+            let section = if read.drawn.is_some() {
+                "drawn"
+            } else {
+                "throws"
+            };
+            wrong.extend(
+                (used.iter().filter(|(does, _)| *does))
+                    .map(|(_, what)| (section, format!("it {what}: one use for one item"))),
+            );
+        }
+        errors.extend(
+            wrong
+                .into_iter()
+                .map(|(section, problem)| ContentError::Item {
+                    at: file.clone(),
+                    error: ItemError::BadThrown {
+                        name: name.clone(),
+                        section,
+                        problem,
+                    },
+                }),
+        );
+        if let Some(rules) = &read.drawn {
+            held.drawn.insert(name.clone(), rules.clone());
+        }
+        if let Some(rules) = &read.throws {
+            thrown.throws.insert(name.clone(), rules.clone());
+        }
+        if let Some(projectile) = read.projectile.take() {
+            thrown.projectile.insert(name.clone(), projectile);
+        }
+        let harmed = (read.durability.iter()).flat_map(|wears| wears.costs.harmed.keys());
+        for harm in harmed {
+            let problem = if held.worn.contains_key(&name) {
+                may_name(pack, "harm", harm).err()
+            } else {
+                Some("`harmed` is the cost of what is `worn`, which it is not".to_owned())
+            };
+            errors.extend(problem.map(|problem| ContentError::Item {
+                at: file.clone(),
+                error: ItemError::BadWear {
+                    name: name.clone(),
+                    problem,
+                },
+            }));
+        }
+        if !read.tags.is_empty() {
+            joins.push(ItemJoins {
+                item: name.clone(),
+                file: file.clone(),
+                tags: std::mem::take(&mut read.tags),
+            });
+        }
+        let placing = (read.places.as_ref()).map(|PlacesSection(rules)| {
+            let mut wrong = Vec::new();
+            let placing = rules.placing(pack, (&blocks, tags), &mut wrong);
+            errors.extend(wrong.into_iter().map(|problem| ContentError::Item {
+                at: file.clone(),
+                error: ItemError::BadPlaces {
+                    name: name.clone(),
+                    problem,
+                },
+            }));
+            placing
+        });
+        let mut item = item_of(name.clone(), read, items.get(&name));
+        item.placing = placing.unwrap_or_default();
+        if let Some(rules) = rules_of_use {
+            for problem in rules.problems(pack) {
+                let name = name.clone();
+                errors.push(ContentError::Item {
+                    at: file.clone(),
+                    error: ItemError::BadConsumed { name, problem },
+                });
+            }
+            item.consumed = Some(rules.told());
+            if let Some(left) = &rules.leaves {
+                leaves.push((file.clone(), name.clone(), "consumed", left.clone()));
+            }
+            consumed.insert(name.clone(), rules);
+        }
+        if let Some(lies) = lies {
+            if let Some(problem) = lies.problem() {
+                let name = name.clone();
+                errors.push(ContentError::Item {
+                    at: file.clone(),
+                    error: ItemError::BadLies { name, problem },
+                });
+            } else {
+                item.lies = lies.motion.told();
+            }
+            lying.insert(name.clone(), lies);
+        }
+        if item.cooldown.is_some() && item.places.is_some() && item.consumed.is_none() {
+            errors.push(ContentError::Item {
+                at: file.clone(),
+                error: ItemError::BadCooldown {
+                    name: name.clone(),
+                    problem: "its use puts a block down, which waits for nothing".to_owned(),
+                },
+            });
+        }
+        match check(&item, |block| blocks.contains(block)) {
+            Ok(()) => {
+                if let Some(durability) = &mut item.durability {
+                    durability.settle(item.consumed.is_some(), item.holds.is_some());
+                    wearing.push((file, name.clone()));
                 }
-                Err(error) => {
-                    errors.push(ContentError::Item { at: file, error });
-                    unread.insert(name);
-                }
+                items.insert(name, item);
+            }
+            Err(error) => {
+                errors.push(ContentError::Item { at: file, error });
+                unread.insert(name);
             }
         }
     }
@@ -524,7 +529,80 @@ pub(crate) fn load_items<S: AsRef<str>>(
             },
         },
         joins,
+        changes: (changed.into_iter())
+            .map(|(name, change)| {
+                let (files, pack) = (change.by, change.pack);
+                (name, ItemChanges { files, pack })
+            })
+            .collect(),
     }
+}
+
+/// The item files of `packs`, by the name of the item, those of a pack after those of the packs before it; a wrong file name
+/// goes in `errors`.
+fn item_texts<'a, S: AsRef<str>>(
+    packs: &[ItemPack<'a, S>],
+    errors: &mut Vec<ContentError>,
+) -> Vec<(String, Own<'a>)> {
+    let mut texts = Vec::new();
+    for pack in packs {
+        let folder = format!("{}/items", pack.dir);
+        for (stem, file, text) in named_files(&folder, pack.item_files, errors) {
+            let own = Own {
+                file,
+                pack: pack.manifest,
+                text,
+            };
+            texts.push((format!("{}:{stem}", pack.manifest.id), own));
+        }
+    }
+    texts
+}
+
+/// Those of the items of `packs`, whose files are `texts`, that packs change; one that only a block makes is changed as
+/// if it had an empty file, which is then read with the others: it is added to `texts`.
+fn changed_items<'a, S: AsRef<str>>(
+    packs: &[ItemPack<'a, S>],
+    texts: &mut Vec<(String, Own<'a>)>,
+    errors: &mut Vec<ContentError>,
+) -> BTreeMap<String, Changed<'a>> {
+    let sources: Vec<ChangeSource<'a, S>> = (packs.iter())
+        .map(|pack| ChangeSource {
+            dir: pack.dir,
+            manifest: pack.manifest,
+            files: pack.item_changes,
+        })
+        .collect();
+    let mut own: BTreeMap<String, Own<'a>> = BTreeMap::new();
+    for pack in packs {
+        for block in pack.blocks.iter().filter(|block| block.makes_item) {
+            let file = format!("the item of the block `{}`", block.name);
+            let (pack, text) = (pack.manifest, "()");
+            own.insert(block.name.to_owned(), Own { file, pack, text });
+        }
+    }
+    own.extend(texts.iter().cloned());
+    let changed = changed(&ITEM_FILES, &sources, &own, errors);
+    let written: BTreeSet<String> = texts.iter().map(|(name, _)| name.clone()).collect();
+    let of_blocks = own.into_iter().filter(|(name, _)| !written.contains(name));
+    texts.extend(of_blocks.filter(|(name, _)| changed.contains_key(name)));
+    changed
+}
+
+/// The item file that `changed` comes to.
+fn parse_changed(at: &str, changed: &Changed<'_>) -> Result<ItemFile, ContentError> {
+    if changed.text().len() > MAX_ITEM_FILE_BYTES {
+        return Err(ContentError::Item {
+            at: at.to_owned(),
+            error: ItemError::FileTooLarge,
+        });
+    }
+    changed.parse(&options())
+}
+
+/// `implicit_some`: the file writes `stack: (max: 16)`, not `Some(...)`.
+fn options() -> ron::Options {
+    ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
 }
 
 /// What the item `name` of `pack` says of what it throws that cannot be, each with the section that does.
@@ -681,10 +759,7 @@ fn parse<T: serde::de::DeserializeOwned>(file: &str, src: &str) -> Result<T, Con
             error: ItemError::FileTooLarge,
         });
     }
-    // `implicit_some`: the file writes `stack: (max: 16)`, not `Some(...)`.
-    let options =
-        ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
-    parse_ron_with(&options, src).map_err(|error| ContentError::Parse {
+    parse_ron_with(&options(), src).map_err(|error| ContentError::Parse {
         file: file.to_owned(),
         error,
     })

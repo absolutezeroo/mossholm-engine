@@ -1,0 +1,13 @@
+// The wooden tools of the game last half as long again. A pack changes the items of a pack it depends on so, a field at a
+// time, and leaves their files alone: what mends them, their class and their speed stay as they are.
+// What each field is: `docs/pack-reference/item-changes.md`.
+(
+    items: [
+        "mossholm_survival:wooden_axe",
+        "mossholm_survival:wooden_pickaxe",
+        "mossholm_survival:wooden_shovel",
+    ],
+    changes: (
+        durability: (max: 90),
+    ),
+)

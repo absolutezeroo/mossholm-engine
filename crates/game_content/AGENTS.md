@@ -140,6 +140,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Components, shapes, support, connections | `src/blocks/components.rs`, `src/blocks/components/` (one file per kind), `src/blocks/shapes.rs`, `src/blocks/shapes/` | Components and shapes |
 | Block tags | `src/blocks/tags.rs` | Block tags |
 | Item types, block items (ADR 0023) | `src/items.rs`, `src/items/` | Items |
+| What packs change of the items, statuses and modes of others: a reader that judges the names of an item asks `LoadedPacks::item_pack`, never `manifest` | `src/changed_files.rs`, `src/changed_files/` | Files that other packs change |
 | Tags of items (ADR 0092) | `src/items/tags.rs`, `src/pack_rules/item_tags.rs` | Items |
 | What items throw, projectiles (ADR 0106) | `src/items/throws.rs`, `src/projectiles.rs`, `src/pack_rules/thrown.rs`, `src/block_names.rs` | Items |
 | What improves a stack (ADR 0107) | `src/improvements.rs`, `src/improvements/load.rs`, `src/pack_rules/improved.rs` | Items |

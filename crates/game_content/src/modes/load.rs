@@ -1,12 +1,15 @@
-//! Reads the modes of a set of packs (`rules/modes/<name>.ron`, ADR 0099), every error collected.
+//! Reads the modes of a set of packs (`rules/modes/<name>.ron`, ADR 0099), with what packs change of those of others
+//! (`rules/mode_changes/<name>.ron`), every error collected.
 
 use std::collections::BTreeMap;
 
-use super::{MAX_MODE_FILE_BYTES, MAX_MODES, ModeRules, ModeTable, is_mode_name};
+use super::{MAX_MODE_FILE_BYTES, MAX_MODES, MODE_FILES, ModeRules, ModeTable, is_mode_name};
+use crate::changed_files::{ChangeSource, Own, changed};
+use crate::checks::named_files;
 use crate::gauges::may_name;
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 
-/// One pack's `rules/modes/` folder as the caller read it.
+/// One pack's `rules/modes/` and `rules/mode_changes/` folders as the caller read them.
 #[derive(Clone, Copy, Debug)]
 pub struct ModeSource<'a, S> {
     /// The pack's folder as messages show it.
@@ -14,60 +17,70 @@ pub struct ModeSource<'a, S> {
     pub manifest: &'a PackManifest,
     /// `(file name, contents)`.
     pub files: &'a [(S, S)],
+    /// Those of `rules/mode_changes/`, the same way.
+    pub changes: &'a [(S, S)],
 }
 
-/// Every mode of `packs`, whose screens are `screens` (their names alone are read), and the one that the game pack proposes.
+/// Every mode of `packs`, as they change it, whose screens are `screens` (their names alone are read), and the one that the game pack proposes.
 pub fn load_modes<S: AsRef<str>, D>(
     packs: &[ModeSource<'_, S>],
     screens: &BTreeMap<String, D>,
 ) -> Result<ModeTable, LoadError> {
     let mut errors = Vec::new();
     let mut modes: BTreeMap<String, ModeRules> = BTreeMap::new();
-    let mut count = 0_usize;
+    let mut own: BTreeMap<String, Own<'_>> = BTreeMap::new();
     for pack in packs {
-        for (file_name, text) in pack.files {
-            let (file_name, text) = (file_name.as_ref(), text.as_ref());
-            let file = format!("{}/rules/modes/{file_name}", pack.dir);
-            let Some(stem) = file_stem(file_name, "ron") else {
-                errors.push(ContentError::InvalidFileName {
-                    file,
-                    extension: "ron",
-                });
-                continue;
-            };
-            count += 1;
-            let name = format!("{}:{stem}", pack.manifest.id);
-            if !is_mode_name(&name) {
-                errors.push(problem(&file, format!("`{name}` is too long a name")));
-                continue;
-            }
-            let rules = match read(&file, text) {
-                Ok(rules) => rules,
-                Err(error) => {
-                    errors.push(error);
-                    continue;
-                }
-            };
-            let wrong = rules.problems().into_iter();
-            errors.extend(wrong.map(|message| problem(&file, message)));
-            // A set of slots is the pack's own, or one of a pack it depends on that it shares.
-            let slots = rules.inventory.as_deref();
-            let shared = slots.map(|slots| may_name(pack.manifest, "set of slots", slots));
-            errors.extend(
-                shared
-                    .and_then(Result::err)
-                    .map(|message| problem(&file, message)),
-            );
-            if let Some(screen) = &rules.inventory_screen {
-                if let Err(message) = may_name(pack.manifest, "screen", screen) {
-                    errors.push(problem(&file, message));
-                } else if !screens.contains_key(screen) {
-                    let message = format!("no loaded pack has the screen `{screen}`");
-                    errors.push(problem(&file, message));
-                }
-            }
-            modes.insert(name, rules);
+        let folder = format!("{}/rules/modes", pack.dir);
+        for (stem, file, text) in named_files(&folder, pack.files, &mut errors) {
+            let pack = pack.manifest;
+            own.insert(format!("{}:{stem}", pack.id), Own { file, pack, text });
         }
+    }
+    let sources: Vec<ChangeSource<'_, S>> = (packs.iter())
+        .map(|pack| ChangeSource {
+            dir: pack.dir,
+            manifest: pack.manifest,
+            files: pack.changes,
+        })
+        .collect();
+    let changed = changed(&MODE_FILES, &sources, &own, &mut errors);
+    let count = own.len();
+    for (name, own) in own {
+        // As messages name it, and the pack whose names it may say.
+        let (file, pack, rules) = match changed.get(&name) {
+            Some(change) => (&change.at, &change.pack, change.parse(&options())),
+            None => (&own.file, own.pack, read(&own.file, own.text)),
+        };
+        if !is_mode_name(&name) {
+            errors.push(problem(file, format!("`{name}` is too long a name")));
+            continue;
+        }
+        let rules: ModeRules = match rules {
+            Ok(rules) => rules,
+            Err(error) => {
+                errors.push(error);
+                continue;
+            }
+        };
+        let wrong = rules.problems().into_iter();
+        errors.extend(wrong.map(|message| problem(file, message)));
+        // A set of slots is the pack's own, or one of a pack it depends on that it shares.
+        let slots = rules.inventory.as_deref();
+        let shared = slots.map(|slots| may_name(pack, "set of slots", slots));
+        errors.extend(
+            shared
+                .and_then(Result::err)
+                .map(|message| problem(file, message)),
+        );
+        if let Some(screen) = &rules.inventory_screen {
+            if let Err(message) = may_name(pack, "screen", screen) {
+                errors.push(problem(file, message));
+            } else if !screens.contains_key(screen) {
+                let message = format!("no loaded pack has the screen `{screen}`");
+                errors.push(problem(file, message));
+            }
+        }
+        modes.insert(name, rules);
     }
     if count > MAX_MODES {
         errors.push(problem(
@@ -123,11 +136,13 @@ fn read(file: &str, text: &str) -> Result<ModeRules, ContentError> {
         let message = format!("{} bytes, at most {MAX_MODE_FILE_BYTES}", text.len());
         return Err(problem(file, message));
     }
-    // `implicit_some`: the file writes `more_reach: 0.5`, not `Some(0.5)`.
-    let options =
-        ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
-    parse_ron_with(&options, text).map_err(|error| ContentError::Parse {
+    parse_ron_with(&options(), text).map_err(|error| ContentError::Parse {
         file: file.to_owned(),
         error,
     })
+}
+
+/// `implicit_some`: the file writes `more_reach: 0.5`, not `Some(0.5)`.
+fn options() -> ron::Options {
+    ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
 }

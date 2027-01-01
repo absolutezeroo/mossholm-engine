@@ -266,6 +266,13 @@ fn run() -> Result<bool, String> {
                 loaded.gauge_changes.len()
             )),
         },
+        Check {
+            name: "items changed",
+            result: Ok(format!(
+                "{} of them as packs change them",
+                loaded.item_changes.len()
+            )),
+        },
         // The start-up encoder, checked as a client would check its bytes.
         Check {
             name: "snapshot",
@@ -694,17 +701,10 @@ fn settle_worn_slots(packs: &[PackFolder], loaded: &mut LoadedPacks) -> Result<S
 /// The packs' statuses, as a server reads them, and how many there are (ADR 0086).
 fn read_statuses(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<PackStatuses, String> {
     let harms = check_harms(packs, loaded).map_err(|_| "not read: a harm is wrong".to_owned())?;
-    let mut files = Vec::with_capacity(packs.len());
-    for pack in packs {
-        let dir = pack.path.join("rules/statuses");
-        files.push(if dir.is_dir() {
-            read_folder(&dir)?
-        } else {
-            Vec::new()
-        });
-    }
+    let files = read_folders(packs, "rules/statuses")?;
+    let changes = read_folders(packs, "rules/status_changes")?;
     let mut sources = Vec::with_capacity(packs.len());
-    for (pack, files) in packs.iter().zip(&files) {
+    for ((pack, files), changes) in packs.iter().zip(&files).zip(&changes) {
         let manifest = loaded
             .manifest(&pack.id)
             .ok_or_else(|| format!("pack `{}` is not loaded", pack.id))?;
@@ -712,6 +712,7 @@ fn read_statuses(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<PackStatu
             dir: &pack.texts.dir,
             manifest,
             files,
+            changes,
         });
     }
     game_content::pack_rules::load_statuses(&sources, loaded, &harms).map_err(|e| e.to_string())

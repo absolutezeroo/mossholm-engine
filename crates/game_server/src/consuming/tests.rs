@@ -55,6 +55,7 @@ fn packs() -> LoadedPacks {
         block_files: &ENGINE_BLOCK_FILES,
         tag_files: &[],
         item_files: &[],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -63,6 +64,7 @@ fn packs() -> LoadedPacks {
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     };
     let pack = PackSource {
@@ -70,6 +72,7 @@ fn packs() -> LoadedPacks {
         manifest: MANIFEST,
         block_files: &[],
         item_files: &ITEMS,
+        item_change_files: &[],
         gauge_files: &[("life.ron", "(max: 20, at_min: die)")],
         ..engine
     };
@@ -96,6 +99,7 @@ impl Game {
             dir: "content/m",
             manifest: &manifest,
             files: &[("warm.ron", "(lasts_s: 9)"), ("cold.ron", "()")],
+            changes: &[],
         };
         let statuses = load_statuses(&[statuses], &loaded, &harms).unwrap();
         let touch = TouchRules::new(&loaded.rules.touch, &harms, &loaded.registry);

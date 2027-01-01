@@ -26,6 +26,7 @@ fn load(pours: &str) -> Result<(LoadedPacks, PoursTable), String> {
         block_files: &ENGINE_BLOCK_FILES[..],
         tag_files: &[],
         item_files: &[],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -34,6 +35,7 @@ fn load(pours: &str) -> Result<(LoadedPacks, PoursTable), String> {
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     };
     let washed = |by: &str| {
@@ -63,6 +65,7 @@ fn load(pours: &str) -> Result<(LoadedPacks, PoursTable), String> {
         manifest: MANIFEST,
         block_files: &blocks,
         item_files: &items,
+        item_change_files: &[],
         ..engine
     };
     let told = |error| match error {

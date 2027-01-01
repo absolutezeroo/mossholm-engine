@@ -46,6 +46,8 @@ Chosen option: **1**.
 
 **Design defaults recorded here** (project owner, 2026-12-08): slot inventory without weight, default stack 99, tools at zero durability become **broken and repairable** (never destroyed), tool tiers by speed plus harvest gate. Deferred until combat exists: personal versus group loot, death penalty (none in v1).
 
+**A pack changes an item of a pack it depends on** (`item_changes/<name>.ron`, 2027-01-01): any field of any section, an entry of a list by its name, `without` for what goes; its own file stays as it is, and the item that a block makes is changed the same. The rules are those of creatures (ADR 0097) and bodies (ADR 0055): two packs that say one thing of an item otherwise are refused at the load, both files named, unless one depends on the other, which then has the last word; the order they are loaded in never decides. Done before the types are made, so that clients are told the item as it comes out, in the same layout.
+
 ### Consequences
 
 - Positive: items are as moddable and validated as blocks; mining cannot be predicted differently from how it is validated; pack changes never destroy player items.

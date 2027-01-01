@@ -51,6 +51,7 @@ pub struct PackRules {
     pub worn_slots: Files,
     pub harms: Files,
     pub statuses: Files,
+    pub status_changes: Files,
     pub dangers: Files,
     pub improvements: Files,
     pub structures: Files,
@@ -80,6 +81,7 @@ impl PackRules {
             worn_slots: read("player/worn_slots")?,
             harms: read("rules/harms")?,
             statuses: read("rules/statuses")?,
+            status_changes: read("rules/status_changes")?,
             dangers: read("rules/dangers")?,
             improvements: read("rules/improvements")?,
             structures: read("world/structures")?,
@@ -177,6 +179,7 @@ pub fn settle(loaded: &mut LoadedPacks, packs: &[PackRules]) -> Result<Settled, 
             dir: &pack.dir,
             manifest,
             files: &pack.statuses,
+            changes: &pack.status_changes,
         })
         .collect();
     loaded.rules.statuses = load_statuses(&sources, loaded, &loaded.rules.harms)

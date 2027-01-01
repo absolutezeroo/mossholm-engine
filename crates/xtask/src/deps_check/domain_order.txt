@@ -154,6 +154,7 @@ domain seconds
 domain texture_meta
 domain changes
 domain checks
+domain changed_files
 domain bodies
 domain client_options
 domain emotes

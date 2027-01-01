@@ -152,6 +152,7 @@ fn a_status_slows_its_player_on_both_sides_until_it_is_over() {
         dir: "content/m",
         manifest: &manifest,
         files: &[("held.ron", "(lasts_s: 2, body: (walk: -100))")],
+        changes: &[],
     };
     let harms = game_content::harms::PackHarms::default();
     // The shipped fluids, blocks, items and gauges name statuses of their own pack: none is asked about here.

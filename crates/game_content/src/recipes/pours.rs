@@ -191,9 +191,7 @@ pub(super) fn load_pours(names: &Names<'_>, errors: &mut Vec<ContentError>) -> P
     let mut filled: BTreeMap<(ItemTypeId, &str), &str> = BTreeMap::new();
     for (item, rules) in loaded.rules.pouring.iter() {
         let at = format!("item `{item}`, `pours`");
-        let pack = item
-            .split_once(':')
-            .and_then(|(pack, _)| loaded.manifest(pack));
+        let pack = loaded.item_pack(item);
         // An item whose file is wrong otherwise is told already.
         let (Some(pack), Some(full)) = (pack, loaded.items.id_of(item)) else {
             continue;

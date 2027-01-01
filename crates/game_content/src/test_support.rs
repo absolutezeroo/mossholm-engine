@@ -195,6 +195,7 @@ pub fn shipped() -> crate::blocks::LoadedPacks {
             block_files: &ENGINE_BLOCK_FILES,
             tag_files: &[],
             item_files: &[],
+            item_change_files: &[],
             projectile_files: &[],
             body_files: &[],
             body_change_files: &[],
@@ -203,6 +204,7 @@ pub fn shipped() -> crate::blocks::LoadedPacks {
             gauge_files: &[],
             gauge_change_files: &[],
             mode_files: &[],
+            mode_change_files: &[],
             hand_files: &[],
         },
         crate::blocks::PackSource {
@@ -211,6 +213,7 @@ pub fn shipped() -> crate::blocks::LoadedPacks {
             block_files: &GAME_BLOCK_FILES,
             tag_files: &GAME_TAG_FILES,
             item_files: &GAME_ITEM_FILES,
+            item_change_files: &[],
             projectile_files: &GAME_PROJECTILE_FILES,
             body_files: &GAME_BODY_FILES,
             body_change_files: &[],
@@ -219,6 +222,7 @@ pub fn shipped() -> crate::blocks::LoadedPacks {
             gauge_files: &GAME_GAUGE_FILES,
             gauge_change_files: &[],
             mode_files: &GAME_MODE_FILES,
+            mode_change_files: &[],
             hand_files: &GAME_HAND_FILES,
         },
     ])
@@ -357,6 +361,7 @@ pub fn shipped_with<S: AsRef<str>>(
             block_files: &engine,
             tag_files: &[],
             item_files: &[],
+            item_change_files: &[],
             projectile_files: &[],
             body_files: &[],
             body_change_files: &[],
@@ -365,6 +370,7 @@ pub fn shipped_with<S: AsRef<str>>(
             gauge_files: &[],
             gauge_change_files: &[],
             mode_files: &[],
+            mode_change_files: &[],
             hand_files: &[],
         },
         crate::blocks::PackSource {
@@ -373,6 +379,7 @@ pub fn shipped_with<S: AsRef<str>>(
             block_files: &game,
             tag_files: &GAME_TAG_FILES,
             item_files: &GAME_ITEM_FILES,
+            item_change_files: &[],
             projectile_files: &GAME_PROJECTILE_FILES,
             body_files: &GAME_BODY_FILES,
             body_change_files: &[],
@@ -381,6 +388,7 @@ pub fn shipped_with<S: AsRef<str>>(
             gauge_files: &GAME_GAUGE_FILES,
             gauge_change_files: &[],
             mode_files: &GAME_MODE_FILES,
+            mode_change_files: &[],
             hand_files: &GAME_HAND_FILES,
         },
     ])

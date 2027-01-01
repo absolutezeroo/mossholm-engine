@@ -14,19 +14,22 @@ pub fn settle_thrown(loaded: &mut LoadedPacks, tags: &ItemTags) -> Result<(), Lo
         let (Some(takes), Some(item)) = (&rules.takes, loaded.items.id_of(name)) else {
             continue;
         };
-        let pack = name.split_once(':').map_or("", |(pack, _)| pack);
         let names = std::slice::from_ref(takes);
-        let (items, mut problems) = named(names, loaded.manifest(pack), &loaded.items, tags);
+        let (items, mut problems) = named(names, loaded.item_pack(name), &loaded.items, tags);
         if items.is_empty() && problems.is_empty() {
             problems.push(format!("no item is in `{takes}`"));
         }
-        errors.extend(problems.into_iter().map(|problem| wrong(name, problem)));
+        errors.extend(
+            problems
+                .into_iter()
+                .map(|problem| wrong(loaded, name, problem)),
+        );
         found.push((name.to_owned(), item, items));
     }
     for (name, item, items) in found {
         let takes = items.into_iter().collect();
         if let Err(problem) = loaded.items.set_ammunition(item, takes) {
-            errors.push(wrong(&name, problem));
+            errors.push(wrong(loaded, &name, problem));
         }
     }
     if errors.is_empty() {
@@ -61,10 +64,9 @@ fn unknown_names(loaded: &LoadedPacks) -> Vec<ContentError> {
         .collect()
 }
 
-fn wrong(item: &str, problem: String) -> ContentError {
-    let (pack, stem) = item.split_once(':').unwrap_or(("", item));
+fn wrong(loaded: &LoadedPacks, item: &str, problem: String) -> ContentError {
     ContentError::Item {
-        at: format!("{pack}/items/{stem}.ron"),
+        at: loaded.item_at(item),
         error: ItemError::BadThrown {
             name: item.to_owned(),
             section: "throws",
