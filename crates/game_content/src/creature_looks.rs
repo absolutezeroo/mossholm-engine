@@ -34,6 +34,8 @@ pub use self::load::{ModelUse, load_creature_looks, load_creature_looks_that_hol
 pub const MAX_CREATURE_LOOK_BYTES: usize = 16 * 1024;
 /// The most acts of a creature.
 pub const MAX_CREATURE_ACTS: usize = 32;
+/// The most fidgets of a creature.
+pub const MAX_CREATURE_FIDGETS: usize = 16;
 /// The most looks of creatures a set of packs has.
 pub const MAX_CREATURE_LOOKS: usize = 1024;
 
@@ -93,7 +95,7 @@ pub struct CreatureLookChangeFile {
     /// groups: each is named. One of this pack says it in its own file.
     pub creatures: Vec<String>,
     /// What changes, in the words of a look's own file; a file it names (`model`, `skin`) is of this pack.
-    /// `without` comes first, and takes away; then an entry of `plays`, `acts`, `gives`, `calls` or `shown` takes the place of the one
+    /// `without` comes first, and takes away; then an entry of `plays`, `acts`, `fidgets`, `gives`, `calls` or `shown` takes the place of the one
     /// of the same name, or is a new one; `coats` are added to those there, and a look that has none then comes in these alone: `()`
     /// is the one its model is painted with; any other field is the whole of it. A `model` leaves none of the coats there
     /// were. No `based_on` nor `replaces`. In the game, an entry whose clip is in a file that is not there, or is too large, leaves the one
@@ -116,6 +118,10 @@ pub struct CreatureLookChangeFile {
 ///         "graze": (clip: "graze", sounds: [(sound: "mymod:chews", from: "head", every_s: 1.5)]),
 ///         "sleep": (clip: "sleep", fade_ms: 600),
 ///     },
+///     fidgets: {
+///         "blink": (clip: "blink", every_s: (2, 7), moving: true, fade_ms: 0),
+///         "scratch": (clip: "scratch", every_s: (20, 60)),
+///     },
 ///     head: (bone: "head", side: 70),
 ///     gives: { run: (particles: [(effect: "mymod:dust", every_s: 0.4)]) },
 ///     calls: { "alarm": [(sound: "mymod:warns", from: "head")] },
@@ -131,13 +137,13 @@ pub struct CreatureLookChangeFile {
 #[serde(deny_unknown_fields)]
 pub struct CreatureLookFile {
     /// The look of another creature of this pack, by its name: what it says holds here too, unless this file says
-    /// otherwise. `plays`, `acts`, `gives`, `calls` and `shown` go entry by entry; any other field that is written here is the
+    /// otherwise. `plays`, `acts`, `fidgets`, `gives`, `calls` and `shown` go entry by entry; any other field that is written here is the
     /// whole of it. A file with a `model` of its own has no `coats` but its own: a picture is laid out for one model.
     /// 8 files one on the other at most.
     #[serde(default)]
     pub based_on: Option<String>,
     /// What it takes nothing of from the one it is based on: a field (`"coats"`, `"head"`), or an entry of `plays`,
-    /// `acts`, `gives`, `calls` or `shown` (`"acts.graze"`, `"plays.run"`).
+    /// `acts`, `fidgets`, `gives`, `calls` or `shown` (`"acts.graze"`, `"fidgets.blink"`).
     #[serde(default)]
     pub without: Vec<String>,
     /// The creature of another pack this is the look of, in place of its own: `pack:name`. Without it, that
@@ -156,6 +162,10 @@ pub struct CreatureLookFile {
     /// name, 32 at most. It plays over and over while the creature rests; one left out shows nothing.
     #[serde(default)]
     pub acts: BTreeMap<String, ActClip>,
+    /// The small things it does by itself now and then, by names of your own, 16 at most: none of them is a deed, and no
+    /// server knows of them. Each comes at times drawn for this one creature, so that no two of a group do it together.
+    #[serde(default)]
+    pub fidgets: BTreeMap<String, Fidget>,
     /// What of the model turns to who it looks at: nothing does without it.
     #[serde(default)]
     pub head: Option<TurningHead>,
@@ -340,7 +350,8 @@ pub struct MovementClip {
     /// and one of another file that would pass it is left out.
     #[serde(default)]
     pub model: Option<String>,
-    /// How far it goes in a cycle, in blocks, for a clip that goes with the steps. Without it, the clip goes with time.
+    /// How far it goes in a cycle, in blocks, at the size of its model, for a clip that goes with the steps: one drawn larger goes
+    /// farther. Without it, the clip goes with time.
     #[serde(default)]
     pub stride: Option<f32>,
     /// How long it takes to come in over the last clip; without it, the player's own setting.
@@ -376,6 +387,30 @@ const fn act_fade() -> u16 {
     400
 }
 
+/// A small thing that a creature does by itself now and then, once each time.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fidget {
+    /// Its name in the model. It holds the bones it moves alone: what else the creature does goes on under it.
+    pub clip: String,
+    /// The `.glb` that holds it when it is not the look's own model, as for a movement.
+    #[serde(default)]
+    pub model: Option<String>,
+    /// How long it is between two, in seconds: a number, or the least and the most, 0.2 to 600.
+    pub every_s: Between,
+    /// `true`: it comes whatever the creature does, over its steps too, and what an act holds of the same bones hides it; else
+    /// only while it stands still, does nothing and looks at no one, and one at a time.
+    #[serde(default)]
+    pub moving: bool,
+    /// How long it takes to come in and to go, within its clip, in milliseconds: 0 to 5000.
+    #[serde(default = "fidget_fade")]
+    pub fade_ms: u16,
+}
+
+const fn fidget_fade() -> u16 {
+    200
+}
+
 /// The look of a creature, checked. Every file it names is from the content folder, `pack/assets/...`: several packs may
 /// have a part in it.
 #[derive(Clone, PartialEq, Debug)]
@@ -383,6 +418,7 @@ pub struct CreatureLook {
     pub model: String,
     pub plays: BTreeMap<BodySlot, MovementClip>,
     pub acts: BTreeMap<String, ActClip>,
+    pub fidgets: BTreeMap<String, Fidget>,
     pub head: Option<TurningHead>,
     pub gives: BTreeMap<BodySlot, MovementGives>,
     pub calls: BTreeMap<String, Vec<ClipSounds>>,
@@ -403,7 +439,10 @@ impl CreatureLook {
     pub fn clip_models(&self) -> BTreeSet<&str> {
         let plays = self.plays.values().map(|played| &played.model);
         let acts = self.acts.values().map(|act| &act.model);
-        (plays.chain(acts)).filter_map(Option::as_deref).collect()
+        let fidgets = self.fidgets.values().map(|fidget| &fidget.model);
+        (plays.chain(acts).chain(fidgets))
+            .filter_map(Option::as_deref)
+            .collect()
     }
 
     /// Every file it is drawn from: its model, those that give it clips, and the pictures of its coats.
@@ -474,6 +513,7 @@ impl Checks<'_> {
             model,
             plays: file.plays,
             acts: file.acts,
+            fidgets: file.fidgets,
             head: file.head,
             gives: file.gives,
             calls: file.calls,
@@ -522,6 +562,30 @@ impl Checks<'_> {
                 ));
             }
             self.goes_with(&format!("acts.{name}"), &act.sounds, &act.particles);
+        }
+        self.count("fidgets", file.fidgets.len(), 0..=MAX_CREATURE_FIDGETS);
+        for (name, fidget) in &file.fidgets {
+            if !is_valid_pack_id(name) || name.len() > MAX_ACT_NAME_BYTES {
+                self.refuse(format!(
+                    "`fidgets`: `{name}`, expected a name `[a-z0-9_]+` of at most {MAX_ACT_NAME_BYTES} bytes"
+                ));
+            }
+            if fidget.clip.is_empty() {
+                self.refuse(format!(
+                    "`fidgets.{name}.clip`: expected the name of a clip"
+                ));
+            }
+            self.span(
+                &format!("fidgets.{name}.every_s"),
+                fidget.every_s,
+                0.2..=600.0,
+            );
+            if fidget.fade_ms > MOST_FADE_MS {
+                let ms = fidget.fade_ms;
+                self.refuse(format!(
+                    "`fidgets.{name}.fade_ms` is {ms}, expected 0 to {MOST_FADE_MS}"
+                ));
+            }
         }
         for (slot, gives) in &file.gives {
             let at = format!("gives.{}", slot.name());

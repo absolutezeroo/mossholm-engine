@@ -4,8 +4,8 @@
     model: "assets/models/creatures/duck.glb",
     plays: {
         idle: (clip: "idle"),
-        walk: (clip: "walk", stride: 0.28),
-        run: (clip: "run", stride: 0.38),
+        walk: (clip: "walk", stride: 0.31),
+        run: (clip: "run", stride: 0.49),
         swim: (clip: "swim"),
         tread: (clip: "tread"),
         fly: (clip: "fly"),
@@ -25,6 +25,12 @@
         "dabble": (clip: "dabble", fade_ms: 350),
         "preen": (clip: "preen"),
         "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    // What it does by itself now and then, written with its model by `tools/creature_models/gallery.py`.
+    fidgets: {
+        "blink": (clip: "blink", every_s: (2, 7), moving: true, fade_ms: 0),
+        "look": (clip: "look", every_s: (8, 26)),
+        "preen": (clip: "preen", every_s: (14, 50), fade_ms: 250),
     },
     head: (bone: "head"),
     // One for each beat of its clip.

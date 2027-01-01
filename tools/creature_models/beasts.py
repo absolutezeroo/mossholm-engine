@@ -35,6 +35,7 @@ class Beast:
         self.name, self.ramps, self.grain = name, ramps, grain
         self.bones, self.boxes, self.limbs, self.legs = [("root", None, (0, 0, 0))], [], [], []
         self.gait = {}
+        self.lids, self.blinks, self.feet = [], {}, set()
 
     def bone(self, name, parent, at):
         self.bones.append((name, parent, at))

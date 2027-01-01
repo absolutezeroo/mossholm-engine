@@ -2,9 +2,8 @@
 //! simulated body as a player's are ([`next_anim`]), without the layers of a player: no arm, no emote. Its gaits go on with
 //! the distance it travels. A movement it has no clip for plays its neighbour's.
 //!
-//! Over them, while its body rests or for what is played on the move too, what the server says it does ([`Acting`],
-//! ADR 0097), then its head turned
-//! to who it looks at ([`Neck`]).
+//! Over them, what it does by itself now and then ([`super::fidgets`]); while its body rests or for what is played on the move
+//! too, what the server says it does ([`Acting`], ADR 0097); then its head turned to who it looks at ([`Neck`]).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -19,6 +18,7 @@ use game_sim::{
 
 use super::clips::{Clip, Pose};
 use super::fades::Fades;
+use super::fidgets::{AllFidgets, Fidgets, PlayedFidget};
 use super::part::{Found, Lent, PartBone, PartClips, Plays, bones_for, fill, find_plays, hold};
 use super::{AnimationSettings, Gait, InFluid, Models, Motion, fade, next_anim, playback_speed};
 
@@ -56,6 +56,7 @@ pub struct CreatureClips {
     /// Those of the movements of its body.
     body: PartClips,
     acts: BTreeMap<String, Arc<PlayedAct>>,
+    fidgets: AllFidgets,
     head: Option<Neck>,
     glides: Option<Glides>,
 }
@@ -102,12 +103,22 @@ impl CreatureClips {
                 }
             }
         }
-        if plays.is_empty() && named.is_empty() && look.head.is_none() {
+        let mut small = Vec::new();
+        for (name, fidget) in &look.fidgets {
+            match Found::new(models, &lent, fidget.model.as_deref(), &fidget.clip) {
+                Ok(clip) => small.push((name, fidget, clip)),
+                Err(problem) => {
+                    problems.push(format!("the fidget `{name}`: `{}`: {problem}", fidget.clip));
+                }
+            }
+        }
+        if plays.is_empty() && named.is_empty() && small.is_empty() && look.head.is_none() {
             return (None, problems);
         }
         let of_plays = plays.iter().map(|&(_, clip)| clip);
         let clips: Vec<Found<'_>> = of_plays
             .chain(named.iter().map(|&(.., clip)| clip))
+            .chain(small.iter().map(|&(.., clip)| clip))
             .collect();
         let head = look.head.as_ref().map(|head| head.bone.as_str());
         let Some((skeleton, left_out)) = bones_for(models, head, &clips, &mut problems) else {
@@ -143,6 +154,24 @@ impl CreatureClips {
                 Err(problem) => problems.push(format!("{at}: {problem}")),
             }
         }
+        let mut fidgets = Vec::with_capacity(small.len());
+        for (name, fidget, clip) in small {
+            let read = match left_out.next().flatten() {
+                None => clip.read(&skeleton, FARTHEST),
+                Some(why) => Err(why),
+            };
+            match read {
+                Ok(clip) => fidgets.push(PlayedFidget {
+                    clip,
+                    fade: f32::from(fidget.fade_ms) / 1000.0,
+                    every: fidget.every_s,
+                    moving: fidget.moving,
+                }),
+                Err(problem) => {
+                    problems.push(format!("the fidget `{name}`: `{}`: {problem}", fidget.clip));
+                }
+            }
+        }
         let body = PartClips::of(skeleton, &filled);
         let head = look.head.as_ref().and_then(|head| {
             let neck = Neck::of(head, body.bones());
@@ -155,6 +184,7 @@ impl CreatureClips {
         let clips = Self {
             body,
             acts,
+            fidgets: fidgets.into(),
             head,
             glides,
         };
@@ -287,6 +317,15 @@ impl Wings {
     }
 }
 
+/// What one creature has of its own among its kind.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct OneOfAKind {
+    /// The number the server gives it once.
+    pub own: u8,
+    /// How large it is drawn, as a share of its model: the larger one goes farther in a step.
+    pub size: f32,
+}
+
 /// On a creature whose model moves: what it plays, and the nodes it moves.
 #[derive(Component)]
 pub struct CreatureAnimator {
@@ -297,21 +336,33 @@ pub struct CreatureAnimator {
     does: BodySlot,
     fades: Fades,
     wings: Wings,
+    fidgets: Fidgets,
     acting: Acting,
+    size: f32,
     /// Where its head is turned.
     faces: Faces,
     pose: Pose,
 }
 
 impl CreatureAnimator {
-    /// Standing still.
-    pub fn new(clips: Arc<CreatureClips>, bones: Vec<Option<Entity>>) -> Self {
-        let first = clips.body.slots.owner(BodySlot::Idle);
+    /// Standing still, somewhere in its clip: those of a group do not breathe as one.
+    pub fn new(
+        clips: Arc<CreatureClips>,
+        bones: Vec<Option<Entity>>,
+        OneOfAKind { own, size }: OneOfAKind,
+    ) -> Self {
+        let slots = &clips.body.slots;
+        let first = slots.owner(BodySlot::Idle);
+        // By the golden ratio, the nearest numbers are far apart.
+        let share = (f32::from(own) * 0.618_034).fract();
+        let fades = Fades::since(first, slots.of(first).clip.length() * share);
         Self {
+            fidgets: Fidgets::of(own, &clips.fidgets),
             clips,
             bones,
             does: BodySlot::Idle,
-            fades: Fades::new(first),
+            fades,
+            size,
             wings: Wings::default(),
             acting: Acting::default(),
             faces: Faces::default(),
@@ -339,7 +390,11 @@ impl CreatureAnimator {
         settings: &AnimationSettings,
     ) {
         let CreatureClips {
-            body, acts, head, ..
+            body,
+            acts,
+            fidgets,
+            head,
+            ..
         } = &*self.clips;
         let PartClips { skeleton, slots } = body;
         // One that plays the clip of another movement has no end of its own to wait for.
@@ -351,12 +406,19 @@ impl CreatureAnimator {
             self.fades.start(next, fade(next, slots, settings), slots);
         }
         self.fades.set_speed(playback_speed(next, motion, settings));
-        self.fades.advance(seconds, motion.speed * seconds, slots);
+        // In steps of its own size: a foot that is down stays where it is.
+        let travelled = motion.speed * seconds / self.size;
+        self.fades.advance(seconds, travelled, slots);
         self.pose.rest(skeleton);
         self.fades.lay(slots, &mut self.pose);
         // Where it stands, or floats.
         let rests = matches!(self.does, BodySlot::Idle | BodySlot::Tread);
         self.acting.advance(seconds, act, rests, acts);
+        // An act its model has no clip for is done all the same.
+        let idle = act.is_none() && faces.is_none() && self.acting.0.is_empty();
+        let free = self.does == BodySlot::Idle && idle;
+        self.fidgets.advance(seconds, free, fidgets);
+        self.fidgets.lay(fidgets, &mut self.pose);
         self.acting.lay(&mut self.pose);
         if let Some(neck) = head {
             let to = faces.unwrap_or_default();

@@ -4,8 +4,8 @@
     based_on: "pig",
     model: "assets/models/creatures/piglet.glb",
     plays: {
-        walk: (clip: "walk", stride: 0.37),
-        run: (clip: "run", stride: 0.52),
+        walk: (clip: "walk", stride: 0.43),
+        run: (clip: "run", stride: 0.9),
     },
     calls: {
         "here": [(sound: "mossholm_survival:young_grunts", from: "head")],

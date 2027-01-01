@@ -4,8 +4,8 @@
     based_on: "ibex",
     model: "assets/models/creatures/ibex_doe.glb",
     plays: {
-        walk: (clip: "walk", stride: 1.01),
-        run: (clip: "run", stride: 1.67),
+        walk: (clip: "walk", stride: 0.87),
+        run: (clip: "run", stride: 1.79),
     },
     steps: (loud: 0.6, pitch: 1.2, each: 1.0),
     coats: [

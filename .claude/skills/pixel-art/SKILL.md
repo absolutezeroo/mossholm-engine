@@ -67,7 +67,7 @@ When in doubt, look before drawing: `studio.py sheet --file` on two or three of 
 
 An item is a silhouette, a block is a surface without end, an animal is a body seen from every side. It has no outline and
 is laid beside nothing: never pass its picture to `studio.py`. Its command is `tools/creature_models/gallery.py`, the
-same loop: `sheet NAME`, open `target/creature_models/seen_NAME.png` with Read, mend, `install NAME --seen CODE --notes`,
+same loop, once its motion was looked at (skill `creature-animation`): `sheet NAME`, open `target/creature_models/seen_NAME.png` with Read, mend, `install NAME --seen CODE --notes`,
 `check`. Several names make one sheet, two animals a line with what the pack holds as `before`: for a change that touches
 many. That one does not show the other coats: `creatures.py` without a name draws them all in `coats.png`.
 

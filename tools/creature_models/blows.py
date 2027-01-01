@@ -41,9 +41,9 @@ def bite(beast, nod, names):
 
 def ram(beast, nod, names):
     """Its brow down, all its weight behind it, then up again: what is there is thrown."""
-    n = LONG["ram"]
+    n, far = LONG["ram"], min(1.0, min(top for _, top, *_ in beast.legs) / 8)
     out = {nod: {"rotation": keys(n, (0.24, -30), (0.4, -34), (0.6, 14), (0.85, 4))},
-           "body": {"position": keys(n, (0.24, (0, 0, 1.2)), (0.4, (0, 0, -2.4)), (0.6, (0, 0, -1.6)), (0.85, (0, 0, -0.3)))}}
+           "body": {"position": keys(n, (0.24, (0, 0, 1.2 * far)), (0.4, (0, 0, -2.4 * far)), (0.6, (0, 0, -1.6 * far)), (0.85, (0, 0, -0.3 * far)))}}
     if nod == "neck":
         out["head"] = {"rotation": keys(n, (0.24, -16), (0.4, -18), (0.6, 10), (0.85, 0))}
     return out
@@ -87,11 +87,12 @@ def stomp(beast, nod, names):
 def volley(beast, nod, names):
     """Its head down and its back up, all that stands on it shaken, then thrown with one jerk."""
     n = LONG["volley"]
-    shake = [(0.12 + 0.05 * k, (-7 - k * 0.6, 0, 4 if k % 2 else -4)) for k in range(8)]
-    body = keys(n, *shake, (0.6, (-17, 0, 0)), (0.72, (6, 0, 0)), (1.0, (2, 0, 0)))
+    shake = [(0.12 + 0.05 * k, (-2 - k * 0.5, 0, 2 if k % 2 else -2)) for k in range(8)]
+    body = keys(n, *shake, (0.6, (-10, 0, 0)), (0.82, (1, 0, 0)), (1.0, (2, 0, 0)))
     # The legs stay under it.
-    hold = keys(n, *[(t, (-turn[0], 0, -turn[2])) for t, turn in shake], (0.6, (17, 0, 0)), (0.72, (-6, 0, 0)), (1.0, (-2, 0, 0)))
-    out = {"body": {"rotation": body}, nod: {"rotation": keys(n, (0.3, -16), (0.6, -20), (0.78, 10), (1.1, 0))}}
+    hold = keys(n, *[(t, (-turn[0], 0, -turn[2])) for t, turn in shake], (0.6, (10, 0, 0)), (0.82, (-1, 0, 0)), (1.0, (-2, 0, 0)))
+    low = keys(n, (0.05, (0, -0.05, 0)), (0.3, (0, -0.8, 0)), (0.8, (0, -0.8, 0)), (1.1, (0, -0.2, 0)))
+    out = {"body": {"rotation": body, "position": low}, nod: {"rotation": keys(n, (0.3, -16), (0.6, -20), (0.78, 10), (1.1, 0))}}
     for name, *_ in beast.legs:
         for side in "rl":
             out[f"{name}_{side}"] = {"rotation": hold}

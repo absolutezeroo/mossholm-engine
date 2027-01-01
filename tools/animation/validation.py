@@ -1,0 +1,137 @@
+"""What is measured of a clip, on the model as the game draws it: read back from the `.glb`, so that a fault of the solver shows too.
+
+The feet are looked at where they are in the world: in the model, and as far on as the body went."""
+import numpy as np
+
+SAMPLES = 96
+DEEPEST = 0.01       # blocks into the ground: a sixth of a unit, which no eye sees
+ACTS = 0.0125        # and in the middle of a blow
+SNAPS = 1480.0       # degrees a second of a joint in what it does where it stands: past it, it is not seen to move but to be elsewhere
+RAKES = {"scratch": 2000.0}   # but for a quick foot
+SLIDES = 0.02        # blocks a foot may stray while it is down
+TURNS = 3200.0       # degrees a second of a joint, beside the length of the stride: faster is a jump
+NEAR = 0.0025        # blocks from the ground: it is down
+FASTEST = {False: 4.2, True: 7.5}   # strides a second of an animal with legs of 10 units; small ones go quicker
+# No ground is under these.
+ALOFT = {"fly", "glide", "swim", "tread", "float", "dabble", "hide", "hang", "climb", "cling", "slap", "claw", "drum"}
+ENDS = 0.5           # degrees between the end of a loop and its beginning
+
+
+def soles(model):
+    """The vertices of the sole of each leg: {limb: [(joint, where from it)]}, from the skinned meshes."""
+    out = {}
+    for n in model.nodes:
+        if "skin" not in n or "_limb_" not in n["name"]:
+            continue
+        skin = model.js["skins"][n["skin"]]
+        back = model.read(skin["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
+        at = model.js["meshes"][n["mesh"]]["primitives"][0]["attributes"]
+        pos, held = model.read(at["POSITION"]), model.read(at["JOINTS_0"])[:, 0].astype(int)
+        low = pos[:, 1] < pos[:, 1].min() + 1e-4
+        corners = np.unique(np.round(pos[low], 5), axis=0)
+        joint = int(np.bincount(held[low]).argmax())
+        out[n["name"]] = skin["joints"][joint], np.c_[corners, np.ones(len(corners))] @ back[joint].T
+    return out
+
+
+def walked(model, clip, samples=SAMPLES):
+    """(seconds, the places of every node at each moment)."""
+    long = model.clips[clip][0]
+    return long, [model.places(clip, long * k / samples) for k in range(samples + 1)]
+
+
+def measures(model, clip, stride=None, every=None, free=()):
+    """The numbers of a clip. `stride`: the blocks a turn of its legs goes, for a gait; `free`: the legs that are meant to scrape the ground."""
+    long, places = every or walked(model, clip)
+    n = len(places) - 1
+    feet, out = soles(model), {}
+    lowest, what, contacts, paths, slides = 0.0, "", {}, {}, 0.0
+    for name, (joint, corners) in feet.items():
+        at = np.array([(corners @ p[joint].T)[:, :3] for p in places])
+        if at[..., 1].min() < lowest:
+            lowest, what = float(at[..., 1].min()), name
+        down = at[..., 1].min(axis=1) < NEAR
+        contacts[name], paths[name] = down, at.mean(axis=1)
+        # Of the corner that stays down the longest, as the foot rolls: how far it strays in the world.
+        go = np.zeros((n + 1, 3))
+        if stride:
+            go[:, 2] = -stride * np.arange(n + 1) / n
+        for c in range(len(corners)):
+            world, on = at[:, c] + go, at[:, c, 1] < NEAR
+            for a, b in spans(on):
+                if b - a >= 4 and not name.replace("_limb_", "_") in free:
+                    # The first moment and the last are those of a foot that comes or goes.
+                    part = world[a + 1:b][:, (0, 2)]
+                    slides = max(slides, float(np.abs(part - part.mean(axis=0)).max()))
+    everything = vertices(model)
+    for p in places[:: 4]:
+        for joint, points in everything:
+            low = float((points @ p[joint].T)[:, 1].min())
+            if low < lowest - 1e-6:
+                lowest, what = low, model.nodes[joint]["name"]
+    spins = {}
+    for (node, path), (times, values) in model.clips[clip][1].items():
+        if path != "rotation" or len(times) < 3:
+            continue
+        q = values / np.linalg.norm(values, axis=1)[:, None]
+        by = np.degrees(2 * np.arccos(np.clip(np.abs((q[1:] * q[:-1]).sum(axis=1)), 0, 1))) / np.maximum(np.diff(times), 1e-4)
+        spins[model.nodes[node]["name"]] = float(by.max())
+        out.setdefault("ends", 0.0)
+        out["ends"] = max(out["ends"], float(np.degrees(2 * np.arccos(min(1.0, abs(q[0] @ q[-1]))))))
+    worst = max(spins, key=spins.get) if spins else ""
+    out.update({"deep": -lowest, "what": what, "slides": slides, "seconds": long, "spin": spins.get(worst, 0.0), "spins": worst, "contacts": contacts, "paths": paths,
+                "air": float(np.mean([not any(d[k] for d in contacts.values()) for k in range(n)])) if contacts else 0.0})
+    return out
+
+
+def spans(on):
+    """(first, last) of each run of `True`; one that goes over the end of a loop is two."""
+    out, start = [], None
+    for k, v in enumerate([*on, False]):
+        if v and start is None:
+            start = k
+        elif not v and start is not None:
+            out.append((start, k - 1))
+            start = None
+    return out
+
+
+def vertices(model):
+    """[(node, points from it)] of all that is drawn."""
+    out = []
+    for i, n in enumerate(model.nodes):
+        if "mesh" not in n:
+            continue
+        for prim in model.js["meshes"][n["mesh"]]["primitives"]:
+            pos = model.read(prim["attributes"]["POSITION"])
+            pos = np.c_[pos, np.ones(len(pos))]
+            if "skin" not in n:
+                out.append((i, pos))
+                continue
+            skin = model.js["skins"][n["skin"]]
+            back = model.read(skin["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
+            held = model.read(prim["attributes"]["JOINTS_0"])[:, 0].astype(int)
+            out += [(j, pos[held == k] @ back[k].T) for k, j in enumerate(skin["joints"]) if (held == k).any()]
+    return out
+
+
+def faults(name, m, stride=None, runs=False, long=10.0, gait=None, digs=False):
+    """What is wrong with a clip, in words; empty when nothing is. `long`: of its legs, in units."""
+    found = []
+    if m["deep"] > (DEEPEST if stride else ACTS) and not digs and name not in ALOFT:
+        found.append(f"{name}: goes {m['deep']:.3f} blocks into the ground (`{m['what']}`)")
+    if m["slides"] > SLIDES and name not in ALOFT:
+        found.append(f"{name}: a foot slides {m['slides']:.3f} blocks while it is down")
+    if m.get("ends", 0.0) > ENDS:
+        found.append(f"{name}: its end is {m['ends']:.1f} degrees from its beginning")
+    if not stride and name not in ALOFT and m["spin"] > RAKES.get(name, SNAPS):
+        found.append(f"{name}: `{m['spins']}` snaps, {m['spin']:.0f} degrees a second")
+    if stride:
+        most = FASTEST[runs] * (long / 10) ** -0.5
+        if 1 / m["seconds"] > most:
+            found.append(f"{name}: {1 / m['seconds']:.1f} strides a second at its own speed, {most:.1f} at most for legs of that length")
+        if gait == "walk" and m["air"] > 0:
+            found.append(f"{name}: at times no foot is down, in a walk")
+        if m["spin"] * m["seconds"] > TURNS:
+            found.append(f"{name}: `{m['spins']}` jumps, {m['spin']:.0f} degrees a second")
+    return found

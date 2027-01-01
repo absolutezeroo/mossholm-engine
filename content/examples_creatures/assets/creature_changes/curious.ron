@@ -11,6 +11,10 @@
             // As it strikes with its hooves: what leaves them is a projectile (`creature_changes/clods.ron`).
             "clod": (clip: "stomp", fade_ms: 120, sounds: [(sound: "mossholm_survival:soil_break", at_s: 0.5)]),
         },
+        // What it does by itself now and then, which no server knows of: it looks back over its load that is not there.
+        fidgets: {
+            "looks_back": (clip: "load", model: "assets/models/creatures/pack_donkey.glb", every_s: (40, 120), fade_ms: 400),
+        },
         calls: { "greet": [(sound: "mossholm_survival:brays", from: "head")] },
     ),
 )

@@ -4,8 +4,8 @@
     model: "assets/models/creatures/mouse.glb",
     plays: {
         idle: (clip: "idle"),
-        walk: (clip: "walk", stride: 0.14),
-        run: (clip: "run", stride: 0.19),
+        walk: (clip: "walk", stride: 0.17),
+        run: (clip: "run", stride: 0.7),
     },
     // What its deeds play while it rests, by the names its file in `creatures/` gives them.
     acts: {
@@ -21,6 +21,14 @@
         "lie": (clip: "lie", fade_ms: 700),
         "sleep": (clip: "sleep", fade_ms: 900),
         "rear": (clip: "rear", fade_ms: 600),
+    },
+    // What it does by itself now and then, written with its model by `tools/creature_models/gallery.py`.
+    fidgets: {
+        "blink": (clip: "blink", every_s: (2, 7), moving: true, fade_ms: 0),
+        "ear_right": (clip: "ear_right", every_s: (5, 16), moving: true, fade_ms: 60),
+        "ear_left": (clip: "ear_left", every_s: (6, 19), moving: true, fade_ms: 60),
+        "sniff": (clip: "sniff", every_s: (12, 40), fade_ms: 300),
+        "look": (clip: "look", every_s: (8, 26)),
     },
     head: (bone: "head"),
     // What its calls sound like, by the names its file in `creatures/` gives them.

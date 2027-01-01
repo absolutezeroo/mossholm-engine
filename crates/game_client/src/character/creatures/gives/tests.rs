@@ -22,6 +22,7 @@ fn started(calls: &[&str]) -> Vec<(String, f32)> {
         model: "t/assets/models/walker.glb".to_owned(),
         plays: Default::default(),
         acts: Default::default(),
+        fidgets: Default::default(),
         head: None,
         gives: Default::default(),
         calls: [(

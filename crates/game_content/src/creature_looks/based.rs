@@ -12,8 +12,7 @@ use crate::creatures::MAX_BASED_ON;
 use crate::is_pack_path;
 
 /// What a `without` may name, as messages say it.
-pub(super) const PARTS: &str =
-    "a field, or `plays.name`, `acts.name`, `gives.name`, `calls.name`, `shown.name`";
+pub(super) const PARTS: &str = "a field, or `plays.name`, `acts.name`, `fidgets.name`, `gives.name`, `calls.name`, `shown.name`";
 
 /// A look as its file says it, the files it names from the content folder.
 pub(super) struct Written<'a> {
@@ -59,11 +58,16 @@ impl Checks<'_> {
             let path = act.model.as_mut()?;
             Some((format!("acts.{name}.model"), path, "glb"))
         });
+        let fidgets = says.fidgets.iter_mut().filter_map(|(name, fidget)| {
+            let path = fidget.model.as_mut()?;
+            Some((format!("fidgets.{name}.model"), path, "glb"))
+        });
         let coats = (says.coats.iter_mut().enumerate()).filter_map(|(at, coat)| {
             let path = coat.skin.as_mut()?;
             Some((format!("coats[{at}].skin"), path, "png"))
         });
-        for (at, path, extension) in model.chain(plays).chain(acts).chain(coats) {
+        let clips = model.chain(plays).chain(acts).chain(fidgets);
+        for (at, path, extension) in clips.chain(coats) {
             if !is_pack_path(path, extension) {
                 self.refuse(format!(
                     "`{at}` is `{path}`, expected a `.{extension}` file from the pack's folder"
@@ -202,6 +206,7 @@ fn lay_over(all: &mut CreatureLookFile, over: CreatureLookFile) {
         model,
         plays,
         acts,
+        fidgets,
         head,
         gives,
         calls,
@@ -225,6 +230,7 @@ fn lay_over(all: &mut CreatureLookFile, over: CreatureLookFile) {
     all.coats.extend(coats);
     all.plays.extend(plays);
     all.acts.extend(acts);
+    all.fidgets.extend(fidgets);
     all.gives.extend(gives);
     all.calls.extend(calls);
     all.shown.extend(shown);
@@ -249,6 +255,7 @@ fn leave_out(all: &mut CreatureLookFile, part: &str) -> bool {
     match part.split_once('.') {
         Some(("plays", name)) => slot(&mut all.plays, name),
         Some(("acts", name)) => all.acts.remove(name).is_some(),
+        Some(("fidgets", name)) => all.fidgets.remove(name).is_some(),
         Some(("gives", name)) => slot(&mut all.gives, name),
         Some(("calls", name)) => all.calls.remove(name).is_some(),
         Some(("shown", name)) => all.shown.remove(name).is_some(),
@@ -256,6 +263,7 @@ fn leave_out(all: &mut CreatureLookFile, part: &str) -> bool {
         None => match part {
             "plays" => map(&mut all.plays),
             "acts" => map(&mut all.acts),
+            "fidgets" => map(&mut all.fidgets),
             "gives" => map(&mut all.gives),
             "calls" => map(&mut all.calls),
             "shown" => map(&mut all.shown),

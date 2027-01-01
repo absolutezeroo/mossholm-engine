@@ -196,6 +196,8 @@ pub(super) fn leave_out_unusable(
         .retain(|slot, played| keeps(format!("plays.{}", slot.name()), played.model.as_deref()));
     says.acts
         .retain(|name, act| keeps(format!("acts.{name}"), act.model.as_deref()));
+    says.fidgets
+        .retain(|name, fidget| keeps(format!("fidgets.{name}"), fidget.model.as_deref()));
     wrong
 }
 
@@ -274,6 +276,7 @@ fn parts(says: &CreatureLookFile) -> Parts {
         model,
         plays,
         acts,
+        fidgets,
         head,
         gives,
         calls,
@@ -308,6 +311,7 @@ fn parts(says: &CreatureLookFile) -> Parts {
         acts.iter()
             .map(|(name, act)| ("acts", name.as_str(), text(act))),
     )
+    .chain((fidgets.iter()).map(|(name, fidget)| ("fidgets", name.as_str(), text(fidget))))
     .chain((gives.iter()).map(|(slot, gives)| ("gives", slot.name(), text(gives))))
     .chain((calls.iter()).map(|(name, sounds)| ("calls", name.as_str(), text(sounds))))
     .chain((shown.iter()).map(|(name, look)| ("shown", name.as_str(), text(look))));

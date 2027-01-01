@@ -3,6 +3,10 @@
 (
     based_on: "owl",
     model: "assets/models/creatures/snowy_owl.glb",
+    plays: {
+        walk: (clip: "walk", stride: 0.41),
+        run: (clip: "run", stride: 0.75),
+    },
     // What its calls sound like, by the names its file in `creatures/` gives them.
     calls: {
         "hoot": [(sound: "mossholm_survival:white_hoots", from: "head")],

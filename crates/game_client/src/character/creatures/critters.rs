@@ -10,7 +10,7 @@ use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::gives::Gives;
 use super::{CreatureInWorld, IN_A_FRAME, Kit, ShownCreatures, Workshop, dress};
-use crate::character::animation::CreatureMoves;
+use crate::character::animation::{CreatureMoves, OneOfAKind};
 use crate::critters::{Critters, Shown};
 use crate::units::BLOCKS_PER_SECOND_PER_UNIT;
 
@@ -105,7 +105,8 @@ pub(super) fn draw(
                 Gives::new(one.look.clone(), size),
             ))
             .id();
-        dress(&mut commands, (root, root), kit, (one.look, coat, size));
+        let like = OneOfAKind { own: one.own, size };
+        dress(&mut commands, (root, root), kit, (one.look, coat, like));
         still.insert(one.id, root);
     }
     for (_, gone) in std::mem::replace(all, still) {

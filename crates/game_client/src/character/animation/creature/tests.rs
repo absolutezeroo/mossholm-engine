@@ -26,11 +26,19 @@ fn looks() -> CreatureLooks {
     looks
 }
 
+/// What it plays when it is told to, without what it does by itself: an ear that flicks is not an act that is seen.
 fn animator(looks: &CreatureLooks, name: &str) -> CreatureAnimator {
-    let look = &looks[name];
+    let mut look = looks[name].clone();
+    look.fidgets.clear();
+    with_fidgets(&look, name)
+}
+
+/// As [`animator`], with all that `look` has.
+fn with_fidgets(look: &CreatureLook, name: &str) -> CreatureAnimator {
     let (clips, problems) = clips(look, &look.clip_models());
     assert!(problems.is_empty(), "{name}: {problems:?}");
-    CreatureAnimator::new(Arc::new(clips.unwrap()), Vec::new())
+    let one = OneOfAKind { own: 0, size: 1.0 };
+    CreatureAnimator::new(Arc::new(clips.unwrap()), Vec::new(), one)
 }
 
 /// What `look` plays, of its own model and of `others`, those that only give it clips and are loaded.
@@ -335,9 +343,13 @@ fn an_act_may_play_the_clip_of_another_model() {
     assert!(turned > 20.0, "{turned}");
 
     let (clips, problems) = clips(look, &BTreeSet::new());
-    let told = "the act `wonder`: `load`: its model is not loaded";
-    assert_eq!(problems, [told]);
+    let told = [
+        "the act `wonder`: `load`: its model is not loaded",
+        "the fidget `looks_back`: `load`: its model is not loaded",
+    ];
+    assert_eq!(problems, told);
     let clips = clips.unwrap();
+    assert_eq!(clips.fidgets.len(), look.fidgets.len() - 1);
     assert!(!clips.acts.contains_key("wonder") && clips.acts.contains_key("graze"));
 }
 
@@ -407,4 +419,55 @@ fn a_head_turns_as_far_as_it_may() {
     assert!((animator.faces.yaw + 0.5).abs() < 0.01);
     does(&mut animator, still, (None, None), 120);
     assert!(animator.faces.yaw.abs() < 0.01);
+}
+
+/// Every shipped creature whose look names fidgets has the clips of all of them, and is seen to do some without a jump.
+#[test]
+fn the_shipped_creatures_are_never_quite_still() {
+    let looks = looks();
+    let still = motion(0.0, true);
+    let mut seen = 0;
+    for (name, look) in &looks {
+        let mut animator = with_fidgets(look, name);
+        assert_eq!(animator.clips.fidgets.len(), look.fidgets.len(), "{name}");
+        if look.fidgets.is_empty() {
+            continue;
+        }
+        seen += 1;
+        let mut last = played(&mut animator, still, 1);
+        let mut moved = 0;
+        for _ in 0..3600 {
+            let now = played(&mut animator, still, 1);
+            moved += usize::from(animator.fidgets.playing() > 0);
+            let jump = widest(&last, &now);
+            assert!(jump < 35.0, "{name}: {jump}");
+            last = now;
+        }
+        assert!(moved > 60, "{name}: {moved}");
+    }
+    assert!(seen > 60, "{seen}");
+}
+
+/// Two of a kind are not at the same point of their clip, and the larger one goes farther in a step.
+#[test]
+fn no_two_of_a_kind_are_in_step() {
+    let looks = looks();
+    let look = &looks["mossholm_survival:cow"];
+    let clips = Arc::new(clips(look, &look.clip_models()).0.unwrap());
+    let one =
+        |own, size| CreatureAnimator::new(Arc::clone(&clips), Vec::new(), OneOfAKind { own, size });
+    let still = motion(0.0, true);
+    let (first, second) = (
+        played(&mut one(1, 1.0), still, 1),
+        played(&mut one(2, 1.0), still, 1),
+    );
+    assert!(widest(&first, &second) > 0.1);
+
+    let stride = look.plays[&BodySlot::Walk].stride.unwrap();
+    let walk = motion(stride, true);
+    let mut large = one(1, 2.0);
+    let mut plain = one(1, 1.0);
+    // A second: a whole stride of the one, half of one of the other, which is then on its other foot.
+    let (far, near) = (played(&mut large, walk, 60), played(&mut plain, walk, 60));
+    assert!(widest(&far, &near) > 10.0);
 }

@@ -391,3 +391,48 @@ fn the_shipped_looks_are_those_of_the_shipped_creatures() {
         assert!(look.plays.contains_key(&BodySlot::Idle), "{name}");
     }
 }
+
+#[test]
+fn a_look_says_what_it_does_by_itself() {
+    let of = |more: &str| format!(r#"(model: "m.glb", fidgets: {{ {more} }})"#);
+    let text = of(
+        r#""lids": (clip: "blink", every_s: (2, 7), moving: true, fade_ms: 0), "itch": (clip: "itch", model: "more.glb", every_s: 30)"#,
+    );
+    let based = r#"(based_on: "one", without: ["fidgets.lids"], fidgets: { "nod": (clip: "nod", every_s: 9) })"#;
+    let looks = load(&[("one.ron", &text), ("two.ron", based)], &[]).unwrap();
+    let look = &looks["a:one"];
+    let (lids, itch) = (&look.fidgets["lids"], &look.fidgets["itch"]);
+    assert_eq!((lids.every_s, lids.fade_ms), (Between::new(2.0, 7.0), 0));
+    assert!(lids.moving && !itch.moving);
+    assert_eq!((itch.every_s, itch.fade_ms), (Between::one(30.0), 200));
+    // A file that only gives a clip is loaded with the look.
+    assert_eq!(look.clip_models(), BTreeSet::from(["a/more.glb"]));
+    let names: Vec<&str> = looks["a:two"].fidgets.keys().map(String::as_str).collect();
+    assert_eq!(names, ["itch", "nod"]);
+
+    for (more, at) in [
+        (r#""lids": (clip: "", every_s: 2)"#, "fidgets.lids.clip"),
+        (r#""lids": (clip: "a", every_s: 0)"#, "fidgets.lids.every_s"),
+        (
+            r#""lids": (clip: "a", every_s: (7, 2))"#,
+            "fidgets.lids.every_s",
+        ),
+        (
+            r#""lids": (clip: "a", every_s: 2, fade_ms: 9000)"#,
+            "fidgets.lids.fade_ms",
+        ),
+        (r#""Lids": (clip: "a", every_s: 2)"#, "`fidgets`: `Lids`"),
+        (
+            r#""lids": (clip: "a", every_s: 2, model: "../m.glb")"#,
+            "fidgets.lids.model",
+        ),
+    ] {
+        let error = load(&[("one.ron", &of(more))], &[]).unwrap_err();
+        assert!(error.contains(at), "{more}: {error}");
+    }
+    let many: String = (0..=MAX_CREATURE_FIDGETS)
+        .map(|at| format!(r#""f{at}": (clip: "a", every_s: 2), "#))
+        .collect();
+    let error = load(&[("one.ron", &of(&many))], &[]).unwrap_err();
+    assert!(error.contains("`fidgets`"), "{error}");
+}

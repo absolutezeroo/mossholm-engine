@@ -34,8 +34,8 @@ use self::gives::Gives;
 use self::swarm::{Member, fly_about};
 use super::PosesCharacters;
 use super::animation::{
-    CreatureAnimator, CreatureClips, CreatureMoves, Faces, Models, animate_creatures, facing_yaw,
-    follow_bodies,
+    CreatureAnimator, CreatureClips, CreatureMoves, Faces, Models, OneOfAKind, animate_creatures,
+    facing_yaw, follow_bodies,
 };
 use super::assets::never_loads;
 use super::held::HoldsItems;
@@ -299,7 +299,11 @@ impl Workshop<'_> {
         others: &[(String, Handle<Gltf>)],
     ) -> Option<Arc<CreatureClips>> {
         let look = self.looks.0.get(name)?;
-        if look.plays.is_empty() && look.acts.is_empty() && look.head.is_none() {
+        if look.plays.is_empty()
+            && look.acts.is_empty()
+            && look.fidgets.is_empty()
+            && look.head.is_none()
+        {
             return None;
         }
         let gltfs = self.gltfs.as_ref()?;
@@ -445,7 +449,11 @@ fn draw(
                 Gives::new(look_name.clone(), size),
             ))
             .id();
-        dress(&mut commands, (root, root), kit, (&look_name, coat, size));
+        let one = OneOfAKind {
+            own: creature.own,
+            size,
+        };
+        dress(&mut commands, (root, root), kit, (&look_name, coat, one));
         // None beside a box: it stands for them all.
         if let (Some(swarm), Kit::Model(..)) = (look.and_then(|look| look.swarm), kit) {
             for number in 0..swarm.count_of(creature.own) {
@@ -454,8 +462,10 @@ fn draw(
                     within: swarm.within,
                 };
                 let bundle = (member, Transform::default(), Visibility::default());
-                let one = commands.spawn((bundle, as_it.clone(), ChildOf(root))).id();
-                dress(&mut commands, (one, root), kit, (&look_name, coat, size));
+                let beside = commands.spawn((bundle, as_it.clone(), ChildOf(root))).id();
+                let own = creature.own.wrapping_add(number).wrapping_add(1);
+                let like = (&look_name, coat, OneOfAKind { own, ..one });
+                dress(&mut commands, (beside, root), kit, like);
             }
         }
         let now = Shown {
@@ -508,13 +518,13 @@ fn turn(yaw: f32, to: f32, share: f32) -> f32 {
     (yaw + way * share).rem_euclid(TAU)
 }
 
-/// Puts under `under` what `kit` draws of a creature of `kind`, in its coat and at its size; `root` is the creature's own
+/// Puts under `under` what `kit` draws of `one` creature of `kind`, in its coat; `root` is the creature's own
 /// entity, which `under` is, or is beside.
 fn dress(
     commands: &mut Commands<'_, '_>,
     (under, root): (Entity, Entity),
     kit: &Kit,
-    (kind, coat, size): (&CreatureName, Option<usize>, f32),
+    (kind, coat, one): (&CreatureName, Option<usize>, OneOfAKind),
 ) {
     match kit {
         Kit::Loading(..) => {}
@@ -538,14 +548,15 @@ fn dress(
             });
             commands
                 .spawn((
-                    Transform::from_scale(Vec3::splat(size)),
+                    Transform::from_scale(Vec3::splat(one.size)),
                     Visibility::default(),
                     WorldAssetRoot(scene.clone()),
                     ChildOf(under),
                 ))
                 .observe(
                     move |ready: On<'_, '_, WorldInstanceReady>, mut commands: Commands<'_, '_>| {
-                        let given = (ready.entity, (under, root), clips.clone(), wears.clone());
+                        let clips = clips.clone().map(|clips| (clips, one));
+                        let given = (ready.entity, (under, root), clips, wears.clone());
                         commands.run_system_cached_with(assemble, given);
                     },
                 );
@@ -556,7 +567,7 @@ fn dress(
 type Assembled = (
     Entity,
     (Entity, Entity),
-    Option<Arc<CreatureClips>>,
+    Option<(Arc<CreatureClips>, OneOfAKind)>,
     Option<Wears>,
 );
 
@@ -580,9 +591,9 @@ fn assemble(
             None => source.clone(),
         });
     imported.extend(sources);
-    if let Some(clips) = clips {
+    if let Some((clips, one)) = clips {
         let bones = bones_under(model, clips.bones(), (&children, &names), &mut commands);
-        let animator = CreatureAnimator::new(clips, bones);
+        let animator = CreatureAnimator::new(clips, bones, one);
         commands.entity(moved).try_insert(animator);
     }
     tag_again(&mut commands, root);

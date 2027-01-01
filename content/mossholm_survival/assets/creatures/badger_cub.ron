@@ -4,8 +4,8 @@
     based_on: "badger",
     model: "assets/models/creatures/badger_cub.glb",
     plays: {
-        walk: (clip: "walk", stride: 0.29),
-        run: (clip: "run", stride: 0.41),
+        walk: (clip: "walk", stride: 0.28),
+        run: (clip: "run", stride: 0.69),
     },
     calls: {
         "distress": [(sound: "mossholm_survival:young_snarls", from: "head")],

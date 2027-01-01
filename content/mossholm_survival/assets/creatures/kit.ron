@@ -4,8 +4,8 @@
     based_on: "rabbit",
     model: "assets/models/creatures/kit.glb",
     plays: {
-        walk: (clip: "walk", stride: 0.2),
-        run: (clip: "run", stride: 0.29),
+        walk: (clip: "walk", stride: 0.21),
+        run: (clip: "run", stride: 0.65),
     },
     steps: (loud: 0.2, pitch: 1.9, each: 0.4),
     coats: [

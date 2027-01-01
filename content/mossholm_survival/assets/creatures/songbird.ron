@@ -4,8 +4,8 @@
     model: "assets/models/creatures/songbird.glb",
     plays: {
         idle: (clip: "idle"),
-        walk: (clip: "walk", stride: 0.25),
-        run: (clip: "run", stride: 0.32),
+        walk: (clip: "walk", stride: 0.23),
+        run: (clip: "run", stride: 0.56),
         fly: (clip: "fly"),
         // It beats its wings as it leaps and comes down.
         fall: (clip: "fly"),
@@ -21,6 +21,12 @@
         "refuse": (clip: "refuse", fade_ms: 120, particles: [(effect: "mossholm_survival:huff", from: "head", offset: (0, 0.06, -0.19), at_s: 0.2)]),
         "lie": (clip: "lie", fade_ms: 700),
         "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    // What it does by itself now and then, written with its model by `tools/creature_models/gallery.py`.
+    fidgets: {
+        "blink": (clip: "blink", every_s: (2, 7), moving: true, fade_ms: 0),
+        "look": (clip: "look", every_s: (8, 26)),
+        "preen": (clip: "preen", every_s: (14, 50), fade_ms: 250),
     },
     head: (bone: "head"),
     // What its calls sound like, by the names its file in `creatures/` gives them.

@@ -23,7 +23,9 @@ sys.path.insert(0, HERE)
 import creatures as C  # noqa: E402
 import creature_preview as preview  # noqa: E402
 import creature_validation as validation  # noqa: E402
+import looks  # noqa: E402
 import play  # noqa: E402
+from animation import preview as staged  # noqa: E402
 
 REVIEWS = os.path.join(HERE, "reviews.json")
 WORKERS = 6
@@ -40,14 +42,27 @@ def named():
 
 
 def drawn(name):
-    """The animal built: its models, its pictures, its faults."""
+    """The animal built: its models, its pictures, its faults, the digest of the pictures, and how it moves."""
     beast = named()[name]
     glbs, skins, _, surface = C.build(beast)
     wrong = [f for f in validation.faults(surface) if not any(word in f for word in EXCUSED.get(name, {}))]
     digest = hashlib.sha256(repr(sorted(skins)).encode())
     for coat in sorted(skins):
         digest.update(skins[coat].tobytes())
-    return glbs, skins, wrong, digest.hexdigest()
+    return glbs, skins, wrong, digest.hexdigest(), beast.moves
+
+
+def look(beast, all_):
+    """(the file of its look, what it says, what it must say); `None` for one without."""
+    where = looks.path(beast, C.REPO)
+    if not os.path.exists(where):
+        return None
+    with open(where, encoding="utf-8") as file:
+        text = file.read()
+    elder = all_.get(looks.elder(text))
+    if elder is not None and not hasattr(elder, "moves"):
+        C.move(elder)
+    return where, text, looks.written(beast, text, elder)
 
 
 def far(path):
@@ -59,7 +74,7 @@ def far(path):
 
 def shown(job):
     name, whole = job
-    glbs, skins, wrong, digest = drawn(name)
+    glbs, skins, wrong, digest, _ = drawn(name)
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, f"{name}.glb")
         with open(path, "wb") as file:
@@ -111,6 +126,19 @@ def reviews():
         return json.load(file)
 
 
+def keep(kept):
+    with open(REVIEWS, "w", encoding="utf-8") as file:
+        file.write(json.dumps(kept, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+
+
+def motion(glb):
+    """The digest of the clips of a model, which `stage.py seen` keeps once they were looked at."""
+    with tempfile.NamedTemporaryFile(suffix=".glb") as file:
+        file.write(glb)
+        file.flush()
+        return staged.digest(play.Model(file.name))
+
+
 def install(names, seen, notes):
     with ProcessPoolExecutor(WORKERS) as pool:
         all_ = list(pool.map(drawn, names))
@@ -121,16 +149,23 @@ def install(names, seen, notes):
     if wrong := [f"{name}: {fault}" for name, a in zip(names, all_) for fault in a[2]]:
         raise SystemExit("not clean:\n  " + "\n  ".join(wrong))
     kept = reviews()
-    for name, (glbs, skins, _, digest) in zip(names, all_):
-        C.write(named()[name], glbs, skins)
-        kept[name] = {"picture": digest, "notes": notes}
-    with open(REVIEWS, "w", encoding="utf-8") as file:
-        file.write(json.dumps(kept, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+    if still := [name for name, a in zip(names, all_) if kept.get(name, {}).get("motion", {}).get("digest") != motion(a[0][""])]:
+        raise SystemExit(f"how they move was not looked at: {' '.join(still)}. See `stage.py`.")
+    beasts = named()
+    for name, a in zip(names, all_):
+        beasts[name].moves = a[4]
+    for name, (glbs, skins, _, digest, _) in zip(names, all_):
+        C.write(beasts[name], glbs, skins)
+        if said := look(beasts[name], beasts):
+            with open(said[0], "w", encoding="utf-8") as file:
+                file.write(said[2])
+        kept[name] = {**kept[name], "picture": digest, "notes": notes}
+    keep(kept)
     print(f"{len(names)} written: {' '.join(names)}")
 
 
 def judged(name):
-    glbs, skins, wrong, digest = drawn(name)
+    glbs, skins, wrong, digest, moves = drawn(name)
     found = [f"{name}: {fault}" for fault in wrong]
     if reviews().get(name, {}).get("picture") != digest:
         found.append(f"{name}: what the script draws now was not looked at")
@@ -143,6 +178,10 @@ def judged(name):
             path = os.path.join(where, f"{name}_{coat}.png")
             if coat and (not os.path.exists(path) or Image.open(path).convert("RGBA").tobytes() != skin.tobytes()):
                 found.append(f"{name}: {os.path.relpath(path, C.REPO)} is not what the script draws")
+    all_ = named()
+    all_[name].moves = moves
+    if (said := look(all_[name], all_)) and said[1] != said[2]:
+        found.append(f"{name}: {os.path.relpath(said[0], C.REPO)} does not say how its model moves")
     return found
 
 

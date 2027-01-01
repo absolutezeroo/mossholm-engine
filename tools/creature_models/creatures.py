@@ -10,6 +10,7 @@ What each is made of is in `beasts.py`, `wilds.py`, `waters.py`, `climbers.py` a
 Usage: python tools/creature_models/creatures.py [name...]   (names: these alone, and no sheet)
 """
 import io, math, os, sys
+from dataclasses import dataclass
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
@@ -17,13 +18,15 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "character_models"), os.path.join(os.path.dirname(HERE), "pixel_art")]
+sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "character_models"), os.path.join(os.path.dirname(HERE), "pixel_art"), os.path.dirname(HERE)]
 import anatomy  # noqa: E402
 import blocky  # noqa: E402
 import covering  # noqa: E402
 import play  # noqa: E402
 import render as R  # noqa: E402
-from beasts import COATS, FINE, PLAIN, all_beasts  # noqa: E402
+from animation import clips as motion  # noqa: E402
+from animation import clearance, skeleton  # noqa: E402
+from beasts import COATS, FINE, PLAIN, Box, all_beasts  # noqa: E402
 from blows import blows  # noqa: E402
 from climbers import all_climbers, spider_ways, squirrel_ways  # noqa: E402
 from families import all_families  # noqa: E402
@@ -38,6 +41,9 @@ from waters import WAYS, all_waters, legged_swims, own_ways  # noqa: E402
 from wilds import all_wilds  # noqa: E402
 
 WAYS["spider"] = spider_ways
+TRUNK = ("body", "pelvis")
+# The clips written by hand whose body moves over its feet, and the legs that leave the ground in each.
+STANDS = {"ram": (), "volley": (), "bellow": (), "graze": (), "flick": (), "load": (), "maul": ("front_r",), "stomp": ("front_r", "front_l"), "rear": ("front_r", "front_l")}
 OUT = os.path.join(REPO, "content", "mossholm_survival", "assets", "models", "creatures")
 SHEETS = os.path.join(REPO, "target", "creature_models")
 
@@ -100,24 +106,26 @@ def quads(b, place, joint):
     return out
 
 
-def limb_quads(limb, place, joint):
-    """The leg's skin: the ring at its knee is held by the bone that turns half as much."""
+def limb_quads(limb, place, joint, sole):
+    """The leg's skin: the ring at its knee is held by the bone that turns half as much, those of its ankle,
+    `sole[1]` high, and of its sole by its foot, `sole[0]`: it goes as one, and its edge never into the ground."""
     b, high, bend, low, knee = limb
+    foot, ankle = sole
     out = []
     for ps, uv, f in quads(b, place, joint):
         if f == "up":
             out.append((ps, uv, [high] * 4))
         elif f == "down":
-            out.append((ps, uv, [low] * 4))
+            out.append((ps, uv, [foot] * 4))
         else:
             top, bottom = b.b[3], b.b[2]
-            rows = max(t for _, t in uv) - min(t for _, t in uv)
-            first = min(t for _, t in uv)
-            cut = first + rows * (top - knee) / (top - bottom)
-            for y1, y0, v1, v0, hold1, hold0 in ((top, knee, first, cut, high, bend), (knee, bottom, cut, first + rows, bend, low)):
-                up = [abs(p[1] - top) < 1e-3 for p in ps]
+            first, last = min(t for _, t in uv), max(t for _, t in uv)
+            at = lambda y: first + (last - first) * (top - y) / (top - bottom)
+            up = [abs(p[1] - top) < 1e-3 for p in ps]
+            rings = ((top, high), (knee, bend), (ankle, foot), (bottom, foot))
+            for (y1, hold1), (y0, hold0) in zip(rings, rings[1:]):
                 out.append(([[p[0], y1 if h else y0, p[2]] for p, h in zip(ps, up)],
-                            [(t[0], v1 if h else v0) for t, h in zip(uv, up)], [hold1 if h else hold0 for h in up]))
+                            [(t[0], at(y1) if h else at(y0)) for t, h in zip(uv, up)], [hold1 if h else hold0 for h in up]))
     return out
 
 
@@ -147,12 +155,17 @@ def spread_out(beast, boxes, place, joint):
     out = anatomy.Surface()
     out.keeps, out.hidden = [], []
     limbs = {limb[0].name for limb in beast.limbs}
-    others = [(b.name, cube(b, joint[b.bone])) for b in boxes]
-    trunk = [b for b in beast.boxes if b.bone == "body"]
+    lids = {lid.name for lid, *_ in beast.lids}
+    others = [(b.name, cube(b, joint[b.bone])) for b in boxes if b.name not in lids]
+    trunk = [b for b in beast.boxes if b.bone in TRUNK]
     low, high = min(b.b[2] for b in trunk), max(b.b[3] for b in trunk)
     for b in boxes:
         U, V = place[b.name]
-        part = anatomy.region(b.name, b.bone, b.name in limbs)
+        if b.name in lids:
+            continue
+        # Where it hung before its ears and its hips had bones of their own.
+        bone, root = getattr(b, "was", (b.bone, joint[b.bone]))
+        part = anatomy.region(b.name, bone, b.name in limbs)
         middle, axes, half = cube(b, joint[b.bone])
         for f, (fu, fv) in unfolded(b).items():
             tw, th = face_size(b, f)
@@ -161,7 +174,7 @@ def spread_out(beast, boxes, place, joint):
             at = lambda col, row: o + u * gw * (col + 0.5) / tw + v * gh * (row + 0.5) / th
             said = rounded([[b.paint(Texel(b, f, col, row, tw, th, at(col, row))) for col in range(tw)] for row in range(th)])
             small = covering.details(said, part)
-            flow = anatomy.lies(part, normal, middle, joint[b.bone])
+            flow = anatomy.lies(part, normal, middle, np.array(root, float))
             cells = [(row, col) for row in range(th) for col in range(tw) if said[row][col][0] != "gone"]
             if not cells:
                 continue
@@ -181,6 +194,43 @@ def spread_out(beast, boxes, place, joint):
     out.keeps, out.hidden = np.array(out.keeps, bool), np.array(out.hidden, bool)
     covering.finish(out, beast)
     return out
+
+
+def lidded(beast, place, skins):
+    """Paints the eyelids, in each coat: as the face is above the eye, with the line of the lashes under it."""
+    for lid, box, face, (top, left) in beast.lids:
+        u, v = unfolded(lid)[face]
+        x, y = place[lid.name][0] + u, place[lid.name][1] + v
+        fu, fv = unfolded(box)[face]
+        bx, by = place[box.name][0] + fu, place[box.name][1] + fv
+        wide, high = face_size(lid, face)
+        tw, th = face_size(box, face)
+        for skin in skins.values():
+            said = [[said_eye(box, face, c, r, tw, th) for c in range(tw)] for r in range(th)]
+            around = [(c, r) for r in range(max(0, top - 3), min(th, top + high + 2)) for c in range(max(0, left - 2), min(tw, left + wide + 2))
+                      if said[r][c] not in PLAIN and said[r][c] != "dark"]
+            seen = [skin.getpixel((bx + c, by + r)) for c, r in around] or [skin.getpixel((bx, by))]
+            usual = max(set(seen), key=seen.count)
+            line = tuple(round(0.5 * c) for c in usual[:3]) + (255,)
+            tw_, th_ = round(FINE * 2 * (lid.w + lid.d)), round(FINE * (lid.d + lid.h))
+            for r in range(th_):
+                for c in range(tw_):
+                    skin.putpixel((place[lid.name][0] + c, place[lid.name][1] + r), usual)
+            for c in range(wide):
+                skin.putpixel((x + c, y + high - 1), line)
+
+
+def said_eye(box, face, col, row, tw, th):
+    """The colour its painter says of a texel of a face."""
+    o, u, v, gw, gh = corners(box, face)
+    return box.paint(Texel(box, face, col, row, tw, th, o + u * gw * (col + 0.5) / tw + v * gh * (row + 0.5) / th))[0]
+
+
+def painted(box, face):
+    """What the painter of a box says of each texel of a face."""
+    tw, th = face_size(box, face)
+    o, u, v, gw, gh = corners(box, face)
+    return [[box.paint(Texel(box, face, c, r, tw, th, o + u * gw * (c + 0.5) / tw + v * gh * (r + 0.5) / th)) for c in range(tw)] for r in range(th)]
 
 
 # ------------------------------------------------------------------ clips
@@ -299,7 +349,7 @@ def reach_down(beast, joint, face, lowered=0.0, slides=0.0, near=0.8, leans=0.0)
         foot = tip(top[1] - root[1], top[2] - root[2], neck - leans)
         low = min(tip(p[1] - top[1], p[2] - top[2], head - leans) for p in points)
         return hips[1] + tip(root[1] - hips[1], root[2] - hips[2], -leans) + foot + low - down - lowered
-    chest = min(b.b[2] for b in beast.boxes if b.bone == "body" and b.b[4] < root[2] + 3)
+    chest = min(b.b[2] for b in beast.boxes if b.bone in TRUNK and b.b[4] < root[2] + 3)
     # The head of a bird has no neck to hide how far it goes.
     room = min(3.0 if leans else 99.0, max(0.0, root[1] - chest - 2))
     slide = 0.0
@@ -359,7 +409,7 @@ def acts(beast, joint):
     refuse = ("refuse", 0.9, True, {"head": {"rotation": wave(0.9, lambda a: (-4 * math.sin(a / 2), 20 * math.sin(2 * a) * math.sin(a / 2), 0), 24)}})
 
     # Down until its belly is on the ground, its legs folded under it.
-    low = min(b.b[2] for b in beast.boxes if b.bone == "body") - 0.1
+    low = min(b.b[2] for b in beast.boxes if b.bone in TRUNK) - 0.1
     legs = {}
     for name, top, _, back in beast.legs:
         for side, sign in (("r", 1), ("l", -1)):
@@ -395,7 +445,7 @@ def acts(beast, joint):
 
 def nibbles(beast, nod):
     """It eats from a hand: its muzzle held out, up for one that is small, and small bites."""
-    small = max(b.b[3] for b in beast.boxes if b.bone == "body") < 13
+    small = max(b.b[3] for b in beast.boxes if b.bone in TRUNK) < 13
     if beast.gait.get("biped"):
         # Two quick pecks, and a look.
         peck = lambda a: max(0.0, math.sin(3 * a)) if a < 4 * math.pi / 3 else 0.0
@@ -416,7 +466,7 @@ def rears(beast, joint, nod, deg):
     along = lambda y, z: (y - root[1]) * s + (z - root[2]) * c
     hip = next(joint[f"{name}_r"] for name, _, _, back in beast.legs if back)
     # Its hips stay as high as they are, unless its rump would go into the ground.
-    low = min(down(y, z) for b in beast.boxes if b.bone == "body" for y in b.b[2:4] for z in b.b[4:6])
+    low = min(down(y, z) for b in beast.boxes if b.bone in TRUNK for y in b.b[2:4] for z in b.b[4:6])
     up = max(hip[1] - root[1] - down(hip[1], hip[2]), 0.1 - root[1] - low)
     back = hip[2] - root[2] - along(hip[1], hip[2])
     out = {"body": {"rotation": wave(4.0, lambda a: (deg + 1.5 * math.sin(a), 0, 0)), "position": [(0, (0, up, back)), (4.0, (0, up, back))]},
@@ -465,6 +515,8 @@ def check(beast, boxes, joint):
     flat = [b for b in boxes if b.tilt == (0, 0, 0)]
     for i, a in enumerate(flat):
         for b in flat[i + 1:]:
+            if a.bone in beast.blinks and b.bone in beast.blinks:
+                continue   # lids are of one colour, and inside the head
             (ma, _, ha), (mb, _, hb) = cubes[a.name], cubes[b.name]
             for axis in range(3):
                 shared = [min(ma[k] + ha[k], mb[k] + hb[k]) - max(ma[k] - ha[k], mb[k] - hb[k]) for k in range(3) if k != axis]
@@ -492,16 +544,57 @@ def build(beast):
     check(beast, boxes, joint)
     meshes = [(b.name, b.bone, [([list(np.array(p) - joint[b.bone]) for p in ps], uv) for ps, uv, _ in quads(b, place, joint[b.bone])])
               for b in beast.boxes]
-    skinned = [(l[0].name, [l[1], l[2], l[3]], limb_quads(l, place, joint[l[1]])) for l in beast.limbs]
+    foot = {p: (b, at[1]) for b, p, at in beast.bones if b in beast.feet}
+    skinned = [(l[0].name, [l[1], l[2], l[3], foot[l[3]][0]], limb_quads(l, place, joint[l[1]], foot[l[3]])) for l in beast.limbs]
     names = [b for b, *_ in beast.bones] + [b.name for b in boxes]
     assert len(names) == len(set(names)), sorted(n for n in names if names.count(n) > 1)
-    made, strides = clips(beast)
-    # What an animal has of its own comes before what every one does.
-    made += [act for act in acts(beast, joint) if act[0] not in {name for name, *_ in made}]
+    beast.moves = moves(beast, joint)
     surface = spread_out(beast, boxes, place, joint)
     skins = {coat: covering.colours(surface, {**beast.ramps, **ramps}, Image.new("RGBA", size, (0, 0, 0, 0)))
              for coat, ramps in {"": {}, **COATS.get(beast.name, {})}.items()}
-    return {coat: glb_bytes(beast.bones, meshes, skinned, skin, made, {"idle"}) for coat, skin in skins.items()}, skins, strides, surface
+    lidded(beast, place, skins)
+    made, strides = beast.moves.clips, beast.moves.strides
+    return {coat: glb_bytes(beast.bones, meshes, skinned, skin, made, set()) for coat, skin in skins.items()}, skins, strides, surface
+
+
+@dataclass
+class Moves:
+    """All that an animal does: its clips, as `glb_bytes` takes them, how far each gait goes, what it does now and then, and its gaits."""
+    clips: list
+    strides: dict
+    fidgets: dict
+    gaits: dict
+
+
+def move(beast):
+    """How it moves, without its coat being painted."""
+    beast.moves = moves(beast, {name: np.array(at, float) for name, _, at in beast.bones})
+
+
+def moves(beast, joint):
+    before, strides = clips(beast)
+    # What an animal has of its own comes before what every one does.
+    before += [act for act in acts(beast, joint) if act[0] not in {name for name, *_ in before}]
+    down = reach_down(beast, joint, beast.gait.get("dips", -DIPS)) if any(b == "head" for b, *_ in beast.bones) else None
+    made, own, fidgets, used = motion.lively(beast, down, before)
+    rig, out = skeleton.Rig(beast), []
+    for name, length, loops, tracks in made:
+        if name in STANDS and used:
+            tracks = motion.planted(rig, tracks, length, STANDS[name])
+        if name in ("lie", "sleep", "curl") and used and not beast.gait.get("frog"):
+            tracks = motion.settled(rig, tracks, length, name == "sleep")
+        if (not used or beast.gait.get("frog")) and name not in used and not beast.gait.get("digs") and name not in ("hide", "fly", "swim", "tread", "dabble", "climb", "cling", "drum", "hang", "glide"):
+            tracks = clearance.over(rig, tracks, length)
+        if used and name in ("rear", "paw", "stretch", "sniff", "graze", "maul", "stomp", "volley", "flick") or name == "idle":
+            tracks = clearance.tails(rig, tracks, length)
+            if name in ("graze", "sniff", "volley", "maul"):
+                tracks = clearance.heads(rig, tracks, length)
+        if name == "sleep":
+            tracks = {**tracks, **{b: {"position": [(0, at), (length, at)]} for b, at in beast.blinks.items()}}
+        out.append((name, length, loops, tracks))
+    return Moves(out, {**strides, **own}, fidgets, used)
+
+
 
 
 def shot(path, clip, t, yaw, size, dist, text="", pitch=10, target=None):
@@ -514,7 +607,8 @@ def shot(path, clip, t, yaw, size, dist, text="", pitch=10, target=None):
 
 
 def every_beast():
-    return all_beasts() + all_families() + all_wilds() + all_litters() + all_fliers() + all_waters() + all_climbers() + all_shorn() + all_monsters() + all_packed()
+    all_ = all_beasts() + all_families() + all_wilds() + all_litters() + all_fliers() + all_waters() + all_climbers() + all_shorn() + all_monsters() + all_packed()
+    return [skeleton.articulated(beast, Box, painted, FINE) for beast in all_]
 
 
 def folder(beast):

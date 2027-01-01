@@ -4,8 +4,8 @@
     model: "assets/models/creatures/owl.glb",
     plays: {
         idle: (clip: "idle"),
-        walk: (clip: "walk", stride: 0.23),
-        run: (clip: "run", stride: 0.37),
+        walk: (clip: "walk", stride: 0.37),
+        run: (clip: "run", stride: 0.69),
         fly: (clip: "fly"),
         glide: (clip: "glide"),
         // It beats its wings as it leaps and comes down.
@@ -25,6 +25,11 @@
         // Over its flight too: it strikes on the wing.
         "claw": (clip: "claw", fade_ms: 90, moving: true),
         "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    // What it does by itself now and then, written with its model by `tools/creature_models/gallery.py`.
+    fidgets: {
+        "look": (clip: "look", every_s: (8, 26)),
+        "preen": (clip: "preen", every_s: (14, 50), fade_ms: 250),
     },
     head: (bone: "head", side: 110),
     // What its calls sound like, by the names its file in `creatures/` gives them.

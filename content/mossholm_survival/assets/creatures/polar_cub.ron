@@ -4,8 +4,8 @@
     based_on: "polar_bear",
     model: "assets/models/creatures/polar_cub.glb",
     plays: {
-        walk: (clip: "walk", stride: 0.61),
-        run: (clip: "run", stride: 0.88),
+        walk: (clip: "walk", stride: 0.53),
+        run: (clip: "run", stride: 1.22),
     },
     calls: {
         "distress": [(sound: "mossholm_survival:young_grunts", from: "head")],

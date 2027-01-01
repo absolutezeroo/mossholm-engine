@@ -24,6 +24,12 @@
         // Its wings round it. Under a roof it is drawn upside down: head down, by its feet.
         "sleep": (clip: "sleep", fade_ms: 900),
     },
+    // What it does by itself now and then, written with its model by `tools/creature_models/gallery.py`.
+    fidgets: {
+        "blink": (clip: "blink", every_s: (2, 7), moving: true, fade_ms: 0),
+        "ear_right": (clip: "ear_right", every_s: (5, 16), moving: true, fade_ms: 60),
+        "ear_left": (clip: "ear_left", every_s: (6, 19), moving: true, fade_ms: 60),
+    },
     head: (bone: "head"),
     // What its calls sound like, by the names its file in `creatures/` gives them.
     calls: {

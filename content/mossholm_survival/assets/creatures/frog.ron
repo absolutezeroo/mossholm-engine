@@ -4,8 +4,8 @@
     model: "assets/models/creatures/frog.glb",
     plays: {
         idle: (clip: "idle"),
-        walk: (clip: "walk", stride: 0.28),
-        run: (clip: "run", stride: 0.45),
+        walk: (clip: "walk", stride: 0.6),
+        run: (clip: "run", stride: 0.83),
         swim: (clip: "swim"),
         tread: (clip: "tread"),
     },
@@ -21,6 +21,10 @@
         "croak": (clip: "croak", fade_ms: 200),
         "lie": (clip: "lie", fade_ms: 500),
         "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    // What it does by itself now and then, written with its model by `tools/creature_models/gallery.py`.
+    fidgets: {
+        "blink": (clip: "blink", every_s: (2, 7), moving: true, fade_ms: 0),
     },
     // What its calls sound like, by the names its file in `creatures/` gives them.
     calls: {

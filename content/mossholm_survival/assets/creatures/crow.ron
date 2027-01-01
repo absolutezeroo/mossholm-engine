@@ -4,8 +4,8 @@
     model: "assets/models/creatures/crow.glb",
     plays: {
         idle: (clip: "idle"),
-        walk: (clip: "walk", stride: 0.45),
-        run: (clip: "run", stride: 0.58),
+        walk: (clip: "walk", stride: 0.42),
+        run: (clip: "run", stride: 0.86),
         fly: (clip: "fly"),
         glide: (clip: "glide"),
         // It beats its wings as it leaps and comes down.
@@ -22,6 +22,13 @@
         "refuse": (clip: "refuse", fade_ms: 120, particles: [(effect: "mossholm_survival:huff", from: "head", offset: (0, 0.03, -0.47), at_s: 0.2)]),
         "preen": (clip: "preen"),
         "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    // What it does by itself now and then, written with its model by `tools/creature_models/gallery.py`.
+    fidgets: {
+        "blink": (clip: "blink", every_s: (2, 7), moving: true, fade_ms: 0),
+        "look": (clip: "look", every_s: (8, 26)),
+        "preen": (clip: "preen", every_s: (14, 50), fade_ms: 250),
+        "scratch": (clip: "scratch", every_s: (12, 40)),
     },
     head: (bone: "head"),
     // One for each beat of its clip.

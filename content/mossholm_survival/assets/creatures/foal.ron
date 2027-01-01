@@ -4,8 +4,8 @@
     based_on: "horse",
     model: "assets/models/creatures/foal.glb",
     plays: {
-        walk: (clip: "walk", stride: 1.52),
-        run: (clip: "run", stride: 2.49),
+        walk: (clip: "walk", stride: 1.33),
+        run: (clip: "run", stride: 2.46),
     },
     calls: {
         "distress": [(sound: "mossholm_survival:young_neighs", from: "head")],

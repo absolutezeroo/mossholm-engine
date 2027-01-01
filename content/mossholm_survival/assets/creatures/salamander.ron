@@ -4,8 +4,8 @@
     model: "assets/models/creatures/salamander.glb",
     plays: {
         idle: (clip: "idle"),
-        walk: (clip: "walk", stride: 0.25),
-        run: (clip: "run", stride: 0.31),
+        walk: (clip: "walk", stride: 0.12),
+        run: (clip: "run", stride: 0.22),
     },
     // What its deeds play while it rests, by the names its file in `creatures/` gives them.
     acts: {
@@ -18,6 +18,11 @@
         "refuse": (clip: "refuse", fade_ms: 120, particles: [(effect: "mossholm_survival:huff", from: "head", offset: (0, -0.03, -0.24), at_s: 0.2)]),
         "lie": (clip: "lie", fade_ms: 700),
         "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    // What it does by itself now and then, written with its model by `tools/creature_models/gallery.py`.
+    fidgets: {
+        "blink": (clip: "blink", every_s: (2, 7), moving: true, fade_ms: 0),
+        "look": (clip: "look", every_s: (8, 26)),
     },
     head: (bone: "head"),
     steps: (loud: 0.05, pitch: 2.0, each: 0.3),

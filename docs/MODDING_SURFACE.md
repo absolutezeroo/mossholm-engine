@@ -262,7 +262,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   a player's too), the light of the night the sky's (`daylight`). In the code: how work in one place is heard less and less, and
   bounds of the server's cost (eight known, no noise past 72 blocks, those that others `brings` counted within 32 blocks, eight that bring some a tick, a mate looked for within 24 blocks), what "beside" is (3 blocks from a mate, half a block before what is eaten), and that an empty region is filled when half of them live in one beside, or do again from three regions farther at most.
 - **Other packs**: make their own `based_on` another, change one there is, or those of a group (`creature_changes/`), replace
-  where one comes from or take it away (`replaces` of `world/spawns/`), join a tag, change a look an entry at a time (`assets/creature_changes/`: the clip of a new act, from the
+  where one comes from or take it away (`replaces` of `world/spawns/`), join a tag, change a look an entry at a time (`assets/creature_changes/`: the clip of a new act or of a new fidget, from the
   look's model or from one of their own with the same bones, the sound of a new call, a coat...) or replace it whole. Two that say one thing of
   a creature or of its look otherwise are refused, unless one depends on the other. A change of looks names each creature, no group: who is in one is said by the files of
   creatures, which the client does not read. Nor can it change an entry whose clip is in another pack's `.glb` without a copy of that file.
@@ -270,12 +270,16 @@ What is written here was read in the two references and in the code on 2026-12-3
   `creatures.set_data`; what one leaves as it dies is changed with `items.on_creature_gives`. What one gives alive is
   not told, nor changed by a script (`MS-21`); that it became another is, with `creatures.on_came`, and that it was born, but not of whom, and no script refuses a birth, nor reads or sets a trait (`MS-23`). That one eats what lies is heard of its deed,
   and not refused before (`MS-24`). How many live in a region is not told (`MS-26`); one that a script made counts there as any other when it dies, and one that becomes a kind that no file of the world's spawns names is not missed.
-- **Shown**: model, clips, sounds, coats and particles, by packs.
+- **Shown**: model, clips, sounds, coats and particles, by packs; how far it goes in a turn of its legs (`stride`), and what it does by itself now and then, how often and
+  over what (`fidgets` of its look: a clip of its model or of another with the same bones). In the code: the first comes anywhen within its longest wait, those
+  that are not `moving` come one at a time, one that is cut short (it sets off, or is told to do something) is gone in a fifth of a second whatever its `fade_ms`,
+  each stands from a point of its own of its `idle`, so that a herd never breathes as one, and a larger one goes farther in a step. A fidget has no sound nor particle of its own, and no script hears of
+  one or asks for it (`MS-38`).
 - **Kept**: one without its pack sleeps in the save, and comes back with it. One whose kind was renamed is of the kind of today, and
   a renamed file of `world/spawns/` does not give the land its creatures again (`former_names`).
 - **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`, `creatures_change_blocks`; no setting turns off what the world does to them; `/creature`, `/creature_region` and `/why`; `cargo xtask creature-lab`.
-- **Example**: the game's own boss (`creatures/elder.ron`: phases by what it has left, others that it brings, its life shown by `scripts/elder.luau`), `content/examples_creatures` (`creature_changes/`: a deed, a trait, what throws, a status by the light, what digs up, what opens doors, what has others come), `content/examples/scripts/trophy.luau`, `content/examples/tests/trophy.ron`
-- **Holes**: `MS-17`, `MS-21`, `MS-22`, `MS-23`, `MS-24`, `MS-25`, `MS-26`, `MS-32`, `MS-33`, `MS-34`, `MS-35`
+- **Example**: the game's own boss (`creatures/elder.ron`: phases by what it has left, others that it brings, its life shown by `scripts/elder.luau`), `content/examples_creatures` (`creature_changes/`: a deed, a trait, what throws, a status by the light, what digs up, what opens doors, what has others come; `assets/creature_changes/curious.ron`: a fidget more for the game's donkeys), `content/examples/scripts/trophy.luau`, `content/examples/tests/trophy.ron`
+- **Holes**: `MS-17`, `MS-21`, `MS-22`, `MS-23`, `MS-24`, `MS-25`, `MS-26`, `MS-32`, `MS-33`, `MS-34`, `MS-35`, `MS-38`
 
 ### Small life
 

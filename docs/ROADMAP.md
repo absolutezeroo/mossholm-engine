@@ -558,6 +558,7 @@ any other step; once it is done it says so here, and leaves that page.
 | MS-35 | No script reads the least and the greatest value of a gauge of a creature (`creatures.gauge` gives what it has; `gauges` has both for a player): a bar of its life copies the number of its file (`scripts/elder.luau`), and is wrong once another pack changes it | Open |
 | MS-36 | A pack whose id changes (`former_ids`) leaves behind what its scripts keep, in the world and on stacks, blocks and creatures: it is kept by the id of the pack. What a player waits for by a group of items, and how far a block is in a recipe that was renamed, are lost too, which is a few seconds | Open |
 | MS-37 | Ambiences, particles and skies name biomes one by one: the client reads them, and it does not know the groups biomes are in (`tags` of `worldgen.ron`, which stays on the server). Their tags would travel in the content snapshot (protocol). Until then a pack that adds a biome writes it in each of these files | Open |
+| MS-38 | What a creature does by itself now and then (`fidgets` of its look, `character/animation/fidgets.rs`) has no sound nor particle, no script hears of one nor asks for it, and two players see it at different times: only the client knows. A shake of the head that is heard needs `sounds` there as acts have; one that all see is an act of a deed already | Open |
 
 ## Later (measured need first)
 

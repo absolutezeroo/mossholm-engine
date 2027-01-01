@@ -2,10 +2,15 @@
 // which also says the strides: how far it goes in one turn of its legs, in blocks.
 (
     based_on: "sheep",
+    without: ["fidgets.ear_right", "fidgets.ear_left", "fidgets.look"],
     model: "assets/models/creatures/ram.glb",
     plays: {
-        walk: (clip: "walk", stride: 0.92),
-        run: (clip: "run", stride: 1.32),
+        walk: (clip: "walk", stride: 0.68),
+        run: (clip: "run", stride: 1.4),
+    },
+    // What it does by itself now and then, written with its model by `tools/creature_models/gallery.py`.
+    fidgets: {
+        "paw": (clip: "paw", every_s: (20, 70), fade_ms: 250),
     },
     calls: {
         "here": [(sound: "mossholm_survival:deep_bleats", from: "head")],

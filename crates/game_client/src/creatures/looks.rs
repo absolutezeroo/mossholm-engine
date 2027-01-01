@@ -112,6 +112,13 @@ mod tests {
             let (was, is) = (&plain[name], &changed[name]);
             assert!(!was.acts.contains_key("wonder") && !was.calls.contains_key("greet"));
             assert_eq!(is.acts["wonder"].model.as_deref(), Some(model), "{name}");
+            assert!(!was.fidgets.contains_key("looks_back"), "{name}");
+            assert_eq!(
+                is.fidgets["looks_back"].model.as_deref(),
+                Some(model),
+                "{name}"
+            );
+            assert_eq!(is.fidgets.len(), was.fidgets.len() + 1, "{name}");
             assert_eq!(is.calls["greet"].len(), 1, "{name}");
             assert_eq!((&was.model, &was.coats), (&is.model, &is.coats), "{name}");
             assert!(is.acts.contains_key("clod"), "{name}");

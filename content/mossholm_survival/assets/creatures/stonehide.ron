@@ -4,8 +4,8 @@
     model: "assets/models/creatures/stonehide.glb",
     plays: {
         idle: (clip: "idle"),
-        walk: (clip: "walk", stride: 0.6),
-        run: (clip: "run", stride: 0.87),
+        walk: (clip: "walk", stride: 0.69),
+        run: (clip: "run", stride: 1.36),
     },
     // What its deeds play while it rests, by the names its file in `creatures/` gives them.
     acts: {
@@ -14,6 +14,11 @@
         "hide": (clip: "hide", fade_ms: 650, sounds: [(sound: "mossholm_survival:stone_break"), (sound: "mossholm_survival:stone_break", at_s: 0.4)]),
         "lie": (clip: "lie", fade_ms: 700),
         "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    // What it does by itself now and then, written with its model by `tools/creature_models/gallery.py`.
+    fidgets: {
+        "sniff": (clip: "sniff", every_s: (12, 40), fade_ms: 300),
+        "shake": (clip: "shake", every_s: (14, 45), fade_ms: 120),
     },
     head: (bone: "head"),
     // What its calls sound like, by the names its file in `creatures/` gives them.

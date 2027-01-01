@@ -501,6 +501,12 @@ person: are they of the same family? Does the bow bend without a jump between it
 game yet. A bear, a wolf, a fox, a cow, a sheep, a pig, an eagle, by day, at dusk and by torchlight: is it hair, wool, feathers? Too quiet or too
 busy from ten blocks away? A herd of cows or horses in all its coats. Young ones beside their mothers.
 
+**How the animals move** (`tools/animation/`, `tools/creature_models/stage.py`), their gaits made again and `fidgets` in the client; neither built nor seen in
+the game yet. Films are made by `python tools/creature_models/stage.py film wolf` (`target/creature_models/film_*.gif`, at their speed and at a quarter of it). In the game:
+walk beside a cow, a wolf, a horse, a hen: do their feet stay where they are put, large ones and small ones? Strike a stag, a rabbit, a boar: do they
+bound, hop, charge? Too much rocking, too stiff (`Style` in `tools/animation/body_motion.py` and `behaviors.py`)? Stand before `/creature cow 8` for a minute: do they blink, turn an ear, lift a
+foot, each at its own time, too often or too seldom (`fidgets` of `assets/creatures/*.ron`)? One that sleeps keeps its eyes shut. `/creature frog 4`: it leaps now. F3+P with many: the cost.
+
 11zzt. **Tools, placements and stacks that say more** (`docs/specs/item-components.md`, C2), neither built nor tested yet: a world with the pack
     `examples_hands` and cheats, in survival. `/give examples_hands:auger`: it digs stone fast, then dirt fast too, though not as much.
     `/give examples_hands:stake 5`: a fence on grass or dirt costs two; on stone nothing happens, nor four blocks away, nor with one stake left. Throw some

@@ -4,8 +4,8 @@
     based_on: "cow",
     model: "assets/models/creatures/calf.glb",
     plays: {
-        walk: (clip: "walk", stride: 1.1),
-        run: (clip: "run", stride: 1.74),
+        walk: (clip: "walk", stride: 0.95),
+        run: (clip: "run", stride: 1.84),
     },
     calls: {
         "distress": [(sound: "mossholm_survival:young_moos", from: "head")],

@@ -789,6 +789,25 @@ Their coats (2027-01-01): what covers an animal is laid on its body, not on the 
 `wool`, `feathers`, `scales`, `markings` of `tools/pixel_art/`). Before, each face had strokes of its own: bears looked like
 bark, wool like cracked stone, and every border fell as a comb. The insects, painted letter by letter, are as they were.
 
+### How they move (2027-01-01)
+
+The clips of every animal but the insects are made by a library of their own, `tools/animation/`, and looked at with `tools/creature_models/stage.py` before
+they enter a pack (skill `creature-animation`). Before, a leg swung as a pendulum from its hip: its foot went through the ground by up to 0.07 blocks, and slid, for the
+foot went back by a cosine while the body went on at one speed; knees bent the wrong way.
+
+- **Feet hold** (`foot_lock`, `foot_ik`): a foot that is down goes back exactly as fast as the body goes on, flat, then rolls over its toe. The leg is solved for it,
+  two bones and a foot, exactly. That holds in the game at every speed, since a gait goes on with the distance (`Fades`, ADR 0074), and at every size, since the
+  distance is counted in steps of the animal's own size (`OneOfAKind`).
+- **The body is carried by its legs** (`clips.going`): at each moment as high as the legs that are down reach, each end by its own pair. Sunk by one number for the whole stride,
+  as it first was, every measure was right and every animal crouched: what is measured is not what is seen.
+- **Each kind has its manner** (`behaviors.MANNERS`): which gaits (`gaits`: lateral walk, trot by diagonals, canter, gallops of horses and of dogs, bounds, hops), how it bears itself
+  (`body_motion.Style`), what it does by itself. How often its feet fall follows its size; its speeds are those of its file in `bodies/`.
+- **What follows** (`secondary_motion`): ears and tails are weights on springs, late and worked out as a loop.
+- **Small lives** (`behaviors.fidgets`, and `fidgets` of its look): a blink, an ear, a swish of the tail, its weight off a leg, each at times drawn for this one animal. Only the client knows of them: a
+  deed of the server is what has a meaning, and costs (ADR 0029).
+- **Measured on the `.glb`** (`validation`), not on what the solver believes: depth, slide, jumps of a joint, loops, strides a second, feet in the air in a walk.
+  Fish, the jellyfish, the bat and the bee have no ground under them; the crab, the spider, the turtle and the seal keep the clips they had, kept out of the ground.
+
 ## Read on 2026-12-27
 
 - The owner's guide, `docs/design/gameplay/MOSSHOLM_ANIMAL_AI.md`: what to measure, in the game and without it. Its two

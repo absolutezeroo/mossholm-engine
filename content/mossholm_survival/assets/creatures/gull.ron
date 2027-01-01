@@ -4,8 +4,8 @@
     model: "assets/models/creatures/gull.glb",
     plays: {
         idle: (clip: "idle"),
-        walk: (clip: "walk", stride: 0.37),
-        run: (clip: "run", stride: 0.5),
+        walk: (clip: "walk", stride: 0.39),
+        run: (clip: "run", stride: 0.77),
         fly: (clip: "fly"),
         glide: (clip: "glide"),
         // It beats its wings as it leaps and comes down.
@@ -23,6 +23,13 @@
         "preen": (clip: "preen"),
         "lie": (clip: "lie", fade_ms: 700),
         "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    // What it does by itself now and then, written with its model by `tools/creature_models/gallery.py`.
+    fidgets: {
+        "blink": (clip: "blink", every_s: (2, 7), moving: true, fade_ms: 0),
+        "look": (clip: "look", every_s: (8, 26)),
+        "preen": (clip: "preen", every_s: (14, 50), fade_ms: 250),
+        "scratch": (clip: "scratch", every_s: (12, 40)),
     },
     head: (bone: "head"),
     // One for each beat of its clip.

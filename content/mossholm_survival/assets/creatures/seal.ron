@@ -15,6 +15,10 @@
         "lie": (clip: "lie", fade_ms: 700),
         "sleep": (clip: "sleep", fade_ms: 900),
     },
+    // What it does by itself now and then, written with its model by `tools/creature_models/gallery.py`.
+    fidgets: {
+        "blink": (clip: "blink", every_s: (2, 7), moving: true, fade_ms: 0),
+    },
     head: (bone: "head"),
     // What its calls sound like, by the names its file in `creatures/` gives them.
     calls: {

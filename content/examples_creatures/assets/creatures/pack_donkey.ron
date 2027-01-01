@@ -3,8 +3,8 @@
     model: "assets/models/creatures/pack_donkey.glb",
     plays: {
         idle: (clip: "idle"),
-        walk: (clip: "walk", stride: 1.3),
-        run: (clip: "run", stride: 2.3),
+        walk: (clip: "walk", stride: 1.19),
+        run: (clip: "run", stride: 1.83),
     },
     acts: {
         // It looks back at what is put on it, or taken off.
@@ -21,6 +21,17 @@
         "refuse": (clip: "refuse", fade_ms: 120, particles: [(effect: "mossholm_survival:huff", from: "head", offset: (0, -0.06, -0.6), at_s: 0.2)]),
         "lie": (clip: "lie", fade_ms: 700),
         "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    // What it does by itself now and then, written with its model by `tools/creature_models/gallery.py`.
+    fidgets: {
+        "blink": (clip: "blink", every_s: (2, 7), moving: true, fade_ms: 0),
+        "ear_right": (clip: "ear_right", every_s: (5, 16), moving: true, fade_ms: 60),
+        "ear_left": (clip: "ear_left", every_s: (6, 19), moving: true, fade_ms: 60),
+        "swish": (clip: "swish", every_s: (6, 22), moving: true, fade_ms: 150),
+        "shake": (clip: "shake", every_s: (14, 45), fade_ms: 120),
+        "paw": (clip: "paw", every_s: (20, 70), fade_ms: 250),
+        "shift": (clip: "shift", every_s: (14, 50), fade_ms: 350),
+        "sniff": (clip: "sniff", every_s: (12, 40), fade_ms: 300),
     },
     head: (bone: "head"),
     calls: {

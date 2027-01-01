@@ -4,8 +4,8 @@
     based_on: "sheep",
     model: "assets/models/creatures/lamb.glb",
     plays: {
-        walk: (clip: "walk", stride: 0.81),
-        run: (clip: "run", stride: 1.21),
+        walk: (clip: "walk", stride: 0.5),
+        run: (clip: "run", stride: 1.24),
     },
     calls: {
         "here": [(sound: "mossholm_survival:young_bleats", from: "head")],

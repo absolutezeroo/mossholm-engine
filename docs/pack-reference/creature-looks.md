@@ -21,6 +21,10 @@ Contents of an `assets/creatures/<name>.ron` file: the look of the creature `<na
         "graze": (clip: "graze", sounds: [(sound: "mymod:chews", from: "head", every_s: 1.5)]),
         "sleep": (clip: "sleep", fade_ms: 600),
     },
+    fidgets: {
+        "blink": (clip: "blink", every_s: (2, 7), moving: true, fade_ms: 0),
+        "scratch": (clip: "scratch", every_s: (20, 60)),
+    },
     head: (bone: "head", side: 70),
     gives: { run: (particles: [(effect: "mymod:dust", every_s: 0.4)]) },
     calls: { "alarm": [(sound: "mymod:warns", from: "head")] },
@@ -35,12 +39,13 @@ Contents of an `assets/creatures/<name>.ron` file: the look of the creature `<na
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `based_on` | text | allowed | The look of another creature of this pack, by its name: what it says holds here too, unless this file says otherwise. `plays`, `acts`, `gives`, `calls` and `shown` go entry by entry; any other field that is written here is the whole of it. A file with a `model` of its own has no `coats` but its own: a picture is laid out for one model. 8 files one on the other at most. |
-| `without` | list of text | allowed | What it takes nothing of from the one it is based on: a field (`"coats"`, `"head"`), or an entry of `plays`, `acts`, `gives`, `calls` or `shown` (`"acts.graze"`, `"plays.run"`). |
+| `based_on` | text | allowed | The look of another creature of this pack, by its name: what it says holds here too, unless this file says otherwise. `plays`, `acts`, `fidgets`, `gives`, `calls` and `shown` go entry by entry; any other field that is written here is the whole of it. A file with a `model` of its own has no `coats` but its own: a picture is laid out for one model. 8 files one on the other at most. |
+| `without` | list of text | allowed | What it takes nothing of from the one it is based on: a field (`"coats"`, `"head"`), or an entry of `plays`, `acts`, `fidgets`, `gives`, `calls` or `shown` (`"acts.graze"`, `"fidgets.blink"`). |
 | `replaces` | text | allowed | The creature of another pack this is the look of, in place of its own: `pack:name`. Without it, that of this pack with the file's name. |
 | `model` | text | allowed | Its model, a `.glb` file from the pack's folder: a block is one unit, its feet at the origin, its front towards −Z. It must have one, of its own or of the look it is based on. |
 | `plays` | map from [BodySlot](characters.md#bodyslot) to [MovementClip](#movementclip) | allowed | The clip of the model for each movement: `idle`, `walk`, `run`, `jump_start`, `fall`, `land`, `swim`, `tread`, `fly`... A movement left out plays the nearest that is there. |
 | `acts` | map from text to [ActClip](#actclip) | allowed | The clip of the model for each act of its deeds (`act` and `sleep`, in `creatures/`), by the act's name, 32 at most. It plays over and over while the creature rests; one left out shows nothing. |
+| `fidgets` | map from text to [Fidget](#fidget) | allowed | The small things it does by itself now and then, by names of your own, 16 at most: none of them is a deed, and no server knows of them. Each comes at times drawn for this one creature, so that no two of a group do it together. |
 | `head` | [TurningHead](#turninghead) | allowed | What of the model turns to who it looks at: nothing does without it. |
 | `gives` | map from [BodySlot](characters.md#bodyslot) to [MovementGives](#movementgives) | allowed | The sounds and the particles that go with each movement: `idle`, `walk`, `run`, `jump_start`, `fall`, `land`, `swim`... Its steps are not here: see `steps`. |
 | `calls` | map from text to list of [ClipSounds](#clipsounds) | allowed | What each of its calls sounds like, by the names of the `calls` of its file in `creatures/`; one left out is not heard. One whose `from` is left out comes from its head. `every_s` says nothing here: a call is made once. |
@@ -60,7 +65,7 @@ The clip of a movement.
 |---|---|---|---|
 | `clip` | text | refused | Its name in the model. |
 | `model` | text | allowed | The `.glb` that holds it, from the pack's folder, when it is not the look's own model: one with the same bones, by their names, that hang from each other the same way. Each turns and goes from its place at rest as it does there, whichever way its own axes point. 4 MiB and 512 nodes at most, and 8 such files for a look; the clips of a look move 32 nodes at most, and one of another file that would pass it is left out. |
-| `stride` | number | allowed | How far it goes in a cycle, in blocks, for a clip that goes with the steps. Without it, the clip goes with time. |
+| `stride` | number | allowed | How far it goes in a cycle, in blocks, at the size of its model, for a clip that goes with the steps: one drawn larger goes farther. Without it, the clip goes with time. |
 | `fade_ms` | whole number, 0 to 65535 | allowed | How long it takes to come in over the last clip; without it, the player's own setting. |
 
 ## ActClip
@@ -98,6 +103,18 @@ Particles that go with a movement or an emote.
 | `offset` | `(…)` of number, number, number | allowed | How far from it, in blocks along the bone's own sides: -8 to 8 each. |
 | `at_s` | number | allowed | How long after the movement or the emote starts, 0 to 600 seconds. |
 | `every_s` | number | allowed | Again and again as long as it goes on, 0.05 to 600 seconds apart; once when left out. |
+
+## Fidget
+
+A small thing that a creature does by itself now and then, once each time.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `clip` | text | refused | Its name in the model. It holds the bones it moves alone: what else the creature does goes on under it. |
+| `model` | text | allowed | The `.glb` that holds it when it is not the look's own model, as for a movement. |
+| `every_s` | [Between](creatures.md#between) | refused | How long it is between two, in seconds: a number, or the least and the most, 0.2 to 600. |
+| `moving` | `true` or `false` | allowed | `true`: it comes whatever the creature does, over its steps too, and what an act holds of the same bones hides it; else only while it stands still, does nothing and looks at no one, and one at a time. |
+| `fade_ms` | whole number, 0 to 65535 | `200` | How long it takes to come in and to go, within its clip, in milliseconds: 0 to 5000. |
 
 ## TurningHead
 

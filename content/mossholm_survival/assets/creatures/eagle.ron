@@ -4,8 +4,8 @@
     model: "assets/models/creatures/eagle.glb",
     plays: {
         idle: (clip: "idle"),
-        walk: (clip: "walk", stride: 0.51),
-        run: (clip: "run", stride: 0.7),
+        walk: (clip: "walk", stride: 0.56),
+        run: (clip: "run", stride: 0.73),
         fly: (clip: "fly"),
         glide: (clip: "glide"),
         // It beats its wings as it leaps and comes down.
@@ -24,6 +24,12 @@
         "claw": (clip: "claw", fade_ms: 90, moving: true, sounds: [(sound: "mossholm_survival:screams", from: "head")]),
         "preen": (clip: "preen"),
         "sleep": (clip: "sleep", fade_ms: 900),
+    },
+    // What it does by itself now and then, written with its model by `tools/creature_models/gallery.py`.
+    fidgets: {
+        "blink": (clip: "blink", every_s: (2, 7), moving: true, fade_ms: 0),
+        "look": (clip: "look", every_s: (8, 26)),
+        "preen": (clip: "preen", every_s: (14, 50), fade_ms: 250),
     },
     head: (bone: "head"),
     // One for each beat of its clip.

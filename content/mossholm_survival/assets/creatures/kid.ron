@@ -4,8 +4,8 @@
     based_on: "goat",
     model: "assets/models/creatures/kid.glb",
     plays: {
-        walk: (clip: "walk", stride: 0.86),
-        run: (clip: "run", stride: 1.41),
+        walk: (clip: "walk", stride: 0.55),
+        run: (clip: "run", stride: 1.34),
     },
     calls: {
         "here": [(sound: "mossholm_survival:kid_bleats", from: "head")],

@@ -4,8 +4,8 @@
     based_on: "marmot",
     model: "assets/models/creatures/marmot_pup.glb",
     plays: {
-        walk: (clip: "walk", stride: 0.27),
-        run: (clip: "run", stride: 0.4),
+        walk: (clip: "walk", stride: 0.24),
+        run: (clip: "run", stride: 0.72),
     },
     steps: (loud: 0.18, pitch: 1.8, each: 0.3),
     coats: [

@@ -4,8 +4,8 @@
     based_on: "hen",
     model: "assets/models/creatures/rooster.glb",
     plays: {
-        walk: (clip: "walk", stride: 0.53),
-        run: (clip: "run", stride: 0.67),
+        walk: (clip: "walk", stride: 0.4),
+        run: (clip: "run", stride: 0.84),
     },
     calls: {
         "crow": [(sound: "mossholm_survival:cockcrow", from: "head")],

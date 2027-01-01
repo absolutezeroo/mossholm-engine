@@ -4,8 +4,8 @@
     based_on: "roebuck",
     model: "assets/models/creatures/roe.glb",
     plays: {
-        walk: (clip: "walk", stride: 1.22),
-        run: (clip: "run", stride: 2.16),
+        walk: (clip: "walk", stride: 0.98),
+        run: (clip: "run", stride: 1.41),
     },
     steps: (loud: 0.6, pitch: 1.1, each: 1.1),
     coats: [

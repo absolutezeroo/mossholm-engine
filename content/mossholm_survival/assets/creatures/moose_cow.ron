@@ -4,8 +4,8 @@
     based_on: "moose",
     model: "assets/models/creatures/moose_cow.glb",
     plays: {
-        walk: (clip: "walk", stride: 1.87),
-        run: (clip: "run", stride: 3.08),
+        walk: (clip: "walk", stride: 2.03),
+        run: (clip: "run", stride: 2.71),
     },
     steps: (loud: 1.2, pitch: 0.75, each: 1.5),
     coats: [

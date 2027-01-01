@@ -49,6 +49,13 @@ impl Fades {
         }
     }
 
+    /// The same, `seconds` after it started.
+    pub fn since(anim: BodySlot, seconds: f32) -> Self {
+        let mut fades = Self::new(anim);
+        fades.top.time = seconds;
+        fades
+    }
+
     pub fn current(&self) -> BodySlot {
         self.top.anim
     }

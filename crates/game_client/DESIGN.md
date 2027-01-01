@@ -836,6 +836,14 @@ between; one that sets off is out of it within a quarter of a second, whatever t
 turns towards who it looks at, eased, within what the look allows. `Acts` says a player by a place: `Creatures::told`
 takes the nearest there is and follows that entity; none near it, it looks at nothing.
 
+**What it does by itself** (`character/animation/fidgets.rs`). The `fidgets` of its look, an ear that flicks or a look around, are each client's own: the
+server knows nothing of them. Each has a clock of its own (`Turn`): it waits for a time drawn between the two of `every_s`, plays its clip once, and waits again. The
+draws come from the creature's number on the wire, and its `idle` starts at a point that the golden ratio gives that number (`Fades::since`): no two of a herd
+are in step. They are laid over the movement and under the acts. One that is not `moving` comes only while it stands, is told to do nothing and looks at no
+one, one at a time; its clock stops meanwhile, so that none bursts out as it stops. What is cut short fades in `CUT` seconds.
+
+A gait goes on by what was travelled over the clip's `stride` and the size it is drawn at: a foot that is down stays where it is, on a large one as on a small one.
+
 **Coats and sizes** (`character/creatures/coats.rs`). The kit of a kind waits for the pictures of its coats too; one that never loads is told
 once and the model keeps its own. `LitMaterials::light_model_as` lights, for each material of the model, the coated one, made once for the
 kind, the coat and that material (`Coated`, forgotten with the kits). The size scales the model under the root, never the box.
