@@ -82,6 +82,10 @@ pub struct WorldgenFragment {
     /// What the pack does to the terrain's shape.
     #[serde(default)]
     pub shape: Vec<ShapeChange>,
+    /// What the pack does to it once the courses are found, by fields that may read them: added to what is
+    /// there. To undo one of another pack's, its field is written over.
+    #[serde(default)]
+    pub course_relief: Vec<ShapeChange>,
     /// Wider ranges for the shape's slots: a land higher or deeper than the game pack's.
     #[serde(default)]
     pub ranges: ShapeRanges,
@@ -301,6 +305,11 @@ pub fn merge_worldgen(
             ),
             ("fields", parsed.fields.len(), MAX_FIELD_NODES),
             ("shape", parsed.shape.len(), MAX_SHAPE_CHANGES),
+            (
+                "course_relief",
+                parsed.course_relief.len(),
+                MAX_SHAPE_CHANGES,
+            ),
             ("surface", parsed.surface.len(), MAX_SURFACE_RULES),
         ];
         let mut caps = caps.into_iter().chain(land::caps(&parsed));
@@ -466,6 +475,16 @@ pub fn merge_worldgen(
         }
         merged.fields.extend(parsed.fields);
         parsed.ranges.widen(&mut merged.shape);
+        for change in parsed.course_relief {
+            if merged.course_relief.contains(&change) {
+                problem(format!(
+                    "`course_relief` is changed twice by `{}`",
+                    change.by
+                ));
+            } else {
+                merged.course_relief.push(change);
+            }
+        }
         for change in parsed.shape {
             if changes.iter().any(|(_, known)| *known == change) {
                 problem(format!("the shape is changed twice by `{}`", change.by));

@@ -3,7 +3,7 @@
 
 use super::{Builder, GraphNode, MOUTH_FAR};
 use crate::ContentError;
-use crate::worldgen::fields::shape::ShapeSlot;
+use crate::worldgen::fields::shape::{ShapeChange, ShapeName, ShapeOperation, ShapeSlot};
 use crate::worldgen::fields::{
     CourseValue, FIELD_COORDINATE_LIMIT, FieldNode, MAX_FIELD_DEPTH, MAX_FIELD_NODES,
     MAX_FIELD_VALUE, MAX_SPLINE_POINTS,
@@ -34,6 +34,60 @@ impl<'a> Builder<'a> {
         }
         let of = of?;
         self.push(GraphNode::Clamp { of, low, high }, &at)
+    }
+
+    /// The slot `name`, worth the node `slot` so far, once what changes it beside the courses is applied, in
+    /// the order of the packs' changes of the shape and kept within the same `range`.
+    pub(super) fn changed(
+        &mut self,
+        name: ShapeName,
+        slot: usize,
+        range: (f32, f32),
+    ) -> Option<usize> {
+        let relief = self.fluid.relief;
+        let mut changes: Vec<(usize, &ShapeChange)> = relief.iter().enumerate().collect();
+        changes.retain(|(_, change)| change.slot == name);
+        changes.sort_by(|(_, a), (_, b)| a.cmp(b));
+        let (low, high) = range;
+        let mut so_far = slot;
+        // Each kind with the value that changes nothing: what a mask at 0 gives.
+        for (how, neutral) in [
+            (ShapeOperation::Scale, 1.0),
+            (ShapeOperation::Add, 0.0),
+            (ShapeOperation::Raise, low),
+            (ShapeOperation::Lower, high),
+        ] {
+            let mut values = vec![so_far];
+            for (i, change) in changes.iter().filter(|(_, change)| change.how == how) {
+                let at = |what: &str| format!("course_relief[{i}].{what}");
+                let by = self.named(&change.by, &at("by"), 0);
+                let value = match &change.mask {
+                    None => by?,
+                    Some(mask) => {
+                        let mask = self.named(mask, &at("mask"), 0);
+                        let from = self.push(GraphNode::Const(neutral), &at("by"))?;
+                        let (to, by) = (by?, mask?);
+                        self.push(GraphNode::Mix { from, to, by }, &at("by"))?
+                    }
+                };
+                values.push(value);
+            }
+            if values.len() == 1 {
+                continue;
+            }
+            let node = match how {
+                ShapeOperation::Scale => GraphNode::Product(values),
+                ShapeOperation::Add => GraphNode::Sum(values),
+                ShapeOperation::Raise => GraphNode::Max(values),
+                ShapeOperation::Lower => GraphNode::Min(values),
+            };
+            so_far = self.push(node, "course_relief")?;
+        }
+        if so_far == slot {
+            return Some(slot);
+        }
+        let of = so_far;
+        self.push(GraphNode::Clamp { of, low, high }, "course_relief")
     }
 
     /// The node of the field `name`, resolved once.
@@ -215,8 +269,11 @@ impl<'a> Builder<'a> {
                     return None;
                 };
                 // How deep a column lies depends on the height, which may read this field.
-                if biome.depth.is_some() {
-                    self.refuse(at.to_owned(), "a biome of the land, without `depth`");
+                if !biome.is_of_the_land() {
+                    self.refuse(
+                        at.to_owned(),
+                        "a biome of the land, without `depth` nor `place`",
+                    );
                     return None;
                 }
                 let Some([temperature, humidity, erosion]) = self.climate else {

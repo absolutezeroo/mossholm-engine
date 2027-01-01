@@ -8,6 +8,7 @@
 | CQ-12 | (a) in `AGENTS.md`. (b) and (c) in `ci.yml`, applied by the owner |
 | CQ-13 | Written: `quality/week.rs`, the depth of blocks, the three levels. Its tests wait for a run |
 | CQ-14 | In `cargo xtask all`. In the summary of each run of the CI |
+| CQ-15 | Written and kept by the owner on 2027-01-01, after two readings of the five (end of section 10) |
 | CQ-16 | `AGENTS.md` is 22,921 bytes, from 34,938; the details of the commands and of the build folders are in `docs/COMMANDS.md`, word for word. The stale sentences of F-12 are mended. The two tasks of `EVALS.md` were not played |
 | Others | Not begun |
 
@@ -422,6 +423,18 @@ Draft of `.claude/agents/maintainer.md`:
 
 **Is it worth it?** Run on five merged branches first, three with signals and two without. Kept if the owner finds half of its
 findings true and useful, and if it says nothing of the two others. Else removed.
+
+**The trial, 2027-01-01.** Two commits, as features land here in one commit. Each agent had the tree of that day, the patch and the report,
+and not this page. Every finding was then looked up in the code, nothing was run.
+
+| Commit | Report | Findings | True | Worth mending |
+|---|---|---|---|---|
+| `a974a6d9e`, creatures that bring others | 5 REVIEW | 5 | 5 | 4 |
+| `794e5a766`, statuses that end themselves | none | 1: the rule of the gauges is written twice, and the two differ | 1 | 1 |
+
+So it did not keep quiet of the change without a signal, and was right: the copy is written in other words, which the report cannot see. That it
+can say nothing was never seen, and five is the most it may give: if it starts to fill its list, it goes. One reading costs about 165,000
+tokens, so the owner kept it without the three others.
 
 ## 11. Debt
 

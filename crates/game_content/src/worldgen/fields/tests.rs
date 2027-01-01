@@ -316,3 +316,49 @@ fn the_fluid_is_refused_behind_itself() {
     let itself = r#"{"t:level": course(level)}"#;
     assert!(of(itself, "const(0)", "const(0)").contains("t:level"));
 }
+
+/// What changes the shape beside the courses: in the order of the packs' changes, within the same range,
+/// and the height the courses are found on is not touched.
+#[test]
+fn the_relief_beside_the_courses_is_a_slot_of_its_own() {
+    let relief: Vec<ShapeChange> = crate::parse_ron(
+        r#"[
+            (slot: height, how: lower, by: "t:ceiling"),
+            (slot: height, how: add, by: "t:bump", mask: Some("t:where")),
+        ]"#,
+    )
+    .unwrap();
+    let fields = r#"{
+        "t:ceiling": sum([const(60), course(distance)]),
+        "t:bump": const(5),
+        "t:where": noise(period: 64, octaves: 1),
+    }"#;
+    let of = |relief: &[ShapeChange]| {
+        let fluid = KnownCourses {
+            relief,
+            ..KnownCourses::default()
+        };
+        graph_by(fields, "const(70)", "const(0)", fluid)
+    };
+    let graph = of(&relief).unwrap();
+    let slots = graph.slots();
+    assert_eq!(graph.bounds(slots.height), Some((70.0, 70.0)));
+    // 70 and up to 5 more, then 60 at least and 572 at most.
+    assert_eq!(graph.bounds(slots.land_height), Some((60.0, 75.0)));
+    assert_eq!(
+        (graph.rank(slots.height), graph.rank(slots.land_height)),
+        (0, 2)
+    );
+    assert_eq!(slots.land_amplitude, slots.amplitude);
+    let none = of(&[]).unwrap().slots();
+    assert_eq!(none.land_height, none.height);
+    let unknown = [ShapeChange {
+        by: "t:none".into(),
+        ..relief[0].clone()
+    }];
+    let errors = of(&unknown).unwrap_err();
+    assert!(
+        errors.len() == 1 && errors[0].to_string().contains("course_relief[0].by"),
+        "{errors:?}"
+    );
+}

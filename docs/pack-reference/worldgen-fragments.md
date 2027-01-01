@@ -18,7 +18,8 @@ One `world/worldgen/<name>.ron` file of a pack. Every list may be left out.
 | `veins` | list of [VeinSettings](worldgen.md#veinsettings) | allowed | Kinds of veins added, after those already there; one with the salt of a kind already there replaces it, in its place. |
 | `disable` | list of text | allowed | Placements, scatters and veins removed, by salt; biomes, kinds and surface rules, by name. Everything of that name goes. |
 | `fields` | map from text to [FieldNode](worldgen.md#fieldnode) | allowed | Fields added (names in the pack's namespace); one with the name of a field of the game pack replaces it, everywhere it is read. |
-| `shape` | list of [ShapeChange](#shapechange) | allowed | What the pack does to the terrain's shape. |
+| `shape` | list of [ShapeChange](worldgen.md#shapechange) | allowed | What the pack does to the terrain's shape. |
+| `course_relief` | list of [ShapeChange](worldgen.md#shapechange) | allowed | What the pack does to it once the courses are found, by fields that may read them: added to what is there. To undo one of another pack's, its field is written over. |
 | `ranges` | [ShapeRanges](#shaperanges) | allowed | Wider ranges for the shape's slots: a land higher or deeper than the game pack's. |
 | `surface` | list of [SurfaceRule](worldgen.md#surfacerule) | allowed | Surface rules added; one with the name of a rule already there replaces it. |
 | `sea_level` | whole number | allowed | Values of the land written over, as in `worldgen.ron` but each a `Some(..)`: every column has them, so one pack at most writes each. |
@@ -31,40 +32,6 @@ One `world/worldgen/<name>.ron` file of a pack. Every list may be left out.
 | `without` | list of [LandPart](#landpart) | allowed | Parts of the land taken away. |
 | `courses` | [CourseChanges](#coursechanges) | allowed | What changes in the courses; in a world without, what packs write must be whole. |
 | `caves` | [CaveChanges](#cavechanges) | allowed | What changes in the caves; in a world without, at least a `band` and a term. |
-
-## ShapeChange
-
-One change a pack makes to the terrain's shape (a fragment's `shape`), by a field of its own
-or of a pack it knows. Every pack's changes to a slot are applied together: all `scale` first,
-then `add`, `raise` and `lower`, each kind in the fields' name order, so the packs' load order
-never changes a world.
-
-| Field | Value | Left out | What it does |
-|---|---|---|---|
-| `slot` | [ShapeName](#shapename) | refused | The part of the shape it changes. |
-| `how` | [ShapeOperation](#shapeoperation) | refused | What it does with the field: `add`, `scale`, `raise` or `lower`. |
-| `by` | text | refused | The field it is changed by. |
-| `mask` | text | allowed | The field saying where: nowhere at 0 or less, wholly at 1 or more, everywhere when left out. In between, a `raise` climbs from the slot's lowest value to `by` (a `lower` comes down from its highest), so it shows only once past the ground: a slope, never a step. |
-
-## ShapeName
-
-A slot of the shape a pack may change.
-
-| Written | What it is |
-|---|---|
-| `height` |  |
-| `amplitude` |  |
-
-## ShapeOperation
-
-What a change does to its slot.
-
-| Written | What it is |
-|---|---|
-| `scale` | Multiplied. |
-| `add` | Added, in blocks. |
-| `raise` | At least this. |
-| `lower` | At most this. |
 
 ## ShapeRanges
 
