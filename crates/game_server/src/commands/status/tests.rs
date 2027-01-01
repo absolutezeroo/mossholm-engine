@@ -8,14 +8,15 @@ use game_content::test_support::{
 use game_persistence::{IdentityKey, StoredGrants};
 use game_protocol::{CommandFailure, CommandOutcome, PlayerId};
 use game_sim::{GaugeNames, Gauges, TICK_HZ};
-use lightyear::prelude::Lifetime;
+use lightyear::prelude::{ControlledBy, Lifetime};
 
 use super::super::{Rights, ServerRights, plugin, run};
 use super::*;
 use crate::mechanisms::{FlowRules, TouchRules};
+use crate::session::{LinkIdentity, Sessions};
 
 /// The owner, with the shipped statuses.
-fn owner_app() -> (App, Entity, Entity) {
+pub(in crate::commands) fn owner_app() -> (App, Entity, Entity) {
     let loaded = shipped();
     let manifest = parse_manifest(GAME_MANIFEST).unwrap();
     let harms = HarmSource {

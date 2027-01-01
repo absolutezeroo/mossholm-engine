@@ -8,15 +8,16 @@ use bevy::log::warn;
 use bevy::prelude::*;
 use game_protocol::ReplyText;
 use game_script::ScriptStats;
-use lightyear::prelude::ControlledBy;
 
 use super::{CommandsTypedEvent, ModCommands, Modding, Unable};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
-use crate::commands::{AppCommandExt, BASIC, CommandCall, CommandRegistry, CommandResult, Handler};
+use crate::commands::{
+    AppCommandExt, BASIC, CommandCall, CommandRegistry, CommandResult, Handler, OwnPlayer,
+};
 use crate::rights::{Rights, ServerRights};
 use crate::roles::SCRIPTS;
 use crate::schedule::{ServerSet, Step};
-use crate::session::{LinkIdentity, SessionPlayer, Sessions};
+use crate::session::SessionPlayer;
 
 const ACTIONS: [&str; 4] = ["reload", "profile", "storage", "clear"];
 /// Their places among [`ACTIONS`].
@@ -86,19 +87,11 @@ fn register_mod_commands(
         let (to, typed_name) = (script.clone(), name.clone());
         let typed = move |In(call): In<CommandCall>,
                           server: Res<'_, ServerRights>,
-                          sessions: Res<'_, Sessions>,
-                          identities: Query<'_, '_, &LinkIdentity>,
-                          controlled: Query<'_, '_, &ControlledBy>,
+                          own: OwnPlayer<'_, '_>,
                           players: Query<'_, '_, &SessionPlayer>,
                           mut modding: Modding<'_>|
               -> CommandResult {
-            let player = call
-                .link()
-                .and_then(|link| {
-                    sessions.player_of_link(link, identities.get(link).ok(), |entity| {
-                        controlled.get(entity).ok().map(|by| by.owner)
-                    })
-                })
+            let player = (own.of(&call))
                 .and_then(|entity| players.get(entity).ok())
                 .ok_or_else(|| ReplyText::new("mossholm.scripts.no_player", &[]))?;
             let args = match call.args.first() {

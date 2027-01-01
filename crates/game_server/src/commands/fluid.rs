@@ -7,13 +7,11 @@ use bevy::prelude::*;
 use game_protocol::ReplyText;
 use game_sim::{Blocks, SimPos, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, fluid::FluidState};
-use lightyear::prelude::ControlledBy;
 
-use super::{AppCommandExt, CommandCall, CommandResult};
+use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::mechanisms::BlockUpdates;
 use crate::roles::FLUID;
-use crate::session::{LinkIdentity, Sessions};
 
 /// The widest cube `/drain` empties around the issuer's cell: 17 cells a side.
 const MAX_DRAIN_RADIUS: i32 = 8;
@@ -47,22 +45,16 @@ pub(super) fn register(app: &mut App) {
     );
 }
 
-/// The cell the feet of the issuer's own player are in ([`Sessions::player_of_link`]).
+/// The cell the feet of the issuer's own player are in, or `none`, the key that says there is no player.
 pub(super) fn feet(
     call: &CommandCall,
-    sessions: &Sessions,
-    links: &Query<'_, '_, &LinkIdentity>,
-    players: &Query<'_, '_, (&SimPos, &ControlledBy)>,
+    own: &OwnPlayer<'_, '_>,
+    players: &Query<'_, '_, &SimPos>,
     none: &str,
 ) -> Result<BlockPos, ReplyText> {
-    call.link()
-        .and_then(|link| {
-            sessions.player_of_link(link, links.get(link).ok(), |entity| {
-                players.get(entity).ok().map(|(_, owner)| owner.owner)
-            })
-        })
+    own.of(call)
         .and_then(|entity| players.get(entity).ok())
-        .map(|(pos, _)| pos.0.block())
+        .map(|pos| pos.0.block())
         .ok_or_else(|| ReplyText::new(none, &[]))
 }
 
@@ -90,9 +82,8 @@ fn source_named(blocks: &Blocks, name: &str) -> Option<BlockId> {
 
 fn pour(
     In(call): In<CommandCall>,
-    sessions: Res<'_, Sessions>,
-    links: Query<'_, '_, &LinkIdentity>,
-    players: Query<'_, '_, (&SimPos, &ControlledBy)>,
+    own: OwnPlayer<'_, '_>,
+    players: Query<'_, '_, &SimPos>,
     blocks: Res<'_, Blocks>,
     world: Res<'_, VoxelWorld>,
     mut updates: ResMut<'_, BlockUpdates>,
@@ -102,13 +93,7 @@ fn pour(
     };
     let source = source_named(&blocks, name)
         .ok_or_else(|| ReplyText::new("mossholm.fluid.unknown", &[name]))?;
-    let pos = feet(
-        &call,
-        &sessions,
-        &links,
-        &players,
-        "mossholm.fluid.no_player",
-    )?;
+    let pos = feet(&call, &own, &players, "mossholm.fluid.no_player")?;
     let fits = world
         .cell(pos)
         .is_some_and(|cell| pos.is_in_world() && blocks.fits_fluid(cell, source));
@@ -121,9 +106,8 @@ fn pour(
 
 fn drain(
     In(call): In<CommandCall>,
-    sessions: Res<'_, Sessions>,
-    links: Query<'_, '_, &LinkIdentity>,
-    players: Query<'_, '_, (&SimPos, &ControlledBy)>,
+    own: OwnPlayer<'_, '_>,
+    players: Query<'_, '_, &SimPos>,
     world: Res<'_, VoxelWorld>,
     mut updates: ResMut<'_, BlockUpdates>,
 ) -> CommandResult {
@@ -133,13 +117,7 @@ fn drain(
             .clamp(0, MAX_DRAIN_RADIUS),
         _ => 0,
     };
-    let feet = feet(
-        &call,
-        &sessions,
-        &links,
-        &players,
-        "mossholm.fluid.no_player",
-    )?;
+    let feet = feet(&call, &own, &players, "mossholm.fluid.no_player")?;
     let around = || -radius..=radius;
     let cells: Vec<BlockPos> = around()
         .flat_map(|dy| {

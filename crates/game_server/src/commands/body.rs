@@ -8,12 +8,11 @@
 use bevy::prelude::*;
 use game_protocol::ReplyText;
 use game_sim::{Blocks, Bodies, BodyState, SimPos, VoxelWorld};
-use lightyear::prelude::ControlledBy;
 
-use super::{AppCommandExt, CommandCall, CommandResult};
+use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::roles::BODY;
-use crate::session::{LinkIdentity, Placing, Sessions, posture_at};
+use crate::session::{Placing, posture_at};
 
 pub(super) fn register(app: &mut App) {
     app.add_command(
@@ -28,19 +27,13 @@ pub(super) fn register(app: &mut App) {
 }
 
 /// The issuer's own player, its feet, its body, and whether it is still being placed.
-type Held<'a> = (
-    &'a SimPos,
-    &'a mut BodyState,
-    &'a ControlledBy,
-    Has<Placing>,
-);
+type Held<'a> = (&'a SimPos, &'a mut BodyState, Has<Placing>);
 
 /// Commands run after the tick is simulated, so the change is one of the state its owner predicts
 /// from: one correction, as for the abilities.
 fn body(
     In(call): In<CommandCall>,
-    sessions: Res<'_, Sessions>,
-    links: Query<'_, '_, &LinkIdentity>,
+    own: OwnPlayer<'_, '_>,
     mut players: Query<'_, '_, Held<'_>>,
     (world, blocks, bodies): (Res<'_, VoxelWorld>, Res<'_, Blocks>, Res<'_, Bodies>),
 ) -> CommandResult {
@@ -57,13 +50,8 @@ fn body(
         ),
     };
     let no_player = || ReplyText::new("mossholm.body.no_player", &[]);
-    let link = call.link().ok_or_else(no_player)?;
-    let entity = sessions
-        .player_of_link(link, links.get(link).ok(), |entity| {
-            players.get(entity).ok().map(|(_, _, owner, _)| owner.owner)
-        })
-        .ok_or_else(no_player)?;
-    let (pos, mut held, _, placing) = players.get_mut(entity).map_err(|_| no_player())?;
+    let entity = own.of(&call).ok_or_else(no_player)?;
+    let (pos, mut held, placing) = players.get_mut(entity).map_err(|_| no_player())?;
     if held.body == next {
         return Ok(reply);
     }

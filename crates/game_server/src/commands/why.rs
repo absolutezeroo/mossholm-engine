@@ -16,15 +16,14 @@ use game_sim::{
     ray_cell,
 };
 use game_voxel::{BlockPos, SUB_BLOCK_UNITS, raycast::raycast_cells};
-use lightyear::prelude::ControlledBy;
 
-use super::{AppCommandExt, CommandCall, CommandResult};
+use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::creatures::{Above, Creatures, Kinds, Land};
 use crate::explain::Explains;
 use crate::mechanisms::trace::{MechanismTrace, Watcher};
 use crate::roles::TRACE;
-use crate::session::{LinkIdentity, SessionPlayer, Sessions};
+use crate::session::SessionPlayer;
 
 /// The farthest a block may be, on each axis: past any world.
 const FARTHEST: i64 = 1 << 26;
@@ -60,7 +59,6 @@ fn stop_watching(
 /// A player who asks: where its eyes are and look, and who it is.
 type Asking = (
     &'static SimPos,
-    &'static ControlledBy,
     &'static SessionPlayer,
     Option<&'static BodyState>,
     Option<&'static PlayerInput>,
@@ -107,8 +105,7 @@ fn reply(text: &str) -> CommandResult {
 
 fn why(
     In(call): In<CommandCall>,
-    sessions: Res<'_, Sessions>,
-    links: Query<'_, '_, &LinkIdentity>,
+    own: OwnPlayer<'_, '_>,
     players: Query<'_, '_, Asking>,
     (bodies, modes): (Option<Res<'_, Bodies>>, PlayModes<'_>),
     explains: Explains<'_>,
@@ -116,12 +113,7 @@ fn why(
     mut trace: ResMut<'_, MechanismTrace>,
 ) -> CommandResult {
     let refused = |key: &str| ReplyText::new(key, &[]);
-    let player = call.link().and_then(|link| {
-        let player = sessions.player_of_link(link, links.get(link).ok(), |entity| {
-            players.get(entity).ok().map(|(_, owner, ..)| owner.owner)
-        });
-        players.get(player?).ok()
-    });
+    let player = own.of(&call).and_then(|player| players.get(player).ok());
     let axes: Vec<i32> = (call.args.iter())
         .filter_map(|arg| match arg {
             ArgValue::Integer(axis) => i32::try_from(*axis).ok(),
@@ -131,7 +123,7 @@ fn why(
     let pos = match *axes.as_slice() {
         [x, y, z] => BlockPos::new(x, y, z),
         [] => {
-            let (at, _, _, body, input, mode, statuses) =
+            let (at, _, body, input, mode, statuses) =
                 player.ok_or_else(|| refused("mossholm.why.no_player"))?;
             let bodies = bodies
                 .as_deref()
@@ -158,7 +150,7 @@ fn why(
     };
     let who = match (call.link(), player) {
         (None, _) => Watcher::Console,
-        (Some(_), Some((_, _, session, ..))) => Watcher::Player(session.player),
+        (Some(_), Some((_, session, ..))) => Watcher::Player(session.player),
         (Some(_), None) => return Err(refused("mossholm.why.no_player")),
     };
     if !trace.watch(who, pos, explains.tick.0) {

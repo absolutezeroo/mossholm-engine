@@ -10,14 +10,12 @@ use game_content::creatures::POPULATION_MOST_RANGE;
 use game_protocol::ReplyText;
 use game_sim::{Blocks, Bodies, SimPos, VoxelWorld};
 use game_voxel::BlockPos;
-use lightyear::prelude::ControlledBy;
 
 use super::fluid::feet;
-use super::{AppCommandExt, CommandCall, CommandResult};
+use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::creatures::{CreatureLimits, Creatures, Kinds, Land, NotMade, Spawns, floor_near};
 use crate::roles::CREATURE;
-use crate::session::{LinkIdentity, Sessions};
 use crate::world::ChunkGenerator;
 
 /// The most one command asks for.
@@ -87,8 +85,8 @@ pub(super) fn register(app: &mut App) {
 
 fn creature_region(
     In(call): In<CommandCall>,
-    (sessions, links): (Res<'_, Sessions>, Query<'_, '_, &LinkIdentity>),
-    players: Query<'_, '_, (&SimPos, &ControlledBy)>,
+    own: OwnPlayer<'_, '_>,
+    players: Query<'_, '_, &SimPos>,
     (kinds, spawns): (Res<'_, Kinds>, Option<Res<'_, Spawns>>),
     generator: Option<Res<'_, ChunkGenerator>>,
     mut creatures: ResMut<'_, Creatures>,
@@ -104,7 +102,7 @@ fn creature_region(
         _ => None,
     };
     let none = "mossholm.creature.no_player";
-    let at = feet(&call, &sessions, &links, &players, none)?;
+    let at = feet(&call, &own, &players, none)?;
     let biomes = (generator.as_ref()).map_or_else(Default::default, |land| land.biomes_at(at));
     let name = kinds.get(id).map_or(word, |kind| kind.name.as_str());
     let stock = (spawns.as_ref())
@@ -118,8 +116,8 @@ fn creature_region(
 
 fn creature_remove(
     In(call): In<CommandCall>,
-    (sessions, links): (Res<'_, Sessions>, Query<'_, '_, &LinkIdentity>),
-    players: Query<'_, '_, (&SimPos, &ControlledBy)>,
+    own: OwnPlayer<'_, '_>,
+    players: Query<'_, '_, &SimPos>,
     kinds: Res<'_, Kinds>,
     mut creatures: ResMut<'_, Creatures>,
 ) -> CommandResult {
@@ -136,7 +134,7 @@ fn creature_remove(
         }
     }
     let none = "mossholm.creature.no_player";
-    let at = feet(&call, &sessions, &links, &players, none)?;
+    let at = feet(&call, &own, &players, none)?;
     match creatures.remove_around(at, within, only) {
         0 => Err(ReplyText::new("mossholm.creature.none_near", &[])),
         gone => Ok(ReplyText::new(
@@ -160,8 +158,8 @@ fn spread(at: BlockPos, which: i32) -> BlockPos {
 
 fn creature(
     In(call): In<CommandCall>,
-    (sessions, links): (Res<'_, Sessions>, Query<'_, '_, &LinkIdentity>),
-    players: Query<'_, '_, (&SimPos, &ControlledBy)>,
+    own: OwnPlayer<'_, '_>,
+    players: Query<'_, '_, &SimPos>,
     (world, blocks, bodies): (
         Option<Res<'_, VoxelWorld>>,
         Option<Res<'_, Blocks>>,
@@ -192,7 +190,7 @@ fn creature(
         Some(at) => at,
         None => {
             let none = "mossholm.creature.no_player";
-            feet(&call, &sessions, &links, &players, none)?
+            feet(&call, &own, &players, none)?
         }
     };
     let no_room = || ReplyText::new("mossholm.creature.no_room", &[]);
@@ -240,6 +238,7 @@ mod tests {
     use super::super::{ServerRights, plugin};
     use super::*;
     use crate::creatures::tests::{field, shipped};
+    use crate::session::Sessions;
 
     #[test]
     fn they_are_put_where_there_is_room_by_who_may() {

@@ -5,13 +5,11 @@
 
 use bevy::prelude::*;
 use game_protocol::ReplyText;
-use lightyear::prelude::ControlledBy;
 
-use super::{AppCommandExt, CommandCall, CommandResult};
+use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::gauges::{BodyRules, Dead, GaugeRules, PlayerGauges};
 use crate::roles::GAUGE;
-use crate::session::{LinkIdentity, Sessions};
 use crate::world::WorldClock;
 
 /// The most one asks for: the furthest a gauge's bound may be.
@@ -34,9 +32,8 @@ pub(super) fn register(app: &mut App) {
 
 fn harm(
     In(call): In<CommandCall>,
-    sessions: Res<'_, Sessions>,
-    links: Query<'_, '_, &LinkIdentity>,
-    mut players: Query<'_, '_, (&ControlledBy, &mut PlayerGauges, Has<Dead>)>,
+    own: OwnPlayer<'_, '_>,
+    mut players: Query<'_, '_, (&mut PlayerGauges, Has<Dead>)>,
     (rules, bodies): (Option<Res<'_, GaugeRules>>, Option<Res<'_, BodyRules>>),
     clock: Res<'_, WorldClock>,
 ) -> CommandResult {
@@ -47,13 +44,8 @@ fn harm(
     let (rules, bodies) = rules.zip(bodies).ok_or_else(unknown)?;
     let kind = bodies.touch.named(name).ok_or_else(unknown)?;
     let no_player = || ReplyText::new("mossholm.gauge.no_player", &[]);
-    let link = call.link().ok_or_else(no_player)?;
-    let entity = sessions
-        .player_of_link(link, links.get(link).ok(), |entity| {
-            players.get(entity).ok().map(|(owner, ..)| owner.owner)
-        })
-        .ok_or_else(no_player)?;
-    let (_, mut gauges, dead) = players.get_mut(entity).map_err(|_| no_player())?;
+    let entity = own.of(&call).ok_or_else(no_player)?;
+    let (mut gauges, dead) = players.get_mut(entity).map_err(|_| no_player())?;
     let asked = match call.args.get(1) {
         Some(&ArgValue::Integer(asked)) => asked,
         _ => 1,

@@ -3078,12 +3078,12 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `command::parse`
 - **`commands`** `crates/game_server/src/commands.rs`: Commands, the server's side (ADR 0031): who may run what, and running it.
   - uses: `game_protocol::command`, `game_protocol::player`, `game_protocol::world`, `game_sim`, `game_net::protocol`, `cheats`, `command`, `command::parse`, `command::spec`, `commands::apart`, `commands::body`, `commands::builtin`, `commands::console`, `commands::creature`, `commands::danger`, `commands::fluid`, `commands::gauge`, `commands::give`, `commands::harm`, `commands::improve`, `commands::mode`, `commands::names`, `commands::noclip`, `commands::particle`, `commands::permissions`, `commands::pvp`, `commands::repair`, `commands::sound`, `commands::status`, `commands::time`, `commands::vitals`, `commands::weather`, `commands::why`, `joining::abilities`, `rights`, `schedule`, `session::identity`, `session::placement`, `session::sessions`
-  - used by: `(crate root)`, `commands::apart`, `commands::body`, `commands::builtin`, `commands::console`, `commands::creature`, `commands::danger`, `commands::fluid`, `commands::gauge`, `commands::give`, `commands::harm`, `commands::improve` and 15 more
+  - used by: `(crate root)`, `commands::apart`, `commands::body`, `commands::builtin`, `commands::console`, `commands::creature`, `commands::danger`, `commands::fluid`, `commands::gauge`, `commands::give`, `commands::harm`, `commands::improve` and 16 more
 - **`commands::apart`** `crates/game_server/src/commands/apart.rs`: `/apart slot` (capability `mossholm.basic`): why the stack in the issuer's own hand and another it carries do not become one: two items, stacks inside, wear, what they carry, or one that is full.
-  - uses: `game_protocol::command`, `game_protocol::ui`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `inventory`, `inventory::requests`, `session::identity`, `session::sessions`
+  - uses: `game_protocol::command`, `game_protocol::ui`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `commands::own`, `inventory`, `inventory::requests`
   - used by: `commands`
 - **`commands::body`** `crates/game_server/src/commands/body.rs`: `/body name` (capability `mossholm.body`, a cheat; ADR 0055): the issuer's player takes another of the packs' bodies, or the players' own again without a name.
-  - uses: `game_protocol::command`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `roles::capability`, `session::identity`, `session::placement`, `session::sessions`
+  - uses: `game_protocol::command`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `commands::own`, `roles::capability`, `session::placement`
   - used by: `commands`
 - **`commands::builtin`** `crates/game_server/src/commands/builtin.rs`: The built-in commands everyone may run (capability `mossholm.basic`): `/help command` and `/whoami`.
   - uses: `game_protocol::command`, `command::parse`, `command::spec`, `commands`, `session::sessions`
@@ -3092,40 +3092,43 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_content::lang`, `game_protocol::command`, `game_protocol::command::text`, `game_persistence::player`, `commands`
   - used by: `commands`, `game_server (bin)`
 - **`commands::creature`** `crates/game_server/src/commands/creature.rs`: `/creature <kind> count x y z` (capability `mossholm.creature`, a cheat; ADR 0096): puts creatures in the world, on the ground around the issuer or around a place.
-  - uses: `game_voxel::spatial::coords`, `game_content::creatures::spawns`, `game_protocol::command`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `commands::fluid`, `creatures`, `creatures::kinds`, `creatures::spawns`, `roles::capability`, `session::identity`, `session::sessions`, `world::generation::generator`
+  - uses: `game_voxel::spatial::coords`, `game_content::creatures::spawns`, `game_protocol::command`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `commands::fluid`, `commands::own`, `creatures`, `creatures::kinds`, `creatures::spawns`, `roles::capability`, `world::generation::generator`
   - used by: `commands`
 - **`commands::danger`** `crates/game_server/src/commands/danger.rs`: `/danger name` (capability `mossholm.danger`; ADR 0108): says how dangerous this world is and how it may be, or has it be so from then on, by the name of a file of `rules/dangers/` of its packs.
   - uses: `game_content::dangers`, `game_protocol::command`, `command::parse`, `command::spec`, `commands`, `danger`, `roles::capability`, `world::save`
   - used by: `commands`
 - **`commands::fluid`** `crates/game_server/src/commands/fluid.rs`: `/pour <fluid>` and `/drain radius` (capability `mossholm.fluid`, a cheat; ADR 0047): a source of a fluid where the issuer stands, and the fluid around them removed.
-  - uses: `game_voxel::block_id`, `game_voxel::fluid`, `game_voxel::spatial::coords`, `game_protocol::command`, `game_sim::physics::movement`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `mechanisms::updates`, `roles::capability`, `session::identity`, `session::sessions`
+  - uses: `game_voxel::block_id`, `game_voxel::fluid`, `game_voxel::spatial::coords`, `game_protocol::command`, `game_sim::physics::movement`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `commands::own`, `mechanisms::updates`, `roles::capability`
   - used by: `commands`, `commands::creature`, `commands::particle`
 - **`commands::gauge`** `crates/game_server/src/commands/gauge.rs`: `/gauge <name> value` (capability `mossholm.gauge`, a cheat; ADR 0086): what the issuer's own player has of a gauge, or sets it.
-  - uses: `game_content::gauges`, `game_protocol::command`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `gauges`, `gauges::death`, `gauges::explain`, `roles::capability`, `session::identity`, `session::sessions`, `world::clock`
+  - uses: `game_content::gauges`, `game_protocol::command`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `commands::own`, `gauges`, `gauges::death`, `gauges::explain`, `roles::capability`, `world::clock`
   - used by: `commands`
 - **`commands::give`** `crates/game_server/src/commands/give.rs`: `/give <item> count` (capability `mossholm.give`, a cheat): puts items in the issuer's own inventory, through the item system.
-  - uses: `game_voxel::item`, `game_content::items`, `game_protocol::command`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `inventory::system`, `roles::capability`, `session::identity`, `session::sessions`
+  - uses: `game_voxel::item`, `game_content::items`, `game_protocol::command`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `commands::own`, `inventory::system`, `roles::capability`
   - used by: `commands`
 - **`commands::harm`** `crates/game_server/src/commands/harm.rs`: `/harm <name> amount` (capability `mossholm.gauge`, a cheat; ADR 0086): harms the issuer's own player, 1 without an amount.
-  - uses: `game_content::gauges`, `game_protocol::command`, `command::parse`, `command::spec`, `commands`, `gauges`, `gauges::death`, `gauges::harm`, `roles::capability`, `session::identity`, `session::sessions`, `world::clock`
+  - uses: `game_content::gauges`, `game_protocol::command`, `command::parse`, `command::spec`, `commands`, `commands::own`, `gauges`, `gauges::death`, `gauges::harm`, `roles::capability`, `world::clock`
   - used by: `commands`
 - **`commands::improve`** `crates/game_server/src/commands/improve.rs`: `/improve <name> level` (capability `mossholm.improve`, a cheat): puts an improvement (ADR 0107) on the item in the issuer's own hand, through the item system: one level more than it has, or the level asked, 0 taking it away.
-  - uses: `game_content::improvements`, `game_protocol::command`, `command::parse`, `command::spec`, `commands`, `inventory::requests`, `inventory::system`, `roles::capability`, `session::identity`, `session::sessions`
+  - uses: `game_content::improvements`, `game_protocol::command`, `command::parse`, `command::spec`, `commands`, `commands::own`, `inventory::requests`, `inventory::system`, `roles::capability`
   - used by: `commands`
 - **`commands::limiter`** `crates/game_server/src/commands/limiter.rs`: The command rate limit: a token bucket per link, refilled in server ticks (never the wall clock), and the limits from `server.ron` (INV-22).
   - uses: `game_protocol::command`, `game_sim`
   - used by: `config::settings`, `config::settings::limits`, `intents`
 - **`commands::mode`** `crates/game_server/src/commands/mode.rs`: `/mode name player` (capability `mossholm.mode`, a cheat; ADR 0099): the mode the issuer's player is in and those there are, or another one for it, or for the online player of that number, who must rank strictly below.
-  - uses: `game_protocol::command`, `game_protocol::player`, `command::parse`, `command::spec`, `commands`, `commands::permissions`, `mode_switch`, `roles::capability`, `roles::rules`, `session::identity`, `session::sessions`
+  - uses: `game_protocol::command`, `game_protocol::player`, `command::parse`, `command::spec`, `commands`, `commands::own`, `commands::permissions`, `mode_switch`, `roles::capability`, `roles::rules`, `session::sessions`
   - used by: `commands`
 - **`commands::names`** `crates/game_server/src/commands/names.rs`: The commands a player may run, sent to its client for completion (ADR 0031 "completion, first phase": names only, the ADR's `CapabilitiesChanged`).
   - uses: `game_protocol::command`, `game_protocol::world`, `game_net::protocol`, `command::spec`, `commands`, `streaming::stream`
   - used by: `commands`
 - **`commands::noclip`** `crates/game_server/src/commands/noclip.rs`: `/noclip on|off` (capability `mossholm.noclip`, a cheat; ADR 0031): turns the issuer's own noclip on or off.
-  - uses: `game_protocol::command`, `game_protocol::input`, `game_sim::physics::movement`, `command::parse`, `command::spec`, `commands`, `roles::capability`, `session::identity`, `session::sessions`
+  - uses: `game_protocol::command`, `game_protocol::input`, `game_sim::physics::movement`, `command::parse`, `command::spec`, `commands`, `commands::own`, `roles::capability`
   - used by: `commands`
+- **`commands::own`** `crates/game_server/src/commands/own.rs`: Whose player a command acts on: the one of the link that typed it, and no other.
+  - uses: `commands`, `session::identity`, `session::sessions`
+  - used by: `commands::apart`, `commands::body`, `commands::creature`, `commands::fluid`, `commands::gauge`, `commands::give`, `commands::harm`, `commands::improve`, `commands::mode`, `commands::noclip`, `commands::particle`, `commands::repair` and 5 more
 - **`commands::particle`** `crates/game_server/src/commands/particle.rs`: `/particle <effect> x y z` (capability `mossholm.particles`; ADR 0083): those near see an effect of particles start, over the issuer or in the block asked for.
-  - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_protocol::command`, `game_protocol::names`, `game_protocol::world`, `game_sim::physics::movement`, `command::parse`, `command::spec`, `commands`, `commands::fluid`, `effects`, `roles::capability`, `session::identity`, `session::sessions`
+  - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_protocol::command`, `game_protocol::names`, `game_protocol::world`, `game_sim::physics::movement`, `command::parse`, `command::spec`, `commands`, `commands::fluid`, `commands::own`, `effects`, `roles::capability`
   - used by: `commands`, `commands::sound`
 - **`commands::permissions`** `crates/game_server/src/commands/permissions.rs`: `/role`, `/grant` and `/revoke` (ADR 0031): a player's role and its single grants, on an **online** player named by its number (`/whoami` shows it).
   - uses: `game_protocol::command`, `game_protocol::player`, `game_persistence::permission`, `game_persistence::player`, `command::parse`, `command::spec`, `commands`, `roles::role`, `roles::rules`, `session::identity`, `session::sessions`, `world::save`
@@ -3134,25 +3137,25 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_protocol::command`, `between_players`, `command::parse`, `command::spec`, `commands`, `roles::capability`, `world::save`
   - used by: `commands`
 - **`commands::repair`** `crates/game_server/src/commands/repair.rs`: `/repair percent` (capability `mossholm.repair`, a cheat): gives its uses back to the item in the issuer's own hand, through the item system: all of them, or that many in a hundred.
-  - uses: `game_protocol::command`, `command::parse`, `command::spec`, `commands`, `inventory::requests`, `inventory::system`, `roles::capability`, `session::identity`, `session::sessions`
+  - uses: `game_protocol::command`, `command::parse`, `command::spec`, `commands`, `commands::own`, `inventory::requests`, `inventory::system`, `roles::capability`
   - used by: `commands`
 - **`commands::sound`** `crates/game_server/src/commands/sound.rs`: `/sound <sound> x y z` (capability `mossholm.sounds`; ADR 0084): those near hear a sound, from over the issuer or from the block asked for.
-  - uses: `game_protocol::command`, `game_protocol::names`, `game_protocol::world`, `game_sim::physics::movement`, `command::parse`, `command::spec`, `commands`, `commands::particle`, `effects`, `roles::capability`, `session::identity`, `session::sessions`
+  - uses: `game_protocol::command`, `game_protocol::names`, `game_protocol::world`, `game_sim::physics::movement`, `command::parse`, `command::spec`, `commands`, `commands::own`, `commands::particle`, `effects`, `roles::capability`
   - used by: `commands`
 - **`commands::status`** `crates/game_server/src/commands/status.rs`: `/status <name> seconds` (capability `mossholm.gauge`, a cheat; ADR 0086): gives the issuer's own player a status, for as long as its file says without a time; 0 takes it off.
-  - uses: `game_content::statuses`, `game_protocol::command`, `game_sim`, `game_sim::physics::statuses`, `command::parse`, `command::spec`, `commands`, `gauges`, `gauges::death`, `gauges::harm`, `gauges::status`, `roles::capability`, `session::identity`, `session::sessions`, `world::clock`
+  - uses: `game_content::statuses`, `game_protocol::command`, `game_sim`, `game_sim::physics::statuses`, `command::parse`, `command::spec`, `commands`, `commands::own`, `gauges`, `gauges::death`, `gauges::harm`, `gauges::status`, `roles::capability`, `world::clock`
   - used by: `commands`
 - **`commands::time`** `crates/game_server/src/commands/time.rs`: `/time` (capability `mossholm.time`, a cheat; ADR 0080): says the hour and the day, or moves them.
   - uses: `game_protocol::command`, `game_sim::day`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `roles::capability`, `skies::day`, `world::clock`, `world::save`
   - used by: `commands`
 - **`commands::vitals`** `crates/game_server/src/commands/vitals.rs`: `/vitals gauge` (capability `mossholm.trace`): what the issuer's own gauges do and why (`crate::gauges::Explains`): how fast each goes, what it does that they ask about, its statuses, what it resists, and what last struck it.
-  - uses: `game_protocol::command`, `game_sim`, `game_sim::physics::statuses`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `commands::why`, `gauges`, `gauges::death`, `gauges::explain`, `gauges::harm`, `gauges::status`, `roles::capability`, `session::identity`, `session::sessions`, `world::clock`
+  - uses: `game_protocol::command`, `game_sim`, `game_sim::physics::statuses`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `commands::own`, `commands::why`, `gauges`, `gauges::death`, `gauges::explain`, `gauges::harm`, `gauges::status`, `roles::capability`, `world::clock`
   - used by: `commands`
 - **`commands::weather`** `crates/game_server/src/commands/weather.rs`: `/weather` (capability `mossholm.weather`, a cheat; ADR 0081): says what weather it is, or chooses it.
   - uses: `game_content::skies::rules`, `game_protocol::command`, `game_sim`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `roles::capability`, `skies::weather`, `world::clock`, `world::save`
   - used by: `commands`
 - **`commands::why`** `crates/game_server/src/commands/why.rs`: `/why x y z` (capability `mossholm.trace`): why the block aimed at, or the one there, did what it did: what it hears and waits for, its last decisions and what they follow from (`crate::explain`).
-  - uses: `game_voxel::raycast`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_protocol::command`, `game_protocol::input`, `game_sim::edit::resolve`, `game_sim::modes`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::statuses`, `command::parse`, `command::spec`, `commands`, `creatures`, `creatures::kinds`, `creatures::over`, `explain`, `mechanisms::trace`, `roles::capability`, `session::identity`, `session::sessions`
+  - uses: `game_voxel::raycast`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_protocol::command`, `game_protocol::input`, `game_sim::edit::resolve`, `game_sim::modes`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::statuses`, `command::parse`, `command::spec`, `commands`, `commands::own`, `creatures`, `creatures::kinds`, `creatures::over`, `explain`, `mechanisms::trace`, `roles::capability`, `session::sessions`
   - used by: `commands`, `commands::vitals`
 - **`config`** `crates/game_server/src/config.rs`: Server configuration (ADR 0020, INV-22): `server.ron` < allowlisted `VOXEL_*` variables, merged with the shared helpers of `game_content::config`, validated once (every error at once), then the X1 exposure barrier (INV-20) on the merged bind address, so no source can skip it.
   - uses: `exposure`
@@ -3965,7 +3968,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_protocol::command`, `game_protocol::world`, `game_net::protocol`, `rights`, `roles::capability`, `streaming::stream`
   - used by: `scripts`, `scripts::loading`, `scripts::log`, `scripts::reload`, `scripts::run`
 - **`scripts::typed`** `crates/game_server/src/scripts/typed.rs`: `/scripts reload|profile|storage|clear` (capability `mossholm.scripts`; ADR 0050): the packs' scripts read again without a restart, what they cost since last asked, what their packs keep and forgetting it, each one's in the server's log.
-  - uses: `game_protocol::command`, `game_script::bindings`, `game_script::host`, `command::parse`, `command::spec`, `commands`, `joining::abilities`, `rights`, `roles::capability`, `schedule`, `scripts`, `scripts::reload`, `session::identity`, `session::sessions`
+  - uses: `game_protocol::command`, `game_script::bindings`, `game_script::host`, `command::parse`, `command::spec`, `commands`, `commands::own`, `joining::abilities`, `rights`, `roles::capability`, `schedule`, `scripts`, `scripts::reload`, `session::sessions`
   - used by: `scripts`
 - **`scripts::world`** `crates/game_server/src/scripts/world.rs`: The world as a script reads it: lent to the runtime for the length of a tick's calls, as it asks to own what it is given.
   - uses: `game_voxel::block_id`, `game_voxel::cell`, `game_voxel::item`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::spatial::coords`, `game_content::blocks::components`, `game_content::gauges`, `game_content::items::held`, `game_content::modes`, `game_content::recipes`, `game_protocol::creatures`, `game_protocol::player`, `game_script::bindings`, `game_script::block_box`, `game_script::script`, `game_sim`, `game_sim::gauges`, `game_sim::physics::statuses`, `game_sim::world`, `creatures`, `creatures::kinds`, `creatures::scripted`, `gauges`, `inventory`, `inventory::containers`, `inventory::data`, `inventory::improved`, `inventory::lying::scripted`, `inventory::moves`, `inventory::system`, `inventory::worn`, `mechanisms::around`, `mechanisms::matches`, `mechanisms::networks`, `mechanisms::reservoirs`, `mechanisms::rules`, `screens::lists`, `scripts::block_data`, `scripts::commands`, `scripts::containers`, `scripts::creatures`, `scripts::known`, `scripts::known::tables`, `scripts::run`, `scripts::screens`, `scripts::sky`, `world`, `world::block_data`, `world::block_fluid`, `world::generation::generator`
@@ -3981,7 +3984,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `consuming`, `drawing`, `edit::stock`, `flights::shoot`, `inventory`, `item_use`, `joining::join::steps`, `joining::saves`
 - **`session::identity`** `crates/game_server/src/session/identity.rs`: Who a connected link is (step S4c-4 of `reports/Player persistence S4c.md`, ADR 0018 amendment "host link", INV-28): an `IdentityKey` resolved from the link alone, never from a game message.
   - uses: `game_protocol::lan`, `game_persistence::player`
-  - used by: `commands`, `commands::apart`, `commands::body`, `commands::creature`, `commands::fluid`, `commands::gauge`, `commands::give`, `commands::harm`, `commands::improve`, `commands::mode`, `commands::noclip`, `commands::particle` and 13 more
+  - used by: `commands`, `commands::own`, `commands::permissions`, `edit::systems`, `intents`, `joining::pre_game`, `metrics::tick`, `session::sessions`, `game::integrated::thread`
 - **`session::ids`** `crates/game_server/src/session/ids.rs`: The `PlayerId` allocator (step S4c-5a of `reports/Player persistence S4c.md`, decision 2): the tick gives each new player the next id, written with its rows in the tick's batch.
   - uses: `game_protocol::player`
   - used by: `joining::join`, `opening::database`, `session::sessions`
@@ -3996,7 +3999,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `skies::told`
 - **`session::sessions`** `crates/game_server/src/session/sessions.rs`: Who plays this run (`Sessions`), what says whose a player is (`SessionPlayer`), and why a login gets no player (`JoinRefusal`).
   - uses: `game_protocol::player`, `game_protocol::pre_game`, `game_persistence::player`, `game_sim`, `session::identity`, `session::ids`, `session::limits`, `ticks`
-  - used by: `cheats`, `commands`, `commands::apart`, `commands::body`, `commands::builtin`, `commands::creature`, `commands::fluid`, `commands::gauge`, `commands::give`, `commands::harm`, `commands::improve`, `commands::mode` and 48 more
+  - used by: `cheats`, `commands`, `commands::builtin`, `commands::mode`, `commands::own`, `commands::permissions`, `commands::why`, `consuming`, `creatures`, `creatures::spawns`, `creatures::tell`, `creatures::touched` and 35 more
 - **`shutdown`** `crates/game_server/src/shutdown.rs`: The server's own tick loop and its bounded final save (step S4b-7 of `reports/Chunk persistence S4b.md`, as corrected by `reports/Chunk loads and server shutdown.md`).
   - uses: `game_profiler::measure`, `game_profiler_bevy`, `game_persistence::error`, `game_persistence::request`, `game_sim`, `metrics`, `schedule`, `world::database`, `world::generation::progress`, `world::save`
   - used by: `(crate root)`, `config::settings`, `config::settings::checks`, `config::settings::limits`, `game_server (bin)`, `game::integrated::thread`

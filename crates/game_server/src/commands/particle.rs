@@ -6,14 +6,12 @@ use bevy::prelude::*;
 use game_protocol::{EffectName, ParticlesStarted, ReplyText, StartsAt};
 use game_sim::SimPos;
 use game_voxel::{BlockPos, SubBlockPos};
-use lightyear::prelude::ControlledBy;
 
 use super::fluid::feet;
-use super::{AppCommandExt, CommandCall, CommandResult};
+use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::effects::ParticlesAsked;
 use crate::roles::PARTICLES;
-use crate::session::{LinkIdentity, Sessions};
 
 /// The farthest a block may be, on each axis: past any world.
 const FARTHEST: i64 = 1 << 26;
@@ -41,9 +39,8 @@ pub(super) fn name_and_place(name: &str) -> Vec<ArgSpec> {
 /// The place [`name_and_place`] asks for.
 pub(super) fn place(
     call: &CommandCall,
-    sessions: &Sessions,
-    links: &Query<'_, '_, &LinkIdentity>,
-    players: &Query<'_, '_, (&SimPos, &ControlledBy)>,
+    own: &OwnPlayer<'_, '_>,
+    players: &Query<'_, '_, &SimPos>,
 ) -> Result<StartsAt, ReplyText> {
     let axes: Vec<i32> = (call.args.iter().skip(1))
         .filter_map(|arg| match arg {
@@ -55,7 +52,7 @@ pub(super) fn place(
         [x, y, z] => Ok(StartsAt::Block(BlockPos::new(x, y, z))),
         [] => {
             let no_player = "mossholm.particle.no_player";
-            let feet = feet(call, sessions, links, players, no_player)?;
+            let feet = feet(call, own, players, no_player)?;
             // Over the head, in the middle of the cell.
             let over =
                 SubBlockPos::from_block(BlockPos::new(feet.x, feet.y.saturating_add(2), feet.z));
@@ -72,9 +69,8 @@ pub(super) fn place(
 
 fn particle(
     In(call): In<CommandCall>,
-    sessions: Res<'_, Sessions>,
-    links: Query<'_, '_, &LinkIdentity>,
-    players: Query<'_, '_, (&SimPos, &ControlledBy)>,
+    own: OwnPlayer<'_, '_>,
+    players: Query<'_, '_, &SimPos>,
     mut asked: ResMut<'_, ParticlesAsked>,
 ) -> CommandResult {
     let word = match call.args.first() {
@@ -83,7 +79,7 @@ fn particle(
     };
     let effect = EffectName::new(word)
         .ok_or_else(|| ReplyText::new("mossholm.particle.unknown", &[word]))?;
-    let at = place(&call, &sessions, &links, &players)?;
+    let at = place(&call, &own, &players)?;
     if !asked.ask(ParticlesStarted { effect, at }) {
         return Err(ReplyText::new("mossholm.particle.too_many", &[]));
     }
@@ -97,6 +93,7 @@ pub(super) mod tests {
 
     use super::super::{Issuer, ServerRights, plugin, run_as};
     use super::*;
+    use crate::session::Sessions;
 
     pub fn said(app: &mut App, provider: IdentityProvider, line: &str) -> String {
         let rights = app.world().resource::<ServerRights>().rights_of(provider);

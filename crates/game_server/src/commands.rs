@@ -36,6 +36,7 @@ mod limiter;
 mod mode;
 pub(crate) mod names;
 mod noclip;
+mod own;
 mod particle;
 mod permissions;
 mod pvp;
@@ -68,6 +69,7 @@ pub use limiter::{
     COMMAND_SILENCE_AFTER_RANGE, CommandLimiter, CommandLimits, DEFAULT_COMMAND_BURST,
     DEFAULT_COMMAND_MAX_BYTES, DEFAULT_COMMAND_REFILL_TICKS, DEFAULT_COMMAND_SILENCE_AFTER,
 };
+pub(crate) use own::OwnPlayer;
 
 use crate::cheats::CheatMark;
 use crate::command::{

@@ -12,12 +12,10 @@
 use bevy::prelude::*;
 use game_protocol::{MoveInput, ReplyText};
 use game_sim::PlayerInput;
-use lightyear::prelude::ControlledBy;
 
-use super::{AppCommandExt, CommandCall, CommandResult, ServerRights};
+use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer, ServerRights};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::roles::{FLY, NOCLIP};
-use crate::session::{LinkIdentity, Sessions};
 
 pub(super) fn register(app: &mut App) {
     app.add_command(
@@ -34,20 +32,14 @@ pub(super) fn register(app: &mut App) {
     );
 }
 
-/// The issuer's own player is its link's ([`Sessions::player_of_link`]).
 fn noclip(
     In(call): In<CommandCall>,
     server: Res<'_, ServerRights>,
-    sessions: Res<'_, Sessions>,
-    links: Query<'_, '_, &LinkIdentity>,
-    players: Query<'_, '_, (&PlayerInput, &ControlledBy)>,
+    own: OwnPlayer<'_, '_>,
+    players: Query<'_, '_, &PlayerInput>,
 ) -> CommandResult {
     let no_player = || ReplyText::new("mossholm.noclip.no_player", &[]);
-    let link = call.link().ok_or_else(no_player)?;
-    let (input, _) = sessions
-        .player_of_link(link, links.get(link).ok(), |entity| {
-            players.get(entity).ok().map(|(_, owner)| owner.owner)
-        })
+    let input = (own.of(&call))
         .and_then(|entity| players.get(entity).ok())
         .ok_or_else(no_player)?;
     let on = match call.args.first() {

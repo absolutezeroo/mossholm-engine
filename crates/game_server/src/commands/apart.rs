@@ -9,12 +9,10 @@
 use bevy::prelude::*;
 use game_protocol::{FIRST_WORN_SLOT, ReplyText};
 use game_sim::Items;
-use lightyear::prelude::ControlledBy;
 
-use super::{AppCommandExt, BASIC, CommandCall, CommandResult};
+use super::{AppCommandExt, BASIC, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::inventory::{Apart, HeldStack, Inventory, SelectedSlot};
-use crate::session::{LinkIdentity, Sessions};
 
 pub(super) fn register(app: &mut App) {
     let slots = ArgKind::Integer {
@@ -32,21 +30,15 @@ pub(super) fn register(app: &mut App) {
     );
 }
 
-/// The issuer's own player is its link's ([`Sessions::player_of_link`]).
 fn apart(
     In(call): In<CommandCall>,
-    sessions: Res<'_, Sessions>,
-    links: Query<'_, '_, &LinkIdentity>,
-    players: Query<'_, '_, (&ControlledBy, &Inventory, Option<&SelectedSlot>)>,
+    own: OwnPlayer<'_, '_>,
+    players: Query<'_, '_, (&Inventory, Option<&SelectedSlot>)>,
     items: Option<Res<'_, Items>>,
 ) -> CommandResult {
     let no_player = || ReplyText::new("mossholm.apart.no_player", &[]);
-    let link = call.link().ok_or_else(no_player)?;
-    let player = sessions.player_of_link(link, links.get(link).ok(), |entity| {
-        players.get(entity).ok().map(|(owner, ..)| owner.owner)
-    });
-    let player = player.and_then(|player| players.get(player).ok());
-    let (_, inventory, selected) = player.ok_or_else(no_player)?;
+    let player = own.of(&call).and_then(|player| players.get(player).ok());
+    let (inventory, selected) = player.ok_or_else(no_player)?;
     let hand = selected.copied().unwrap_or_default().0;
     let held =
         (inventory.get(hand)).ok_or_else(|| ReplyText::new("mossholm.apart.nothing", &[]))?;

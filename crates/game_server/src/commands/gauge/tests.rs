@@ -5,10 +5,11 @@ use game_content::pack::parse_manifest;
 use game_persistence::{IdentityKey, StoredGrants};
 use game_protocol::{CommandFailure, CommandOutcome, PlayerId};
 use game_sim::Gauges;
-use lightyear::prelude::Lifetime;
+use lightyear::prelude::{ControlledBy, Lifetime};
 
 use super::super::{Rights, ServerRights, plugin, run};
 use super::*;
+use crate::session::{LinkIdentity, Sessions};
 
 /// The owner, whose gauges are `a:heat` (-10 to 10, starting at 0.5), `a:life` (0 to 20) and `b:heat`.
 fn owner_app(cheats: bool) -> (App, Entity, Entity) {

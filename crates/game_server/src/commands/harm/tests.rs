@@ -6,11 +6,12 @@ use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, shipp
 use game_persistence::{IdentityKey, StoredGrants};
 use game_protocol::{CommandFailure, CommandOutcome, PlayerId};
 use game_sim::{GaugeNames, Gauges};
-use lightyear::prelude::Lifetime;
+use lightyear::prelude::{ControlledBy, Lifetime};
 
 use super::super::{Rights, ServerRights, plugin, run};
 use super::*;
 use crate::mechanisms::{FlowRules, TouchRules};
+use crate::session::{LinkIdentity, Sessions};
 
 /// The owner, with the shipped gauges and harms.
 fn owner_app() -> (App, Entity, Entity) {

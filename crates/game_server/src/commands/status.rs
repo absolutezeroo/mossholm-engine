@@ -5,13 +5,11 @@
 use bevy::prelude::*;
 use game_protocol::ReplyText;
 use game_sim::{Statuses, Tick, status_ticks};
-use lightyear::prelude::ControlledBy;
 
-use super::{AppCommandExt, CommandCall, CommandResult};
+use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::gauges::{BodyRules, Dead, GaugeRules, Lasting, Moment, PlayerGauges};
 use crate::roles::GAUGE;
-use crate::session::{LinkIdentity, Sessions};
 use crate::world::WorldClock;
 
 /// The longest one asks for, in seconds: what a file may say.
@@ -40,9 +38,8 @@ pub(super) fn register(app: &mut App) {
 
 fn status(
     In(call): In<CommandCall>,
-    sessions: Res<'_, Sessions>,
-    links: Query<'_, '_, &LinkIdentity>,
-    mut players: Query<'_, '_, (&ControlledBy, &mut PlayerGauges, &mut Statuses, Has<Dead>)>,
+    own: OwnPlayer<'_, '_>,
+    mut players: Query<'_, '_, (&mut PlayerGauges, &mut Statuses, Has<Dead>)>,
     (rules, bodies): (Option<Res<'_, GaugeRules>>, Option<Res<'_, BodyRules>>),
     (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
 ) -> CommandResult {
@@ -53,13 +50,8 @@ fn status(
     let (rules, bodies) = rules.zip(bodies).ok_or_else(unknown)?;
     let kind = bodies.statuses.named(name).ok_or_else(unknown)?;
     let no_player = || ReplyText::new("mossholm.gauge.no_player", &[]);
-    let link = call.link().ok_or_else(no_player)?;
-    let entity = sessions
-        .player_of_link(link, links.get(link).ok(), |entity| {
-            players.get(entity).ok().map(|(owner, ..)| owner.owner)
-        })
-        .ok_or_else(no_player)?;
-    let (_, mut gauges, mut statuses, dead) = players.get_mut(entity).map_err(|_| no_player())?;
+    let entity = own.of(&call).ok_or_else(no_player)?;
+    let (mut gauges, mut statuses, dead) = players.get_mut(entity).map_err(|_| no_player())?;
     if dead {
         return Err(ReplyText::new("mossholm.gauge.dead", &[]));
     }
@@ -92,4 +84,4 @@ fn status(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

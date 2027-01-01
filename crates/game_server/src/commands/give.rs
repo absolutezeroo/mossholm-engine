@@ -8,13 +8,11 @@ use game_content::items::{ItemRegistry, ItemType};
 use game_protocol::ReplyText;
 use game_sim::Items;
 use game_voxel::ItemTypeId;
-use lightyear::prelude::ControlledBy;
 
-use super::{AppCommandExt, CommandCall, CommandResult};
+use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::inventory::{ItemSystem, Refused};
 use crate::roles::GIVE;
-use crate::session::{LinkIdentity, Sessions};
 
 /// The most one command asks for: more than any inventory holds.
 const MAX_GIVEN: i64 = 1_000_000;
@@ -40,12 +38,9 @@ pub(super) fn register(app: &mut App) {
     );
 }
 
-/// The issuer's own player is its link's ([`Sessions::player_of_link`]).
 fn give(
     In(call): In<CommandCall>,
-    sessions: Res<'_, Sessions>,
-    links: Query<'_, '_, &LinkIdentity>,
-    players: Query<'_, '_, &ControlledBy>,
+    own: OwnPlayer<'_, '_>,
     items: Option<Res<'_, Items>>,
     mut system: ItemSystem<'_, '_>,
 ) -> CommandResult {
@@ -61,12 +56,7 @@ fn give(
         _ => 1,
     };
     let no_player = || ReplyText::new("mossholm.give.no_player", &[]);
-    let link = call.link().ok_or_else(no_player)?;
-    let player = sessions
-        .player_of_link(link, links.get(link).ok(), |entity| {
-            players.get(entity).ok().map(|owner| owner.owner)
-        })
-        .ok_or_else(no_player)?;
+    let player = own.of(&call).ok_or_else(no_player)?;
     let full_name = item.name.clone();
     match system.give_now(player, kind, count) {
         Ok(given) => Ok(ReplyText::new(

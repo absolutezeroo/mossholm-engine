@@ -4,11 +4,12 @@ use game_persistence::{IdentityKey, IdentityProvider, PlayerSession, StoredGrant
 use game_protocol::{CommandFailure, CommandOutcome, PlayerId};
 use game_sim::{Blocks, Tick};
 use game_voxel::{ChunkPos, ChunkStorage, SubBlockPos};
-use lightyear::prelude::Lifetime;
+use lightyear::prelude::{ControlledBy, Lifetime};
 
 use super::super::{Issuer, Rights, ServerRights, plugin, run, run_as};
 use super::*;
 use crate::edit::test_game::{Game, at};
+use crate::session::{LinkIdentity, Sessions};
 use crate::world::{ChunkSaves, WorldClock};
 
 const BLOCKS: [(&str, &str); 2] = [

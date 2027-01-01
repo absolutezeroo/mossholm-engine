@@ -5,14 +5,12 @@
 use bevy::prelude::*;
 use game_protocol::{ReplyText, SoundName, SoundStarted};
 use game_sim::SimPos;
-use lightyear::prelude::ControlledBy;
 
 use super::particle::{name_and_place, place};
-use super::{AppCommandExt, CommandCall, CommandResult};
+use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgValue, CommandSpec};
 use crate::effects::SoundsAsked;
 use crate::roles::SOUNDS;
-use crate::session::{LinkIdentity, Sessions};
 
 pub(super) fn register(app: &mut App) {
     app.add_command(
@@ -28,9 +26,8 @@ pub(super) fn register(app: &mut App) {
 
 fn sound(
     In(call): In<CommandCall>,
-    sessions: Res<'_, Sessions>,
-    links: Query<'_, '_, &LinkIdentity>,
-    players: Query<'_, '_, (&SimPos, &ControlledBy)>,
+    own: OwnPlayer<'_, '_>,
+    players: Query<'_, '_, &SimPos>,
     mut asked: ResMut<'_, SoundsAsked>,
 ) -> CommandResult {
     let word = match call.args.first() {
@@ -39,7 +36,7 @@ fn sound(
     };
     let sound =
         SoundName::new(word).ok_or_else(|| ReplyText::new("mossholm.sound.unknown", &[word]))?;
-    let at = place(&call, &sessions, &links, &players)?;
+    let at = place(&call, &own, &players)?;
     if !asked.ask(SoundStarted { sound, at }) {
         return Err(ReplyText::new("mossholm.sound.too_many", &[]));
     }
@@ -55,6 +52,7 @@ mod tests {
     use super::super::particle::tests::said;
     use super::super::plugin;
     use super::*;
+    use crate::session::Sessions;
 
     #[test]
     fn it_starts_where_it_is_told_by_who_may() {

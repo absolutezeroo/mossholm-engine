@@ -6,13 +6,11 @@
 use bevy::prelude::*;
 use game_protocol::ReplyText;
 use game_sim::GaugeNames;
-use lightyear::prelude::ControlledBy;
 
-use super::{AppCommandExt, CommandCall, CommandResult};
+use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::gauges::{Dead, GaugeRules, PlayerGauges, shown};
 use crate::roles::GAUGE;
-use crate::session::{LinkIdentity, Sessions};
 use crate::world::WorldClock;
 
 /// The furthest from 0 a value may be asked for: the furthest a gauge's bound may be.
@@ -41,9 +39,8 @@ pub(super) fn register(app: &mut App) {
 
 fn gauge(
     In(call): In<CommandCall>,
-    sessions: Res<'_, Sessions>,
-    links: Query<'_, '_, &LinkIdentity>,
-    mut players: Query<'_, '_, (&ControlledBy, &mut PlayerGauges, Has<Dead>)>,
+    own: OwnPlayer<'_, '_>,
+    mut players: Query<'_, '_, (&mut PlayerGauges, Has<Dead>)>,
     (rules, names): (Option<Res<'_, GaugeRules>>, Option<Res<'_, GaugeNames>>),
     clock: Res<'_, WorldClock>,
 ) -> CommandResult {
@@ -54,13 +51,8 @@ fn gauge(
     let (rules, names) = rules.zip(names).ok_or_else(unknown)?;
     let number = names.named(name).ok_or_else(unknown)?;
     let no_player = || ReplyText::new("mossholm.gauge.no_player", &[]);
-    let link = call.link().ok_or_else(no_player)?;
-    let entity = sessions
-        .player_of_link(link, links.get(link).ok(), |entity| {
-            players.get(entity).ok().map(|(owner, ..)| owner.owner)
-        })
-        .ok_or_else(no_player)?;
-    let (_, mut gauges, dead) = players.get_mut(entity).map_err(|_| no_player())?;
+    let entity = own.of(&call).ok_or_else(no_player)?;
+    let (mut gauges, dead) = players.get_mut(entity).map_err(|_| no_player())?;
     let now = clock.ticks();
     let (key, value) = match call.args.get(1) {
         // What it comes back with is not its own to choose.

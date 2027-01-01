@@ -4,11 +4,11 @@
 use game_persistence::{IdentityKey, PlayerSession, StoredGrants};
 use game_protocol::{CommandFailure, CommandOutcome, PlayerId, ReplyText};
 use game_voxel::ChunkStorage;
-use lightyear::prelude::Lifetime;
+use lightyear::prelude::{ControlledBy, Lifetime};
 
 use super::super::{Rights, ServerRights, plugin, run};
 use super::*;
-use crate::session::SessionPlayer;
+use crate::session::{LinkIdentity, SessionPlayer, Sessions};
 use crate::world::ChunkSaves;
 
 /// The owner standing in cell (1, 2, 1) of a loaded chunk of air, stone at (2, 2, 1).

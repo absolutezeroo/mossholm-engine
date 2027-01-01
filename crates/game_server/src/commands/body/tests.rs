@@ -5,11 +5,11 @@ use game_persistence::{IdentityKey, PlayerSession, StoredGrants};
 use game_protocol::{CommandFailure, CommandOutcome, PlayerId};
 use game_sim::{BodyId, Posture, Tick};
 use game_voxel::{BlockId, BlockPos, ChunkStorage, SUB_BLOCK_UNITS as U, SubBlockPos};
-use lightyear::prelude::Lifetime;
+use lightyear::prelude::{ControlledBy, Lifetime};
 
 use super::super::{Issuer, Rights, ServerRights, plugin, run, run_as};
 use super::*;
-use crate::session::SessionPlayer;
+use crate::session::{LinkIdentity, SessionPlayer, Sessions};
 use crate::world::ChunkSaves;
 
 /// Players have `a:small`; `a:tall` needs two and a half blocks, or one and a half sneaking when

@@ -5,13 +5,11 @@
 use bevy::prelude::*;
 use game_content::improvements::{MAX_LEVELS, NotImproved};
 use game_protocol::ReplyText;
-use lightyear::prelude::ControlledBy;
 
-use super::{AppCommandExt, CommandCall, CommandResult};
+use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::inventory::{ItemSystem, NotBettered, SelectedSlot};
 use crate::roles::IMPROVE;
-use crate::session::{LinkIdentity, Sessions};
 
 pub(super) fn register(app: &mut App) {
     app.add_command(
@@ -34,12 +32,10 @@ pub(super) fn register(app: &mut App) {
     );
 }
 
-/// The issuer's own player is its link's ([`Sessions::player_of_link`]).
 fn improve(
     In(call): In<CommandCall>,
-    sessions: Res<'_, Sessions>,
-    links: Query<'_, '_, &LinkIdentity>,
-    players: Query<'_, '_, (&ControlledBy, Option<&SelectedSlot>)>,
+    own: OwnPlayer<'_, '_>,
+    selected: Query<'_, '_, &SelectedSlot>,
     mut system: ItemSystem<'_, '_>,
 ) -> CommandResult {
     let no_player = || ReplyText::new("mossholm.improve.no_player", &[]);
@@ -50,14 +46,8 @@ fn improve(
         Some(&ArgValue::Integer(level)) => u8::try_from(level).ok(),
         _ => None,
     };
-    let link = call.link().ok_or_else(no_player)?;
-    let player = sessions
-        .player_of_link(link, links.get(link).ok(), |entity| {
-            players.get(entity).ok().map(|(owner, _)| owner.owner)
-        })
-        .ok_or_else(no_player)?;
-    let slot = players.get(player).ok().and_then(|(_, selected)| selected);
-    let slot = slot.copied().unwrap_or_default().0;
+    let player = own.of(&call).ok_or_else(no_player)?;
+    let slot = selected.get(player).copied().unwrap_or_default().0;
     let refused = |key: &str| Err(ReplyText::new(key, &[]));
     match system.improve_now(player, slot, (name, level)) {
         Ok(0) => Ok(ReplyText::new("mossholm.improve.gone", &[name])),

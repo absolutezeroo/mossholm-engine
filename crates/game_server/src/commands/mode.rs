@@ -7,12 +7,12 @@ use bevy::prelude::*;
 use game_protocol::{PlayerId, ReplyText};
 use lightyear::prelude::ControlledBy;
 
-use super::{AppCommandExt, CommandCall, CommandResult, Rights};
+use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer, Rights};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::mode_switch::{ModeChanger, NotChanged};
 use crate::roles::MODE;
 use crate::roles::rules::{Actor, Target, may_act_on};
-use crate::session::{LinkIdentity, SessionPlayer, Sessions};
+use crate::session::{SessionPlayer, Sessions};
 
 pub(super) fn register(app: &mut App) {
     app.add_command(
@@ -37,17 +37,13 @@ pub(super) fn register(app: &mut App) {
 
 fn mode(
     In(call): In<CommandCall>,
+    own: OwnPlayer<'_, '_>,
     sessions: Res<'_, Sessions>,
-    links: Query<'_, '_, (&LinkIdentity, Option<&Rights>)>,
+    links: Query<'_, '_, &Rights>,
     players: Query<'_, '_, (&SessionPlayer, &ControlledBy)>,
     mut changer: ModeChanger<'_, '_>,
 ) -> CommandResult {
-    let own = call.link().and_then(|link| {
-        let identity = links.get(link).ok().map(|(identity, _)| identity);
-        sessions.player_of_link(link, identity, |entity| {
-            players.get(entity).ok().map(|(_, owner)| owner.owner)
-        })
-    });
+    let own = own.of(&call);
     let no_player = || ReplyText::new("mossholm.mode.no_player", &[]);
     let Some(ArgValue::Word(name)) = call.args.first() else {
         let now = changer.now(own.ok_or_else(no_player)?);
@@ -83,9 +79,7 @@ fn mode(
                 (entity, None)
             } else {
                 let (whose, owner) = players.get(entity).map_err(|_| offline())?;
-                let rights = (links.get(owner.owner).ok())
-                    .and_then(|(_, rights)| rights)
-                    .ok_or_else(offline)?;
+                let rights = links.get(owner.owner).map_err(|_| offline())?;
                 let target = Target {
                     player: whose.player,
                     rank: rights.rank,
