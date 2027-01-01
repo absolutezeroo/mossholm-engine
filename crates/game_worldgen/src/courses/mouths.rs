@@ -321,12 +321,11 @@ impl Fan {
         let far = self.half() + coast.apart;
         arm.lines().all(|(from, to)| {
             let long = (to.0 - from.0).abs().max((to.1 - from.1).abs());
-            let floods = |at: (i32, i32)| coast.courses.floods(at.0, at.1);
-            let rings = [far / 3.0, far / 1.5, far];
-            let mut around = rings
+            let hollow = |at: (i32, i32)| coast.courses.near_hollow(at);
+            let mut around = [0.5 * self.half(), self.half()]
                 .into_iter()
                 .flat_map(|blocks| COMPASS.map(|way| beside(to, way, blocks)));
-            taken.is_clear(to, far + long as f32, system) && !floods(to) && !around.any(floods)
+            taken.is_clear(to, far + long as f32, system) && !hollow(to) && !around.any(hollow)
         })
     }
 

@@ -165,7 +165,7 @@ Chosen options: **1, a, i**.
 - **`course_relief` is a second list of changes of the shape**, asked once the courses are known. The height the courses are found on stays as it was (`height`), and every block is made on the changed one (`land_height`). A `lower` or a `raise` keeps the better of two heights, so the half-way line between two rivers, where `level` and `width` jump, makes no step as long as both are far enough to change nothing.
 - **Fields of places cost apart**: 96 octaves in all of them, where the surface rules have 48. A column only asks those of its own region.
 - **Ruled out**: places drawn by climate boxes, which cannot follow a river; a place that reads the finished height, which the slot of the height cannot give without a circle: valleys are judged by the ceiling they are given instead.
-- **Versioning**: all optional, so the frozen files generate as before and `GENERATOR_VERSION` stays; the shipped `worldgen.ron` moves to version 28, and existing worlds keep their own copy.
+- **Versioning**: all optional, so the frozen files generate as before and `GENERATOR_VERSION` stays; the shipped `worldgen.ron` moves to version 29, and existing worlds keep their own copy.
 
 ### Consequences
 

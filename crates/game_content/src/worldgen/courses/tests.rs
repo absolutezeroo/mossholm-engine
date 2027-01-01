@@ -232,7 +232,11 @@ fn every_mistake_is_refused_at_its_path() {
             bad_fan(c, |m| m.mask = Some("t:gone".into()));
         }),
         ("courses.pools", |c| {
-            c.pools = (0..17).map(|i| alone(&format!("t:p{i}"))).collect();
+            let few = |i: i32| CoursePool {
+                cell: 1024,
+                ..alone(&format!("t:p{i}"))
+            };
+            c.pools = (0..17).map(few).collect();
         }),
         ("courses.pools", |c| {
             let crowded = |name: &str| CoursePool {

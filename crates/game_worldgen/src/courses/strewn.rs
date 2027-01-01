@@ -103,9 +103,7 @@ pub(super) fn pools(
                 for (place, edge) in places.iter_mut().skip(1).zip(edges) {
                     *place = edge;
                 }
-                let floods = |&(x, z): &(i32, i32)| courses.floods(x, z);
-                let beyond = [radius + 0.5 * apart, far].map(around);
-                if places.iter().chain(beyond.iter().flatten()).any(floods) {
+                if places.iter().any(|&place| courses.near_hollow(place)) {
                     return None;
                 }
                 let heights = land(&places);

@@ -334,6 +334,7 @@ Where the code went otherwise than the tasks above, and why.
 - **It rains more on the heights** (`rain`, 3 times the massif more). Without it no river of the world began on one: water leaves
   a massif on every side before enough of it has met. Found by the first run of the tests, then counted by a model of the pass: 16
   to 28 rivers a world now begin in the ice, 0 to 2 before. A glacier is where the massif and the cold say, not over a height.
+- **The pools of a bog ask for its wood** (`is_bog_wood`): by the noise alone three in four lay in plains and jungles.
 - **Reeds are two blocks**, a stem and a head, as kelp is.
 - **A lone pool is never where `course_relief` changed the land**: it would be felt by the fields and move its own ground.
 - **The land of a delta is a tongue along each arm** (`spread`), not a sector: the sea comes in between, and no arm is shut in.

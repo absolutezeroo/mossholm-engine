@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 28,
+    version: 29,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -417,6 +417,30 @@
                 spline(of: field("mossholm_survival:air_humidity"), points: [(x: 0.05, y: 0.0), (x: 0.1, y: 1.0)]),
             ]),
         ]),
+        // The same within the woods it is a place of, and a little inside them: where its pools lie. Of all the regions the
+        // nearest in climate is the one there.
+        "mossholm_survival:is_bog_wood": product([
+            field("mossholm_survival:is_bog"),
+            sum([
+                const(-0.01),
+                max([biome(name: "core:taiga", fade: 1.0), biome(name: "core:dark_forest", fade: 1.0)]),
+                product([const(-1.0), max([
+                    biome(name: "core:plains", fade: 1.0),
+                    biome(name: "core:forest", fade: 1.0),
+                    biome(name: "core:birch_forest", fade: 1.0),
+                    biome(name: "core:snowy_taiga", fade: 1.0),
+                    biome(name: "core:jungle", fade: 1.0),
+                    biome(name: "core:savanna", fade: 1.0),
+                    biome(name: "core:desert", fade: 1.0),
+                    biome(name: "core:cherry_grove", fade: 1.0),
+                    biome(name: "core:mountains", fade: 1.0),
+                    biome(name: "mossholm_survival:foothills", fade: 1.0),
+                    biome(name: "mossholm_survival:alpine_forest", fade: 1.0),
+                    biome(name: "mossholm_survival:alpine_meadow", fade: 1.0),
+                    biome(name: "mossholm_survival:snowy_peaks", fade: 1.0),
+                ])]),
+            ]),
+        ]),
         // High and cold enough for the snow never to go: where rivers begin in the ice.
         "mossholm_survival:is_icy": product([
             spline(of: field("mossholm_survival:massif"), points: [(x: 0.2, y: 0.0), (x: 0.3, y: 1.0)]),
@@ -602,7 +626,7 @@
                 name: "mossholm_survival:bog_pool",
                 cell: 128,
                 chance: 0.6,
-                where: Some("mossholm_survival:is_bog"),
+                where: Some("mossholm_survival:is_bog_wood"),
                 radius: (4.0, 9.0),
                 depth: 2.0,
                 uneven: 3.0,
