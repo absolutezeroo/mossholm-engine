@@ -159,6 +159,13 @@
       "rounds": 1,
       "rules": 3
     },
+    "charcoal": {
+      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: raw ores were round balls of flat facets, then smooth lumps like potatoes: broken heaps with shade in their joints now; coal was a gem, charcoal a screw, a burnt log now; the owner found all of it short of contrast, the raw ores first: deeper shade, glints nearly white; lone pixels stood out of the outlines of the ingots.",
+      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one clearly better",
+      "picture": "07d075d7cd1bed2056249b303678763790a8d5ba8437faaa97eea356f8c4c4b3",
+      "rounds": 1,
+      "rules": 3
+    },
     "cherry_log_side": {
       "notes": "Four barks were one. Mended: the big black mark of the birch that was counted, crosses of the acacia that made a fence, furrows too red then too dark on the oak. Meant: directional_bias (bark stands along the trunk, or goes round it on birch and cherry), inconsistent_density and excessive_contrast (smooth bark with few dark pores), lost_at_distance (fine strings and scales; the trunk is known by its colour from afar).",
       "once": "three rounds were looked at on a contact sheet before this command had one",
@@ -177,6 +184,13 @@
       "notes": "The eight planks were one drawing. Here each wood has boards of its own width, a grain and ends of its own. Mended on the way: a dotted lit edge that looked sewn, board ends as strong as brick joints, a grain that stepped all at one place, knots counted as eyes, one pale board that made a stripe a block.",
       "once": "three rounds were looked at on a contact sheet before this command had one",
       "picture": "594ed83d09d48aad5ac7746e802c0a5d11d67c32cca1bd9833574a8d30207e9d",
+      "rounds": 1,
+      "rules": 3
+    },
+    "coal": {
+      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: raw ores were round balls of flat facets, then smooth lumps like potatoes: broken heaps with shade in their joints now; coal was a gem, charcoal a screw, a burnt log now; the owner found all of it short of contrast, the raw ores first: deeper shade, glints nearly white; lone pixels stood out of the outlines of the ingots.",
+      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one clearly better",
+      "picture": "4e04b7181f10dbcc61307cb30dcef14243fefc2d31e9da8e78b4c77a32308ee5",
       "rounds": 1,
       "rules": 3
     },
@@ -216,6 +230,13 @@
       "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
       "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
       "picture": "0668040a968e689b04d14d26247f667ba1e145bce3925b13d27fff3f40fde699",
+      "rounds": 1,
+      "rules": 3
+    },
+    "copper_ingot": {
+      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: raw ores were round balls of flat facets, then smooth lumps like potatoes: broken heaps with shade in their joints now; coal was a gem, charcoal a screw, a burnt log now; the owner found all of it short of contrast, the raw ores first: deeper shade, glints nearly white; lone pixels stood out of the outlines of the ingots.",
+      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one clearly better",
+      "picture": "66776229fcee852657937b6e34dbe2eeca910852c3248fd0da45cdd19a5673c3",
       "rounds": 1,
       "rules": 3
     },
@@ -307,6 +328,13 @@
     "gloves": {
       "notes": "Was 16 pixels wide and cut by the edge. Fingers apart, the second glove behind and a tone darker.",
       "picture": "15ea05d6f86f517bf3f2d7be58660e3ff523e38a89b4a56a15a8e958015ed793"
+    },
+    "gold_ingot": {
+      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: raw ores were round balls of flat facets, then smooth lumps like potatoes: broken heaps with shade in their joints now; coal was a gem, charcoal a screw, a burnt log now; the owner found all of it short of contrast, the raw ores first: deeper shade, glints nearly white; lone pixels stood out of the outlines of the ingots.",
+      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one clearly better",
+      "picture": "72cc779be86b5999f197ab851e71caff77b8806f43fcf22288d245cb5ed8589d",
+      "rounds": 1,
+      "rules": 3
     },
     "gold_ore": {
       "notes": "Stone and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
@@ -411,6 +439,13 @@
       "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
       "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
       "picture": "f08e10fcf3a4eeee8288f8632d09cf024826f30efa54a82ccf3b921e6aa03922",
+      "rounds": 1,
+      "rules": 3
+    },
+    "iron_ingot": {
+      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: raw ores were round balls of flat facets, then smooth lumps like potatoes: broken heaps with shade in their joints now; coal was a gem, charcoal a screw, a burnt log now; the owner found all of it short of contrast, the raw ores first: deeper shade, glints nearly white; lone pixels stood out of the outlines of the ingots.",
+      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one clearly better",
+      "picture": "f0bc4b532ad5f3369e990814e0e5d6cfa794efa1bc2ff0173eb5660e58e254ed",
       "rounds": 1,
       "rules": 3
     },
@@ -541,6 +576,27 @@
     "quiver": {
       "notes": "First one too thin, its mouth beside its body; then the arrows came from behind: drawn whole, arrows out of the mouth.",
       "picture": "f312e7f715cd2572d4edf4a188dc6ba0ac00b1502da182a23e091ad49234c86e"
+    },
+    "raw_copper": {
+      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: raw ores were round balls of flat facets, then smooth lumps like potatoes: broken heaps with shade in their joints now; coal was a gem, charcoal a screw, a burnt log now; the owner found all of it short of contrast, the raw ores first: deeper shade, glints nearly white; lone pixels stood out of the outlines of the ingots.",
+      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one clearly better",
+      "picture": "29198fc8377fa9bfa2e1bd0627bd227dbcdc74c8d7864902f3644af276294baf",
+      "rounds": 1,
+      "rules": 3
+    },
+    "raw_gold": {
+      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: raw ores were round balls of flat facets, then smooth lumps like potatoes: broken heaps with shade in their joints now; coal was a gem, charcoal a screw, a burnt log now; the owner found all of it short of contrast, the raw ores first: deeper shade, glints nearly white; lone pixels stood out of the outlines of the ingots.",
+      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one clearly better",
+      "picture": "afbcc9e8d3770611a96aad3514e7c03b3dfc8d488843f846597d37d3c788afc0",
+      "rounds": 1,
+      "rules": 3
+    },
+    "raw_iron": {
+      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: raw ores were round balls of flat facets, then smooth lumps like potatoes: broken heaps with shade in their joints now; coal was a gem, charcoal a screw, a burnt log now; the owner found all of it short of contrast, the raw ores first: deeper shade, glints nearly white; lone pixels stood out of the outlines of the ingots.",
+      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one clearly better",
+      "picture": "26654758a1185925709b309394268d5122dd9cb915002f56b364561d97291b4f",
+      "rounds": 1,
+      "rules": 3
     },
     "ring": {
       "notes": "A band with a lit and a dark side, a cut gem with facets; told at slot size.",

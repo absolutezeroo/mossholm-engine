@@ -532,6 +532,9 @@ To go back: take the files of those names from the commit before "Draw earth, gr
 `target/pixel_art/tools_before_after.png`, where it was made. In the game: in the hand, in both views, is each held by its handle, the sword by its grip? In the bar, does one tell
 the axe from the hoe, wood from copper, iron from stone? To go back: revert "Draw the tools and the swords".
 
+**Raw ores, coals and ingots are ours** (`tools/pixel_art/art/metals.py`), chosen by the owner in Python (`target/pixel_art/metals_before_after.png`). In the game: on the ground and in the
+hand, is a raw ore known for that of its block? Is charcoal known from coal at a glance? To go back: revert "Draw raw ores, coals and ingots".
+
 **How the animals move** (`tools/animation/`, `tools/creature_models/stage.py`), their gaits made again and `fidgets` in the client; neither built nor seen in
 the game yet. Films are made by `python tools/creature_models/stage.py film wolf` (`target/creature_models/film_*.gif`, at their speed and at a quarter of it). In the game:
 walk beside a cow, a wolf, a horse, a hen: do their feet stay where they are put, large ones and small ones? Strike a stag, a rabbit, a boar: do they

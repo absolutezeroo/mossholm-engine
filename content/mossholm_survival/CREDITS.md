@@ -96,14 +96,14 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `torch.png`
 
 Used unmodified (`assets/textures/items/`, same file name as in Faithful 32x's
-`assets/minecraft/textures/item/`): `apple.png`, `bowl.png`, `bread.png`, `charcoal.png`, `dried_kelp.png`,
+`assets/minecraft/textures/item/`): `apple.png`, `bowl.png`, `bread.png`, `dried_kelp.png`,
 `bucket.png`, `milk_bucket.png`, `shears.png`, `egg.png`, `water_bucket.png`, `lava_bucket.png`, `glass_bottle.png`, `golden_apple.png`, `honey_bottle.png`, `mushroom_stew.png`, `stick.png`,
-`coal.png`, `raw_iron.png`, `iron_ingot.png`, `raw_copper.png`, `copper_ingot.png`, `raw_gold.png`,
-`gold_ingot.png`, `beef.png`, `cooked_beef.png`, `mutton.png`, `cooked_mutton.png`, `chicken.png`, `cooked_chicken.png`,
+`beef.png`, `cooked_beef.png`, `mutton.png`, `cooked_mutton.png`, `chicken.png`, `cooked_chicken.png`,
 `leather.png`, `feather.png`.
 
 Ours, no third-party pixels: the `pickaxe`, `axe`, `shovel`, `hoe` and `sword` of `wooden_`, `stone_`, `copper_`, `iron_` and
-`golden_` (`tools/pixel_art/art/tools.py`), `wooden_hammer.png` (`tools/pixel_art/art/hammer.py`), the bow and its pulled pictures and
+`golden_` (`tools/pixel_art/art/tools.py`), `wooden_hammer.png` (`tools/pixel_art/art/hammer.py`),
+`raw_copper.png`, `raw_iron.png`, `raw_gold.png`, `coal.png`, `charcoal.png`, `copper_ingot.png`, `iron_ingot.png`, `gold_ingot.png` (`tools/pixel_art/art/metals.py`), the bow and its pulled pictures and
 `arrow.png` (`tools/pixel_art/art/bow.py`), `quill.png` (`tools/pixel_art/art/quill.py`), `antler.png` and the bow of
 antler (`tools/pixel_art/art/antler.py`), `salmon.png`, `trout.png`, `sardine.png` and their `cooked_` ones
 (`tools/pixel_art/art/fish.py`).
