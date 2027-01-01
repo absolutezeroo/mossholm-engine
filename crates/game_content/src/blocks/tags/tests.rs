@@ -60,6 +60,7 @@ fn load(packs: &[Pack]) -> Result<LoadedPacks, LoadError> {
         block_files: &files[0].0,
         tag_files: &files[0].1,
         item_files: &[],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -68,6 +69,7 @@ fn load(packs: &[Pack]) -> Result<LoadedPacks, LoadError> {
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     }];
     for (pack, (blocks, tags)) in packs.iter().zip(&files[1..]) {
@@ -77,6 +79,7 @@ fn load(packs: &[Pack]) -> Result<LoadedPacks, LoadError> {
             block_files: blocks,
             tag_files: tags,
             item_files: &[],
+            item_change_files: &[],
             projectile_files: &[],
             body_files: &[],
             body_change_files: &[],
@@ -85,6 +88,7 @@ fn load(packs: &[Pack]) -> Result<LoadedPacks, LoadError> {
             gauge_files: &[],
             gauge_change_files: &[],
             mode_files: &[],
+            mode_change_files: &[],
             hand_files: &[],
         });
     }
@@ -431,6 +435,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             block_files: &ENGINE_BLOCK_FILES,
             tag_files: &[],
             item_files: &[],
+            item_change_files: &[],
             projectile_files: &[],
             body_files: &[],
             body_change_files: &[],
@@ -439,6 +444,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             gauge_files: &[],
             gauge_change_files: &[],
             mode_files: &[],
+            mode_change_files: &[],
             hand_files: &[],
         },
         PackSource {
@@ -447,6 +453,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             block_files: &GAME_BLOCK_FILES,
             tag_files: &GAME_TAG_FILES,
             item_files: &crate::test_support::GAME_ITEM_FILES,
+            item_change_files: &[],
             projectile_files: &crate::test_support::GAME_PROJECTILE_FILES,
             body_files: &crate::test_support::GAME_BODY_FILES,
             body_change_files: &[],
@@ -455,6 +462,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             gauge_files: &crate::test_support::GAME_GAUGE_FILES,
             gauge_change_files: &[],
             mode_files: &crate::test_support::GAME_MODE_FILES,
+            mode_change_files: &[],
             hand_files: &crate::test_support::GAME_HAND_FILES,
         },
         PackSource {
@@ -463,6 +471,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             block_files: &[("fern.ron", plant), ("peat.ron", peat)],
             tag_files: &[],
             item_files: &[],
+            item_change_files: &[],
             projectile_files: &[],
             body_files: &[],
             body_change_files: &[],
@@ -471,6 +480,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             gauge_files: &[],
             gauge_change_files: &[],
             mode_files: &[],
+            mode_change_files: &[],
             hand_files: &[],
         },
     ])

@@ -15,6 +15,7 @@ pub(super) fn with_items(items: &[(&str, &str)]) -> Result<LoadedPacks, LoadErro
         block_files: &ENGINE_BLOCK_FILES,
         tag_files: &[],
         item_files: &[],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -23,6 +24,7 @@ pub(super) fn with_items(items: &[(&str, &str)]) -> Result<LoadedPacks, LoadErro
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     };
     let pack = PackSource {
@@ -30,6 +32,7 @@ pub(super) fn with_items(items: &[(&str, &str)]) -> Result<LoadedPacks, LoadErro
         manifest: MOD_MANIFEST,
         block_files: &[],
         item_files: items,
+        item_change_files: &[],
         gauge_files: &[LIFE],
         ..engine
     };
@@ -152,6 +155,7 @@ fn a_name_no_pack_has_is_told_with_the_statuses() {
             dir: MOD_DIR,
             manifest: &manifest,
             files,
+            changes: &[],
         };
         load_statuses(&[source], &loaded, &PackHarms::default())
     };

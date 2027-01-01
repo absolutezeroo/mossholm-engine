@@ -64,6 +64,7 @@ fn load_as_listed(mods: &[Mod<'_>]) -> Result<PackLoot, String> {
         block_files: &ENGINE_BLOCK_FILES,
         tag_files: &[],
         item_files: &[],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -72,6 +73,7 @@ fn load_as_listed(mods: &[Mod<'_>]) -> Result<PackLoot, String> {
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     };
     let manifests: Vec<String> = (mods.iter())
@@ -94,6 +96,7 @@ fn load_as_listed(mods: &[Mod<'_>]) -> Result<PackLoot, String> {
             manifest,
             block_files: one.blocks,
             item_files: &[("gem.ron", "()")],
+            item_change_files: &[],
             ..engine
         });
     let sources: Vec<_> = std::iter::once(engine).chain(sources).collect();

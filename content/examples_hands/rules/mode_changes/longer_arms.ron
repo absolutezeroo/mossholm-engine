@@ -1,0 +1,6 @@
+// Who builds freely reaches two blocks further than their body, instead of half a block.
+// What each field is: `docs/pack-reference/mode-changes.md`.
+(
+    modes: ["mossholm_survival:creative"],
+    changes: (more_reach: 2),
+)

@@ -230,6 +230,7 @@ mod tests {
             block_files: &ENGINE_BLOCK_FILES[..],
             tag_files: &[],
             item_files: &[],
+            item_change_files: &[],
             projectile_files: &[],
             body_files: &[],
             body_change_files: &[],
@@ -238,6 +239,7 @@ mod tests {
             gauge_files: &[],
             gauge_change_files: &[],
             mode_files: &[],
+            mode_change_files: &[],
             hand_files: &[],
         };
         let dust = format!("(stack: (max: {most}))");
@@ -249,6 +251,7 @@ mod tests {
                 depends: [(id: "mossholm", version: "*")])"#,
             block_files: &[],
             item_files: &files,
+            item_change_files: &[],
             ..engine
         };
         let loaded: LoadedPacks = load_packs(&[engine, pack]).unwrap();

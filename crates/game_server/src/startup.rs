@@ -1210,6 +1210,48 @@ mod tests {
         assert_eq!(back, [(breath, Some("back"), 4_000, 8_000)]);
     }
 
+    /// Another example changes items, a status and a mode of the game, a field at a time: all the rest stays as it was.
+    #[test]
+    fn the_example_pack_changes_items_a_status_and_a_mode_of_the_game() {
+        let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        let load = |add_ons: &[&str]| load_content(content, &choice(GAME, add_ons)).unwrap().1;
+        let (plain, changed) = (load(&[]), load(&["examples_hands"]));
+        let item = |from: &PackWorldgen, name: &str| {
+            let items = &from.content.items;
+            let id = items.id_of(&format!("{GAME}:{name}")).unwrap();
+            items.get(id).unwrap().clone()
+        };
+        for tool in ["wooden_axe", "wooden_pickaxe", "wooden_shovel"] {
+            let (was, mut is) = (item(&plain, tool), item(&changed, tool));
+            let wears = is.durability.as_mut().unwrap();
+            assert_eq!((was.uses(), wears.max), (Some(60), 90), "{tool}");
+            wears.max = 60;
+            assert_eq!(was, is, "{tool}");
+        }
+        assert_eq!(item(&plain, "iron_pickaxe"), item(&changed, "iron_pickaxe"));
+
+        let poison = |from: &PackWorldgen| {
+            let name = format!("{GAME}:poison");
+            let mut all = from.rules.statuses.iter();
+            all.find(|(status, _)| *status == name).unwrap().1.clone()
+        };
+        let (was, is) = (poison(&plain), poison(&changed));
+        assert_eq!((was.body.walk, is.body.walk), (-15, -30));
+        assert_eq!((was.cannot.len(), is.cannot.len()), (0, 1));
+        assert_eq!((was.gauges, was.again), (is.gauges, is.again));
+
+        let modes = |from: &PackWorldgen| {
+            let modes = from.content.modes.iter();
+            let modes = modes.map(|(name, rules)| (name.to_owned(), rules.clone()));
+            modes.collect::<BTreeMap<_, _>>()
+        };
+        let (was, mut is) = (modes(&plain), modes(&changed));
+        let creative = is.get_mut(&format!("{GAME}:creative")).unwrap();
+        assert_eq!(creative.more_reach, Some(2 * game_voxel::SUB_BLOCK_UNITS));
+        creative.more_reach = Some(game_voxel::SUB_BLOCK_UNITS / 2);
+        assert_eq!(was, is);
+    }
+
     /// What is only wrong beside the packs' other files is told with the files that changed the gauge: its own is not at
     /// fault.
     #[test]

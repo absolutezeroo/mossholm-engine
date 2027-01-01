@@ -165,6 +165,7 @@ fn a_tag_joins_its_members_for_a_client_too() {
         ],
         tag_files: &[("clear.ron", "()"), ("empty.ron", "()")],
         item_files: &[],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -173,6 +174,7 @@ fn a_tag_joins_its_members_for_a_client_too() {
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     }];
     let loaded = crate::blocks::load_packs(&sources).unwrap();

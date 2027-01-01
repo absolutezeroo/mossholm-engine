@@ -48,6 +48,7 @@ mod block_names;
 pub mod blocks;
 pub mod bodies;
 pub mod catalogue;
+mod changed_files;
 mod changes;
 mod checks;
 pub mod client_options;

@@ -45,7 +45,7 @@ const fn kind(
 }
 
 /// In the order of the index. A type several kinds share is on the page of the first.
-const KINDS: [Kind; 58] = [
+const KINDS: [Kind; 61] = [
     kind(
         "pack",
         "pack.ron",
@@ -71,6 +71,12 @@ const KINDS: [Kind; 58] = [
         "Block files written from one description (`cargo xtask families`).",
     ),
     kind("items", "items/<name>.ron", "ItemFile", "An item."),
+    kind(
+        "item-changes",
+        "item_changes/<name>.ron",
+        "ItemChangeFile",
+        "What a pack changes of the items of others.",
+    ),
     kind(
         "projectiles",
         "projectiles/<name>.ron",
@@ -294,6 +300,12 @@ const KINDS: [Kind; 58] = [
         "What a player may do and what the world does to them: one mode, such as living on what one finds or building freely.",
     ),
     kind(
+        "mode-changes",
+        "rules/mode_changes/<name>.ron",
+        "ModeChangeFile",
+        "What a pack changes of the modes of others.",
+    ),
+    kind(
         "harms",
         "rules/harms/<name>.ron",
         "HarmRules",
@@ -304,6 +316,12 @@ const KINDS: [Kind; 58] = [
         "rules/statuses/<name>.ron",
         "StatusRules",
         "What lasts on a player: the gauges it moves, how it changes the way the body moves.",
+    ),
+    kind(
+        "status-changes",
+        "rules/status_changes/<name>.ron",
+        "StatusChangeFile",
+        "What a pack changes of the statuses of others.",
     ),
     kind(
         "dangers",
@@ -450,10 +468,13 @@ const HELD_BY_HAND: [(&str, &str); 4] = [
 const DOCS_OF: [(&str, &str); 1] = [("BodyFile", "Body")];
 
 /// Fields kept as text and read apart: the type they are read into.
-const READ_APART: [(&str, &str, &str); 3] = [
+const READ_APART: [(&str, &str, &str); 6] = [
     ("BlockFile", "components", "Vec<Component>"),
     ("BlockFile", "drops", "Vec<LootEntry>"),
+    ("ItemChangeFile", "changes", "ItemFile"),
+    ("ModeChangeFile", "changes", "ModeRules"),
     ("PermutationFile", "components", "Vec<Component>"),
+    ("StatusChangeFile", "changes", "StatusRules"),
 ];
 
 /// What the functions named by `deserialize_with` read: `None`, what the field's type says.

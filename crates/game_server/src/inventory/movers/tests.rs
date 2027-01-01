@@ -95,6 +95,7 @@ fn load(blocks: &[(&str, &str)]) -> Content {
         block_files: blocks,
         tag_files: &[],
         item_files: &ITEMS,
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -103,6 +104,7 @@ fn load(blocks: &[(&str, &str)]) -> Content {
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     }])
     .unwrap();

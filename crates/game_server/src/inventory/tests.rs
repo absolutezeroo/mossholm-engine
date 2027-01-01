@@ -531,6 +531,7 @@ fn with_items(item_files: &[(&str, &str)]) -> Items {
         block_files: &ENGINE_BLOCK_FILES,
         tag_files: &[],
         item_files: &[],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -539,6 +540,7 @@ fn with_items(item_files: &[(&str, &str)]) -> Items {
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     };
     let pack = PackSource {
@@ -547,6 +549,7 @@ fn with_items(item_files: &[(&str, &str)]) -> Items {
             depends: [(id: "mossholm", version: "*")])"#,
         block_files: &[],
         item_files,
+        item_change_files: &[],
         ..engine
     };
     Items(load_packs(&[engine, pack]).unwrap().items)

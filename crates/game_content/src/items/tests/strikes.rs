@@ -141,6 +141,7 @@ fn a_bare_hand_is_the_games_and_wrong_ones_are_told() {
             block_files: &ENGINE_BLOCK_FILES,
             tag_files: &[],
             item_files: &[],
+            item_change_files: &[],
             projectile_files: &[],
             body_files: &[],
             body_change_files: &[],
@@ -149,6 +150,7 @@ fn a_bare_hand_is_the_games_and_wrong_ones_are_told() {
             gauge_files: &[],
             gauge_change_files: &[],
             mode_files: &[],
+            mode_change_files: &[],
             hand_files: &[],
         };
         let manifest = if game {

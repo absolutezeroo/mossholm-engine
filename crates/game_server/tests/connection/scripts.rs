@@ -1493,6 +1493,7 @@ fn what_a_script_asks_of_a_body_is_done_or_refused_with_why() {
         dir: "content/m",
         manifest: &manifest.unwrap(),
         files: &[("held.ron", "(lasts_s: 2, body: (walk: -100))")],
+        changes: &[],
     };
     // The shipped fluids, blocks, items and gauges name statuses of their own pack: none is asked about here.
     shipped.rules.fluids.clear();

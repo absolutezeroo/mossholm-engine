@@ -641,6 +641,7 @@ fn two_packs_textures_of_one_name_are_two_layers() {
             block_files: &engine_blocks,
             tag_files: &[],
             item_files: &[],
+            item_change_files: &[],
             projectile_files: &[],
             body_files: &[],
             body_change_files: &[],
@@ -649,6 +650,7 @@ fn two_packs_textures_of_one_name_are_two_layers() {
             gauge_files: &[],
             gauge_change_files: &[],
             mode_files: &[],
+            mode_change_files: &[],
             hand_files: &[],
         },
         crate::blocks::PackSource {
@@ -657,6 +659,7 @@ fn two_packs_textures_of_one_name_are_two_layers() {
             block_files: &game_blocks,
             tag_files: &[],
             item_files: &[],
+            item_change_files: &[],
             projectile_files: &[],
             body_files: &[],
             body_change_files: &[],
@@ -665,6 +668,7 @@ fn two_packs_textures_of_one_name_are_two_layers() {
             gauge_files: &[],
             gauge_change_files: &[],
             mode_files: &[],
+            mode_change_files: &[],
             hand_files: &[],
         },
     ])

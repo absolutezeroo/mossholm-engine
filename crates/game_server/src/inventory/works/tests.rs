@@ -75,6 +75,7 @@ static CONTENT: LazyLock<Content> = LazyLock::new(|| {
         block_files: &ENGINE_BLOCK_FILES[..],
         tag_files: &[],
         item_files: &[],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -83,6 +84,7 @@ static CONTENT: LazyLock<Content> = LazyLock::new(|| {
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     };
     let block = |works: &str| {
@@ -117,6 +119,7 @@ static CONTENT: LazyLock<Content> = LazyLock::new(|| {
         manifest: MANIFEST,
         block_files: &[("oven.ron", oven.as_str()), ("press.ron", press.as_str())],
         item_files: &ITEMS,
+        item_change_files: &[],
         screen_files: &[
             ("oven.ron", screens[0].as_str()),
             ("press.ron", screens[1].as_str()),

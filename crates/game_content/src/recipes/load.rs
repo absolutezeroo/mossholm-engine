@@ -111,7 +111,7 @@ const MENDING: &str = "mending";
 /// names are looked for, and a pack may take its place, as for any other.
 fn add_mending<'a, S>(
     packs: &[RecipeSource<'a, S>],
-    loaded: &LoadedPacks,
+    loaded: &'a LoadedPacks,
     files: &mut Folder<'a, RecipeFile>,
     errors: &mut Vec<ContentError>,
 ) {
@@ -124,7 +124,10 @@ fn add_mending<'a, S>(
             }) else {
                 continue;
             };
-            let file = format!("{}/items/{path}.ron", source.dir);
+            let file = match loaded.item_changes.get(&item.name) {
+                Some(_) => loaded.item_at(&item.name),
+                None => format!("{}/items/{path}.ron", source.dir),
+            };
             let name = match number {
                 1 => format!("{}_mended", item.name),
                 _ => format!("{}_mended_{number}", item.name),
@@ -135,7 +138,7 @@ fn add_mending<'a, S>(
                 continue;
             }
             let what = mending(&item.name, mend);
-            let pack = source.manifest;
+            let pack = loaded.item_pack(&item.name).unwrap_or(source.manifest);
             files.written.insert(name, Written { file, pack, what });
         }
     }

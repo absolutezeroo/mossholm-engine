@@ -44,6 +44,7 @@ fn packs() -> LoadedPacks {
         ],
         tag_files: &[],
         item_files: &[("gem.ron", "(stack: (max: 4))"), ("ore.ron", "()")],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -54,6 +55,7 @@ fn packs() -> LoadedPacks {
         sky_files: &[],
         gauge_files: &[], mode_files: &[], hand_files: &[],
         gauge_change_files: &[],
+        mode_change_files: &[],
     }])
     .unwrap();
     let tags = load_item_tags::<&str>(&[], &loaded).unwrap();

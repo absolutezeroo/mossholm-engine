@@ -521,6 +521,7 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
                 block_files: &engine.map(|(n, s)| (n.to_owned(), s.to_owned())),
                 tag_files: &[],
                 item_files: &[],
+                item_change_files: &[],
                 projectile_files: &[],
                 body_files: &[],
                 body_change_files: &[],
@@ -529,6 +530,7 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
                 gauge_files: &[],
                 gauge_change_files: &[],
                 mode_files: &[],
+                mode_change_files: &[],
                 hand_files: &[],
             },
             crate::blocks::PackSource {
@@ -537,6 +539,7 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
                 block_files: &blocks,
                 tag_files: &tags,
                 item_files: &[],
+                item_change_files: &[],
                 projectile_files: &[],
                 body_files: &[],
                 body_change_files: &[],
@@ -545,6 +548,7 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
                 gauge_files: &[],
                 gauge_change_files: &[],
                 mode_files: &[],
+                mode_change_files: &[],
                 hand_files: &[],
             },
         ])

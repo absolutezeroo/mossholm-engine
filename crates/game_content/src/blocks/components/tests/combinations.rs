@@ -186,6 +186,7 @@ fn a_block_opens_one_screen_when_used() {
         block_files: &[("air.ron", AIR), ("lost.ron", lost)],
         tag_files: &[],
         item_files: &[],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -194,6 +195,7 @@ fn a_block_opens_one_screen_when_used() {
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     }]);
     let Err(LoadError::Invalid(found)) = loaded else {

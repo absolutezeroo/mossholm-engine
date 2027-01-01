@@ -9,9 +9,12 @@
 //! Both sides know them all ([`ModeTable`], in the content hash and in the registry snapshot), numbered by
 //! their place in it: a client predicts by the rules of the mode its player is said to be in.
 
+use ron::value::RawValue;
 use serde::{Deserialize, Serialize};
 
 use crate::bodies::units::blocks;
+use crate::changed_files::{Changeable, Said};
+use crate::{ContentError, ParseError, parse_ron_borrowed};
 
 mod load;
 
@@ -98,6 +101,57 @@ pub struct ModeRules {
     /// Whether the form that makes a world proposes to allow cheats when this mode is chosen.
     pub proposes_cheats: bool,
 }
+
+/// Contents of a `rules/mode_changes/<name>.ron` file: what this pack changes of the modes of the packs it depends on.
+///
+/// ```ron
+/// // content/mymod/rules/mode_changes/grounded.ron: nobody flies there any more, and blocks give nothing
+/// (
+///     modes: ["other:builder"],
+///     changes: (without: ["fly"], drops: false),
+/// )
+/// ```
+///
+/// Two files may change one mode, as long as they do not say one field of it otherwise: that is refused, unless the pack of
+/// one depends on the pack of the other, and then has the last word. What the mode comes to is held to the rules of any
+/// mode.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ModeChangeFile<'a> {
+    /// Which it changes, 1 to 64 names: a mode of a pack that this one depends on, `pack:name`. One of this pack says it in its
+    /// own file.
+    modes: Vec<String>,
+    /// What changes, in the words of a mode's own file: each field said here takes the place of that mode's, and what is left
+    /// out stays as it is. Before anything else, `without` takes away the fields it lists, which are then as when a mode's
+    /// file leaves them out. One of the modes it changes has each at least. Not `proposes_cheats`: the form that makes a
+    /// world reads it before any pack is chosen.
+    #[serde(borrow)]
+    changes: &'a RawValue,
+}
+
+fn read_change(text: &str) -> Result<Said<'_>, ParseError> {
+    let ModeChangeFile { modes, changes } = parse_ron_borrowed(text)?;
+    Ok((modes, changes))
+}
+
+/// How modes are changed.
+const MODE_FILES: Changeable = Changeable {
+    what: "mode",
+    folder: "rules/mode_changes",
+    whom: "modes",
+    read: read_change,
+    most_bytes: MAX_MODE_FILE_BYTES,
+    named: &[],
+    short: &[],
+    kept: &[(
+        "proposes_cheats",
+        "the form that makes a world reads it before any pack is chosen",
+    )],
+    problem: |at, message| ContentError::Mode {
+        at: at.to_owned(),
+        message,
+    },
+};
 
 impl ModeRules {
     /// How a player lives without any mode.

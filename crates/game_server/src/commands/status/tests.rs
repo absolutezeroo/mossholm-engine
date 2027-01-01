@@ -28,6 +28,7 @@ fn owner_app() -> (App, Entity, Entity) {
         dir: GAME_DIR,
         manifest: &manifest,
         files: &GAME_STATUS_FILES,
+        changes: &[],
     };
     let statuses = load_statuses(&[statuses], &loaded, &harms).unwrap();
     let names = GaugeNames(loaded.gauges.table());

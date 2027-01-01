@@ -74,8 +74,7 @@ pub fn load_item_tags<S: AsRef<str>>(
                 message,
             });
         };
-        let pack = joins.item.split_once(':').map_or("", |(pack, _)| pack);
-        let Some(pack) = loaded.manifest(pack) else {
+        let Some(pack) = loaded.item_pack(&joins.item) else {
             continue;
         };
         for (at, tag) in joins.tags.iter().enumerate() {

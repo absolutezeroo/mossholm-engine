@@ -32,6 +32,7 @@ fn rules(accepts: &str) -> Result<(SlotRules, LoadedPacks), String> {
         block_files: &ENGINE_BLOCK_FILES[..],
         tag_files: &[],
         item_files: &[],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -40,6 +41,7 @@ fn rules(accepts: &str) -> Result<(SlotRules, LoadedPacks), String> {
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     };
     let screens = [("oven.ron", screen.as_str()), ("plain.ron", "()")];
@@ -48,6 +50,7 @@ fn rules(accepts: &str) -> Result<(SlotRules, LoadedPacks), String> {
         manifest: MANIFEST,
         block_files: &[],
         item_files: &ITEMS,
+        item_change_files: &[],
         screen_files: &screens,
         ..engine
     };

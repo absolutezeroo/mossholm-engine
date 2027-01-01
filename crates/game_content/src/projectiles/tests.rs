@@ -33,6 +33,7 @@ fn load(projectiles: Files<'_>, items: Files<'_>) -> Result<LoadedPacks, crate::
         block_files: &ENGINE_BLOCK_FILES,
         tag_files: &[],
         item_files: &[],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -41,6 +42,7 @@ fn load(projectiles: Files<'_>, items: Files<'_>) -> Result<LoadedPacks, crate::
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     };
     let pack = PackSource {
@@ -52,6 +54,7 @@ fn load(projectiles: Files<'_>, items: Files<'_>) -> Result<LoadedPacks, crate::
         ],
         tag_files: &[("thin.ron", "()")],
         item_files: items,
+        item_change_files: &[],
         projectile_files: projectiles,
         gauge_files: &[LIFE],
         ..engine

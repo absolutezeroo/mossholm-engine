@@ -21,6 +21,7 @@ fn packs(files: &[(&str, &str)]) -> Result<LoadedPacks, Vec<String>> {
         block_files: &blocks,
         tag_files: &[],
         item_files: &[],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -29,6 +30,7 @@ fn packs(files: &[(&str, &str)]) -> Result<LoadedPacks, Vec<String>> {
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     }]);
     loaded.map_err(texts)

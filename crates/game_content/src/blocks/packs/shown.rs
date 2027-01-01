@@ -6,8 +6,15 @@ use std::collections::BTreeMap;
 use super::super::BlockEntry;
 use super::super::components::{WorkingBlock, group_problems, type_container, type_opens, working};
 use crate::ContentError;
-use crate::items::{HolderItems, ItemError, ItemType};
+use crate::items::{HolderItems, ItemChanges, ItemError, ItemType, item_at};
 use crate::screens::{MAX_SCREENS, ScreenDef, SlotHolder};
+
+/// The items, those that hold stacks and those that packs changed.
+type HoldingItems<'a> = (
+    &'a [ItemType],
+    &'a HolderItems,
+    &'a BTreeMap<String, ItemChanges>,
+);
 
 /// What blocks do with screens, by the name of each type ([`super::ServerRules`]).
 pub(super) struct Shown {
@@ -20,7 +27,7 @@ pub(super) struct Shown {
 /// containers, blocks that work, groups that are named, items, blocks that open a screen, how many screens there are.
 pub(super) fn shown<'a>(
     blocks: impl Iterator<Item = &'a BlockEntry> + Clone,
-    (items, holders): (&[ItemType], &HolderItems),
+    items: HoldingItems<'_>,
     screens: &BTreeMap<String, ScreenDef>,
     errors: &mut Vec<ContentError>,
 ) -> Shown {
@@ -43,7 +50,7 @@ pub(super) fn shown<'a>(
         let wrong = group_problems(block, screen).into_iter();
         errors.extend(wrong.map(|message| told(block, message)));
     }
-    check_holders((items, holders), screens, errors);
+    check_holders(items, screens, errors);
     let opens = opens(blocks, screens, errors);
     if screens.len() > MAX_SCREENS {
         errors.push(ContentError::Screen {
@@ -90,7 +97,7 @@ fn containers<'a>(
 }
 
 fn check_holders(
-    (items, holders): (&[ItemType], &HolderItems),
+    (items, holders, changes): HoldingItems<'_>,
     screens: &BTreeMap<String, ScreenDef>,
     errors: &mut Vec<ContentError>,
 ) {
@@ -108,9 +115,8 @@ fn check_holders(
         } else {
             continue;
         };
-        let (pack, stem) = name.split_once(':').unwrap_or(("", name));
         errors.push(ContentError::Item {
-            at: format!("{pack}/items/{stem}.ron"),
+            at: item_at(name, changes),
             error: ItemError::BadHolder {
                 name: name.to_owned(),
                 problem,

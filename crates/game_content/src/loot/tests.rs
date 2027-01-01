@@ -37,6 +37,7 @@ fn load(files: Files<'_>) -> Result<PackLoot, String> {
         block_files: &ENGINE_BLOCK_FILES,
         tag_files: &[],
         item_files: &[],
+        item_change_files: &[],
         projectile_files: &[],
         body_files: &[],
         body_change_files: &[],
@@ -45,6 +46,7 @@ fn load(files: Files<'_>) -> Result<PackLoot, String> {
         gauge_files: &[],
         gauge_change_files: &[],
         mode_files: &[],
+        mode_change_files: &[],
         hand_files: &[],
     };
     let pack = PackSource {
@@ -53,6 +55,7 @@ fn load(files: Files<'_>) -> Result<PackLoot, String> {
         block_files: files.blocks,
         tag_files: files.block_tags,
         item_files: files.items,
+        item_change_files: &[],
         ..engine
     };
     let loaded = load_packs(&[engine, pack]).map_err(told)?;

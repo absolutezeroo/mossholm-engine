@@ -29,8 +29,8 @@ use crate::block_names::TaggedBlocks;
 use crate::bodies::{BodySource, LoadedBodies, PackBodies, load_bodies};
 use crate::gauges::{GaugeSource, LoadedGauges, PackGauges, load_gauges};
 use crate::items::{
-    ItemBlock, ItemError, ItemJoins, ItemPack, ItemRegistry, ItemType, LoadedItems, StrikesRules,
-    ThrownItems, load_hand, load_items,
+    ItemBlock, ItemChanges, ItemError, ItemJoins, ItemPack, ItemRegistry, ItemType, LoadedItems,
+    StrikesRules, ThrownItems, item_at, load_hand, load_items,
 };
 use crate::modes::{ModeSource, ModeTable, load_modes};
 use crate::projectiles::{FlightTable, LoadedProjectiles, ProjectilePack, load_projectiles};
@@ -44,10 +44,10 @@ use crate::{
 /// One pack's files as the caller read them: its folder as shown in messages
 /// (`content/mossholm_survival`), the text of its `pack.ron`, its `blocks/` files
 /// (`(path relative to blocks/, contents)`, as [`crate::blocks::load_engine_pack`] takes them), its
-/// `tags/blocks/` files (ADR 0040), its `items/` files (ADR 0023), its `projectiles/` files (ADR 0106), its `bodies/` and
+/// `tags/blocks/` files (ADR 0040), its `items/` and `item_changes/` files (ADR 0023), its `projectiles/` files (ADR 0106), its `bodies/` and
 /// `body_changes/` files (ADR 0055), its `screens/` files (ADR 0071), its `world/skies/` files (ADR 0080), its
-/// `rules/gauges/` and `rules/gauge_changes/` files (ADR 0086) and its `rules/modes/` files (ADR 0099), listed the same
-/// way; a folder that is not there has none.
+/// `rules/gauges/` and `rules/gauge_changes/` files (ADR 0086) and its `rules/modes/` and `rules/mode_changes/` files (ADR 0099),
+/// listed the same way; a folder that is not there has none.
 #[derive(Clone, Copy, Debug)]
 pub struct PackSource<'a, S> {
     pub dir: &'a str,
@@ -55,6 +55,7 @@ pub struct PackSource<'a, S> {
     pub block_files: &'a [(S, S)],
     pub tag_files: &'a [(S, S)],
     pub item_files: &'a [(S, S)],
+    pub item_change_files: &'a [(S, S)],
     pub projectile_files: &'a [(S, S)],
     pub body_files: &'a [(S, S)],
     pub body_change_files: &'a [(S, S)],
@@ -63,6 +64,7 @@ pub struct PackSource<'a, S> {
     pub gauge_files: &'a [(S, S)],
     pub gauge_change_files: &'a [(S, S)],
     pub mode_files: &'a [(S, S)],
+    pub mode_change_files: &'a [(S, S)],
     /// `hand.ron` alone, or nothing: how a bare hand strikes (ADR 0101).
     pub hand_files: &'a [(S, S)],
 }
@@ -78,6 +80,7 @@ pub struct PackTexts {
     pub blocks: Vec<(String, String)>,
     pub block_tags: Vec<(String, String)>,
     pub items: Vec<(String, String)>,
+    pub item_changes: Vec<(String, String)>,
     pub projectiles: Vec<(String, String)>,
     pub bodies: Vec<(String, String)>,
     pub body_changes: Vec<(String, String)>,
@@ -86,6 +89,7 @@ pub struct PackTexts {
     pub gauges: Vec<(String, String)>,
     pub gauge_changes: Vec<(String, String)>,
     pub modes: Vec<(String, String)>,
+    pub mode_changes: Vec<(String, String)>,
     /// `hand.ron` alone, or nothing.
     pub hand: Vec<(String, String)>,
 }
@@ -106,6 +110,7 @@ impl PackTexts {
             blocks: folder("blocks")?,
             block_tags: folder("tags/blocks")?,
             items: folder("items")?,
+            item_changes: folder("item_changes")?,
             projectiles: folder("projectiles")?,
             bodies: folder("bodies")?,
             body_changes: folder("body_changes")?,
@@ -114,6 +119,7 @@ impl PackTexts {
             gauges: folder("rules/gauges")?,
             gauge_changes: folder("rules/gauge_changes")?,
             modes: folder("rules/modes")?,
+            mode_changes: folder("rules/mode_changes")?,
             hand: (file(HAND)?.into_iter())
                 .map(|text| (HAND.to_owned(), text))
                 .collect(),
@@ -128,6 +134,7 @@ impl PackTexts {
             block_files: &self.blocks,
             tag_files: &self.block_tags,
             item_files: &self.items,
+            item_change_files: &self.item_changes,
             projectile_files: &self.projectiles,
             body_files: &self.bodies,
             body_change_files: &self.body_changes,
@@ -136,6 +143,7 @@ impl PackTexts {
             gauge_files: &self.gauges,
             gauge_change_files: &self.gauge_changes,
             mode_files: &self.modes,
+            mode_change_files: &self.mode_changes,
             hand_files: &self.hand,
         }
     }
@@ -149,6 +157,9 @@ pub struct LoadedPacks {
     pub registry: BlockRegistry,
     /// Every item type: the block items and those of the `items/` files (ADR 0023).
     pub items: ItemRegistry,
+    /// The items that packs changed (`item_changes/`), by name: for whoever reads what they name ([`Self::item_pack`])
+    /// or says what is wrong of one ([`Self::item_at`]). Neither in the content hash nor sent.
+    pub item_changes: BTreeMap<String, ItemChanges>,
     /// Every body as the packs have changed it, and which one players have (ADR 0055).
     pub bodies: PackBodies,
     /// The files of `body_changes/` that each changed body is made with, by its name: for whoever says what is wrong
@@ -191,6 +202,18 @@ impl LoadedPacks {
             Some(files) => format!("gauge `{name}`, changed by {}", files.join(", ")),
             None => format!("gauge `{name}`"),
         }
+    }
+
+    /// The pack that what the item `name` says is held to, for the names it may say: its own, which a changed item has
+    /// with what the packs that changed it may name too.
+    pub(crate) fn item_pack(&self, name: &str) -> Option<&PackManifest> {
+        let changed = self.item_changes.get(name).map(|changes| &changes.pack);
+        changed.or_else(|| self.manifest(name.split_once(':')?.0))
+    }
+
+    /// The file of the item `name` as messages show it, with those that changed it, which may be the ones at fault.
+    pub(crate) fn item_at(&self, name: &str) -> String {
+        item_at(name, &self.item_changes)
     }
 
     /// The pack `id` of the set, if loaded.
@@ -303,12 +326,12 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     let mut loaded: Vec<(PackManifest, Vec<BlockEntry>)> = Vec::with_capacity(order.len());
     let mut declared: Vec<Vec<TagDecl>> = Vec::with_capacity(order.len());
     let mut dirs: Vec<&str> = Vec::with_capacity(order.len());
-    let mut item_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
+    let mut item_files: Vec<[&[(S, S)]; 2]> = Vec::with_capacity(order.len());
     let mut projectile_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
     let mut body_files: Vec<[&[(S, S)]; 2]> = Vec::with_capacity(order.len());
     let mut sky_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
     let mut gauge_files: Vec<[&[(S, S)]; 2]> = Vec::with_capacity(order.len());
-    let mut mode_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
+    let mut mode_files: Vec<[&[(S, S)]; 2]> = Vec::with_capacity(order.len());
     let mut hand: Option<StrikesRules> = None;
     let mut sources = BTreeMap::new();
     let mut screens = BTreeMap::new();
@@ -323,12 +346,12 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         errors.extend(found);
         declared.push(tags);
         dirs.push(pack.dir);
-        item_files.push(pack.item_files);
+        item_files.push([pack.item_files, pack.item_change_files]);
         projectile_files.push(pack.projectile_files);
         body_files.push([pack.body_files, pack.body_change_files]);
         sky_files.push(pack.sky_files);
         gauge_files.push([pack.gauge_files, pack.gauge_change_files]);
-        mode_files.push(pack.mode_files);
+        mode_files.push([pack.mode_files, pack.mode_change_files]);
         let struck = load_hand(pack.dir, manifest, pack.hand_files, &mut errors);
         hand = hand.or(struck);
         for (stem, mut screen) in load_definitions(pack.dir, pack.screen_files, &mut errors) {
@@ -422,17 +445,20 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         .iter()
         .zip(&dirs)
         .zip(&item_files)
-        .map(|(((manifest, blocks), dir), item_files)| ItemPack {
-            dir,
-            manifest,
-            blocks: (blocks.iter())
-                .map(|block| ItemBlock {
-                    name: &block.name,
-                    makes_item: block.makes_item(),
-                })
-                .collect(),
-            item_files,
-        })
+        .map(
+            |(((manifest, blocks), dir), &[item_files, item_changes])| ItemPack {
+                dir,
+                manifest,
+                blocks: (blocks.iter())
+                    .map(|block| ItemBlock {
+                        name: &block.name,
+                        makes_item: block.makes_item(),
+                    })
+                    .collect(),
+                item_files,
+                item_changes,
+            },
+        )
         .collect();
     let tagged: TaggedBlocks<'_> = (tags.iter())
         .map(|(name, tag)| (name.as_str(), &tag.members))
@@ -441,6 +467,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         mut items,
         rules: mut item_rules,
         joins: item_joins,
+        changes: item_changes,
     } = load_items(&item_packs, &tagged, &mut errors);
     let projectile_packs: Vec<ProjectilePack<'_, S>> = loaded
         .iter()
@@ -471,7 +498,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     }
     let shown = shown::shown(
         loaded.iter().flat_map(|(_, blocks)| blocks),
-        (&items, &item_rules.holders),
+        (&items, &item_rules.holders, &item_changes),
         &screens,
         &mut errors,
     );
@@ -521,10 +548,11 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         .iter()
         .zip(&dirs)
         .zip(&mode_files)
-        .map(|(((manifest, _), dir), files)| ModeSource {
+        .map(|(((manifest, _), dir), &[files, changes])| ModeSource {
             dir,
             manifest,
             files,
+            changes,
         })
         .collect();
     let modes = or_told(load_modes(&mode_packs, &screens), &mut errors)?;
@@ -559,6 +587,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     Ok(LoadedPacks {
         registry,
         items,
+        item_changes,
         bodies,
         body_changes: changed_by,
         screens: ScreenDefs::new(screens),
