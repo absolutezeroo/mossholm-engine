@@ -234,7 +234,7 @@ What a script may spend (`game_script::Limits`):
 |---|---|---|
 | Memory of a script | 16 MiB | the event is lost, and the instance most often |
 | Steps to load | 200 million | it does not load |
-| Steps for one event | 2 million | the instance is lost |
+| Steps for one event | 3 million | the instance is lost |
 | Steps a tick starts events in | 10 million | the rest waits, in order |
 | Time of one call (backstop, clock time) | 250 ms (2.5 s to load) | the instance is lost |
 | Questions about the world, per event | 256 | an error of the script |

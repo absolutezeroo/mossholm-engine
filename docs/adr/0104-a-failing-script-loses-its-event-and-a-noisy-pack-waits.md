@@ -103,6 +103,6 @@ The decision stands. Five rules make it hold where it did not:
 ## Open points and references
 
 - Settled by the owner on 2026-12-30: a deciding script stays closed after a trap, until a reload.
-- **The steps of the decisions stay common to all packs.** A pack whose handler takes nearly 2 million of them has the edits that others judge refused once five or six edits are decided in one tick, until the next. A share for each pack, as for the commands, would lengthen the worst tick by up to 2 million steps a pack: not decided.
+- **The steps of the decisions stay common to all packs.** A pack whose handler takes nearly 2 million of them has the edits that others judge refused once five or six edits are decided in one tick, until the next. A share for each pack, as for the commands, would lengthen the worst tick by up to what an event may take (`script_event_steps`, 3 million since 2027-01-01) a pack: not decided.
 - Not measured yet: whether each way of running out of memory ends in a Lua error or a trap. Both are handled.
 - wasmtime 48.0.12, read 2026-12-30: `set_trapped` in `src/runtime/func.rs` and `component/store.rs`, refused in `component/func.rs` (`CannotEnterComponent`).

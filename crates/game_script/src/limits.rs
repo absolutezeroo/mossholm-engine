@@ -48,7 +48,7 @@ impl Limits {
     pub const DEFAULT: Self = Self {
         memory_bytes: 16 * 1024 * 1024,
         load_steps: 200_000_000,
-        event_steps: 2_000_000,
+        event_steps: 3_000_000,
         tick_steps: 10_000_000,
         call_ms: 250,
         pack_tick_commands: 512,

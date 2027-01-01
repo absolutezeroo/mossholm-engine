@@ -79,7 +79,9 @@ total spent by one pack; a transaction above the quota; an upgrade while in debt
 - **Cost**: one question, thus 1000 steps, for each 32 cells begun. 7x7x7 costs 11 of the 256 questions, the largest box
   128. What the guest does to build the table is counted by its own steps. It was 64 cells in the plan: the run of
   2026-12-31 showed four of the largest boxes past the two million steps of an event before its questions were spent,
-  and running out of steps ends the instance, where a question too many is an error that a script goes on from.
+  and running out of steps ends the instance, where a question too many is an error that a script goes on from. Two of
+  them alone came to 1.9 million, so that what a script did beside them ended it: an event has three million since
+  2027-01-01, and a tick still starts events in ten.
 - **Answer**: one list of names, in the order of x, then z, then y; the cell at `(dx, dy, dz)` from the lowest corner is
   `1 + dx + dz * width + dy * width * depth`. A cell of two blocks gives the first, as `blocks.get`.
 - **Not loaded**, or past the world's edge: `false`, never `nil`, which would leave a hole in the list, and never air.
