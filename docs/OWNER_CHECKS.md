@@ -814,7 +814,7 @@ lie down and get up: no leg jumps to the other side half way. A crow, a gull, a 
 
 15m. **What packs are told** (`docs/specs/pack-checks.md`), not built yet: `cargo xtask content-report`, its warnings: is each one true, and is any missing? Then `cargo xtask loot` on a block that
     gives by chance: do the odds read well? The death screen is 11q.
-15n. **What F3 shows**, not built yet. F3: is the short text what you want to see first? F3+F6 opens the Debug page over the game, and closes it: are the titles, the
+15n. **What F3 shows.** F3: is the short text what you want to see first? F3+F6 opens the Debug page over the game, and closes it: are the titles, the
     search and the two presets easy to find, in a small window too? Put "Graph of the frames" on "Always", close F3: it stays; start the game again: it is still there.
     F3+G twice. F3+R after a change in a language file, a menu and a creature's look: all three are read.
 
