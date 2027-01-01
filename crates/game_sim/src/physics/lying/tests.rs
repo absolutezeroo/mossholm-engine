@@ -317,6 +317,23 @@ fn one_that_a_block_throws_starts_beside_it_and_goes_away_from_it() {
     }
 }
 
+/// What sinks goes as fast whatever it weighs: a light one is not thrown back for ever by a floor that bounces.
+#[test]
+fn a_light_one_comes_to_rest_in_a_fluid_on_what_bounces() {
+    let mut world = pond();
+    world.set_block(BlockPos::new(1, 0, 2), id("slime_block"));
+    for gravity in [1, 8, 50, 100, MAX_LYING_SHARE] {
+        let motion = LyingMotion {
+            gravity,
+            floats: None,
+            ..LyingMotion::DEFAULT
+        };
+        let (body, _) = settle_as(&world, LyingBody::still(middle(1, 3, 2)), &motion);
+        assert!(body.grounded, "{gravity}");
+        assert_eq!(body.at.y, U, "{gravity}");
+    }
+}
+
 proptest! {
     /// Whatever stands around, it comes to rest outside every block, and the same way twice.
     #[test]

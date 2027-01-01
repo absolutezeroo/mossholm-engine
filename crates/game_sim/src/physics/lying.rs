@@ -222,7 +222,7 @@ pub fn step_lying(
         let landed = vel.y < 0;
         vel.y = if landed {
             let floor = surface_at(world, registry, at)?;
-            let back = lands((body.vel.y, vel.y), floor, motion);
+            let back = lands((body.vel.y, vel.y), floor, motion, contact.is_some());
             grounded = back.is_none();
             back.unwrap_or(0)
         } else {
@@ -284,14 +284,16 @@ fn springs((was, now): (i32, i32), motion: &LyingMotion) -> u8 {
 }
 
 /// The upward speed it has after it came down on `floor` ([`springs`]), whose bounce its own is added to, never past
-/// [`MAX_LYING_BOUNCE`] by it. `None`: it stays there.
-fn lands(speeds: (i32, i32), floor: Surface, motion: &LyingMotion) -> Option<i32> {
+/// [`MAX_LYING_BOUNCE`] by it. `None`: it stays there. `wet`: in a fluid, which brings it down whatever its weight.
+fn lands(speeds: (i32, i32), floor: Surface, motion: &LyingMotion, wet: bool) -> Option<i32> {
     let both = floor.bounce.saturating_add(springs(speeds, motion));
     let floor = Surface {
         bounce: both.min(MAX_LYING_BOUNCE).max(floor.bounce),
         ..floor
     };
     let (weight, _) = falls(motion);
+    // A light one comes down in a fluid as fast as any, and would be thrown back each time, for ever.
+    let weight = if wet { weight.max(GRAVITY) } else { weight };
     let fall = FallMotion {
         gravity: weight,
         falling: weight,
