@@ -11,7 +11,7 @@
         "stirred": (max: 100, start: 0, changes: [(each_s: -9)]),
         "hunger": (max: 100, start: 50, changes: [(each_s: -0.12)]),
     },
-    ways: (drops: 5),
+    ways: (drops: 3),
     // Its scales: a blade slides on them more than a thing that weighs.
     resists: {"shot": 60, "stab": 30, "fall": 40},
     resists_push: 70,

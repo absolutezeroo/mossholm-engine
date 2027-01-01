@@ -637,10 +637,12 @@ fn unknown_variants_are_rejected() {
     // Players who neither may harm one another nor may not.
     assert!(postcard::from_bytes::<WorldToClient>(&[25, 1]).is_ok());
     assert!(postcard::from_bytes::<WorldToClient>(&[25, 2]).is_err());
-    // A stack of one item that lies there, one of none, an event of variant 7, an end of variant 4.
-    let lies = |count| [23, 1, 0, 1, 0, count, 0, 0, 0, 0, 0, 0, 0];
-    assert!(postcard::from_bytes::<WorldToClient>(&lies(1)).is_ok());
-    assert!(postcard::from_bytes::<WorldToClient>(&lies(0)).is_err());
+    // A stack of one item that lies there, one of none, one neither improved nor not, an event of variant 7, an end of
+    // variant 4.
+    let lies = |count, improved| [23, 1, 0, 1, 0, count, 0, 0, 0, 0, 0, 0, 0, improved];
+    assert!(postcard::from_bytes::<WorldToClient>(&lies(1, 1)).is_ok());
+    assert!(postcard::from_bytes::<WorldToClient>(&lies(0, 1)).is_err());
+    assert!(postcard::from_bytes::<WorldToClient>(&lies(1, 2)).is_err());
     assert!(postcard::from_bytes::<WorldToClient>(&[23, 1, 7, 1, 0]).is_err());
     assert!(postcard::from_bytes::<WorldToClient>(&[23, 1, 6, 1, 3]).is_ok());
     assert!(postcard::from_bytes::<WorldToClient>(&[23, 1, 6, 1, 4]).is_err());

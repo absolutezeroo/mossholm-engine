@@ -776,7 +776,8 @@ fn one_that_is_to_look_seldom_does() {
 fn it_gives_up_what_it_has_no_way_to() {
     const RAIDS: &str = r#"(name: "raid", do: go_to(blocks: ["mossholm_survival:dirt"], within: 10), then: [flee(from: player, to: 8)])"#;
     for does in [SEEKS, RAIDS] {
-        let shipped = one(does);
+        // Who flees from somebody has to sense them.
+        let shipped = with("senses: (hears: 1),", does);
         let mut world = walled(&shipped, 3);
         for y in 0..3 {
             for along in -3..=3 {

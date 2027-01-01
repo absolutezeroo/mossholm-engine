@@ -143,9 +143,20 @@ mod tests {
 
     #[test]
     fn a_bow_shoots_what_its_file_says() {
-        use game_content::test_support::{shipped, shipped_item_tags};
+        use game_content::pack_rules::{HarmSource, load_harms};
+        use game_content::test_support::{
+            GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, shipped, shipped_item_tags,
+        };
 
         let mut loaded = shipped();
+        // What flies names the harm it does.
+        let manifest = game_content::pack::parse_manifest(GAME_MANIFEST).unwrap();
+        let harms = HarmSource {
+            dir: GAME_DIR,
+            manifest: &manifest,
+            files: &GAME_HARM_FILES,
+        };
+        loaded.rules.harms = load_harms(&[harms], &loaded).unwrap();
         let tags = shipped_item_tags(&loaded);
         game_content::pack_rules::settle_thrown(&mut loaded, &tags).unwrap();
         let items = loaded.items;
