@@ -177,7 +177,7 @@ The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` 
 it takes and its `while_under` (`Consumed`, hashed and in the snapshot); what it does (`gauges`, `gives`, `ends`, `leaves`)
 is the server's alone. Its gauges, statuses and harms are checked once those are read (`pack_rules/statuses.rs`).
 
-**What is drawn, thrown and flies** (`src/items/throws.rs`, `src/projectiles.rs`, ADR 0105): `drawn` (`DrawnRules`), `throws` (`ThrowsRules`) and `projectile`
+**What is drawn, thrown and flies** (`src/items/throws.rs`, `src/projectiles.rs`, ADR 0106): `drawn` (`DrawnRules`), `throws` (`ThrowsRules`) and `projectile`
 of an item, and the files `projectiles/<name>.ron` (`ProjectileRules`). Both sides know the times, the speed, what is taken and the way (`Drawn`, `Throws`,
 `Flight` in the `FlightTable`, hashed and in the snapshot); the spread, the statuses, the harms and the ends are the server's alone
 (`ServerRules::thrown`, `projectiles`). `pack_rules/thrown.rs` settles them once the tags of items are read: what `takes` names, that each of it flies, the harms and statuses.
@@ -335,7 +335,7 @@ alone reads it: neither hashed nor sent. An item no tab names is in the last one
 
 ### Content hash
 
-**Content hash** (`src/content_hash.rs`, ADR 0012): `content_hash(&registry, &items, &bodies, &screens)` (version 16 ends the preimage with the item types, ADR 0023; 17 adds each block type's mining and each item's tool; 19 ends it with the screens' definitions, ADR 0071; 42 adds what an item asks to place its block, several tools for one item, and how its stacks move; 43 adds what is drawn, thrown and flies, ADR 0105; 27 adds to each item how long it takes to be consumed and while what, ADR 0086; 28 ends it with the kinds of places and the recipes, and gives each group of slots its columns and what it makes, ADR 0092), BLAKE3 of `CONTENT_HASH_VERSION` (2 since step B1-5, 3 since the sky cap, 4 since branching, forests stage B2) and the postcard encoding of `(name, flags, colour)` in id order, then the block types (name, properties and values, default, group, the blocks it stands on (`on`, step B3-5a), the declared shape set of each state, each set with its need since B3-5a, its corner variants' shape indexes since B3-6a) and each id's state (type, state index), then the registry's shape tables (shapes as box lists, footprints, sets; step B3-1a, ADR 0034), never the aliases, written by hand so it cannot fail and checked against `postcard` in a test. Any change to what is hashed bumps `CONTENT_HASH_VERSION`. The hashed bytes are `encode_preimage(&registry, &items, &bodies, &screens)`, pinned by `snapshot::tests::the_preimage_layout_is_pinned`.
+**Content hash** (`src/content_hash.rs`, ADR 0012): `content_hash(&registry, &items, &bodies, &screens)` (version 16 ends the preimage with the item types, ADR 0023; 17 adds each block type's mining and each item's tool; 19 ends it with the screens' definitions, ADR 0071; 42 adds what an item asks to place its block, several tools for one item, and how its stacks move; 43 adds what is drawn, thrown and flies, ADR 0106; 27 adds to each item how long it takes to be consumed and while what, ADR 0086; 28 ends it with the kinds of places and the recipes, and gives each group of slots its columns and what it makes, ADR 0092), BLAKE3 of `CONTENT_HASH_VERSION` (2 since step B1-5, 3 since the sky cap, 4 since branching, forests stage B2) and the postcard encoding of `(name, flags, colour)` in id order, then the block types (name, properties and values, default, group, the blocks it stands on (`on`, step B3-5a), the declared shape set of each state, each set with its need since B3-5a, its corner variants' shape indexes since B3-6a) and each id's state (type, state index), then the registry's shape tables (shapes as box lists, footprints, sets; step B3-1a, ADR 0034), never the aliases, written by hand so it cannot fail and checked against `postcard` in a test. Any change to what is hashed bumps `CONTENT_HASH_VERSION`. The hashed bytes are `encode_preimage(&registry, &items, &bodies, &screens)`, pinned by `snapshot::tests::the_preimage_layout_is_pinned`.
 
 ### Registry snapshot
 
@@ -345,7 +345,9 @@ alone reads it: neither hashed nor sent. An item no tab names is in the last one
 
 **Client options** (`src/client_options.rs`, options menu stage O-13, `docs/specs/options-menu.md`): what a pack adds to the player's options, `client_settings.ron` (kinds `Switch`, `Integer`, `Decimal`, `Text`, `Choice`) and `client_actions.ron`, both optional and read by the client only: they are in neither the content hash nor the snapshot. Counts and texts are capped, every error of a file is reported at once, and `SettingKind::check` is the one rule of a value, for the declared default, the player's file and the menu. Key names are checked by the client, which knows its keys. Neither file holds a text: labels and explanations are keys made from the names (`ClientSetting::text_key`), found in the language files.
 
-**Language files** (`src/lang.rs`, ADR 0073): `assets/lang/<code>.ron` of a pack, read by the client alone, in neither the content hash nor the snapshot. `parse_languages` keeps the files that hold and returns an error for each other one: a translation never stops the game. Bounds, characters and keys given twice are checked by the types while serde reads, so an error has its line. `Languages::merge` gives a key's own pack the last word on it; `say` looks in the language, then in English, then shows the key. The engine pack's `en.ron` is built in (`ENGINE_ENGLISH`), under whatever the content folder has. Plural rules: `lang/plural.rs`, a closed list. `language_notes` says what an author should know (missing, unknown, other arguments), for the content report.
+**Language files** (`src/lang.rs`, ADR 0073): `assets/lang/<code>.ron` of a pack, read by the client alone, in neither the content hash nor the snapshot. `parse_languages` keeps the files that hold and returns an error for each other one: a translation never stops the game. Bounds, characters and keys given twice are checked by the types while serde reads, so an error has its line. `Languages::merge` gives a key's own pack the last word on it; `say` looks in the language, then in English, then shows the key. The engine pack's `en.ron` is built in (`ENGINE_ENGLISH`), under whatever the content folder has. Plural rules: `lang/plural.rs`, a closed list. `language_notes` says what an author should know (missing, unknown, other arguments, other roles or pictures), for the content report.
+
+**Roles and pictures in a text** (`src/lang/rich.rs`, `docs/specs/rich-text.md`): `Languages::rich` cuts a text into `Span`s, words with their role or an item, **before** its arguments are put in, so that nothing an argument holds is read as a tag. `say` is the same in plain words, and skips it for a text without `<`. A name asked inside a name is its id, so that no text calls itself for ever.
 
 ## Content report
 
@@ -569,12 +571,15 @@ over, avoids or likes, fluids, how deep it drops, whether it only goes straight)
 with each `#tag` replaced by its members, and what is heeded from `group` with the kinds of the group. A call in `voice`, in a step
 or in `heeds` must be one that somebody makes. `takes` is what a player may do to it with what is in hand (ADR 0102): its items come out with
 the tags of items (`tags/items/`) replaced by their members, so creatures are read after them; a deed that is `asked` must be asked for by one
-of its rules, or be `told` to the scripts, which may ask for it too. `clings` and the pace `climb` are refused for a body that does not `cling`. The server's rules alone: neither hashed nor in the registry snapshot, which has the bodies; the server tells which items a kind takes.
+of its rules, or be `told` to the scripts, which may ask for it too. The tables of its rules and of its steps `gives` are held against the loot read after them (`unknown_tables`), as the one of its death. `clings` and the pace `climb` are refused for a body that does not `cling`. The server's rules alone: neither hashed nor in the registry snapshot, which has the bodies; the server tells which items a kind takes.
 
 A creature's gauges have whole names, so a harm's `takes_from` finds its own: that is all that ties the two (ADR 0101). One of
 `at_min: die` kills it; `gives` names the table of what it leaves, held against the tables once they are read
 (`unknown_tables`). `striker` and `harmed_within(s)` say who harmed it and when. `strikes` names kinds of harm, read after the creatures: held against them by `unknown_harms`, at the start and in the
 content report. `cause(gauge)` needs something that makes the gauge go up by somebody: a feeling, a heeded call or a blow (`struck`).
+
+`breeds` and `traits` (`src/creatures/breeds.rs`): with whom one has young and what it takes, and what multiplies what in it. `who: mate` and the step `breed` need the first. That one of `with` names it back
+is looked at once all are read, for those whose own file, not the one it is based on, says it (`breeds_alone`): a pack that makes its own of a creature that breeds is no mistake. Tests: `src/creatures/tests/born.rs`.
 
 A file `based_on` another is put together with it before anything is checked (`src/creatures/load/based.rs`): the names each says are made whole with its own
 pack first, so that it may be of another. A new field of a creature, or a new name in a test or a step, has its line there; the compiler asks for it.
@@ -591,7 +596,7 @@ with the names its own pack and those that changed it may say (`Written::needs`)
 `src/creatures/tests/changes.rs`.
 
 `world/spawns/<name>.ron` (`src/creatures/spawns.rs`, checked in `src/creatures/load/spawns.rs`) says where a creature, of this pack
-or of one it depends on, comes from; `PackCreatures::spawns` has them with every name whole, but for those that another pack `replaces`. Biomes are held against the land
+or of one it depends on, comes from; `PackCreatures::spawns` has them with every name whole, but for those that another pack `replaces`. `population` (ADR 0105) goes with `over_time` alone. Biomes are held against the land
 at the server's start (`unknown_biomes`), once what the packs make of it is known.
 
 `load_creature_looks` (`src/creature_looks.rs`) reads `assets/creatures/<name>.ron`: the model, the clip of each movement, that
@@ -705,7 +710,9 @@ inherited alone; `LookCheck` refuses them out of a menu. `ScreenLook::background
 **Displays over the game** (ADR 0086, `src/screens/hud.rs`): `assets/ui/hud/<name>.ron` is one panel of
 `Panel`, `Text`, `Image` and `Progress`, whose values are gauges. `check_hud` runs a menu's checks
 (`LookCheck`) with the display's own words for a value and a condition (`HudCondition`). Whether the
-world has the gauge is not known here: the client leaves out what names one that is not there.
+world has the gauge is not known here: the client leaves out what names one that is not there. One that `shows` a
+screen reads its values too, by the same names; its definition may be of another pack, so the client alone finds
+them. `ScreenDef::is_display` says which definitions may be shown so, for the server and the client.
 
 ## Script API
 

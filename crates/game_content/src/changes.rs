@@ -11,7 +11,7 @@ pub(crate) type Needs<'a> = BTreeMap<&'a str, BTreeSet<String>>;
 pub(crate) type Parts = BTreeMap<String, Option<String>>;
 
 /// A file of changes.
-pub(crate) struct Said<'c> {
+pub(crate) struct FileParts<'c> {
     pub file: &'c str,
     pub pack: &'c str,
     pub parts: Parts,
@@ -47,7 +47,7 @@ pub(crate) fn place(pack: &str, needs: &Needs<'_>) -> (usize, String) {
 /// would be a matter of order, and nobody would be told. `of`: the places in `all` of those that change each creature, in the
 /// order they are made.
 pub(crate) fn clashes(
-    all: &[Said<'_>],
+    all: &[FileParts<'_>],
     of: &BTreeMap<String, Vec<usize>>,
     needs: &Needs<'_>,
 ) -> Vec<Clash> {

@@ -1,10 +1,10 @@
-//! The displays of gauges: built from what the world has, filled as time passes, hidden while their
-//! condition does not hold; the shipped ones read the shipped gauges.
+//! The displays: built from what the world has, filled as time passes, hidden while their condition does not hold; the
+//! shipped ones read the shipped gauges, and those of the example packs what their scripts may say.
 
-use game_content::gauges::GaugeTable;
+use game_content::gauges::{GaugeBounds, GaugeTable};
 use game_content::pack::parse_manifest;
-use game_content::screens::{HudCondition, check_hud};
-use game_protocol::{BoundedList, GaugeNow, GaugesNow};
+use game_content::screens::{HudCondition, ScreenDef, ScreenDefs, ValueDef, check_hud};
+use game_protocol::{BoundedList, BoundedText, GaugeNow, GaugesNow};
 
 use bevy::ecs::system::RunSystemOnce;
 
@@ -28,7 +28,7 @@ const DISPLAY: &str = r#"(root: (kind: Panel, children: [
 fn hud(src: &str) -> MenuLook {
     let manifest = parse_manifest(r#"(id: "a", version: "0.1.0", api_version: 1)"#).unwrap();
     let hud = check_hud("a/assets/ui/hud/x.ron", src, &manifest, &Default::default()).unwrap();
-    MenuLook::new("a:x".to_owned(), "a".to_owned(), hud.look)
+    MenuLook::display("a:x".to_owned(), "a".to_owned(), hud)
 }
 
 /// In game, in a world whose gauges are `a:breath` (0 to 15) and `a:life` (0 to 20).
@@ -209,19 +209,217 @@ fn a_condition_compares_with_a_mark_of_the_gauge() {
         max: 20_000,
     };
     let marked = |text: &str, value| match HudCondition::parse("a", text) {
-        Some(HudCondition::Gauge(_, compare, mark)) => compare.holds(value, mark.on(bounds)),
+        Some(HudCondition::Compares(_, compare, mark)) => {
+            compare.holds(value, mark.between((bounds.min, bounds.max), 1000))
+        }
         other => panic!("{other:?}"),
     };
     assert!(marked("life < 30%", 5_999) && !marked("life < 30%", 6_000));
     assert!(marked("life >= max", 20_000) && !marked("life > 6", 6_000));
     assert_eq!(
-        (share(5_000, bounds), written(5_001)),
+        (share(5_000, (0, 20_000)), written(5_001, 1000)),
         (0.25, "6".to_owned())
     );
     assert_eq!(
-        (written(0), written(-1_500)),
+        (written(0, 1000), written(-1_500, 1000)),
         ("0".to_owned(), "-1".to_owned())
     );
+    assert_eq!(written(-7, 1), "-7");
+    assert_eq!(share(5, (i32::MIN, i32::MIN)), 0.0);
+}
+
+/// The screens of a world with one of a quest, and one that asks something.
+fn screens() -> ServerScreens {
+    let value = |name: &str, kind| ValueDef {
+        name: name.to_owned(),
+        kind,
+    };
+    let quest = ScreenDef {
+        values: vec![
+            value("title", ValueKind::Text { max_length: 16 }),
+            value("done", ValueKind::Number { min: 0, max: 4 }),
+            value("urgent", ValueKind::Flag),
+        ],
+        ..ScreenDef::default()
+    };
+    let asks = ScreenDef {
+        actions: vec!["take".to_owned()],
+        ..quest.clone()
+    };
+    let screens = [("a:asks", asks), ("a:quest", quest)];
+    ServerScreens(ScreenDefs::new(
+        screens
+            .map(|(name, screen)| (name.to_owned(), screen))
+            .into(),
+    ))
+}
+
+const ASKS: u16 = 0;
+const QUEST: u16 = 1;
+
+/// What a script says is written, compared and drawn beside the gauges, only while the script shows it.
+#[test]
+fn a_display_follows_what_scripts_say() {
+    let shows = |screen: &str| {
+        hud(&format!(
+            r#"(shows: "{screen}", place: (at: TopRight), root: (kind: Panel, children: [
+            (kind: Text(value: "title")),
+            (kind: Text(value: "done")),
+            (kind: Text(value: "done max"), visible_if: "done >= 50%"),
+            (kind: Text(value: "life"), visible_if: "urgent"),
+            (kind: Text(value: "urgent")),
+            (kind: Text(text: "a.sentence", with: ["title", "done", "done max", "life"])),
+            (kind: Text(text: "a.sentence", with: ["title", "urgent"])),
+            (kind: Text(text: "a.sentence", with: ["gone"])),
+            (kind: Progress(value: "done"), layout: (width: Px(100), height: Px(4))),
+            (kind: Progress(value: "title"), layout: (width: Px(100), height: Px(4))),
+        ]))"#
+        ))
+    };
+    let mut app = app(vec![shows("quest"), shows("asks"), shows("gone")]);
+    let screens = screens();
+    // As the handshake leaves it, before the player enters the world: here, drawn again.
+    app.insert_resource(ServerScreens(screens.0.clone()));
+    app.world_mut().run_system_once(spawn).unwrap();
+    app.update();
+    let text = |text: &str| ScreenValue::Text(BoundedText::new(text).unwrap());
+    let say = |app: &mut App, (screen, value): (u16, u8), now: ScreenValue| {
+        let mut told = app.world_mut().resource_mut::<ToldDisplays>();
+        told.set(&screens.0, (screen, value), now);
+        app.update();
+        let mut said = words(app);
+        said.sort();
+        said
+    };
+    assert!(!root_shown(&mut app), "one alone is of this world");
+
+    // Before it is shown, nothing is kept of it, nor of what could be asked something.
+    say(&mut app, (QUEST, 0), text("early"));
+    let mut told = app.world_mut().resource_mut::<ToldDisplays>();
+    told.show(&screens.0, QUEST, true);
+    told.show(&screens.0, ASKS, true);
+    told.show(&screens.0, 9, true);
+    assert!(!told.is_shown(ASKS) && !told.is_shown(9));
+    app.update();
+    assert!(root_shown(&mut app));
+    assert_eq!(words(&mut app), ["", ""], "nothing is given yet");
+
+    assert_eq!(
+        say(&mut app, (QUEST, 0), text("To the\nmill")),
+        ["", "To the mill"]
+    );
+    assert_eq!(
+        say(&mut app, (QUEST, 1), ScreenValue::Number(1)),
+        ["1", "To the mill"]
+    );
+    assert_eq!(
+        say(&mut app, (QUEST, 1), ScreenValue::Number(2)),
+        ["2", "4", "To the mill"]
+    );
+    let mut fills = app.world_mut().query::<(&HudFill, &Node)>();
+    let (_, node) = fills.single(app.world()).unwrap();
+    assert_eq!(node.width, Val::Percent(50.0));
+
+    // What its file does not say is left as it is.
+    for (value, wrong) in [
+        (1, ScreenValue::Number(5)),
+        (1, ScreenValue::Flag(true)),
+        (0, text("far too long a title")),
+        (3, ScreenValue::Flag(true)),
+    ] {
+        let said = say(&mut app, (QUEST, value), wrong);
+        assert_eq!(said, ["2", "4", "To the mill"]);
+    }
+    let gauges = [(1, 12_500, 0)];
+    tell(&mut app, 0, &gauges);
+    assert_eq!(
+        say(&mut app, (QUEST, 2), ScreenValue::Flag(true)),
+        ["13", "2", "4", "To the mill"]
+    );
+    let mut sentences = app.world_mut().query::<&Worded>();
+    let sentence = sentences.single(app.world()).expect("what is of it");
+    assert_eq!(sentence.args, ["To the mill", "2", "4", "13"]);
+
+    // Shown again, it starts anew.
+    let mut told = app.world_mut().resource_mut::<ToldDisplays>();
+    told.show(&screens.0, QUEST, false);
+    app.update();
+    assert!(!root_shown(&mut app));
+    let mut told = app.world_mut().resource_mut::<ToldDisplays>();
+    told.show(&screens.0, QUEST, true);
+    app.update();
+    assert_eq!(words(&mut app), ["", ""]);
+}
+
+/// Its own flag, though a rule of the modes has that name too.
+#[test]
+fn a_flag_is_of_the_display_before_it_is_of_the_mode() {
+    let display = hud(
+        r#"(shows: "quest", place: (at: Top), root: (kind: Panel, children: [(kind: Panel, visible_if: "harmed")]))"#,
+    );
+    let quest = |flag: &str| {
+        let values = vec![ValueDef {
+            name: flag.to_owned(),
+            kind: ValueKind::Flag,
+        }];
+        let quest = ScreenDef {
+            values,
+            ..ScreenDef::default()
+        };
+        ScreenDefs::new([("a:quest".to_owned(), quest)].into())
+    };
+    let gauges = GaugeNames(GaugeTable::new(Vec::new()).unwrap());
+    let read = |screens: &ScreenDefs| {
+        let reads = Reads::of(&display, &gauges, screens).expect("of this world");
+        reads.condition("harmed").expect("a condition")
+    };
+    assert!(matches!(read(&quest("harmed")), HudShown::Flag(_)));
+    assert!(matches!(read(&quest("other")), HudShown::Mode(_)));
+}
+
+/// The errand of `content/examples` writes all that its script says, under the names of its screen.
+#[test]
+fn the_errand_of_the_examples_is_written() {
+    let content = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+    let (_, huds, _) = looks::load(content);
+    let errand = (huds.0.into_iter()).find(|hud| hud.id == "examples:errand");
+    let file = include_str!("../../../../content/examples/screens/errand.ron");
+    let screen: ScreenDef = ron::from_str(file).unwrap();
+    let screens = ServerScreens(ScreenDefs::new(
+        [("examples:errand".to_owned(), screen)].into(),
+    ));
+    let mut app = app(vec![errand.unwrap()]);
+    app.insert_resource(ServerScreens(screens.0.clone()));
+    app.world_mut().run_system_once(spawn).unwrap();
+    let mut told = app.world_mut().resource_mut::<ToldDisplays>();
+    told.show(&screens.0, 0, true);
+    let title = ScreenValue::Text(BoundedText::new("Put up posts").unwrap());
+    let given = [title, ScreenValue::Number(4), ScreenValue::Flag(true)];
+    for (value, now) in (0..).zip(given) {
+        told.set(&screens.0, (0, value), now);
+    }
+    app.update();
+    assert_eq!(words(&mut app), ["Put up posts"]);
+    let mut sentences = app.world_mut().query::<&Worded>();
+    let sentence = sentences.single(app.world()).unwrap();
+    assert_eq!(sentence.key, "examples.hud.errand.posts");
+    assert_eq!(sentence.args, ["4", "5"]);
+    let mut shown = app.world_mut().query::<(&HudShown, &Node)>();
+    let shown = shown.iter(app.world());
+    // The whole of it, then "One more".
+    assert_eq!(
+        shown
+            .filter(|(_, node)| node.display == Display::Flex)
+            .count(),
+        2
+    );
+    let mut fills = app.world_mut().query::<(&HudFill, &Node)>();
+    // In its two forms.
+    let widths: Vec<Val> = fills
+        .iter(app.world())
+        .map(|(_, node)| node.width)
+        .collect();
+    assert_eq!(widths, [Val::Percent(80.0); 2]);
 }
 
 /// The shipped displays are read without a fault, and show gauges the shipped pack has.
@@ -237,9 +435,9 @@ fn the_shipped_displays_show_the_shipped_gauges() {
         .collect();
     // Breath, hunger, life.
     assert_eq!(survival.len(), 3);
+    let none = ServerScreens::default();
     for hud in survival {
-        let condition = hud.look.root.visible_if.as_deref();
-        assert!(condition.is_none_or(|text| HudShown::of(&table, &hud.pack, text).is_some()));
+        assert!(shown(hud, &table, &none).is_some(), "{}", hud.id);
     }
 }
 
@@ -259,6 +457,7 @@ fn everything() -> App {
     .init_resource::<Menus>()
     .init_resource::<Texts>()
     .init_resource::<Tick>()
+    .init_resource::<ServerScreens>()
     .insert_resource(GaugeNames(shipped.gauges.table()))
     .insert_resource(huds);
     add_layout_of_menus(&mut app);

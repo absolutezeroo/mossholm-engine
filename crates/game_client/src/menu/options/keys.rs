@@ -2,8 +2,11 @@
 //! (`input::action`, the packs' under their pack's name), with its first two keys (the file may
 //! hold more, which stay), who else uses them, and Reset.
 //!
+//! The Controller page has the same rows for its buttons, one each, under its settings ([`Device`]).
+//!
 //! A key's button asks for a new one over the whole screen ([`Capture`]): the next key or
-//! mouse button is taken, and nothing else sees it. Escape cancels, Delete leaves no key. Two
+//! mouse button, or button of the controller, is taken, and nothing else sees it. Escape cancels (Start on a
+//! controller), Delete leaves no key. Two
 //! actions may share a key: the row says so, and "Keep here" takes it from the others.
 //!
 //! The rows are made again on each change ([`refill`]), the focus kept by its button's name.
@@ -21,8 +24,9 @@ use super::{OptionsOpen, OptionsScreen, change, say_line};
 use crate::fields::{FieldType as _, Page, SettingKey};
 use crate::input::action::{ActionList, ActionMeta};
 use crate::input::label::KeyLabels;
-use crate::input::trigger::{RESERVED, Trigger};
-use crate::input::{KeyBindings, Keymap};
+use crate::input::pad::{PadAsked, PadReading, PadSettings};
+use crate::input::trigger::{PAUSES, RESERVED, StickWay, Trigger};
+use crate::input::{Bound, Device, KeyBindings, Keymap};
 use crate::looks::{self, Facts, Item, MenuScroll, MenuValue, Menus, Parts};
 use crate::schedule::ClientSet;
 use crate::settings::Save;
@@ -31,20 +35,31 @@ use crate::ui::button::UiButton;
 use crate::ui::theme::UiTheme;
 
 const BINDINGS: SettingKey = SettingKey::new("keys", "bindings");
+const PADS: SettingKey = SettingKey::new("keys", "pads");
+
+/// The device whose rows `page` has.
+pub(super) fn device_of(page: Page) -> Option<Device> {
+    match page {
+        Page::Keys => Some(Device::Keys),
+        Page::Pad => Some(Device::Pad),
+        _ => None,
+    }
+}
 
 #[derive(Component, Clone, Copy, Debug)]
 enum KeysAction {
     /// Asks for a key: places in [`ActionList`] and of the key.
-    Ask(usize, usize),
+    Ask(Device, usize, usize),
     /// Takes the action's keys from the others.
-    KeepHere(usize),
-    Reset(usize),
-    ResetAll,
+    KeepHere(Device, usize),
+    Reset(Device, usize),
+    ResetAll(Device),
 }
 
 /// A new key is asked for.
 #[derive(Resource, Debug)]
 struct Capture {
+    device: Device,
     action: usize,
     slot: usize,
     answer: Option<Answer>,
@@ -73,6 +88,8 @@ pub(super) fn plugin(app: &mut App) {
             // They follow every key's press and release: they see them first.
             .after(crate::debug_options::chord::read_chords)
             .after(crate::console::swallow_keys)
+            // Which takes none while one is asked for.
+            .after(PadReading::Takes)
             .before(crate::ui::escape::press_back)
             .before(super::leave_on_escape)
             .before(super::super::pause::toggle_pause)
@@ -95,7 +112,7 @@ pub(super) fn plugin(app: &mut App) {
 /// The other actions with one of the keys `own` of `action`.
 fn sharing<'a>(
     actions: &'a ActionList,
-    keymap: &'a Keymap,
+    keymap: &'a Bound,
     action: &'a ActionMeta,
     own: &'a [Trigger],
 ) -> impl Iterator<Item = &'a ActionMeta> + 'a {
@@ -108,9 +125,10 @@ fn sharing<'a>(
     })
 }
 
-/// What the Keys page shows.
+/// What the Keys page shows, or the actions of the Controller page.
 #[derive(Clone, Copy)]
 pub(super) struct Keys<'a> {
+    pub device: Device,
     pub actions: &'a ActionList,
     pub keymap: &'a Keymap,
     pub labels: &'a KeyLabels,
@@ -123,10 +141,12 @@ pub(super) fn spawn_page(
     parts: Parts<'_>,
 ) {
     let Keys {
+        device,
         actions,
         keymap,
         labels,
     } = keys;
+    let keymap = keymap.on(device);
     let texts = parts.texts;
     let row = |commands: &mut Commands<'_, '_>,
                of: &str,
@@ -146,7 +166,7 @@ pub(super) fn spawn_page(
         if action != "reset-keys" {
             return false;
         }
-        button.insert(KeysAction::ResetAll);
+        button.insert(KeysAction::ResetAll(device));
         if !any_changed {
             button.insert(InteractionDisabled);
         }
@@ -204,7 +224,7 @@ pub(super) fn spawn_page(
             values,
             names: vec![
                 ("keep-here", format!("only:{name}")),
-                ("key-1", format!("key:{name}:0")),
+                ("key-1", first_name(device, name)),
                 ("key-2", format!("key:{name}:1")),
                 ("reset", format!("reset-key:{name}")),
             ],
@@ -215,14 +235,17 @@ pub(super) fn spawn_page(
         let act = |button: &mut EntityCommands<'_>, wanted: &str, _: Option<&Item>| {
             match wanted {
                 // Only where another action has one of the keys.
-                "keep-here" if shared => button.insert(KeysAction::KeepHere(place)),
-                "key-1" => button.insert(KeysAction::Ask(place, 0)),
-                "key-2" => button.insert(KeysAction::Ask(place, 1)),
+                "keep-here" if shared => button.insert(KeysAction::KeepHere(device, place)),
+                "key-1" => button.insert(KeysAction::Ask(device, place, 0)),
+                // A controller has few buttons: its actions show one.
+                "key-2" if device == Device::Keys => {
+                    button.insert(KeysAction::Ask(device, place, 1))
+                }
                 "reset" => {
                     if !changed {
                         button.insert(InteractionDisabled);
                     }
-                    button.insert(KeysAction::Reset(place))
+                    button.insert(KeysAction::Reset(device, place))
                 }
                 _ => return false,
             };
@@ -238,7 +261,7 @@ fn follow_keys(
     labels: Res<'_, KeyLabels>,
     mut commands: Commands<'_, '_>,
 ) {
-    if screen.page() == Page::Keys && (keymap.is_changed() || labels.is_changed()) {
+    if device_of(screen.page()).is_some() && (keymap.is_changed() || labels.is_changed()) {
         commands.queue(refill);
     }
 }
@@ -261,7 +284,7 @@ fn refill(world: &mut World) {
     };
     let instead = name
         .strip_prefix("only:")
-        .map(|action| format!("key:{action}:0"));
+        .map(|action| [Device::Keys, Device::Pad].map(|device| first_name(device, action)));
     let mut buttons = world.query::<(Entity, &UiButton)>();
     let mut find = |name: &str| {
         buttons
@@ -269,7 +292,7 @@ fn refill(world: &mut World) {
             .find(|(_, button)| button.name == name)
             .map(|(entity, _)| entity)
     };
-    let found = find(&name).or_else(|| find(&instead?));
+    let found = find(&name).or_else(|| instead?.iter().find_map(|name| find(name)));
     if let (Some(found), Some(mut focus)) = (found, world.get_resource_mut::<InputFocus>()) {
         focus.set(found, FocusCause::Navigated);
     }
@@ -284,16 +307,16 @@ fn on_activate(
         return;
     };
     commands.queue(move |world: &mut World| match action {
-        KeysAction::Ask(action, slot) => ask(world, action, slot),
-        KeysAction::KeepHere(action) => keep_here(world, action),
-        KeysAction::Reset(action) => {
+        KeysAction::Ask(device, action, slot) => ask(world, device, action, slot),
+        KeysAction::KeepHere(device, action) => keep_here(world, device, action),
+        KeysAction::Reset(device, action) => {
             if let Some(action) = action_at(world, action) {
                 let mut bindings = world.resource::<KeyBindings>().clone();
-                bindings.bindings.remove(action.name);
-                save(world, Some(bindings));
+                bindings.on_mut(device).remove(action.name);
+                save(world, device, Some(bindings));
             }
         }
-        KeysAction::ResetAll => save(world, None),
+        KeysAction::ResetAll(device) => save(world, device, None),
     });
 }
 
@@ -301,7 +324,15 @@ fn action_at(world: &World, place: usize) -> Option<ActionMeta> {
     world.resource::<ActionList>().0.get(place).copied()
 }
 
-fn ask(world: &mut World, action: usize, slot: usize) {
+/// The name of the button of the first key of `action`: a page is found again by it once its rows are made again.
+fn first_name(device: Device, action: &str) -> String {
+    match device {
+        Device::Keys => format!("key:{action}:0"),
+        Device::Pad => format!("pad:{action}"),
+    }
+}
+
+fn ask(world: &mut World, device: Device, action: usize, slot: usize) {
     let Some(meta) = action_at(world, action) else {
         return;
     };
@@ -309,17 +340,20 @@ fn ask(world: &mut World, action: usize, slot: usize) {
     if world.contains_resource::<Capture>() {
         return;
     }
+    world.insert_resource(PadAsked(true));
     world.insert_resource(Capture {
+        device,
         action,
         slot,
         answer: None,
         refused: false,
     });
     let texts = Texts::of(world);
-    let asked = texts.say(
-        "mossholm.options.keys.press",
-        &[&texts.get(&meta.text_key())],
-    );
+    let press = match device {
+        Device::Keys => "mossholm.options.keys.press",
+        Device::Pad => "mossholm.options.keys.press_pad",
+    };
+    let asked = texts.say(press, &[&texts.get(&meta.text_key())]);
     let (menus, theme) = (
         world.resource::<Menus>().clone(),
         world.resource::<UiTheme>().clone(),
@@ -354,6 +388,8 @@ fn capture_key(
     mut presses: ResMut<'_, Messages<KeyboardInput>>,
     mut keys: ResMut<'_, ButtonInput<KeyCode>>,
     mouse: Option<Res<'_, ButtonInput<MouseButton>>>,
+    pads: Query<'_, '_, &Gamepad>,
+    settings: Res<'_, PadSettings>,
 ) {
     let mut pressed = None;
     for press in presses.drain() {
@@ -369,6 +405,11 @@ fn capture_key(
     capture.answer = match pressed {
         Some(KeyCode::Escape) => Some(Answer::Cancel),
         Some(KeyCode::Delete) => Some(Answer::NoKey),
+        _ if pads.iter().any(|pad| pad.just_pressed(PAUSES)) => Some(Answer::Cancel),
+        // A key is none of a controller's.
+        _ if capture.device == Device::Pad => {
+            (pads.iter()).find_map(|pad| pad_answer(pad, settings.stick_press))
+        }
         Some(key) if RESERVED.contains(&key) => {
             capture.refused = true;
             commands.trigger(crate::ui::Refused);
@@ -386,6 +427,31 @@ fn capture_key(
     };
 }
 
+/// The button of `pad` that just went down, or the way its left stick is pushed.
+fn pad_answer(pad: &Gamepad, press: f32) -> Option<Answer> {
+    let mut down = pad.get_just_pressed().copied();
+    let button = down.find(|button| !matches!(button, GamepadButton::Other(_)));
+    let stick = || {
+        [
+            StickWay::Up,
+            StickWay::Down,
+            StickWay::Left,
+            StickWay::Right,
+        ]
+        .into_iter()
+        .find(|way| {
+            let (axis, over) = way.axis();
+            let at = pad.get(axis).unwrap_or_default();
+            if over { at >= press } else { at <= -press }
+        })
+        .map(Trigger::Stick)
+    };
+    match button {
+        Some(button) => Some(Answer::Bind(Trigger::Pad(button))),
+        None => stick().map(Answer::Bind),
+    }
+}
+
 fn settle_capture(
     mut capture: ResMut<'_, Capture>,
     lines: Query<'_, '_, (Entity, &MenuValue)>,
@@ -393,10 +459,15 @@ fn settle_capture(
     mut commands: Commands<'_, '_>,
 ) {
     if let Some(answer) = capture.answer {
-        let (action, slot) = (capture.action, capture.slot);
+        let Capture {
+            device,
+            action,
+            slot,
+            ..
+        } = *capture;
         commands.queue(move |world: &mut World| {
             stop_asking(world);
-            answered(world, action, slot, answer);
+            answered(world, (device, action, slot), answer);
         });
     } else if std::mem::take(&mut capture.refused) {
         let refusal = texts.get("mossholm.options.keys.reserved");
@@ -411,6 +482,7 @@ fn settle_capture(
 /// Also when the options close.
 pub(super) fn stop_asking(world: &mut World) {
     world.remove_resource::<Capture>();
+    world.insert_resource(PadAsked(false));
     let mut screens = world.query_filtered::<Entity, With<CaptureScreen>>();
     let screens: Vec<Entity> = screens.iter(world).collect();
     for screen in screens {
@@ -418,11 +490,12 @@ pub(super) fn stop_asking(world: &mut World) {
     }
 }
 
-fn answered(world: &mut World, action: usize, slot: usize, answer: Answer) {
+fn answered(world: &mut World, (device, action, slot): (Device, usize, usize), answer: Answer) {
     let Some(action) = action_at(world, action) else {
         return;
     };
-    let mut triggers = world.resource::<Keymap>().triggers(action.name).to_vec();
+    let keymap = world.resource::<Keymap>().on(device);
+    let mut triggers = keymap.triggers(action.name).to_vec();
     let new = match answer {
         Answer::Cancel => return,
         Answer::NoKey => None,
@@ -437,14 +510,14 @@ fn answered(world: &mut World, action: usize, slot: usize, answer: Answer) {
     {
         triggers.insert(slot, new);
     }
-    bind(world, &[(action, triggers)]);
+    bind(world, device, &[(action, triggers)]);
 }
 
-fn keep_here(world: &mut World, action: usize) {
+fn keep_here(world: &mut World, device: Device, action: usize) {
     let Some(action) = action_at(world, action) else {
         return;
     };
-    let keymap = world.resource::<Keymap>();
+    let keymap = world.resource::<Keymap>().on(device);
     let own = keymap.triggers(action.name);
     let actions = world.resource::<ActionList>();
     let changes: Vec<(ActionMeta, Vec<Trigger>)> = sharing(actions, keymap, &action, own)
@@ -454,22 +527,26 @@ fn keep_here(world: &mut World, action: usize) {
             (*other, left)
         })
         .collect();
-    bind(world, &changes);
+    bind(world, device, &changes);
 }
 
-fn bind(world: &mut World, changes: &[(ActionMeta, Vec<Trigger>)]) {
+fn bind(world: &mut World, device: Device, changes: &[(ActionMeta, Vec<Trigger>)]) {
     let mut bindings = world.resource::<KeyBindings>().clone();
     for (action, triggers) in changes {
-        bindings.set(action, triggers);
+        bindings.set(device, action, triggers);
     }
-    save(world, Some(bindings));
+    save(world, device, Some(bindings));
 }
 
-fn save(world: &mut World, bindings: Option<KeyBindings>) {
+fn save(world: &mut World, device: Device, bindings: Option<KeyBindings>) {
     let value = bindings
-        .filter(|bindings| !bindings.bindings.is_empty())
-        .map(|bindings| bindings.bindings.to_value());
-    if let Err(error) = change(world, BINDINGS, value, Save::Now) {
+        .filter(|bindings| !bindings.on(device).is_empty())
+        .map(|bindings| bindings.on(device).to_value());
+    let setting = match device {
+        Device::Keys => BINDINGS,
+        Device::Pad => PADS,
+    };
+    if let Err(error) = change(world, setting, value, Save::Now) {
         warn!("the keys are not changed: {error}");
     }
 }

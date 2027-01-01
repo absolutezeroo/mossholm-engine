@@ -25,7 +25,7 @@ pub struct LyingStack {
     pub at: SubBlockPos,
     /// In units per tick; none when it rests.
     pub vel: SubBlockPos,
-    /// The way it points, stuck in a block: it rests there until it is said to move (protocol v80, ADR 0105).
+    /// The way it points, stuck in a block: it rests there until it is said to move (protocol v82, ADR 0106).
     pub points: Option<Points>,
 }
 

@@ -62,8 +62,8 @@ What is written here was read in the two references and in the code on 2026-12-3
   the server reads the placement: one who changes slot at once may be refused, as with what works a block.
 - **Other packs**: join a tag from their own item; nothing changes an item of another pack.
 - **Scripts**: `items`, `transactions`; heard with `items.on_used`, `items.on_consumed`, `items.on_released` (with its power) and `items.on_crafted`, data with `items.set_data`.
-  None reads what an item's file says, its tools and its `places` (`MS-20`).
-- **Shown**: models, tooltips and sounds of packs, a picture for each part of its power as it is drawn (`drawn` of its look); a script writes on a tooltip with `items.set_label`.
+  None reads what an item's file says, its tools and where it is placed (`MS-20`).
+- **Shown**: models, tooltips and sounds of packs, a picture for each part of its power as it is drawn (`drawn` of its look); a slot shows the item's picture, else its model or its block turned as `icon` says; a script writes on a tooltip with `items.set_label`.
 - **Kept**: a stack without its pack stays, drawn as the unknown item. A renamed item is another one.
 - **Server**: `inventory_slots`, `stack_data_bytes`, `slot_action_burst`; `/give` is a cheat.
 - **Example**: `content/examples/items`, `content/examples/scripts/ledger.luau`, `content/examples_hands`
@@ -80,13 +80,13 @@ What is written here was read in the two references and in the code on 2026-12-3
   changes a projectile of another pack.
 - **Scripts**: `projectiles`: what a flight met, heard after (`projectiles.on_met`), and one launched (`projectiles.launch`), somebody's blow or nobody's,
   from eyes or from a cell. None steers one, nor reads which are in the air: its way is known at the start, and both sides compute it.
-  None is asked before one is thrown or strikes (`MS-21`).
+  None is asked before one is thrown or strikes (`MS-27`).
 - **Shown**: the item, its head ahead or turning over, how large, what is heard as it leaves (`flies` of `lying.ron` and of `ground` in an item's look); particles and a
   sound where it ends; the clip of who draws (`draw` in `assets/animations/`).
 - **Kept**: a stack in the air is saved where it was thrown from until it lands. What stuck falls once its chunk is read again.
 - **Server**: `projectiles_per_player`, `projectiles_moved_per_tick`; areas and places where nothing harms spare who is in them.
 - **Example**: `content/examples_hands` (`javelin`, `bouncer`, `buckler`, `scripts/snare.luau`, `tests/snare.ron`), `content/examples_worn/items/quiver.ron`
-- **Holes**: `MS-07`, `MS-21`
+- **Holes**: `MS-07`, `MS-27`
 
 ### What is worn
 
@@ -110,7 +110,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Other packs**: say again how stacks lie, item by item or for all.
 - **Scripts**: `containers`, `ground`; asked before with `containers.on_putting` and `containers.on_taking`, and with
   `ground.on_throwing` and `ground.on_picking_up`, where `ground.refuse` leaves the stack where it is; heard after with
-  `ground.on_thrown` and `ground.on_picked_up`, whose `source` says where the stack came from when that is sure;
+  `ground.on_thrown` and `ground.on_picked_up`, whose event says where the stack came from when that is sure;
   `blocks.on_item_rested` for a block of their own. A mode says who may throw and pick up. Not theirs: how soon a stack
   refused is asked about again (2 s), and how many are in a tick (64). A refusal is no lock: a block that gathers stacks takes
   them past `ground.on_picking_up`, and `containers.on_taking` cannot read what is kept on the stack it is about. Nor is
@@ -163,7 +163,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 
 ### Gauges, harms and statuses
 
-- **Files**: `gauges`, `gauge-changes`, `harms`, `statuses`, `harm-looks`, `status-looks`, `displays`
+- **Files**: `gauges`, `gauge-changes`, `harms`, `statuses`, `harm-looks`, `status-looks`; its displays are with the screens
 - **Data**: bounds, what moves a gauge, its ends, kinds of harm, how often a block or a fluid harms, what a status changes of the
   body and the hands.
 - **Other packs**: add their own; change a gauge of a pack they depend on (`rules/gauge_changes/`: a bound, where it starts, its
@@ -196,22 +196,25 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Creatures
 
 - **Files**: `creatures`, `creature-changes`, `creature-tags`, `creature-looks`, `creature-look-changes`, `spawns`
-- **Data**: body, gauges, deeds, calls, blows, ages, what it takes, where it comes from; what it senses, how long it remembers,
+- **Data**: body, gauges, deeds, calls, blows, ages, what it takes, what it gives while it lives (a table, for what a player uses on it or by a deed), what is left in
+  hand, what it becomes, with whom it has young, when, how many and among how many (`breeds`), what differs from one to another, is handed on and strays (`traits`), what it eats of what lies on the ground, from how far and how it goes there (the step `eat_item`), how much of each harm does nothing to it (`resists`: falls, blocks, fluids and blows harm it by the same files as a player), what may be seen of it (`shows`, and `shown` of its look), where it comes from, how many live in a region and how they come back (`population`); what it senses, how long it remembers,
   and what sneaking, sleep, a wall and the dark take from it. How far a step, a run and work are heard is the body's (`noise`,
   a player's too), the light of the night the sky's (`daylight`). In the code: how work in one place is heard less and less, and
-  bounds of the server's cost (eight known, no noise past 72 blocks).
+  bounds of the server's cost (eight known, no noise past 72 blocks, a mate looked for within 24 blocks), what "beside" is (3 blocks from a mate, half a block before what is eaten), and that an empty region is filled when half of them live in one beside, or do again from three regions farther at most.
 - **Other packs**: make their own `based_on` another, change one there is, or those of a group (`creature_changes/`), replace
   where one comes from or take it away (`replaces` of `world/spawns/`), join a tag, change a look an entry at a time (`assets/creature_changes/`: the clip of a new act, from the
   look's model or from one of their own with the same bones, the sound of a new call, a coat...) or replace it whole. Two that say one thing of
   a creature or of its look otherwise are refused, unless one depends on the other. A change of looks names each creature, no group: who is in one is said by the files of
   creatures, which the client does not read. Nor can it change an entry whose clip is in another pack's `.glb` without a copy of that file.
-- **Scripts**: `creatures`; asked before with `creatures.on_using` and `creatures.on_harming`, a deed with `creatures.request_deed`, data with
-  `creatures.set_data`; what one leaves as it dies is changed with `items.on_creature_gives`.
+- **Scripts**: `creatures`; asked before with `creatures.on_using` and `creatures.on_harming` (a player's blow alone: what a fall, a block, a fluid or a status does is heard with `creatures.on_harmed`, and spared by what its file resists or by a place where nothing harms), a deed with `creatures.request_deed`, data with
+  `creatures.set_data`; what one leaves as it dies is changed with `items.on_creature_gives`. What one gives alive is
+  not told, nor changed by a script (`MS-21`); that it became another is, with `creatures.on_came`, and that it was born, but not of whom, and no script refuses a birth, nor reads or sets a trait (`MS-23`). That one eats what lies is heard of its deed,
+  and not refused before (`MS-24`). How many live in a region is not told (`MS-26`); one that a script made counts there as any other when it dies, and one that becomes a kind that no file of the world's spawns names is not missed.
 - **Shown**: model, clips, sounds, coats and particles, by packs.
 - **Kept**: one without its pack sleeps in the save, and comes back with it.
-- **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`; `/creature` and `/why`; `cargo xtask creature-lab`.
+- **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`; no setting turns off what the world does to them; `/creature`, `/creature_region` and `/why`; `cargo xtask creature-lab`.
 - **Example**: `content/examples_creatures`, `content/examples/scripts/trophy.luau`, `content/examples/tests/trophy.ron`
-- **Holes**: `MS-10`, `MS-17`
+- **Holes**: `MS-10`, `MS-17`, `MS-21`, `MS-22`, `MS-23`, `MS-24`, `MS-25`, `MS-26`
 
 ### Small life
 
@@ -266,21 +269,28 @@ What is written here was read in the two references and in the code on 2026-12-3
 
 ### Screens and menus
 
-- **Files**: `screens`, `screen-looks`, `styles`, `ui-components`
-- **Data**: slots, values, actions, inputs and lists of a screen; its layout, styles and motion.
+- **Files**: `screens`, `screen-looks`, `styles`, `ui-components`, `displays`
+- **Data**: slots, values, actions, inputs and lists of a screen; its layout, styles and motion. A screen of values alone may be shown over
+  the game, by a display that `shows` it; the picture of an item there is a text value put in `<item:{0}>`, not a value `Item`, which
+  no look draws yet, but in the rows of a list. A sentence takes several values, `with`. A look has larger words, contrast and the opacity
+  of the displays from the player's options with nothing to write; `contrast` of `theme.ron` says what the game would not make of a theme by itself.
+  A screen lays itself out by its window (`responsive`), and one of its elements `gives_way_to` another where there is no room for both.
 - **Other packs**: replace a menu, a style, a colour and a component by its whole name. Displays of several packs share the
-  room over the game: each says a region and a line (`place`), what it says in less (`short`) and who gives way first; the player has the last word.
-- **Scripts**: `screens`, `lists`
+  room over the game: each says a region and a line (`place`), what it says in less (`short`) and who gives way first; the player has the last word. A display takes the place
+  of another pack's with `replaces`.
+- **Scripts**: `screens`, `lists`, and `displays` for what is written over the game (a quest, a score). What is shown there is not read back: it
+  is what scripts said.
 - **Shown**: it is nothing but a look; the words are keys.
 - **Kept**: nothing is saved: a mod keeps what its screens show in its storage.
 - **Server**: `screen_list_bytes_per_player`, `screen_list_bytes_per_tick`; every choice of a player is judged there.
-- **Example**: `content/examples/screens`, `content/examples/scripts/market.luau`, `content/examples/tests/market.ron`
-- **Holes**: none known
+- **Example**: `content/examples/screens`, `content/examples/scripts/market.luau`, `content/examples/tests/market.ron`,
+  `content/examples/assets/ui/hud`, `content/examples/scripts/errand.luau`, `content/examples/tests/errand.ron`
+- **Holes**: `MS-11`
 
 ### The player's options and keys
 
 - **Files**: `client-settings`, `client-actions`
-- **Data**: settings and keys that a pack adds to the options.
+- **Data**: settings and actions that a pack adds to the options, each action with its keys and its buttons of a controller (`pads`).
 - **Other packs**: names are of their pack, and nobody takes another's.
 - **Scripts**: none yet: neither a key nor a setting of a pack reaches one.
 - **Shown**: on the pages of the options, the words by keys.
@@ -292,9 +302,11 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Words
 
 - **Files**: `languages`
-- **Data**: every text, by key, with the plurals of the language.
+- **Data**: every text, by key, with the plurals of the language; in it, words of a role (`<warning>..</>`), the picture (`<item:..>`) and
+  the name (`<name:..>`) of an item. The colours of the roles are the theme's, and a pack adds its own.
 - **Other packs**: give the texts that a pack leaves out in a language; its own pack has the last word (ADR 0073).
-- **Scripts**: `players.tell`, `commands`: what a script writes itself is sent as it is.
+- **Scripts**: `players.tell`, `commands`: what a script writes itself is sent as it is, and has no role nor picture: a player's name could pass
+  for a warning. A line it writes on an item, when it is a key, has those of its text.
 - **Shown**: it is nothing but words.
 - **Kept**: a text that is missing is shown in English, then as its key.
 - **Server**: none: the words are the client's.

@@ -13,6 +13,7 @@ use bevy::prelude::*;
 use bevy::text::{EditableText, TextCursorStyle, TextReadWriteMode};
 use bevy::ui_widgets::{TextInput, ValueChange};
 
+use super::scale::text_size;
 use super::theme::UiTheme;
 use crate::schedule::ClientSet;
 
@@ -56,7 +57,7 @@ pub fn text_field(value: String, read_only: bool, theme: &UiTheme) -> impl Bundl
         },
         TextCursorStyle::default(),
         TextFont {
-            font_size: FontSize::Px(theme.row_font_size),
+            font_size: text_size(theme.row_font_size),
             ..default()
         },
         TextColor(theme.text),

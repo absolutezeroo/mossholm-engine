@@ -1,4 +1,4 @@
-//! Projectiles (ADR 0105): what a thing is while it flies. `projectiles/<name>.ron` ([`ProjectileRules`]) says its way,
+//! Projectiles (ADR 0106): what a thing is while it flies. `projectiles/<name>.ron` ([`ProjectileRules`]) says its way,
 //! which both sides compute ([`Flight`], in the content hash), and what it does where it ends, the server's alone.
 
 mod load;

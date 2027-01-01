@@ -79,7 +79,7 @@ Collision against shapes (step B3-3, ADR 0034, `physics/collision.rs`): `move_aa
 
 **Stacks that lie in the world** (ADR 0091, `physics/lying.rs`): `step_lying` moves a box a quarter of a block wide with the collision, the floors, the belts, the lifts and the fluids of players, read by the same functions; it floats with three quarters of it covered unless its item says otherwise, and leaves a block it is in by the nearest side with room, else upwards. It reads nothing but the world and the body, so a body it gives back unchanged rests until a cell near it, or a field that reaches it, changes: that is the whole of the server's test for rest. `None`: a cell it needs is not loaded, it waits. What its item says of its weight, its bounce, how it slides and floats is a `game_voxel::motion::LyingMotion`, which both sides give it; a bounce is only for the speed it came with a tick before, so that one held against a block rests. Tests `physics/lying/tests.rs`.
 
-**What flies** (ADR 0105, `src/flight.rs`): `step_flight` is one tick of a projectile: its speed after weight and drag, or the fluid's, then the whole segment of the tick
+**What flies** (ADR 0106, `src/flight.rs`): `step_flight` is one tick of a projectile: its speed after weight and drag, or the fluid's, then the whole segment of the tick
 against the shapes of the blocks, in steps thinner than any of them, so that nothing is jumped over. It says which side of which cell was met, and throws it back when its file says so. `None`: it would go where nothing
 is loaded. `flown_into` gives the bodies on a segment, the nearest first: the server alone asks it. Tests `src/flight/tests.rs`.
 

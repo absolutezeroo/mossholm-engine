@@ -6,10 +6,10 @@ use std::num::{NonZeroU16, NonZeroU32};
 
 use game_persistence::{
     ColumnKey, CooldownSave, CreatureKey, CreatureWrite, FluidRecord, GaugeSave, IdentityKey,
-    ItemOp, ItemOwner, ItemSlot, LandGiven, LyingPlace, MetaKey, ModSpace, ModWrite, ModeSave,
-    NewPlayer, OwedGive, OwedWhat, PermissionActor, PermissionChange, PlayerJoin, PlayerSave,
-    PlayerSession, PlayerSnapshot, Request, SendError, SkyRow, Stack, StatusSave, SurfaceWrite,
-    TimedRecord, WorkRecord,
+    ItemOp, ItemOwner, ItemSlot, LandGiven, LandLack, LyingPlace, MetaKey, ModSpace, ModWrite,
+    ModeSave, NewPlayer, OwedGive, OwedWhat, PermissionActor, PermissionChange, PlayerJoin,
+    PlayerSave, PlayerSession, PlayerSnapshot, Request, SendError, SkyRow, Stack, StatusSave,
+    SurfaceWrite, TimedRecord, WorkRecord,
 };
 use game_protocol::{ItemId, PlayerId};
 use game_voxel::SubBlockPos;
@@ -185,6 +185,20 @@ fn of_chunks() -> Vec<Kind> {
                 }]);
             },
             rows: |batch| batch.land_given.len(),
+            keeps: FREE,
+        },
+        Kind {
+            name: "land lacks",
+            record: |saves| {
+                saves.record_land_lacks([LandLack {
+                    spawn: "a:b".to_owned(),
+                    region: ColumnKey::of(0, 0).unwrap(),
+                    lack: 1,
+                    gone: 0,
+                    since: 0,
+                }]);
+            },
+            rows: |batch| batch.land_lacks.len(),
             keeps: FREE,
         },
     ]

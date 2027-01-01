@@ -1,0 +1,23 @@
+// Five posts end the task, which is over the game from the first until then, and never again. Another block is nothing.
+[
+    Joined(1),
+    Placed(player: 1, at: (0, 0, 0), block: "examples:stall"),
+    Asks([]),
+    Placed(player: 1, at: (1, 0, 0), block: "examples:post"),
+    Asks(["displays.show", "displays.set_text", "displays.set_number", "displays.set_flag"]),
+    Placed(player: 1, at: (2, 0, 0), block: "examples:post"),
+    Asks(["displays.show", "displays.set_text", "displays.set_number", "displays.set_flag"]),
+    // It is there again for who comes back.
+    Left(1),
+    Joined(1),
+    Asks(["displays.show", "displays.set_text", "displays.set_number", "displays.set_flag"]),
+    Placed(player: 1, at: (3, 0, 0), block: "examples:post"),
+    Asks(["displays.show", "displays.set_text", "displays.set_number", "displays.set_flag"]),
+    Placed(player: 1, at: (4, 0, 0), block: "examples:post"),
+    Asks(["displays.show", "displays.set_text", "displays.set_number", "displays.set_flag"]),
+    Placed(player: 1, at: (5, 0, 0), block: "examples:post"),
+    Asks(["displays.hide", "players.tell"]),
+    Placed(player: 1, at: (6, 0, 0), block: "examples:post"),
+    Joined(1),
+    Asks([]),
+]

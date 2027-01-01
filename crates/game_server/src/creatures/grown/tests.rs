@@ -49,10 +49,10 @@ fn one_grows_in_its_time_and_stays_itself() {
     creatures.set_data(young, ("ns", Some(b"one"))).unwrap();
 
     creatures.clock = 100 + 299;
-    creatures.grows(young, &shipped.kinds, land);
+    creatures.grows(young, &shipped.kinds, (land, MORNING));
     assert_eq!(kinds_of(&creatures, &shipped), ["young"]);
     creatures.clock = 100 + 300;
-    creatures.grows(young, &shipped.kinds, land);
+    creatures.grows(young, &shipped.kinds, (land, MORNING));
     assert_eq!(kinds_of(&creatures, &shipped), ["half"]);
 
     let (&half, creature) = creatures.all.first_key_value().unwrap();
@@ -98,13 +98,13 @@ fn one_without_room_waits() {
         world.set_block(BlockPos::new(x, 1, z), stone);
     }
     creatures.clock = 100_000;
-    creatures.grows(half, &shipped.kinds, shipped.land(&world));
+    creatures.grows(half, &shipped.kinds, (shipped.land(&world), MORNING));
     assert_eq!(kinds_of(&creatures, &shipped), ["young"]);
     assert_eq!(creatures.all[&half].state.pos, feet(3, 0, 4));
     for (x, z) in (0..7).flat_map(|x| (0..8).map(move |z| (x, z))) {
         world.set_block(BlockPos::new(x, 1, z), BlockId::AIR);
     }
-    creatures.grows(half, &shipped.kinds, shipped.land(&world));
+    creatures.grows(half, &shipped.kinds, (shipped.land(&world), MORNING));
     assert_eq!(kinds_of(&creatures, &shipped), ["half"]);
 }
 

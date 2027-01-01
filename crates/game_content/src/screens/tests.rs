@@ -374,6 +374,11 @@ fn a_slots_look_is_checked_and_falls_back_on_the_screens() {
             "tip_facts: each at most once",
         ),
         (
+            "side: 20",
+            "side: 20, tip_width: 9999",
+            "tip_width: expected 16 to",
+        ),
+        (
             r#"image: "back", background"#,
             r#"image: "none", background"#,
             "unknown texture `none`",
@@ -757,6 +762,28 @@ fn a_look_draws_the_rows_of_a_list() {
         r#"(kind: List(of: "offers"), layout: (direction: Row),"#,
     );
     asks(LISTS, &grid).expect("side by side");
+}
+
+/// A sentence of a row takes its columns, an item too; one outside it the values of the screen.
+#[test]
+fn a_sentence_names_what_is_put_in_it() {
+    let price = r#"Text(value: "price")"#;
+    let with = |names: &str| {
+        let sentence = format!(r#"Text(text: "ns.sale", with: [{names}])"#);
+        asks(LISTS, &LISTED.replacen(price, &sentence, 1))
+    };
+    with(r#""ware", "price", "seller""#).expect("columns");
+    for (names, expected) in [
+        (r#""open""#, "`open` is not a text"),
+        (r#""gone""#, "`gone`"),
+    ] {
+        let error = with(names).expect_err(names);
+        assert!(error.contains(expected), "{error}");
+    }
+    let loading = r#"text: "ns.loading""#;
+    let outside = LISTED.replacen(loading, &format!(r#"{loading}, with: ["price"]"#), 1);
+    let error = asks(LISTS, &outside).expect_err("no row there");
+    assert!(error.contains("`price`"), "{error}");
 }
 
 #[test]

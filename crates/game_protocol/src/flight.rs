@@ -1,4 +1,4 @@
-//! What a client is told of what flies near its player (ADR 0105).
+//! What a client is told of what flies near its player (ADR 0106).
 
 use game_voxel::{ItemTypeId, SubBlockPos};
 use serde::{Deserialize, Serialize};

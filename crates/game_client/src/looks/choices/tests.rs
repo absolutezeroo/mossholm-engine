@@ -38,7 +38,7 @@ fn page(count: usize) -> App {
                     pack: &menu.pack,
                     focused: false,
                     over_game: false,
-                    gauges: None,
+                    reads: None,
                     pixels: OF_MENUS,
                 };
                 let element: Element = ron::from_str(r#"(kind: Dropdown(of: "it"))"#).unwrap();

@@ -107,6 +107,8 @@ pub enum Page {
     Controls,
     /// The actions' keys: rows of its own, not settings.
     Keys,
+    /// The settings of a controller, then the actions' buttons.
+    Pad,
     /// The page of the pack that declares it.
     Pack,
 }

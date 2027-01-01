@@ -10,6 +10,7 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui::{UiGlobalTransform, UiScale};
 use bevy::window::PrimaryWindow;
+use game_content::lang::Span;
 use game_content::screens::{SlotLook, TipFact};
 use game_protocol::{LABEL_BAR_FULL, Label, LabelLine, printable};
 use game_sim::{Items, Recipes};
@@ -18,19 +19,24 @@ use self::facts::Known;
 use super::ScreenRoot;
 use super::book::{BookNames, RecipeNode, TabNode};
 use super::catalogue::{CatalogueNames, CatalogueTab, DiscardNode, ItemNode};
+use super::keys::KeyPointer;
 use super::made::{Answer, MadeNode, MadeNow};
 use super::pick::Picked;
 use super::slots::{ItemWords, inventory_slot, worn_in};
 use super::view::{SlotNode, SlotStyle};
 use crate::net::inventory::InventoryMirror;
 use crate::texts::Texts;
-use crate::ui::look::colour;
+use crate::ui::look::{behind_words, colour};
+use crate::ui::rich;
+use crate::ui::scale::text_size;
 use crate::ui::theme::UiTheme;
 
 /// The height of a name in look pixels, where the look says none (`SlotLook::tip_size`).
 const TIP_SIZE: u16 = 4;
 /// The length and thickness of a bar, where the look says none.
 const BAR: (u16, u16) = (32, 2);
+/// The widest it is, where the look says none.
+const TIP_WIDTH: u16 = 160;
 /// How far from the pointer a tooltip that follows it is, in look pixels, where the look says
 /// none.
 const FROM_POINTER: f32 = 3.0;
@@ -41,7 +47,7 @@ pub(super) struct Shown {
     name: String,
     /// The colour of the name, where the item has one of its own.
     color: Option<String>,
-    lines: Vec<String>,
+    lines: Vec<Vec<Span>>,
     bar: Option<u16>,
 }
 
@@ -71,14 +77,50 @@ type HasName = Or<(
 )>;
 
 /// A line as this player reads it: the text of the language files it names, else itself, with
-/// its values in place.
-fn read(texts: &Texts, line: &LabelLine) -> String {
+/// its values in place. Only a text of a language file has roles and pictures: a script's words are words.
+fn read(texts: &Texts, line: &LabelLine) -> Vec<Span> {
     let written = line.text.as_str();
-    let template = texts.find(written).unwrap_or_else(|| written.to_owned());
     let args: Vec<String> = (line.args.as_slice().iter())
-        .map(|arg| arg.as_str().to_owned())
+        .map(|arg| printable(arg.as_str()))
         .collect();
-    printable(&game_content::lang::fill(&template, &args))
+    if texts.has(written) {
+        texts.rich(written, &args)
+    } else {
+        let words = game_content::lang::fill(written, &args);
+        vec![Span::plain(printable(&words))]
+    }
+}
+
+/// The lines of `spans`, which a break may cut anywhere.
+fn lines_of(spans: Vec<Span>) -> Vec<Vec<Span>> {
+    let mut lines = vec![Vec::new()];
+    for span in spans {
+        let (words, role) = match span {
+            Span::Words { words, role } => (words, role),
+            picture @ Span::Item { .. } => {
+                if let Some(line) = lines.last_mut() {
+                    line.push(picture);
+                }
+                continue;
+            }
+        };
+        for (index, words) in words.split('\n').enumerate() {
+            if index > 0 {
+                lines.push(Vec::new());
+            }
+            if let Some(line) = lines.last_mut().filter(|_| !words.is_empty()) {
+                line.push(Span::Words {
+                    words: words.to_owned(),
+                    role: role.clone(),
+                });
+            }
+        }
+    }
+    // A break that ends the words begins no line.
+    if lines.last().is_some_and(Vec::is_empty) {
+        lines.pop();
+    }
+    lines
 }
 
 fn shown(texts: &Texts, name: String, label: Option<&Label>) -> Shown {
@@ -154,10 +196,8 @@ pub(super) fn name_hovered(
             let mut content = shown(&texts, item_name(&texts, &items.get(kind)?.name), label);
             let own = words.0.get(&kind);
             // Without the text, its key is read: whoever wrote the file sees what is missing.
-            let text = own.and_then(|own| Some(texts.get(own.words.as_ref()?)));
-            let mut lines: Vec<String> = (text.iter())
-                .flat_map(|text| text.lines().map(str::to_owned))
-                .collect();
+            let text = own.and_then(|own| Some(texts.rich(own.words.as_ref()?, &[])));
+            let mut lines = text.map_or_else(Vec::new, lines_of);
             let known = Known {
                 texts: &texts,
                 items,
@@ -222,17 +262,12 @@ fn spawn(
     let px = |pixels: u16| Val::Px(f32::from(pixels) * scale);
     let size = f32::from(style.tip_size.unwrap_or(TIP_SIZE));
     let font = TextFont {
-        font_size: FontSize::Px(size * scale),
+        font_size: text_size(size * scale),
         ..default()
     };
-    let text = |line: &str, color: Color| {
-        (
-            Text::new(line),
-            font.clone(),
-            TextColor(color),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        )
+    let text = |tip: &mut ChildSpawnerCommands<'_>, line: Vec<Span>, color: Color| {
+        let mut text = tip.spawn((font.clone(), TextColor(color), Pickable::IGNORE));
+        rich::write(&mut text, line, (&font, color), theme);
     };
     let own = content.color.as_deref().or(style.tip_color.as_deref());
     let name_color = colour(own, theme.text);
@@ -244,15 +279,17 @@ fn spawn(
         top,
         flex_direction: FlexDirection::Column,
         padding: UiRect::all(px(style.tip_padding.unwrap_or(1))),
+        max_width: px(style.tip_width.unwrap_or(TIP_WIDTH)),
         row_gap: px(1),
         ..default()
     };
+    let background = colour(style.tip_background.as_deref(), theme.backdrop);
     let root = (
         Pickable::IGNORE,
         node,
         // Over every screen.
         GlobalZIndex(2),
-        BackgroundColor(colour(style.tip_background.as_deref(), theme.backdrop)),
+        BackgroundColor(behind_words(background, theme)),
         if was.is_some() {
             Visibility::Inherited
         } else {
@@ -260,9 +297,9 @@ fn spawn(
         },
     );
     commands.spawn(root).with_children(|tip| {
-        tip.spawn(text(&content.name, name_color));
+        text(tip, vec![Span::plain(content.name.clone())], name_color);
         for line in &content.lines {
-            tip.spawn(text(line, line_color));
+            text(tip, line.clone(), line_color);
         }
         if let Some(bar) = content.bar {
             let full = f32::from(bar.min(LABEL_BAR_FULL)) / f32::from(LABEL_BAR_FULL);
@@ -304,6 +341,7 @@ pub(super) fn place_tip(
     windows: Query<'_, '_, &Window, With<PrimaryWindow>>,
     interface: Option<Res<'_, UiScale>>,
     slots: Query<'_, '_, (&ComputedNode, &UiGlobalTransform, &SlotStyle)>,
+    keys: KeyPointer<'_, '_>,
     mut tips: Query<'_, '_, (&SlotTip, &ComputedNode, &mut Node, &mut Visibility)>,
 ) {
     let Ok(screen) = screens.single() else {
@@ -325,12 +363,16 @@ pub(super) fn place_tip(
         let corner = (at.translation - slot.size() / 2.0) * slot.inverse_scale_factor();
         let offset =
             (style.0.tip_at).map(|at| Vec2::new(f32::from(at.x), f32::from(at.y)) * screen.scale);
-        let pointer = (window.filter(|_| style.0.tip_follows == Some(true)))
-            .and_then(Window::cursor_position);
+        let follows = style.0.tip_follows == Some(true);
+        let mouse = window.and_then(Window::cursor_position);
+        // The middle of the slot that has the keyboard, which is the pointer then.
+        let pointer = (keys.slot().map(|slot| slot.center()))
+            .or_else(|| mouse.map(|mouse| mouse / ui))
+            .filter(|_| follows);
         let wanted = match (pointer, offset) {
             (Some(pointer), offset) => {
                 let from = Vec2::splat(FROM_POINTER * screen.scale);
-                pointer / ui + offset.unwrap_or(from)
+                pointer + offset.unwrap_or(from)
             }
             (None, Some(offset)) => corner + offset,
             // Above the slot, under it where there is no room above.
@@ -353,9 +395,10 @@ mod tests {
     use bevy::prelude::*;
     use game_protocol::{BoundedList, BoundedText, LabelLine};
 
-    use super::{inside, read};
-    use crate::texts::Texts;
-    use crate::texts::in_words;
+    use game_content::lang::Span;
+
+    use super::{inside, lines_of, read};
+    use crate::texts::{Texts, in_words, texts_of};
 
     #[test]
     fn a_line_has_its_values_in_place() {
@@ -364,7 +407,52 @@ mod tests {
             text: BoundedText::truncated("{1} of {0}"),
             args: BoundedList::new(args).unwrap(),
         };
-        assert_eq!(read(&Texts::default(), &line), "3 of 9");
+        assert_eq!(read(&Texts::default(), &line), [Span::plain("3 of 9")]);
+    }
+
+    /// A key a script names has its roles; its own words, and what it puts in them, have none.
+    #[test]
+    fn a_scripts_words_are_words() {
+        let file = r#"(texts: {"a.b": "<warning>{0}</>"})"#;
+        let texts = texts_of("en", &[("a", "en.ron", file)]);
+        let line = |text: &str| LabelLine {
+            text: BoundedText::truncated(text),
+            args: BoundedList::new(vec![BoundedText::truncated("<bonus>x</>\n")]).unwrap(),
+        };
+        let warning = Span::Words {
+            words: "<bonus>x</> ".to_owned(),
+            role: Some("warning".to_owned()),
+        };
+        assert_eq!(read(&texts, &line("a.b")), [warning]);
+        assert_eq!(
+            read(&texts, &line("<warning>{0}</>")),
+            [Span::plain("<warning><bonus>x</> </>")]
+        );
+    }
+
+    #[test]
+    fn a_break_cuts_a_line_within_its_role() {
+        let role = |words: &str| Span::Words {
+            words: words.to_owned(),
+            role: Some("quiet".to_owned()),
+        };
+        let item = Span::Item {
+            item: "a:b".to_owned(),
+            name: None,
+        };
+        let spans = vec![Span::plain("one\n"), role("two\nthree"), item.clone()];
+        assert_eq!(
+            lines_of(spans),
+            [
+                vec![Span::plain("one")],
+                vec![role("two")],
+                vec![role("three"), item]
+            ]
+        );
+        let ended = vec![Span::plain("one\n\ntwo\n")];
+        let lines = [vec![Span::plain("one")], vec![], vec![Span::plain("two")]];
+        assert_eq!(lines_of(ended), lines);
+        assert!(lines_of(vec![Span::plain("")]).is_empty());
     }
 
     #[test]

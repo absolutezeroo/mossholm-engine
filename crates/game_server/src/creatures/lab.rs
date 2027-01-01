@@ -107,7 +107,7 @@ pub struct GaugeReport {
     pub lowest: f32,
     pub mean: f32,
     pub highest: f32,
-    /// Whether one of its deeds adds to it, an attack apart: it may find nobody to go after.
+    /// Whether one of its deeds adds to it, apart from those that ask for a prey or for what lies: there may be none.
     pub added_to: bool,
 }
 
@@ -391,8 +391,9 @@ fn report(
             mean: (sum as f64 / reads.max(1) as f64 / 1000.0) as f32,
             highest: highest as f32 / 1000.0,
             added_to: (rules.does.iter()).any(|deed| {
-                let attacks = |step: &Step| matches!(step, Step::Attack { .. });
-                deed.steps.iter().any(adds) && !deed.steps.iter().any(attacks)
+                // Neither a prey nor anything that lies is there to be had.
+                let asks = |step: &Step| matches!(step, Step::Attack { .. } | Step::EatItem { .. });
+                deed.steps.iter().any(adds) && !deed.steps.iter().any(asks)
             }),
         }
     });

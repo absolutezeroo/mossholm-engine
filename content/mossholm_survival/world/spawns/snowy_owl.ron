@@ -2,6 +2,9 @@
 (
     creature: "snowy_owl",
     with_land: (one_in: 40, group: (1, 2)),
+    // One comes in the place of each that died, in time.
+    over_time: (every_s: 600, most_near: 2),
+    population: (most: 2, back_s: 3600, from_beside_s: 10800),
     where: (
         biomes: [
             "core:snowy_taiga",

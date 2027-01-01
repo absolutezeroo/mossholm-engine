@@ -58,6 +58,37 @@ impl ScreenDef {
             .fold(0, |total, group| total.saturating_add(group.count))
     }
 
+    /// Whether a display over the game may show it, with nothing to click there: it has only `values`, none of them an
+    /// item.
+    #[must_use]
+    pub fn is_display(&self) -> bool {
+        let Self {
+            slots,
+            values,
+            actions,
+            inputs,
+            confirms,
+            lists,
+        } = self;
+        let others = [
+            slots.is_empty(),
+            actions.is_empty(),
+            inputs.is_empty(),
+            confirms.is_empty(),
+            lists.is_empty(),
+        ];
+        !values.is_empty()
+            && others.into_iter().all(|none| none)
+            && values.iter().all(|value| value.kind != ValueKind::Item)
+    }
+
+    /// The value `name` and its place.
+    #[must_use]
+    pub fn value(&self, name: &str) -> Option<(u8, ValueKind)> {
+        let at = (self.values.iter()).position(|value| value.name == name)?;
+        Some((u8::try_from(at).ok()?, self.values.get(at)?.kind))
+    }
+
     /// Its grid, if it has one: one group at most is `from: Grid`.
     #[must_use]
     pub fn grid(&self) -> Option<&SlotGroup> {

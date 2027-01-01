@@ -1,0 +1,13 @@
+// The recipe `mossholm_survival:shears` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        " M",
+        "M ",
+    ],
+    keys: {
+        "M": (item: "mossholm_survival:iron_ingot"),
+    },
+    gives: [(item: "mossholm_survival:shears")],
+    group: "tools",
+)

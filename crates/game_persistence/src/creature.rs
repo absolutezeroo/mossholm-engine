@@ -1,8 +1,10 @@
 //! Creatures as the database keeps them (ADR 0096, migration `20261228150000_creatures`): one row each, in the
 //! chunk it stands in, with what it had of its gauges, whom it trusts (ADR 0102, migration
-//! `20261228190000_creature_trust`) and what lasts on it (`20261231120000_creature_statuses`); and the
-//! pieces of land that were given theirs. Written by a
-//! tick ([`CreatureWrite`] and [`LandGiven`] in [`crate::TickBatch`]), read with a chunk
+//! `20261228190000_creature_trust`), what lasts on it (`20261231120000_creature_statuses`) and what it has from its
+//! parents (`20261231180000_creature_traits`); and the
+//! pieces of land that were given theirs, and what is missing in the regions where some died (ADR 0105,
+//! `20261231210000_creature_lack`). Written by a
+//! tick ([`CreatureWrite`], [`LandGiven`] and [`LandLack`] in [`crate::TickBatch`]), read with a chunk
 //! ([`crate::ChunkLoads::try_load_creatures`]).
 //!
 //! A row says what was true at one time of the world's clock: what time did since is the server's to work out.
@@ -23,6 +25,12 @@ pub const MAX_CREATURE_SAVED_GAUGES: usize = 64;
 
 /// The most statuses one creature is saved with.
 pub const MAX_CREATURE_SAVED_STATUSES: usize = 64;
+
+/// The most traits one creature is saved with, and the longest name of one, in bytes.
+pub const MAX_CREATURE_TRAITS: usize = 16;
+pub const MAX_TRAIT_NAME_LEN: usize = 32;
+/// The most a trait multiplies by, in thousandths.
+pub const MAX_TRAIT: i32 = 100_000;
 
 /// The most bytes of what mods keep on one creature, all of them together: its row is written again and again.
 pub const MAX_CREATURE_DATA_LEN: usize = 4096;
@@ -55,6 +63,32 @@ impl StoredTrust {
             seen: u64::try_from(seen).ok()?,
         };
         trust.valid().then_some(trust)
+    }
+}
+
+/// What a creature has from its parents, by a name of its file.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct StoredTrait {
+    pub name: String,
+    /// What it multiplies by, in thousandths, 1 to [`MAX_TRAIT`].
+    pub value: i32,
+}
+
+impl StoredTrait {
+    fn valid(&self) -> bool {
+        let named = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_';
+        (1..=MAX_TRAIT_NAME_LEN).contains(&self.name.len())
+            && self.name.bytes().all(named)
+            && (1..=MAX_TRAIT).contains(&self.value)
+    }
+
+    /// A row read back, untrusted: `None` for one that no server writes.
+    pub(crate) fn from_db(name: Option<String>, value: i64) -> Option<Self> {
+        let read = Self {
+            name: name?,
+            value: i32::try_from(value).ok()?,
+        };
+        read.valid().then_some(read)
     }
 }
 
@@ -91,6 +125,8 @@ pub struct CreatureRecord {
     pub mother: Option<CreatureKey>,
     /// The world's clock when it became the kind it is.
     pub became: u64,
+    /// How much sooner it grows for what was done to it, in ticks of that clock.
+    pub sooner: u64,
     /// The place it comes back to, if it has one.
     pub home: Option<SubBlockPos>,
     /// What it had of its gauges then. One that is not named keeps its row.
@@ -99,6 +135,11 @@ pub struct CreatureRecord {
     pub trusts: Vec<StoredTrust>,
     /// What lasted on it at `saved`, each once, in the order of their names: all of them.
     pub statuses: Vec<StoredStatus>,
+    /// The number its colours and its size are drawn from, if it has it from a parent.
+    pub coat: Option<u8>,
+    /// What it has from its parents, each once, in the order of their names. They never change: only its first row
+    /// writes them.
+    pub traits: Vec<StoredTrait>,
     /// What mods keep on it, as the server writes it: whole, `None` for nothing.
     pub data: Option<Vec<u8>>,
 }
@@ -121,6 +162,26 @@ pub struct LandGiven {
     pub piece: ColumnKey,
 }
 
+/// The most that a region lacks of what one file brings, in thousandths, and the most of them that no other took the
+/// place of.
+pub const MAX_LACK: i32 = 1_000_000;
+pub const MAX_GONE: u16 = 1000;
+
+/// How many are missing, in the region that begins at the chunk column `region`, of those that the file `spawn` says
+/// live there.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LandLack {
+    /// `pack:name`.
+    pub spawn: String,
+    pub region: ColumnKey,
+    /// In thousandths of one, to [`MAX_LACK`].
+    pub lack: i32,
+    /// How many of those that died no other has taken the place of yet, to [`MAX_GONE`]. With neither, its row goes.
+    pub gone: u16,
+    /// The world's clock when it was so.
+    pub since: u64,
+}
+
 /// What a load reads of the creatures of a chunk.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct StoredCreatures {
@@ -138,6 +199,7 @@ pub struct CreatureIndex {
     /// The highest number ever given, 0 for none.
     pub last: i64,
     pub given: Vec<LandGiven>,
+    pub lacks: Vec<LandLack>,
 }
 
 impl CreatureWrite {
@@ -158,6 +220,10 @@ impl CreatureWrite {
             Some("too many statuses")
         } else if !record.statuses.iter().all(StoredStatus::valid) {
             Some("a status that is none")
+        } else if record.traits.len() > MAX_CREATURE_TRAITS {
+            Some("too many traits")
+        } else if !record.traits.iter().all(StoredTrait::valid) {
+            Some("a trait that is none")
         } else if record
             .data
             .as_ref()
@@ -184,10 +250,37 @@ impl LandGiven {
     }
 }
 
+impl LandLack {
+    pub(crate) fn is_valid(&self) -> bool {
+        valid_name(&self.spawn, MAX_CREATURE_NAME_LEN)
+            && (0..=MAX_LACK).contains(&self.lack)
+            && self.gone <= MAX_GONE
+    }
+
+    /// A row read back, untrusted.
+    pub(crate) fn from_db(
+        (spawn, region, lack, gone, since): (Option<String>, i64, i64, i64, i64),
+    ) -> Result<Self, DbError> {
+        let region = ColumnKey::from_db("creature_lack", region)?;
+        let read = |spawn| {
+            Some(Self {
+                spawn,
+                region,
+                lack: i32::try_from(lack).ok()?,
+                gone: u16::try_from(gone).ok()?,
+                since: u64::try_from(since).ok()?,
+            })
+        };
+        (spawn.and_then(read))
+            .filter(Self::is_valid)
+            .ok_or_else(|| DbError::corrupt("creature_lack", "a row that is none".to_owned()))
+    }
+}
+
 /// Three columns that are all there, or none.
 type PlaceRow = (Option<i64>, Option<i64>, Option<i64>);
 
-/// A row of `creature`: its number, kind, `x`, `y`, `z`, `yaw`, `born`, `saved`, `mother`, `became`, its home, and its data.
+/// A row of `creature`: its number, kind, `x`, `y`, `z`, `yaw`, `born`, `saved`, `mother`, `became`, its home, its data, its coat and `sooner`.
 pub(crate) type CreatureRow = (
     i64,
     Option<String>,
@@ -203,11 +296,30 @@ pub(crate) type CreatureRow = (
     Option<i64>,
     Option<i64>,
     Option<Vec<u8>>,
+    Option<i64>,
+    i64,
 );
 
 /// A stored creature without its gauges, untrusted: `None` past what the table's `CHECK`s allow.
 pub(crate) fn creature_from_db(
-    (key, kind, x, y, z, yaw, born, saved, mother, became, home_x, home_y, home_z, data): CreatureRow,
+    (
+        key,
+        kind,
+        x,
+        y,
+        z,
+        yaw,
+        born,
+        saved,
+        mother,
+        became,
+        home_x,
+        home_y,
+        home_z,
+        data,
+        coat,
+        sooner,
+    ): CreatureRow,
 ) -> Option<(CreatureKey, CreatureRecord)> {
     let axis = |value: i64| i32::try_from(value).ok();
     // Its row stays as it is rather than lose what a mod keeps.
@@ -223,11 +335,15 @@ pub(crate) fn creature_from_db(
         // One that is no number is nobody.
         mother: mother.and_then(CreatureKey::new),
         became: u64::try_from(became.unwrap_or(born)).ok()?,
+        sooner: u64::try_from(sooner).ok()?,
         // One that is no place is none: it makes another.
         home: place_from_db((home_x, home_y, home_z)),
         gauges: Vec::new(),
         trusts: Vec::new(),
         statuses: Vec::new(),
+        // One that is none is drawn from its number.
+        coat: coat.and_then(|coat| u8::try_from(coat).ok()),
+        traits: Vec::new(),
         data,
     };
     Some((CreatureKey::new(key)?, record))
@@ -260,8 +376,12 @@ mod tests {
                 None,
                 None,
                 None,
+                Some(7),
+                0,
             )
         };
+        let mut too_soon = row(1, "ns:walker", 0, 0, 0);
+        too_soon.15 = -1;
         assert!(creature_from_db(row(1, "ns:walker", -5, 65_535, 0)).is_some());
         for (at, refused) in [
             row(0, "ns:walker", 0, 0, 0),
@@ -271,8 +391,9 @@ mod tests {
             row(1, "ns:walker", 0, 65_536, 0),
             row(1, "ns:walker", 0, 0, -1),
             (
-                1, None, 0, 0, 0, 0, 0, 0, None, None, None, None, None, None,
+                1, None, 0, 0, 0, 0, 0, 0, None, None, None, None, None, None, None, 0,
             ),
+            too_soon,
         ]
         .into_iter()
         .enumerate()
@@ -295,6 +416,25 @@ mod tests {
         ] {
             assert_eq!(place_from_db(refused), None, "{refused:?}");
         }
+    }
+
+    #[test]
+    fn a_trait_no_server_writes_is_none() {
+        let read = |name: &str, value| StoredTrait::from_db(Some(name.to_owned()), value);
+        assert!(read("calm_2", 1).is_some() && read(&"a".repeat(32), 100_000).is_some());
+        let long = "a".repeat(33);
+        for (name, value) in [
+            ("", 1000),
+            ("Calm", 1000),
+            ("ns:calm", 1000),
+            (long.as_str(), 1000),
+            ("calm", 0),
+            ("calm", 100_001),
+            ("calm", 1 << 32),
+        ] {
+            assert_eq!(read(name, value), None, "{name} {value}");
+        }
+        assert_eq!(StoredTrait::from_db(None, 1000), None);
     }
 
     #[test]

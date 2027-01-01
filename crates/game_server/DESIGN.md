@@ -395,6 +395,12 @@ The hour and the weather (`scripts/sky.rs`) go through `WorldDay` and `WorldWeat
 
 Screens (`screens.*`) go through the player's `ScreenSession`, as its own requests do: a change leaves what the client is to be told, and `send_screens` sends it in the `Send` stage. What a player presses or closes is a `ScreenUsed` event, which the scripts' observer queues behind what the player did before. An input is read and set by the names of the screen's file (`scripts::screens`, the one place that turns what an input holds into what a script has and back), and what a value that shows an item takes is judged by `scripts::screens::shown_item`; `on_pressed` carries what the inputs held as the action was pressed: a row by the id it had then (`Held`).
 
+**Displays** (`screens::displays`, spec `docs/specs/displays.md`): what scripts write over the game with `displays.*`
+(`scripts::run::displays`). `Displays`, beside each `ScreenSession`, holds the screens shown and their values, and a
+queue where each thing changed stands once: a value set a hundred times in a tick is told once, and what a tick has no
+room for (64 messages) goes first in the next. A hidden screen leaves nothing in it. `send_displays` tells it after the
+cooldowns, on the same channel. A reload of the scripts hides them all, as it drops the lists.
+
 **Lists of a screen** (`screens::lists`, spec `docs/specs/screen-lists.md`): a source is filled once for all who look. Each player goes over it in passes, by the numbers of the rows, and is told of those changed since the pass before began, so that a pass ends however fast the rows change. Going by the last changes would tell the first rows again and again, and the last never. A row is the bytes it is sent as, and its number is never used again.
 
 `screens::shown` keeps, in the `ScreenSession`, what each list of the open screen shows and what is still to be sent of it: it goes with the screen. `send_screens` tells what else changed, then the rows, then the offers, which stand for both; what the rows take is bounded for a player and for a tick (`screen_list_bytes_per_player`, `screen_list_bytes_per_tick`) and spent from the link's `ChunkStream`, where the rows do not wait for the chunks (`rows_left`). A row that the player chose is looked up again whenever the player gives or presses something and at the end of each tick (`ScreenSession::see_rows`): another number of its last change ends the offers it is in, and one that is gone is chosen no more.
@@ -540,7 +546,7 @@ the last had landed. Test over two clients:
 
 ### What is drawn, thrown and flies
 
-ADR 0105. `src/drawing.rs`: `ClientIntent::Consume` begins to draw an item with `drawn`, as it begins to consume another, and
+ADR 0106. `src/drawing.rs`: `ClientIntent::Consume` begins to draw an item with `drawn`, as it begins to consume another, and
 `ClientIntent::LetGo` ends it to some effect; the time between, hence the power, is counted here. `Drawing`, on each player, keeps the
 last thing asked and what is under way; the others see `Act::Drawing`. What was let go of in the tick is in `Releases`. While it is drawn `Draws` is true: its
 statuses are given (`gauges/given.rs`) and a harm wears it (`inventory/worn.rs`, `costs.guard`); no blow begins.
@@ -605,9 +611,10 @@ harm `Harmed::take` let through since the last tick, or, each second, the one th
 
 ADR 0086. All that takes from a player goes through `Harmed::take` (`src/gauges/harm.rs`): falls, the
 blocks touched, the fluid it is in, `/harm`. `BodyRules` holds what the content says of it, on the
-world's ids. In a tick, of each kind what takes the most as time passes harms (`Hit::outdoes`), and that kind waits its time (the `every_ms` of the
+world's ids. In a tick, of each kind what takes the most as time passes harms (`WorldHarm::outdoes`), and that kind waits its time (the `every_ms` of the
 block or of the fluid, which takes at once what that time is worth of its `damage` a second) before it may
-again (`Harmed::next`, a kind once: bounded by the kinds there are); a fall harms as it lands, less
+again (`HarmWaits`, which creatures share). What outdoes the harm that struck comes through its wait, which goes on: a
+slow block shields nobody from a fast fluid, and going from one to the other has neither strike more often. A fall harms as it lands, less
 what the block under it `cushions`. A glide ends a fall in the ticks it comes down no faster than its body glides, not
 while it still slows. Through blocks (noclip), nothing touches.
 
@@ -811,16 +818,44 @@ full. `Spawns::asked` is how many groups the files of each biome ask for in all:
 drawn does not come (`share_of`), by a draw apart, so that the others are the same ones, and the piece counts as given. Over time: each player, one tick a second of their own, draws for each file. `Site::fits` asks the cheap first and the light
 (`creatures/light.rs`, a flood of 15 blocks at most) last. One that `leaves` has no row (`Creatures::passing`).
 
+**How many live there** (`creatures/stocks.rs`, ADR 0105). `Kept::lacks` has, by file and region, what is missing in thousandths, how many of the dead nobody took the place
+of, and when it was so: nothing for a region where none died. `die` tells `is_missed` of each that was not born of two that were fed; `give_around` asks `may_come` once a place is
+found and room is left there, has `come_instead` draw of which kind each is, and tells `took_places` how many came. `Lacks::at` works out what time made up for and writes nothing: a row changes with a death or an arrival alone (or is dropped once
+found whole), and goes with the tick's creatures (`record_land_lacks`). An empty region looks at the four beside, and theirs, three away at most (`FROM_FAR`). Tests: `stocks/tests.rs`.
+
 **What players do to them** (`creatures/touched.rs`, `mind/touched.rs`, ADR 0102). `read_intents` keeps the last `UseOn` of a player in
 `TouchesCreature`; `answer_touches` answers it after the uses of the tick that are paid (`PaysUses`), one every `BETWEEN_TOUCHES` at most: the
 player alive and allowed to interact, the creature told to that client (`KnownCreatures::knows`), at hand, in sight and in no area that keeps the player out, the
-hand holding what it says. The first rule of `takes` that fits is found (`Mind::rule_of`), then paid (`ItemSystem::spend` or `take_uses`), and only then done
+hand holding what it says. The first rule of `takes` that fits is found (`Mind::rule_of`), then paid (`ItemSystem::exchange` or `take_uses`), and only then done
 (`Mind::touched`): gauges, trust, and the deed that it asks for, which the next thought begins (`do_what_is_wanted`) unless one of a higher rank is on. The creature's row is
 recorded in the same frame as the item, so both are in one batch. No rule that fits is no refusal. Trust is `Inner::trusts`: 8 players at most, saved with
 the row (`creature_trust`); `Whom::names` reads it for `trusted` and `stranger`. `tell.rs` sends `Takes` before the first of a kind.
 Tests: `touched/tests.rs`, `mind/tests.rs`.
 
-**Ages and families** (`creatures/grown.rs`, ADR 0102). After its thought, one whose kind `grows` becomes the next kind once the world's clock is past `Row::became` and a length drawn from
+**What they give** (`creatures/yields.rs`, ADR 0102). What a rule or a deed of a living one gives is noted (`Creatures::yields`) and drawn once in the frame by `leave_yields`, right after
+`answer_touches`, into `OwedGives`: the batch that has the stacks has the gauges they were paid with. `Tables` draws for the dead too (`harmed::die`). While the saves take nothing the
+list waits, 1024 tables long at most, and no deed that gives begins (`Over::keeps`): its gauge would be saved without what it gave. Tests: `yields/tests.rs`.
+
+**How they have young** (`creatures/breeds.rs`, ADR 0102). `Creature::ready` is worked out after each thought, by the `when` of its `breeds`; `partner_of` finds the nearest that is ready too, as often as
+those of a group are looked for, and none where they are too many. The step `breed` only names it (`Thought::breeds`): `Creatures::births`, once all of the tick have thought, asks both again (`asked`), then
+makes the young where the mother stands (`make_as`), and only then has both pay. The first of two that ask finds the other ready, the second does not. One that only passes is never ready.
+
+**What the world does to them** (`creatures/suffers.rs`, ADR 0101). The rules are the players' (`gauges/harm.rs`: `harms_landing`, `harms_there`), the state of each is `Creature::suffers`: its fall, the kinds that wait, when it
+is looked at again (`Creatures::burns`). `Creatures::step` notes in `went` where each body was, or that it came to rest; `suffer`, after the blows of the tick, reads those alone. A body that walks on the ground
+reads nothing of the world for its fall. What gives a status (a harm or a fluid) is given at the start of the next tick (`harm_gives`). Tests: `suffers/tests.rs`.
+
+**What they eat of what lies** (`creatures/eats.rs`, ADR 0102). The deed's step `eat_item` is two of the mind's: `ToItem` goes to the nearest stack (`Over::lying`, lent to the ticks alone) and follows it if it is
+carried, `EatItem` asks for one (`Thought::eats`). `eat_lying`, in the frame, after what is used on creatures, has the item system take it (`ItemSystem::eat_lying`: an `ItemOp::Destroy`, and the clients see it go to the
+animal), then tells the mind, whose deed fails if another had it. The last one it sought in vain comes after the others (`Mind::sought`). Tests: `eats/tests.rs`; what a crowd costs: scene `farm`.
+
+**What differs from one to another** (`creatures/traits.rs`). `Inner::traits` holds what each of its kind's traits is for it, in thousandths: from `Creature::born`, what its parents gave it, saved with its row
+(`creature_trait`), else drawn from its number (`Creature::seed`). `by_traits` multiplies what it feels and heeds, and what it gives; `paces` goes in the `Sway` of its gauges, beside what its statuses
+say (`Mind::sway`). One that comes back has them before its gauges are moved on by the time it was away. Its coat, one of its parents', is `Row::coat`. Tests: `breeds/tests.rs`, `traits/tests.rs`, `kept/tests.rs`.
+
+**What is seen of one** (`Mark`, `Mind::mark`). The first of its kind's `shows` whose test holds, worked out after each thought, and at once for one that becomes another. `tell.rs` does not
+tell of one before it is known, when its kind shows anything, then sends `Shows` with it and at each change.
+
+**Ages and families** (`creatures/grown.rs`, ADR 0102). A rule of `takes` that says `becomes` uses the same `Creatures::turns` as those that grow, once `has_room_as` said there is room. After its thought, one whose kind `grows` becomes the next kind once the world's clock is past `Row::became` and a length drawn from
 its number: a new `CreatureId` in its place, the same row (`Creatures::hand_row`). Those that come `with` a group are placed around its first (`spawns.rs`); one that grows has one of the group
 for `Row::mother`, which `parent_of` finds by its number, if it is loaded and near.
 

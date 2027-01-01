@@ -126,7 +126,7 @@ pub struct ContentRules {
     pub holders: Arc<HolderItems>,
     /// What the items that strike do (ADR 0101), by name: likewise.
     pub striking: Arc<StrikingItems>,
-    /// What flies does, and what the items throw (ADR 0105), by name: likewise.
+    /// What flies does, and what the items throw (ADR 0106), by name: likewise.
     pub projectiles: Arc<PackProjectiles>,
     pub thrown: Arc<ThrownItems>,
     /// What becomes of the items that lie in the world (ADR 0091), by name: likewise.

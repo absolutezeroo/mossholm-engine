@@ -107,7 +107,15 @@ fn check(
                 problems.push(format!("`{kind}` is both in {other} and in {name}"));
             }
         }
+        let holes = subject.answer("Holes");
         for word in quoted(subject.answer("Scripts")) {
+            // What scripts cannot do yet, said where they are spoken of.
+            if word.starts_with(HOLE) {
+                if !quoted(holes).any(|hole| hole == word) {
+                    problems.push(format!("{name}: `{word}` is not among its holes"));
+                }
+                continue;
+            }
             let module = word.split_once('.').map_or(word, |(module, _)| module);
             if names.contains(word) || modules.contains(word) {
                 heard.insert(module);
@@ -120,7 +128,6 @@ fn check(
                 problems.push(format!("{name}: its example `{path}` is not there"));
             }
         }
-        let holes = subject.answer("Holes");
         let named: Vec<&str> = quoted(holes)
             .filter(|word| word.starts_with(HOLE))
             .collect();
@@ -295,6 +302,19 @@ mod tests {
             told("`MS-01`", "`MS-02`"),
             ["Lamps: docs/ROADMAP.md has no line for `MS-02`"]
         );
+    }
+
+    /// What scripts cannot do is best said beside what they can, and listed all the same.
+    #[test]
+    fn a_hole_told_beside_the_scripts_is_among_the_holes() {
+        let with = |hole: &str| {
+            told(
+                "`lamps.light`.",
+                &format!("`lamps.light`; no fuel ({hole})."),
+            )
+        };
+        assert_eq!(with("`MS-01`"), Vec::<String>::new());
+        assert_eq!(with("`MS-02`"), ["Lamps: `MS-02` is not among its holes"]);
     }
 
     /// Written without a name, it would be forgotten as the others were.

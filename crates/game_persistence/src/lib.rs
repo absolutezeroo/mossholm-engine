@@ -48,9 +48,10 @@ pub use chunk::{
     SurfaceEntry, SurfaceWrite, TimedRecord, TimedRelease, TimedWrite, WorkRecord, WorkWrite,
 };
 pub use creature::{
-    CreatureIndex, CreatureKey, CreatureRecord, CreatureWrite, LandGiven, MAX_CHUNK_CREATURES,
-    MAX_CREATURE_DATA_LEN, MAX_CREATURE_NAME_LEN, MAX_CREATURE_SAVED_GAUGES,
-    MAX_CREATURE_SAVED_STATUSES, MAX_CREATURE_TRUSTS, MAX_TRUST, StoredCreatures, StoredTrust,
+    CreatureIndex, CreatureKey, CreatureRecord, CreatureWrite, LandGiven, LandLack,
+    MAX_CHUNK_CREATURES, MAX_CREATURE_DATA_LEN, MAX_CREATURE_NAME_LEN, MAX_CREATURE_SAVED_GAUGES,
+    MAX_CREATURE_SAVED_STATUSES, MAX_CREATURE_TRAITS, MAX_CREATURE_TRUSTS, MAX_GONE, MAX_LACK,
+    MAX_TRAIT, MAX_TRAIT_NAME_LEN, MAX_TRUST, StoredCreatures, StoredTrait, StoredTrust,
 };
 pub use database::OpenInfo;
 pub use database::clock::{MAX_TICK_META_BYTES, MAX_WORLD_CLOCK};

@@ -78,7 +78,7 @@ pub static GAME_CRITTER_FILES: Files = LazyLock::new(|| read("mossholm_survival/
 /// `content/mossholm_survival/world/spawns/` (ADR 0096).
 pub static GAME_SPAWN_FILES: Files = LazyLock::new(|| read("mossholm_survival/world/spawns"));
 
-/// `content/mossholm_survival/projectiles/` (ADR 0105).
+/// `content/mossholm_survival/projectiles/` (ADR 0106).
 pub static GAME_PROJECTILE_FILES: Files = LazyLock::new(|| read("mossholm_survival/projectiles"));
 
 /// `content/mossholm_survival/screens/` (ADR 0071).

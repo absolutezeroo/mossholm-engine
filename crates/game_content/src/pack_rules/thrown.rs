@@ -1,5 +1,5 @@
 //! Looks up what the items of a set of packs throw, once the tags of items are read, and what the projectiles
-//! name, once the harms and the statuses are (ADR 0105).
+//! name, once the harms and the statuses are (ADR 0106).
 
 use crate::blocks::LoadedPacks;
 use crate::items::{ItemError, ItemTags, named};

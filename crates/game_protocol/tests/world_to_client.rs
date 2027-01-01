@@ -1094,7 +1094,7 @@ fn lying_stacks_are_bounded_by_their_events() {
     assert!(read(MAX_LYING_EVENTS + 1).is_err());
 }
 
-/// ADR 0105: as many events as a message may carry, each the widest, fit in one packet, and one more is refused at
+/// ADR 0106: as many events as a message may carry, each the widest, fit in one packet, and one more is refused at
 /// decode.
 #[test]
 fn flights_are_bounded_by_their_events() {

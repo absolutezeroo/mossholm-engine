@@ -2,5 +2,5 @@
 (
     icon: "iron_pickaxe",
     order: 50,
-    items: ["*_sword", "*_pickaxe", "*_axe", "*_shovel", "*_hoe", "wooden_hammer", "bow", "arrow", "*bucket"],
+    items: ["*_sword", "*_pickaxe", "*_axe", "*_shovel", "*_hoe", "wooden_hammer", "shears", "bow", "arrow", "*bucket"],
 )

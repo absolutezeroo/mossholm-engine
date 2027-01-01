@@ -151,6 +151,7 @@ fn new_looks_make_them_again() {
             glides: None,
             leans: 0.0,
             swarm: None,
+            shown: Default::default(),
         }),
     );
     app.update();
@@ -159,6 +160,62 @@ fn new_looks_make_them_again() {
         app.update();
     }
     assert_eq!(drawn(&mut app).len(), 1);
+}
+
+/// What is seen of one draws it by another look, where its look names one; as before for what it does not know.
+#[test]
+fn what_is_seen_of_one_draws_it_by_another_look() {
+    let mut app = app(10);
+    tell(&mut app, vec![here(1, 2)]);
+    let look = |app: &App| {
+        let shown = &app.world().resource::<ShownCreatures>().all[&CreatureId(1)];
+        (shown.root, shown.look.as_str().to_owned())
+    };
+    let kind = look(&app).1;
+    let plain = CreatureLook {
+        model: "nobody/assets/models/else.glb".to_owned(),
+        plays: Default::default(),
+        acts: Default::default(),
+        head: None,
+        gives: Default::default(),
+        calls: Default::default(),
+        steps: Default::default(),
+        coats: Vec::new(),
+        sizes: (1.0, 1.0),
+        glides: None,
+        leans: 0.0,
+        swarm: None,
+        shown: [
+            ("bare".to_owned(), "t:bare".to_owned()),
+            ("lost".to_owned(), "t:gone".to_owned()),
+        ]
+        .into(),
+    };
+    let mut looks = app.world_mut().resource_mut::<Looks>();
+    looks.0.insert(kind.clone(), Arc::new(plain.clone()));
+    looks.0.insert("t:bare".to_owned(), Arc::new(plain));
+    for _ in 0..=EMPTIED_FRAMES + 1 {
+        app.update();
+    }
+    let (first, name) = look(&app);
+    assert_eq!(name, kind);
+    let shows = |what: Option<&str>| CreatureEvent::Shows {
+        id: CreatureId(1),
+        what: what.and_then(ActName::new),
+    };
+    tell(&mut app, vec![shows(Some("bare"))]);
+    let (second, name) = look(&app);
+    assert_eq!(name, "t:bare");
+    assert_ne!(first, second);
+    // No look says how that is, or it is gone: that of its kind.
+    for what in [Some("other"), Some("lost"), None] {
+        tell(&mut app, vec![shows(what)]);
+        assert_eq!(look(&app).1, kind, "{what:?}");
+        assert_eq!(drawn(&mut app).len(), 1);
+    }
+    let third = look(&app).0;
+    tell(&mut app, vec![shows(Some("other"))]);
+    assert_eq!(look(&app).0, third, "the same look is not made again");
 }
 
 #[test]

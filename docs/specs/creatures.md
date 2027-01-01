@@ -153,6 +153,7 @@ versions of Bevy.
     creature: "ns:grazer",
     with_land: (one_in: 6, group: (3, 7)),        // a group for so many squares of 64 blocks
     over_time: (every_s: 600, most_near: 12),     // around players, never in sight
+    population: (most: 12, back_s: 1800, from_beside_s: 7200),   // by region of 256 blocks: one for each that died
     where: (biomes: ["ns:plains"], on: ["#ns:pasture"], under_sky: true, height: (0, 200)),
     when: hours(5, 19),
     leaves: never,                                // or (beyond: 96, after_s: 30)
@@ -351,11 +352,11 @@ Each is usable alone. Nothing dangerous comes before players can defend themselv
 | V3 | Ways: searches off the tick, shared, checked as walked | It goes round a wall, opens nothing it should not | V1 |
 | V4 | They stay: saved with their chunk; come with the land and over time | A land that has its animals | V2, V3 |
 | V5 | Groups, calls, day and night, sounds, colours and sizes | Herds | V2 |
-| V6 | Harm: struck, dying, giving (written with C6b of `item-components.md`, ADR 0101: by blows and by its own gauges); then striking, homes and young (written with F3 of `fauna.md`); falls, fluids and blocks that harm it are left | Hunting, then being hunted | C6 of `item-components.md` |
+| V6 | Harm: struck, dying, giving (written with C6b of `item-components.md`, ADR 0101: by blows and by its own gauges); then striking, homes and young (written with F3 of `fauna.md`); falls, fluids and blocks ("What the world does to one") | Hunting, then being hunted | C6 of `item-components.md` |
 | V7 | Raising: fed, trusting, breeding, growing, milked or shorn by an item: planned in "V7: raising", ADR 0102 | A farm | V4, V5 |
 | V8 | Scripts | A mod's own creature | V2 |
 | V9 | In water and in the air | Fish, birds | V3 |
-| V10 | Populations by region: hunted out, coming back, moving on; its own decision record | Seasons that differ | V4, V7 |
+| V10 | Populations by region: hunted out, coming back, moving on (ADR 0105; "What V10 is") | Seasons that differ | V4, V7 |
 
 After: riding (its driver predicts it: its own decision), leashes, projectiles (C7), parts that bend by themselves.
 
@@ -367,7 +368,7 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
 - On its way it looks two blocks ahead, and jumps, turns or stops: never off a drop deeper than two of its jumps, never
   into a fluid it is not already in, never beside a chunk that is not loaded.
 - No block is placed where one stands, by the server's word and in the client's prediction. What a piston pushes, what
-  falls and what flows does not ask: left out for its cost, to be settled with what harms them (V6).
+  falls and what flows does not ask: left out for its cost (`MS-25`).
 - To measure 1,500: `/creature cow 500` three times in a flat place, then F3+P. A scene of `perf/scenes` could hold some
   now that they are saved: not written.
 
@@ -417,9 +418,9 @@ After: riding (its driver predicts it: its own decision), leashes, projectiles (
   holds for `over_time`. `leaves` makes one that is not kept and goes when nobody is near: for the things of the dark.
 - Light is worked out by the server at the places tried alone: lamps and sky, a level less a block, the night at 4 of 15 unless the
   file of the sky says otherwise (`daylight`).
-- The game's: each of the twelve animals has its file. Rabbits and birds come back slowly; the others do not, before V7 and V10.
+- The game's: each animal has its file. How they come back where they were hunted is V10's.
 - `/creature_remove <within> [kind]` takes some away for good, now that those put there to try stay.
-- Left for later: `most_close` (V7), a world's option against danger (V6).
+- Left for later: a world's option against danger.
 
 ### What V5 is
 
@@ -462,7 +463,85 @@ A press on a creature, `takes`, trust that is saved, `trusted`, `stranger` and `
 - The client is told what a kind takes (`Takes`) before the first of that kind, once for each link. An older world's creatures trust nobody yet.
 - The game's: `hay` and `seeds` from grass cut with a hoe; the tags of items `fodder`, `grains`, `fruits`. Cow, sheep, pig, hen and rabbit are fed, and stroked once they
   trust; doe, stag, roebuck, boar and songbird are only fed. Wolf and crab take nothing.
-- Left for the steps after: `gives`, `leaves`, `becomes`, `ages_s`, a class of tool in `of` (a tag of items does it).
+- A class of tool in `of` is not there: a tag of items does it.
+
+### What V7b is (written 2026-12-31, neither compiled nor tested)
+
+What a creature gives while it lives, what it turns into, and what is seen of it. Protocol 80. Where it differs from the plan below, this is what is there:
+
+- A rule of `takes` has `gives` (a table of `crafting/loot/`, drawn with the item in hand as its `tool`), `leaves` (one item in hand in place of what goes), `becomes` (another kind, at once)
+  and `ages_s` (so much older, for one that `grows`).
+- The step is `gives("table")`, not `lay(item)`: a table may give several things, or none. How often is a gauge's to say, in the same deed.
+- What is given lies where the creature stands, and so does what `leaves` when there is no room for it in the bag: what is in hand comes from the hand, the rest from the animal.
+- `becomes` keeps what `grows` keeps: trusts, gauges of the same names, statuses, data, coat, row. One that only passed stays from then on. Not with `does`: what it does ends there.
+- `shows` is a list, `[(name: "bare", when: gauge(name: "wool", under: 60))]`: the first whose test holds. In the look, `shown: {"bare": "sheep_shorn"}` names another look, which is
+  `based_on` this one and says what differs: a model, a coat, sizes, sounds. No part of a model is hidden by name.
+- What is seen of one is worked out as it thinks, so a second late at most; a client is not told of it before that is known, or a bare one would come in with its wool.
+- The game's: shears (iron), wool (a block), a bucket of milk (drunk, it ends poison), eggs. Sheep and rams are shorn, by anyone; cows and goats milked by one who fed them once; hens
+  lay. A young one that is fed from the hand grows two minutes sooner. The mod of the pack donkey saddles it by a rule instead of thirty lines of script.
+- Left: a script is not asked about what a living creature gives, nor hears of it (`MS-21`); grey wool for a grey sheep, since a table does not know the coat (`MS-22`).
+
+### What V7c is (written 2026-12-31, neither compiled nor tested)
+
+Two that were fed have young, which take after both. No message changes. Where it differs from the plan below, this is what is there:
+
+- `breeds: (with, when, gauges, young, count, most, within)`: `gauges` is a list as in a rule of `takes`, and each parent pays what its own file says. `with` is its own kind without a word, and one
+  of those it names must name it back. The young is for the file of the one that does the step `breed` to say, and that one is its mother.
+- `mate` is the nearest that is ready too, within 24 blocks: none where `most` of them and of their young are together within `within`, so that nobody courts for nothing. The step `breed` asks for
+  the birth, which is judged once all have thought: both alive, ready by their files as they are then, within 4 blocks, not too many, fewer than `creatures_most` in the world, and room for
+  the young where its mother stands (never beside her, or it would go through a fence). Two that ask for the same one have one. With none born, nothing is paid.
+- `traits` are drawn from the number of a creature that was not born of two, the same for ever, so that nothing is saved of it; one that was born has the middle of the two, give or take a tenth of
+  the range (`strays` says another part), saved (`creature_trait`, with `coat` of one of the two). What a young one has no use for it keeps and hands on: `moves: nothing` for the bull, whose calves are as milky as he and she say.
+- `feels(gauge)` multiplies what it feels and heeds, not blows; `needs(gauge)` the gauge's own `changes` that are no harm (`game_sim::Sway::paces`); `gives` how many of each thing its rules and
+  deeds give, one at least.
+- How much sooner a fed one grows is a column of its own (`sooner`): taken from when it was born, it was lost in a world younger than that.
+- The game's: sheep and ram, cow and bull, hen and rooster; goats, horses, donkeys, pigs and rabbits among themselves. **Fed twice within some three minutes**, both of them; then a birth costs the
+  ease and some of what it ate. One a time, up to two chicks, three piglets or kits. What differs: `timid`, `woolly`, `milky`, `laying`.
+- Left: scripts hear of a birth (`creatures.on_came`, `how` is `"born"`), and neither of whom, nor read or set a trait, nor have two breed (`MS-23`). The wild ones have none by themselves: the
+  populations make up for the dead (V10).
+
+### What the world does to one is (the rest of V6, written 2026-12-31, neither compiled nor tested)
+
+What harms a player harms a creature, by the same rules: `harms/*.ron` for a fall that ends, `hurts` of a block, `contact` of a fluid with the statuses it gives and ends, `cushions`, places where
+nothing harms. No message changes, nothing more is saved.
+
+- `creatures/suffers.rs` looks at one that moved every 5 ticks, at one that came to rest or beside which a block changed once, and at one that is harmed where it is as often as that harms. One that rests
+  on the grass costs nothing. Far from every player nothing happens to it.
+- `resists: {"fall": 100}` in its file: how much of a kind of harm, and of those that are a `kind_of` it, does nothing to it. What hurts by such harms alone is no peril on its way: a pack's own walks through lava. A status adds to it.
+- A harm that `gives` a status gives it to creatures too, whoever or whatever struck.
+- A fluid that goes on giving a status has it last its whole time again once a second (`renew_status`), as a player's: `extend` and `stack` do not count there.
+- It drowns by its own gauges, as it starves: `breath` goes down when `breathless`, and `life` when there is none left. All that live on land have fifteen seconds; those that dive, their own.
+- What nobody did has no striker: `harmed_within` holds, `knows(who: striker)` does not, and a deed may ask for that. The game's run a few steps.
+- The game's: birds, cats, climbers and what weighs nothing do not suffer from falls; a cow pushed off a cliff does.
+- Left: what a piston pushes or what falls onto one does nothing to it yet (`MS-25`). A creature does not know that one is on fire but by its status, which no client shows on it.
+
+### What V7d is (written 2026-12-31, neither compiled nor tested)
+
+What lies on the ground is eaten. No message changes, nothing more is saved.
+
+- The step `eat_item(items, within, pace)`: to the nearest stack of these (`"#tag"` or names) within `within` blocks (3 up and down), then one of it. It is made of two steps (`Step::ToItem`,
+  `Step::EatItem`): one that was carried on by a belt is followed, one that is gone makes the deed fail. What it does to its gauges is for the steps after it, `adds`.
+- One is taken by the item system, in the batch of the frame, journaled as destroyed: of two that ask for the last one, one has it, and the deed of the other fails before its `adds`. Nothing is
+  eaten once the saves are halted.
+- One it could not reach, or did not have, is tried last the next time: a stack behind a fence does not keep a flock from the other.
+- No trust: nobody gave it. So a farm fed by belts and droppers has milk, wool, eggs and young, and the player who comes there is a stranger.
+- The game's: all that eat from a hand eat the same of the ground (`find_food`), and those of a farm are as much at ease with it, so that they breed; wolves, lynxes, bears, foxes, raccoons and crows
+  eat meat that lies (the new tag `raw_meat`), which draws them to a kill. Under 85 of `hunger` alone: a heap of hay lasts.
+- `cargo xtask creature-lab cow=1000 --scene farm`: a crowd with what it eats at its feet, and how much was eaten.
+- Left: no script is asked before (`MS-24`). Food for the players only that a mod wants kept has its own cell, or lies out of reach.
+
+### What V10 is (written 2026-12-31, neither compiled nor tested)
+
+Each region of land counts its dead, and time makes up for them (ADR 0105). No message changes; one table more is saved.
+
+- `population: (most, back_s, from_beside_s, region)` in a file of `world/spawns/`. A death of any cause but at a farm (one born of two that were fed) has the region lack one more; `back_s` later there is one
+  again. Once `most` died, the first comes `from_beside_s` later, if half of them live in a region beside.
+- Those that stay come `over_time` in the place of the dead alone, of the kind or of those `with` it as often as the file has of each, without young. Of those that leave (fish), fewer come: a shoal fished out is found empty for a while.
+- `creatures/stocks.rs`: a row for each region where some are missing, worked out when somebody asks and never gone through. Read at the start, written with the death.
+- The game's: all that stay have one, those that never came back before too (wolves, bears, horses, owls, seals...), and the four fish. From one more each ten minutes (rabbits, songbirds, frogs, crabs) to
+  each two hours (bears, lynxes). Bats, bees, mice, rats, spiders, salamanders and jellyfish come without end, as before.
+- `/creature_region <kind> [missing]` says how many live where one stands, or sets how many are missing.
+- Left: no script reads nor sets it (`MS-26`); the distant world's scene of the lab; seasons.
 
 ### What the player lives
 
@@ -527,7 +606,7 @@ A press on a creature, `takes`, trust that is saved, `trusted`, `stranger` and `
 | `grows` | into which kind, and after how long |
 | `based_on`, `without` | another creature's file with what changes: an entry of a list of the same `name` replaces it, a new one is added |
 | `shows` | names that hold while a test does, 8 at most: its look says what they change (`shown: {"bare": (skin: ...)}`, or `hides` a part of the model) |
-| Steps `breed`, `lay(item)`, `eat_item(items, within)` | |
+| Steps `breed`, `gives(table)`, `eat_item(items, within)` | |
 
 A cow has no sexes; a doe and a stag are two kinds, and `with` says so. A tame wolf is `becomes: "tame_wolf"`: nothing more in the engine.
 
@@ -553,7 +632,7 @@ Each is usable alone.
 | Step | What | The owner sees |
 |---|---|---|
 | V7a | `UseOn`, `takes`, trust saved, `trusted`, `stranger`, `holding`; `/why` says it | An animal that eats from the hand, follows, and knows you after a restart |
-| V7b | `gives`, `leaves`, `shows`, `lay` | Milk in the bucket, wool and a bare sheep, eggs on the ground |
+| V7b | `gives`, `leaves`, `becomes`, `shows` | Milk in the bucket, wool and a bare sheep, eggs on the ground |
 | V7c | `based_on`, `grows`, `parent` (written with F1 of [`fauna.md`](fauna.md)), `breeds`, `traits`, `mate` | Lambs, calves, chicks that take after their parents |
 | V7d | `eat_item`: what lies on the ground is eaten, without a gain of trust; the lab's scene `farm` | A farm fed by belts and droppers |
 
@@ -573,9 +652,13 @@ before V7c is written.**
 | A creature named that is gone, far, behind a wall or never told to that client | Refused, counted; the client learns nothing by it |
 | Dead, a mode that may not interact, an area that keeps out | Refused, nothing taken |
 | The item left the hand since | Refused |
-| Bag full when the bucket fills or wool comes | It falls at the player's feet, as anything given does |
+| Bag full when the bucket fills | The full one lies where the creature stands; what a table gives always lies there |
 | A stack of buckets | One is filled, the others stay |
-| Free builders | Nothing taken; what is given is given |
+| Free builders | Nothing taken, nor left in its place; what is given is given |
+| No id is left for the full bucket | As with a full bag: it lies there, and is made when there is one |
+| It would become a larger one, under a roof | Refused before anything is spent |
+| It becomes another in the tick it dies | It dies: nothing is done to one that is dying |
+| The saves take nothing for a moment | A press is refused; what a deed gives waits, 1024 at most |
 | The server crashes just after | Both, or neither: no milk with a cow still full |
 | A table that gives nothing | The press is done; the pack is warned as it loads |
 | Shears worn out | They do nothing, as any tool |
@@ -592,7 +675,7 @@ before V7c is written.**
 | No room for the young | Beside the mother, within two blocks; else none is born |
 | Parent and child, brother and sister | They may: herds are small. Traits stay within the file's bounds |
 | Born of two kinds | The young named by the one that `breeds`; the traits both have are shared, the others are its own |
-| Traits of a young one | Between its parents', a tenth of the range more or less; always within the bounds |
+| Traits of a young one | Between its parents', `strays` of the range more or less (a tenth); always within the bounds |
 | It grows and has no room | It waits, and tries each time it thinks: never in a wall |
 | It grows while nobody is there, or for a year | Grown as it comes back; through several ages if there are |
 | Its mother dies or is far | It follows the group; it grows all the same |
@@ -615,7 +698,8 @@ before V7c is written.**
 | Eggs nobody picks up | They go as any lying stack; one is laid only with a player near |
 | Two want the same lying hay | One eats it; the other's step fails |
 | A client joins beside a shorn sheep | Told with it: bare from the first frame |
-| A look that has no `shown` for a name | Drawn as it is; the log says so once |
+| A look that has no `shown` for a name | Drawn as it is |
+| Its other look is not read yet | Drawn as it was until it is |
 | A hunter in the pen | As in the wild: a fence holds it too, unless its file says otherwise |
 
 ### Tests under load
@@ -694,8 +778,8 @@ Boxes are measured in sixteenths of a block and painted with 32 texels a block, 
 
 - The owner's guide, `docs/design/gameplay/MOSSHOLM_ANIMAL_AI.md`: what to measure, in the game and without it. Its two
   proposals are in: who hears a call in a crowd (A1), one prey for a whole hunt (A2). Its scenes under load are
-  `cargo xtask creature-lab --scene scattered | packed | panic | maze`, to be measured before the fights of V6; its two others wait for
-  what they need: the farm for V7, the distant world for V10. Two players at a boundary is for the load test's bots. From its first edition, for later: places
+  `cargo xtask creature-lab --scene scattered | packed | panic | maze`, to be measured before the fights of V6; the farm came with V7d; the distant
+  world is left: V10 costs a look at one row. Two players at a boundary is for the load test's bots. From its first edition, for later: places
   remembered with a date (refuge, pasture, danger) and three traits that are born with one (V7), the count of a region that
   always adds up (V10), a way asked of the body's own neighbours in water and in the air (V9).
 

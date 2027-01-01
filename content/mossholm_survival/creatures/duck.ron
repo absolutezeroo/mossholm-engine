@@ -10,6 +10,8 @@
     },
     // At home on the water, a hand deep in it.
     ways: (drops: 32, flies: (4, 9), fluids: lives, deep: 0.21, never: ["#fences"]),
+    // It flies down.
+    resists: {"fall": 100},
     senses: (sees: (range: 22, angle: 320, dark: 0.3), hears: 1.2),
     feels: [
         (of: one_of(["#hunters", "#small_hunters"]), gauge: "fear", within: 12, each_s: 140, at_once: 30),
@@ -34,6 +36,8 @@
     does: [
         // Struck, it flies from who did it, whatever it was doing.
         (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 30, pace: fly_fast)),
+        // Hurt by nobody: a fall, what burns, what is too deep.
+        (name: "start", rank: 29, when: harmed_within(1.5), do: wander(within: 6, pace: fly_fast), again_s: (0.5, 1.5)),
         // From the bank to the water first; from the water into the air.
         (name: "plunge", rank: 21, when: all([not(in_fluid), gauge(name: "fear", at_least: 45)]), do: go_to(blocks: ["water"], within: 12, pace: run), again_s: (3, 6)),
         (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 60), while: gauge(name: "fear", at_least: 15),
@@ -67,6 +71,11 @@
         (name: "eat_from_hand", rank: 6, asked: true, do: look_at(who: player, s: 0.3), then: [act(name: "graze", s: (1.4, 2.8))]),
         // Offered what it does not want now.
         (name: "turn_away", rank: 6, asked: true, do: look_around(s: (1, 2))),
+        // What lies on the ground that it would take from a hand: the nearest, one at a time.
+        (name: "find_food", rank: 3, by: [low("hunger")], when: all([gauge(name: "hunger", under: 85), not(in_fluid)]), do: eat_item(items: ["bread", "seeds"], within: 8), then: [
+            act(name: "graze", s: (1.5, 3)),
+            adds(gauge: "hunger", amount: 30),
+        ], again_s: (2, 6)),
     ],
     // What is done to it with what is in hand: the first that fits.
     takes: [

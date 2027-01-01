@@ -186,11 +186,17 @@ impl TouchRules {
 
     /// What `find` finds of the name of the kind `kind`, else of the one it is a kind of, and so on.
     pub fn nearest<T>(&self, kind: u16, find: impl Fn(&str) -> Option<T>) -> Option<T> {
+        self.family(kind).find_map(|kind| find(&kind.name))
+    }
+
+    /// The kind `kind` and those it is one of, from the nearest.
+    pub fn family(&self, kind: u16) -> impl Iterator<Item = &HarmKind> {
         let get = |kind: u16| self.kinds.get(usize::from(kind));
-        let parents =
-            std::iter::successors(get(kind), |kind| get(self.kind(kind.kind_of.as_ref()?)?));
+        let parents = std::iter::successors(get(kind), move |kind| {
+            get(self.kind(kind.kind_of.as_ref()?)?)
+        });
         // The loader refuses a loop; never one without end.
-        (parents.take(self.kinds.len())).find_map(|kind| find(&kind.name))
+        parents.take(self.kinds.len())
     }
 }
 

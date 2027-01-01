@@ -3,9 +3,13 @@
     body: "mossholm_survival:pig",
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
-        "life": (max: 10, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 10, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
+        // Fifteen seconds with its eyes under what it cannot breathe, then it drowns.
+        "breath": (max: 15, changes: [(each_s: -1, when: breathless), (each_s: 4, when: not(breathless))]),
         "fear": (max: 100, start: 0, changes: [(each_s: -8)]),
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.3)]),
+        // Up each time it is fed: at ease, and fed, it looks for another that is too.
+        "ease": (max: 100, start: 0, changes: [(each_s: -0.15)]),
         // Full again some eight minutes after it was stroked.
         "company": (max: 100, start: 100, changes: [(each_s: 0.2)]),
     },
@@ -33,6 +37,8 @@
     does: [
         // Struck, it runs from who did it, whatever it was doing.
         (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 28)),
+        // Hurt by nobody: a fall, what burns, what is too deep.
+        (name: "start", rank: 29, when: harmed_within(1.5), do: wander(within: 6, pace: run), again_s: (0.5, 1.5)),
         // Away from who it fears, until it is calm.
         (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 50), while: gauge(name: "fear", at_least: 15),
             do: flee(from: cause("fear"), to: 20)),
@@ -60,16 +66,24 @@
             do: follow(who: holding(["#fruits", "#grains"]), least: 1.2, most: 2, s: (3, 8)), again_s: (0, 2)),
         // Fed: it turns to the hand, and eats.
         (name: "eat_from_hand", rank: 6, asked: true, do: look_at(who: player, s: 0.4), then: [act(name: "graze", s: (2, 3))]),
+        // To the one it may have young with; they stay face to face for a while.
+        (name: "court", rank: 4, when: knows(who: mate), do: approach(who: mate, stops: 1.5), then: [look_at(who: mate, s: (2, 4)), breed], again_s: (5, 15)),
         // Offered what it does not want now.
         (name: "turn_away", rank: 6, asked: true, do: look_around(s: (1, 2))),
         (name: "enjoy", rank: 6, asked: true, do: look_at(who: player, s: (2, 4))),
         // To who fed it often, now and then.
         (name: "greet", weight: 2, when: knows(who: trusted(60), within: 14), do: approach(who: trusted(60), stops: 2),
             then: [look_at(who: trusted(60), s: (2, 5))], again_s: (40, 120)),
+        // What lies on the ground that it would take from a hand: the nearest, one at a time.
+        (name: "find_food", rank: 3, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#fruits", "#grains"], within: 8), then: [
+            act(name: "graze", s: (1.5, 3)),
+            adds(gauge: "hunger", amount: 30),
+            adds(gauge: "ease", amount: 45),
+        ], again_s: (2, 6)),
     ],
     // What is done to it with what is in hand: the first that fits.
     takes: [
-        (name: "fed", of: ["#fruits", "#grains"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 30)],
+        (name: "fed", of: ["#fruits", "#grains"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 30), (gauge: "ease", by: 45)],
             trust: 5, does: "eat_from_hand"),
         (name: "not_hungry", of: ["#fruits", "#grains"], does: "turn_away"),
         (name: "stroked", trusts: 10, when: gauge(name: "company", at_least: 100), gauges: [(gauge: "company", by: -100)],
@@ -81,4 +95,11 @@
     resists_push: 20,
     // Who strikes it is a stranger again, or nearly.
     struck: (trust: -40),
+    // Fed twice, it has young with another that was too, unless a dozen of them are together already. It costs both.
+    breeds: (when: all([gauge(name: "ease", at_least: 60), gauge(name: "hunger", at_least: 40)]),
+        gauges: [(gauge: "ease", by: -100), (gauge: "hunger", by: -40)], young: "piglet", count: (1, 3)),
+    // What differs from one to another, and goes on to its young.
+    traits: {
+        "timid": (from: 0.75, to: 1.35, moves: feels("fear")),
+    },
 )

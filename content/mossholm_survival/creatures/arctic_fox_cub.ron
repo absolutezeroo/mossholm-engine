@@ -6,7 +6,7 @@
     body: "mossholm_survival:arctic_fox_cub",
     grows: (into: "arctic_fox", after_s: (1200, 1600)),
     gauges: {
-        "life": (max: 3, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 3, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
     },
     does: [
         // To its mother before all but what it fears, and before it sleeps.

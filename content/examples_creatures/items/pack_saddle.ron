@@ -1,2 +1,2 @@
-// Used on a donkey of the game, it makes a porter of it: see `scripts/porter.luau`.
+// Used on a donkey of the game, it makes a porter of it: see `creature_changes/saddled.ron`.
 (stack: (max: 16))

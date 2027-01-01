@@ -12,8 +12,7 @@ use game_content::modes::ModeTable;
 use game_content::screens::ValueKind;
 use game_persistence::{ModSpace, ModWrite};
 use game_protocol::{
-    BoundedText, EffectName, ParticlesStarted, PlayerId, ScreenValue, SoundName, SoundStarted,
-    StartsAt,
+    EffectName, ParticlesStarted, PlayerId, ScreenValue, SoundName, SoundStarted, StartsAt,
 };
 use game_script::{
     Asked, BlocksBrokenEvent, BlocksPlacedEvent, BlocksSetCommand, BlocksUsedEvent, Command, Event,
@@ -49,10 +48,11 @@ use crate::mechanisms::BlockScripts;
 use crate::mechanisms::networks::Networks;
 use crate::mode_switch::{ModeSwitch, NotChanged};
 use crate::protected::{Area, AreaRules, Areas};
-use crate::screens::{Lists, OnScreen, PackScreens, ScreenSession};
+use crate::screens::{Displays, Lists, OnScreen, PackScreens, ScreenSession};
 use crate::session::{Placing, SessionPlayer, Sessions, Teleported, any_in_world};
 use crate::world::{LoadedChunks, WorldClock, WorldLimits};
 
+mod displays;
 mod together;
 mod vitals;
 
@@ -79,6 +79,7 @@ pub(super) struct Present<'w, 's> {
             Option<&'static PlayerMode>,
         ),
     >,
+    displays: Query<'w, 's, &'static mut Displays>,
     screens: Res<'w, PackScreens>,
     lists: ResMut<'w, Lists>,
     bodies: Res<'w, Bodies>,
@@ -281,11 +282,7 @@ impl Present<'_, '_> {
         make: impl FnOnce(ValueKind) -> Option<ScreenValue>,
     ) -> Result<(), String> {
         self.with_open(player, screen, |shown, session| {
-            let definition = shown.definition;
-            let found = (definition.values.iter())
-                .position(|value| value.name == name)
-                .and_then(|at| Some((u8::try_from(at).ok()?, definition.values.get(at)?.kind)));
-            let Some((at, kind)) = found else {
+            let Some((at, kind)) = shown.definition.value(name) else {
                 return Err(format!("the screen has no value {name:?}"));
             };
             let now = make(kind).ok_or("the value is not of its kind or past its bounds")?;
@@ -599,26 +596,18 @@ pub(super) fn run_scripts(
                     done.err()
                 }
                 Command::ScreensSetNumber(set) => present
-                    .set_value(set.player, &set.screen, &set.name, |kind| match kind {
-                        ValueKind::Number { min, max } => (min..=max)
-                            .contains(&set.number)
-                            .then_some(ScreenValue::Number(set.number)),
-                        _ => None,
+                    .set_value(set.player, &set.screen, &set.name, |kind| {
+                        screens::number(kind, set.number)
                     })
                     .err(),
                 Command::ScreensSetFlag(set) => present
                     .set_value(set.player, &set.screen, &set.name, |kind| {
-                        (kind == ValueKind::Flag).then_some(ScreenValue::Flag(set.flag))
+                        screens::flag(kind, set.flag)
                     })
                     .err(),
                 Command::ScreensSetText(set) => present
-                    .set_value(set.player, &set.screen, &set.name, |kind| match kind {
-                        ValueKind::Text { max_length }
-                            if set.text.chars().count() <= usize::from(max_length) =>
-                        {
-                            BoundedText::new(&set.text).map(ScreenValue::Text)
-                        }
-                        _ => None,
+                    .set_value(set.player, &set.screen, &set.name, |kind| {
+                        screens::text(kind, &set.text)
                     })
                     .err(),
                 Command::ScreensSetItem(set) => {
@@ -668,6 +657,11 @@ pub(super) fn run_scripts(
                     }
                     done.err()
                 }
+                command @ (Command::DisplaysShow(_)
+                | Command::DisplaysHide(_)
+                | Command::DisplaysSetNumber(_)
+                | Command::DisplaysSetFlag(_)
+                | Command::DisplaysSetText(_)) => present.display(command).err(),
                 command @ (Command::ListsCreate(_)
                 | Command::ListsAllow(_)
                 | Command::ListsForbid(_)

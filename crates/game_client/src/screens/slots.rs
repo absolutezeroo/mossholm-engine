@@ -19,6 +19,7 @@ use super::view::{SlotNode, SlotStyle};
 use crate::cooldowns::Cooldowns;
 use crate::net::inventory::InventoryMirror;
 use crate::ui::look::{colour, image};
+use crate::ui::scale::text_size;
 use crate::ui::theme::UiTheme;
 
 /// A stack's text height in look pixels, where the look says none (`SlotLook::count_size`).
@@ -119,12 +120,18 @@ pub(crate) fn draw_stack(
     let words = label(shown.name, shown.count, shown.icon.is_some(), chars);
     if !words.is_empty() {
         let at = style.count_at;
+        let size = f32::from(style.count_size.unwrap_or(LABEL_SIZE)) * scale;
         slot.spawn((
             SlotContent,
             Pickable::IGNORE,
             Text::new(words),
             TextFont {
-                font_size: FontSize::Px(f32::from(style.count_size.unwrap_or(LABEL_SIZE)) * scale),
+                // A name in the place of a picture is cut to what the slot holds: it does not grow.
+                font_size: if shown.icon.is_some() {
+                    text_size(size)
+                } else {
+                    FontSize::Px(size)
+                },
                 ..default()
             },
             TextColor(colour(style.count_color.as_deref(), theme.text)),

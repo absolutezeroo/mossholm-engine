@@ -222,3 +222,24 @@ fn a_pack_named_as_another_adds_no_options() {
         "{error}"
     );
 }
+
+/// A pack's action has its buttons of a controller, apart from its keys; the pause's is nobody's.
+#[test]
+fn a_packs_action_has_its_buttons_too() {
+    let read = |action: &str| options("(settings: [])", &format!("(actions: [({action})])"));
+    let wave_mod = read(r#"name: "wave", keys: ["KeyH"], pads: ["PadSelect"]"#).unwrap();
+    let [wave] = wave_mod.actions.as_slice() else {
+        panic!("{:?}", wave_mod.actions);
+    };
+    assert_eq!(wave.pads, [Trigger::named("PadSelect").unwrap()]);
+    assert_eq!(wave.defaults, [Trigger::named("KeyH").unwrap()]);
+    for (action, expected) in [
+        (r#"name: "a", pads: ["PadStart"]"#, "pauses the game"),
+        (r#"name: "a", pads: ["KeyH"]"#, "is not a button"),
+        (r#"name: "a", keys: ["PadUp"]"#, "goes in `pads`"),
+    ] {
+        let errors = read(action).unwrap_err();
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].to_string().contains(expected), "{errors:?}");
+    }
+}

@@ -4,6 +4,9 @@
     replaces: ["mossholm_survival:donkey"],
     creature: "mossholm_survival:donkey",
     with_land: (one_in: 35, group: (1, 3)),
+    // Twice as many of them live in a piece of land too, and one that died is made up for twice as fast.
+    over_time: (every_s: 600, most_near: 6),
+    population: (most: 6, back_s: 1800, from_beside_s: 5400),
     with: [
         (creature: "mossholm_survival:donkey_foal", count: (0, 1)),
     ],

@@ -22,7 +22,7 @@ use super::world::Looked;
 use super::{Happened, Heard, ModCommands, ScriptSettings, Scripts};
 use crate::creatures::{Kinds, KnownCreatures};
 use crate::edit::FrameEdits;
-use crate::screens::Lists;
+use crate::screens::{Displays, Lists};
 
 /// Where the scripts are read from: the content folder and the packs loaded, in load order.
 #[derive(Clone)]
@@ -262,6 +262,7 @@ pub(super) fn finish(
     (kinds, items): (Option<ResMut<'_, Kinds>>, Option<Res<'_, Items>>),
     (mut lists, mut lines): (ResMut<'_, Lists>, ResMut<'_, Lines>),
     mut told: Query<'_, '_, &mut KnownCreatures>,
+    mut displays: Query<'_, '_, &mut Displays>,
 ) {
     // Polled without marking the resource changed, and waited for by nobody.
     let Some(task) = &mut reload.bypass_change_detection().building else {
@@ -297,6 +298,9 @@ pub(super) fn finish(
     // Who filled them knows of them no more: a source that stayed would show what nothing keeps true.
     for pack in &reload.folders.packs {
         lists.drop_pack(pack);
+    }
+    for mut displays in &mut displays {
+        displays.hide_all();
     }
     // Known again to who was told before: a use taken away is kept by a client until it joins again.
     if let Some(mut kinds) = kinds {

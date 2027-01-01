@@ -5,26 +5,30 @@
 //! looked for as there, some at each tick and each from a snapshot, but by this thread: how long each took is put to
 //! the account of the server's threads, and its answer comes at the tick where they would have it. So the time a search
 //! takes and the time one waits for it are told apart, and a machine that is slow makes both longer. Left out:
-//! the clients that are told, the database, and the light of places (an open sky).
+//! the clients that are told, the database, and the light of places (an open sky). On a farm, what is eaten is taken from
+//! what lies by this thread too, without the item system.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Write as _;
+use std::num::NonZeroU16;
 use std::time::{Duration, Instant};
 
 use game_content::skies::Daylight;
-use game_protocol::{CreatureId, MoveInput, PlayerId};
-use game_sim::{Bodies, BodyMotion, DayAnchor, TICK_DURATION, TICK_HZ, VoxelWorld};
+use game_protocol::{CreatureId, ItemId, MoveInput, PlayerId};
+use game_sim::{Bodies, BodyMotion, DayAnchor, LyingBody, TICK_DURATION, TICK_HZ, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, SubBlockPos};
 
 use super::{CreatureLabError, asked_for, everyone, field, read};
 use crate::creatures::mind::Asked;
 use crate::creatures::paths::{Found, Goal, region, search};
+use crate::creatures::rules::Step;
 use crate::creatures::senses::{Loudness, Met, Other};
 use crate::creatures::way::Around;
 use crate::creatures::ways::{TICKS_AT_ONCE, snapshot};
 use crate::creatures::{
     CreatureLimits, Creatures, Kind, KindId, Kinds, Land, NEAR_EVERY, Over, floor_near,
 };
+use crate::lying::{Lies, Lying};
 use crate::world::PackWorldgen;
 
 /// How many times a scene is played: one run alone says little of a machine that does something else.
@@ -38,6 +42,8 @@ const WARM_UP: u32 = 5;
 const ROOM: i32 = 224;
 /// How far apart those of a crowd are, in blocks.
 const CLOSE: i32 = 2;
+/// How many of what it eats lie at the feet of each, on a farm.
+const PILE: NonZeroU16 = NonZeroU16::MIN.saturating_add(3);
 /// How many are in one place when one of them is frightened, and how far such places are apart at most.
 const TOGETHER: u32 = 50;
 const PLACES_APART: i32 = 40;
@@ -63,10 +69,18 @@ pub enum Scene {
     Panic,
     /// In a maze, where all want to go somewhere at the same tick, half of them to one place.
     Maze,
+    /// In one crowd, where some of what each kind eats lies at the feet of each.
+    Farm,
 }
 
 impl Scene {
-    pub const ALL: [Self; 4] = [Self::Scattered, Self::Packed, Self::Panic, Self::Maze];
+    pub const ALL: [Self; 5] = [
+        Self::Scattered,
+        Self::Packed,
+        Self::Panic,
+        Self::Maze,
+        Self::Farm,
+    ];
 
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -75,6 +89,7 @@ impl Scene {
             Self::Packed => "packed",
             Self::Panic => "panic",
             Self::Maze => "maze",
+            Self::Farm => "farm",
         }
     }
 
@@ -197,7 +212,7 @@ fn places(scene: Scene, count: u32) -> (Vec<(i32, i32)>, (i32, i32)) {
     let spread = |count: u32| ROOM / side_of(count);
     match scene {
         Scene::Scattered | Scene::Maze => (rows(count, spread(count)).collect(), (0, 0)),
-        Scene::Packed => (rows(count, CLOSE).collect(), (0, 0)),
+        Scene::Packed | Scene::Farm => (rows(count, CLOSE).collect(), (0, 0)),
         Scene::Panic => {
             let groups = count.div_ceil(TOGETHER);
             let middles: Vec<_> = rows(groups, spread(groups).min(PLACES_APART)).collect();
@@ -394,6 +409,66 @@ impl Ticks {
     }
 }
 
+/// What lies on the farm, and what was eaten of it.
+#[derive(Default)]
+struct Eaten {
+    lying: Lying,
+    all: usize,
+    at_once: usize,
+}
+
+impl Eaten {
+    /// Some of the first thing that those of `kind` eat of the ground, at `feet`; nothing for those that eat none.
+    fn lay(&mut self, (number, kind): (u16, &Kind), feet: SubBlockPos) {
+        let steps = kind.rules.does.iter().flat_map(|deed| &deed.steps);
+        let mut eaten = steps.filter_map(|step| match step {
+            Step::EatItem { items } => items.first().copied(),
+            _ => None,
+        });
+        let item = ItemId::new(u64::from(number) + 1);
+        let Some((item, food)) = item.zip(eaten.next()) else {
+            return;
+        };
+        let body = LyingBody::still(feet);
+        let lies = Lies {
+            at: (body.cell().chunk(), number),
+            item,
+            body,
+            kind: Some(food),
+            count: PILE,
+            until: None,
+            taken_from: 0,
+            thrower: None,
+            source: None,
+            within: 0,
+            stuck: None,
+        };
+        self.lying.put(lies, false);
+    }
+
+    /// Those that ask have one each, while there is some.
+    fn give(&mut self, creatures: &mut Creatures) {
+        let mut now = 0;
+        for (id, stack, to) in creatures.take_eaters() {
+            let count = self.lying.get(stack).map(|lies| lies.count.get());
+            if let Some(count) = count {
+                self.lying.take(stack, to, count - 1);
+                now += 1;
+            }
+            creatures.has_eaten(id, count.is_some());
+        }
+        self.all += now;
+        self.at_once = self.at_once.max(now);
+    }
+
+    fn lines(&self) -> Run {
+        vec![
+            ("eaten in all", self.all as f32),
+            ("eaten in a tick, at most", self.at_once as f32),
+        ]
+    }
+}
+
 /// How a fright went round.
 #[derive(Default)]
 struct Fright {
@@ -452,10 +527,14 @@ fn all_live(
     let count = u32::try_from(these.len()).unwrap_or(u32::MAX);
     let (at, comes) = places(load.scene, count);
     let mut creatures = Creatures::default();
-    for ((x, z), &(id, kind)) in at.into_iter().zip(these) {
+    let mut eaten = Eaten::default();
+    for (number, ((x, z), &(id, kind))) in (0..).zip(at.into_iter().zip(these)) {
         let no_room = || CreatureLabError::NoRoom(kind.name.as_str().to_owned());
         let feet = floor_near(land, kind, BlockPos::new(x, 0, z)).ok_or_else(no_room)?;
         (creatures.make((id, kind), feet, land, these.len())).map_err(|_| no_room())?;
+        if load.scene == Scene::Farm {
+            eaten.lay((number, kind), feet);
+        }
     }
 
     // One is always there and looked for, as beside those who play; only who runs in is anything to them.
@@ -505,8 +584,12 @@ fn all_live(
             creatures.look_who_lives(&[ChunkPos::new(0, 0, 0)], i32::from(i16::MAX));
         }
         creatures.meet(vec![player], kinds);
-        let over = Over::under(daylight, day.hour(tick));
+        let over = Over {
+            lying: Some(&eaten.lying),
+            ..Over::under(daylight, day.hour(tick))
+        };
         creatures.tick(kinds, land, over, limits.moved_per_tick);
+        eaten.give(&mut creatures);
         let mut took = begun.elapsed();
 
         let new = creatures.asks.range((now, CreatureId(0))..);
@@ -540,6 +623,9 @@ fn all_live(
     lines.extend(searches.told.lines());
     if load.scene == Scene::Panic {
         lines.extend(went_round.lines(these.len()));
+    }
+    if load.scene == Scene::Farm {
+        lines.extend(eaten.lines());
     }
     Ok(lines)
 }

@@ -1661,6 +1661,50 @@ int screens_set_text(lua_State* L) {
     return 0;
 }
 
+int displays_show(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_DISPLAYS_SHOW);
+    SCREEN_OF(displays_show);
+    asked.push_back(out);
+    return 0;
+}
+
+int displays_hide(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_DISPLAYS_HIDE);
+    SCREEN_OF(displays_hide);
+    asked.push_back(out);
+    return 0;
+}
+
+int displays_set_number(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_DISPLAYS_SET_NUMBER);
+    out.val.displays_set_number.number =
+        static_cast<int32_t>(whole(L, 4, INT32_MIN, INT32_MAX, "a number"));
+    SCREEN_OF(displays_set_number);
+    out.val.displays_set_number.name = name(L, 3);
+    asked.push_back(out);
+    return 0;
+}
+
+int displays_set_flag(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_DISPLAYS_SET_FLAG);
+    luaL_checktype(L, 4, LUA_TBOOLEAN);
+    out.val.displays_set_flag.flag = lua_toboolean(L, 4);
+    SCREEN_OF(displays_set_flag);
+    out.val.displays_set_flag.name = name(L, 3);
+    asked.push_back(out);
+    return 0;
+}
+
+int displays_set_text(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_DISPLAYS_SET_TEXT);
+    SCREEN_OF(displays_set_text);
+    out.val.displays_set_text.name = name(L, 3);
+    // As for `screens_set_text`: a name's bounds are a text's.
+    out.val.displays_set_text.text = name(L, 4);
+    asked.push_back(out);
+    return 0;
+}
+
 int screens_set_item(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_SCREENS_SET_ITEM);
     bool shows = !lua_isnoneornil(L, 4);
@@ -2821,6 +2865,13 @@ const std::vector<Module>& modules() {
           {"refuse_option", screens_refuse_option},
           {"allow_option", screens_allow_option},
           {"show_list", screens_show_list}}},
+        {"displays",
+         {},
+         {{"show", displays_show},
+          {"hide", displays_hide},
+          {"set_number", displays_set_number},
+          {"set_flag", displays_set_flag},
+          {"set_text", displays_set_text}}},
         {"lists",
          {},
          {{"create", lists_create},

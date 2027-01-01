@@ -12,7 +12,7 @@ use crate::chunk::{
     CellWrite, Checkpoint, FluidWrite, JournalEdit, SkyWrite, SurfaceWrite, TimedRelease,
     TimedWrite, WorkWrite,
 };
-use crate::creature::{CreatureWrite, LandGiven};
+use crate::creature::{CreatureWrite, LandGiven, LandLack};
 use crate::item::{ItemOp, LyingWrite, OwedChunk};
 use crate::meta::MetaChange;
 use crate::mod_data::ModWrite;
@@ -65,6 +65,8 @@ pub struct TickBatch {
     pub creatures: Vec<CreatureWrite>,
     /// The pieces of land that were given their creatures, in the transaction of those that came with them.
     pub land_given: Vec<LandGiven>,
+    /// What is missing in the regions where some died or came back (ADR 0105), each region at most once for a file.
+    pub land_lacks: Vec<LandLack>,
     pub player_saves: Vec<PlayerSave>,
     /// What players have of their gauges (ADR 0086), each player at most once.
     pub gauge_saves: Vec<GaugeSave>,
@@ -111,6 +113,7 @@ impl TickBatch {
             owed,
             creatures,
             land_given,
+            land_lacks,
             player_saves,
             gauge_saves,
             status_saves,
@@ -137,6 +140,7 @@ impl TickBatch {
             && owed.is_empty()
             && creatures.is_empty()
             && land_given.is_empty()
+            && land_lacks.is_empty()
             && player_saves.is_empty()
             && gauge_saves.is_empty()
             && status_saves.is_empty()

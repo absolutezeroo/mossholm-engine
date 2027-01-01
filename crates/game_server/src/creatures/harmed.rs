@@ -1,26 +1,27 @@
-//! Creatures harmed (ADR 0101), by a player or by another creature: the bodies a blow may meet, put back to where its attacker saw them; what a
+//! Creatures harmed (ADR 0101), by a player, by another creature or by the world ([`super::suffers`]): the bodies a blow may meet, put back to where its attacker saw them; what a
 //! harm takes from one, by the gauge of its own that the kind of harm names; and its death.
 //!
 //! One whose gauge that kills is empty is noted ([`Creatures::dying`]) and goes at the end of the tick, however many struck
 //! it in it: it dies once. Its row in the world's database and what it gives are in one batch.
 
-use std::cell::OnceCell;
-use std::hash::{BuildHasher as _, RandomState};
-
 use bevy::prelude::*;
 use game_content::blocks::Way;
 use game_protocol::{ContentName, CreatureId, MoveInput, PlayerId};
-use game_sim::{Blocks, Bodies, MoveState, Tick, VoxelWorld, push_away};
-use game_voxel::{Aabb, BlockId, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
+use game_sim::{Bodies, MoveState, VoxelWorld, push_away};
+use game_voxel::{Aabb, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::judged::{Leaving, LeftJudge};
 use super::senses::{Met, Other};
-use super::{CreatureDied, CreatureHarmed, CreatureNews, Creatures, Kinds, NEAR_A_BLOCK, corners};
+use super::yields::Tables;
+use super::{
+    CreatureDied, CreatureHarmed, CreatureNews, Creatures, KindId, Kinds, NEAR_A_BLOCK, Spawns,
+    corners,
+};
 use crate::inventory::{Inventory, OwedGives, PlayerNow, PlayerParts, StackData};
-use crate::loot::{Asked, Drawn, LootRules};
+use crate::loot::Drawn;
 use crate::lying::LyingSource;
 use crate::mechanisms::HarmKind;
-use crate::world::{BlockBiomes, ChunkGenerator, ChunkSaves};
+use crate::world::{ChunkGenerator, ChunkSaves};
 
 /// Half of how wide a player is taken to be until the creature sees it itself, in units.
 const PLAYER_HALF: i32 = 3 * SUB_BLOCK_UNITS / 10;
@@ -150,8 +151,9 @@ impl Creatures {
         let Some(kind) = kinds.get(creature.kind) else {
             return false;
         };
-        let amount = creature.lasts.resisted(&harm.name, amount);
         let rules = &kind.rules;
+        let own = rules.resists(&harm.name);
+        let amount = creature.lasts.resisted(&harm.name, own, amount);
         let named = |(name, _): &(Box<str>, _)| **name == *harm.takes_from;
         let Some(gauge) = rules.measures.iter().position(named) else {
             return false;
@@ -174,6 +176,9 @@ impl Creatures {
                 by: by.and_then(|met| met.who.player()),
                 by_creature: by.and_then(|met| met.who.creature()),
             }));
+            if let Some(status) = &harm.gives {
+                self.harm_gives.push((id, status.as_str().into()));
+            }
             self.thinks_soon(id);
             self.write_by(id, now);
         }
@@ -229,8 +234,12 @@ impl Creatures {
                 continue;
             };
             let kind = kinds.get(creature.kind);
+            // One born of two that a player fed has its coat of one of them: it is nobody's loss.
+            let is_wild = creature.row.is_none_or(|row| row.coat.is_none());
+            let stays = creature.row.is_some();
             buried.push(Buried {
                 id,
+                wild: is_wild.then_some((creature.kind, stays)),
                 kind: kind.map_or_else(String::new, |kind| kind.name.as_str().to_owned()),
                 feet: creature.state.pos,
                 gives: kind.and_then(|kind| kind.rules.gives.clone()),
@@ -265,6 +274,8 @@ pub(super) enum DiesOf {
 /// One that died.
 pub(super) struct Buried {
     id: CreatureId,
+    /// Its kind, if the region it lived in has one fewer without it, and whether it was saved with the world.
+    wild: Option<(KindId, bool)>,
     kind: String,
     feet: SubBlockPos,
     /// A table of the packs' loot.
@@ -277,34 +288,28 @@ pub(super) struct Buried {
 /// Those that die in the tick leave, and what they give, once the mods changed it ([`LeftJudge`]), is owed where they
 /// were (`inventory::OwedGives`): the frame's batch has both.
 pub(super) fn die(
-    (tick, kinds, blocks): (Res<'_, Tick>, Res<'_, Kinds>, Option<Res<'_, Blocks>>),
-    (rules, generator): (Option<Res<'_, LootRules>>, Option<Res<'_, ChunkGenerator>>),
+    kinds: Res<'_, Kinds>,
+    mut tables: Tables<'_, '_>,
     (mut judge, mut world, players): (
         Option<ResMut<'_, LeftJudge>>,
         Option<ResMut<'_, VoxelWorld>>,
         Query<'_, '_, (PlayerParts, &Inventory)>,
     ),
     saves: Option<Res<'_, ChunkSaves>>,
+    (spawns, generator): (Option<Res<'_, Spawns>>, Option<Res<'_, ChunkGenerator>>),
     mut creatures: ResMut<'_, Creatures>,
     mut owed: ResMut<'_, OwedGives>,
-    chances: Local<'_, RandomState>,
     mut commands: Commands<'_, '_>,
 ) {
     // Read first: a write would mark it changed at every tick. Without saves to tell, they wait.
     if creatures.dying.is_empty() || saves.is_some_and(|saves| !saves.accepts_edits()) {
         return;
     }
-    let mut calls = 0_u32;
-    // From a seed no client knows, a new one at each start.
-    let mut draw = |under: u32| {
-        calls = calls.wrapping_add(1);
-        let drawn = chances.hash_one((tick.0, calls)) % u64::from(under.max(1));
-        u32::try_from(drawn).unwrap_or(0)
-    };
     let mut judge = judge.as_mut().and_then(|judge| judge.0.as_mut());
     for buried in creatures.bury(&kinds) {
         let Buried {
             id,
+            wild,
             kind,
             feet,
             gives,
@@ -320,30 +325,17 @@ pub(super) fn die(
             DiesOf::Itself | DiesOf::Blow(..) => None,
         };
         let cell = feet.block();
-        let mut drawn = Drawn::new();
-        if let (Some(table), Some(rules), Some(blocks)) = (gives, &rules, &blocks) {
-            let place = OnceCell::new();
-            let biomes = || {
-                *place.get_or_init(|| match &generator {
-                    Some(generator) => generator.biomes_at(cell),
-                    None => BlockBiomes::default(),
-                })
-            };
-            let (way, tool) = match of {
-                DiesOf::Blow(with, _) => (Way::Broken, with),
-                DiesOf::Itself => (Way::Changed, None),
-                DiesOf::Hunted(_) => (Way::Hunted, None),
-            };
-            let asked = Asked {
-                registry: blocks,
-                // No block goes: what asks for one gives nothing.
-                block: BlockId::AIR,
-                way,
-                tool,
-                biomes: &biomes,
-            };
-            rules.draw(&asked, Some(&table), &mut draw, &mut drawn);
+        if let Some((kind, spawns)) = wild.zip(spawns.as_deref()) {
+            let biomes = generator.as_deref();
+            let biomes = biomes.map_or_else(Default::default, |land| land.biomes_at(cell));
+            creatures.is_missed((kind, cell), spawns, biomes);
         }
+        let how = match of {
+            DiesOf::Blow(with, _) => (Way::Broken, with),
+            DiesOf::Itself => (Way::Changed, None),
+            DiesOf::Hunted(_) => (Way::Hunted, None),
+        };
+        let mut drawn = gives.map_or_else(Drawn::new, |table| tables.draw(&table, cell, how));
         let mut carrying = Vec::new();
         if let (Some(judge), Some(world)) = (judge.as_mut(), world.as_mut()) {
             // One blow at most killed it: the players are looked at once, and only where somebody is asked.

@@ -11,22 +11,25 @@ use super::super::tests::{Shipped, feet, field, shipped, shipped_with};
 use super::*;
 use crate::world::{ChunkMessages, SkyFacts};
 
-const NOON: u32 = 12 * HOUR;
+pub(in crate::creatures) const NOON: u32 = 12 * HOUR;
 const STATUE: (&str, &str) = ("statue.ron", r#"(body: "hen")"#);
 
 /// The game's blocks, with one creature that never moves and comes as `says`.
-struct Game {
-    shipped: Shipped,
+pub(in crate::creatures) struct Game {
+    pub shipped: Shipped,
     world: VoxelWorld,
     sky: ServerSky,
     daylight: Daylight,
-    spawns: Spawns,
+    pub spawns: Spawns,
 }
 
 impl Game {
-    fn new(says: &str) -> Self {
+    pub fn new(says: &str) -> Self {
         let text = format!(r#"(creature: "statue", {says})"#);
-        let shipped = shipped_with(&[STATUE], &[("some.ron", &text)]);
+        Self::of(shipped_with(&[STATUE], &[("some.ron", &text)]))
+    }
+
+    pub fn of(shipped: Shipped) -> Self {
         let spawns = spawns(&shipped, 7);
         let mut game = Self {
             shipped,
@@ -80,7 +83,7 @@ impl Game {
     }
 
     /// `seconds` go by for a player at the middle of the field who looks towards `yaw`.
-    fn time(&self, creatures: &mut Creatures, (yaw, hour): (u16, u32), seconds: u32) {
+    pub fn time(&self, creatures: &mut Creatures, (yaw, hour): (u16, u32), seconds: u32) {
         let players = [Near {
             player: PlayerId::new(1).unwrap(),
             feet: feet(0, 0, 0),
@@ -138,6 +141,18 @@ fn the_files_of_a_biome_share_its_land() {
     assert_eq!(spawns.share_of(None, 0), 1.0);
 }
 
+/// None of the game that is kept with the world is gone for good, nor comes without end.
+#[test]
+fn the_shipped_creatures_that_stay_are_counted_by_region() {
+    for (name, says) in shipped().creatures.spawns() {
+        if says.leaves.is_none() {
+            let population = says.population.unwrap_or_else(|| panic!("{name}"));
+            assert!(population.from_beside_s.is_some(), "{name}");
+            assert!(says.over_time.is_some(), "{name}");
+        }
+    }
+}
+
 /// What the game's own files ask for has its place by default.
 #[test]
 fn the_shipped_creatures_have_their_place() {
@@ -150,7 +165,7 @@ fn the_shipped_creatures_have_their_place() {
     }
 }
 
-fn places(creatures: &Creatures) -> Vec<BlockPos> {
+pub(in crate::creatures) fn places(creatures: &Creatures) -> Vec<BlockPos> {
     let mut places: Vec<_> = (creatures.all.values())
         .map(|creature| creature.state.pos.block())
         .collect();

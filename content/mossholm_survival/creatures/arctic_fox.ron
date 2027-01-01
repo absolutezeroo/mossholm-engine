@@ -4,7 +4,7 @@
     body: "mossholm_survival:arctic_fox",
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
-        "life": (max: 5, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 5, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
     },
     // It fears wolves and lynxes, never the bear it follows.
     feels: [

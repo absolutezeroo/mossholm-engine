@@ -146,7 +146,7 @@ pub(crate) fn field() -> VoxelWorld {
 }
 
 /// [`field`] under `deep` blocks of the game's still water.
-fn sea(shipped: &Shipped, deep: u16) -> VoxelWorld {
+pub(super) fn sea(shipped: &Shipped, deep: u16) -> VoxelWorld {
     let water = "mossholm_survival:water[fluid_falling=false,fluid_level=0]";
     let water = shipped.blocks.id_of(water).unwrap();
     let mut world = field();
@@ -211,6 +211,7 @@ pub(crate) fn went(creatures: &mut Creatures, id: CreatureId, ago: u64, to: SubB
 fn told(creatures: &mut Creatures) {
     creatures.changed.clear();
     creatures.acted.clear();
+    creatures.marked.clear();
     creatures.called.clear();
     creatures.hurt.clear();
     creatures.gone.clear();

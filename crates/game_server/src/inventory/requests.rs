@@ -1185,7 +1185,10 @@ mod tests {
             items.take_all_back(player, vec![FIRST_GRID_SLOT], Some(body));
             items.laid_past(player, FIRST_GRID_SLOT)
         };
-        assert_eq!(app.world_mut().run_system_once(closes).unwrap(), []);
+        assert_eq!(
+            app.world_mut().run_system_once(closes).unwrap(),
+            Vec::<u16>::new()
+        );
         let lying = app.world().resource::<Lying>();
         let sources: Vec<_> = (lying.in_chunk(BlockPos::new(5, 0, 5).chunk()))
             .map(|(_, id)| lying.get(id).unwrap().source)

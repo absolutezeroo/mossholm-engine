@@ -7,7 +7,7 @@ use std::fmt::Debug;
 use super::based::{all_whole, every_name, said_twice, whole_names, whole_part};
 use super::{Known, Written, parsed, problem};
 use crate::ContentError;
-use crate::changes::{Clash, Needs, Parts, Said, clashes, pack_of, place};
+use crate::changes::{Clash, FileParts, Needs, Parts, clashes, pack_of, place};
 use crate::checks::{Checks, named_files, whole_name};
 use crate::creatures::{
     CreatureChangeFile, CreatureFile, CreatureSource, MAX_CREATURE_CHANGES, MAX_CREATURE_NAMES,
@@ -170,8 +170,8 @@ impl<'a> Changes<'a> {
 
     /// Refuses two files that say one thing of one creature otherwise.
     fn refuse_clashes(&self, needs: &Needs<'_>, errors: &mut Vec<ContentError>) {
-        let said: Vec<Said<'_>> = (self.all.iter())
-            .map(|one| Said {
+        let said: Vec<FileParts<'_>> = (self.all.iter())
+            .map(|one| FileParts {
                 file: &one.file,
                 pack: one.pack,
                 parts: parts(&one.says),
@@ -195,7 +195,7 @@ impl<'a> Changes<'a> {
             for part in &one.says.without {
                 if !found.contains(&(at, part.clone())) {
                     let message = format!(
-                        "`changes.without`: no creature it changes has `{part}` (a field, or `does.name`, `takes.name`, `gauges.pack:name`, `calls.name`, `strikes.name`)"
+                        "`changes.without`: no creature it changes has `{part}` (a field, or `does.name`, `takes.name`, `gauges.pack:name`, `calls.name`, `strikes.name`, `shows.name`, `traits.name`, `resists.pack:name`)"
                     );
                     errors.push(problem(&one.file, message));
                 }
@@ -269,6 +269,7 @@ fn parts(says: &CreatureFile) -> Parts {
         heeds,
         does,
         takes,
+        shows,
         ways,
         gives,
         resists_push,
@@ -276,6 +277,9 @@ fn parts(says: &CreatureFile) -> Parts {
         struck,
         home,
         grows,
+        breeds,
+        traits,
+        resists,
     } = says;
     let mut parts: Parts = without.iter().map(|part| (part.clone(), None)).collect();
     let whole = [
@@ -288,6 +292,7 @@ fn parts(says: &CreatureFile) -> Parts {
         ("struck", struck.as_ref().map(text)),
         ("home", home.as_ref().map(text)),
         ("grows", grows.as_ref().map(text)),
+        ("breeds", breeds.as_ref().map(text)),
     ];
     let whole = whole.into_iter();
     parts.extend(
@@ -298,8 +303,11 @@ fn parts(says: &CreatureFile) -> Parts {
         .map(|(name, rules)| ("gauges", name, text(rules))))
     .chain(calls.iter().map(|(name, call)| ("calls", name, text(call))))
     .chain((strikes.iter()).map(|(name, strike)| ("strikes", name, text(strike))))
+    .chain((traits.iter()).map(|(name, one)| ("traits", name, text(one))))
+    .chain((resists.iter()).map(|(name, percent)| ("resists", name, text(percent))))
     .chain(does.iter().map(|deed| ("does", &deed.name, text(deed))))
-    .chain(takes.iter().map(|rule| ("takes", &rule.name, text(rule))));
+    .chain(takes.iter().map(|rule| ("takes", &rule.name, text(rule))))
+    .chain(shows.iter().map(|one| ("shows", &one.name, text(one))));
     parts.extend(named.map(|(field, name, says)| (format!("{field}.{name}"), Some(says))));
     let added = (tags.iter().map(|tag| ("tags", text(tag))))
         .chain(feels.iter().map(|one| ("feels", text(one))))

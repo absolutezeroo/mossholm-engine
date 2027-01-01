@@ -16,6 +16,8 @@
     does: [
         // Struck, it runs from who did it, whatever it was doing.
         (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 28)),
+        // Hurt by nobody: a fall, what burns, what is too deep.
+        (name: "start", rank: 29, when: harmed_within(1.5), do: wander(within: 6, pace: run), again_s: (0.5, 1.5)),
         // Away from who it fears, until it is calm.
         (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 50), while: gauge(name: "fear", at_least: 15),
             do: flee(from: cause("fear"), to: 10)),

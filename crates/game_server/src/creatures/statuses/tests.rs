@@ -1,10 +1,11 @@
 //! What a status does to a creature, how long, and what follows it.
 
+use game_content::blocks::ServerRules;
 use game_content::pack_rules::{HarmSource, StatusSource, load_harms, load_statuses};
 use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_PACK_ID, GAME_STATUS_FILES};
 use game_sim::GaugeNames;
 
-use super::super::tests::{MORNING, Shipped, field, shipped_and};
+use super::super::tests::{MORNING, Shipped, field, gauge, shipped_and};
 use super::*;
 use crate::mechanisms::{FlowRules, TouchRules};
 
@@ -40,7 +41,21 @@ pub(in crate::creatures) fn there() -> (Shipped, BodyRules, Creatures, CreatureI
         r#"(body: "cow", gauges: {"life": (max: 10, at_min: die)},
             does: [(name: "idle", do: stand(s: 1000))])"#,
     )]);
-    let loaded = game_content::test_support::shipped();
+    let bodies = bodies();
+    let mut creatures = Creatures::default();
+    let id = there.put(&mut creatures, &field(), "one", 0, 0);
+    (there, bodies, creatures, id)
+}
+
+/// What the game's blocks, fluids and harms do to a body, with the statuses above beside its own.
+pub(in crate::creatures) fn bodies() -> BodyRules {
+    bodies_with(|_| {})
+}
+
+/// The same, once `change` has changed what the blocks and the fluids do.
+pub(in crate::creatures) fn bodies_with(change: impl FnOnce(&mut ServerRules)) -> BodyRules {
+    let mut loaded = game_content::test_support::shipped();
+    change(&mut loaded.rules);
     let manifest = loaded.manifest(GAME_PACK_ID).unwrap();
     let harms = HarmSource {
         dir: GAME_DIR,
@@ -61,11 +76,9 @@ pub(in crate::creatures) fn there() -> (Shipped, BodyRules, Creatures, CreatureI
     let statuses = load_statuses(&[statuses], &loaded, &harms).unwrap();
     let names = GaugeNames(loaded.gauges.table());
     let touch = TouchRules::new(&loaded.rules.touch, &harms, &loaded.registry);
-    let bodies = BodyRules::new(FlowRules::default().into(), touch.into(), &names)
-        .with_statuses(&statuses, &names);
-    let mut creatures = Creatures::default();
-    let id = there.put(&mut creatures, &field(), "one", 0, 0);
-    (there, bodies, creatures, id)
+    let (rules, blocks) = (&loaded.rules, &loaded.registry);
+    let flow = FlowRules::new(&rules.fluids, &rules.floodable, blocks);
+    BodyRules::new(flow.into(), touch.into(), &names).with_statuses(&statuses, &names)
 }
 
 pub(in crate::creatures) fn ticks(
@@ -147,4 +160,31 @@ fn a_status_keeps_a_harm_off() {
     assert_eq!(creatures.status_of(id, ward.0), Some(None));
     let harmed = creatures.harm_asked(id, (burn, 4000), None, &there.kinds);
     assert!(harmed.is_err(), "it takes nothing from it");
+}
+
+/// What goes on giving one has it last its whole time and no more, whatever its file says of one that is given again; and
+/// what it does once is done once.
+#[test]
+fn one_that_is_given_without_end_lasts_as_ever() {
+    for (status, does_once) in [
+        ("mossholm_survival:poison", false),
+        ("mossholm_survival:quick", false),
+        ("mossholm_survival:rot", true),
+    ] {
+        let (shipped, bodies, mut creatures, id) = there();
+        let known = (&bodies, &shipped.kinds);
+        creatures.renew_status(id, status, known);
+        let whole = creatures.status_of(id, status).unwrap().unwrap();
+        let first = gauge((&creatures, &shipped.kinds), id, LIFE).unwrap();
+        assert_eq!(first < 10_000, does_once, "{status}");
+        for _ in 0..3 * SECOND {
+            creatures.now += 1;
+            creatures.renew_status(id, status, known);
+            let left = creatures.status_of(id, status).unwrap().unwrap();
+            assert!(left <= whole && left >= whole - 1.1, "{status}: {left}");
+        }
+        let held = &creatures.all[&id].lasts.held;
+        assert_eq!((held.len(), held[0].times), (1, 1), "{status}");
+        assert_eq!(creatures.ends.len(), 1, "{status}");
+    }
 }

@@ -34,7 +34,7 @@ fn line(report: &CreatureLoadReport, what: &str) -> f32 {
 fn as_many_are_put_as_asked_and_in_the_field() {
     let half = 16 * 8;
     for count in [1, 49, 50, 51, 1000, MOST] {
-        for scene in [Scene::Scattered, Scene::Packed, Scene::Panic] {
+        for scene in [Scene::Scattered, Scene::Packed, Scene::Panic, Scene::Farm] {
             let (at, comes) = places(scene, count);
             assert_eq!(at.len(), count as usize, "{scene:?}");
             let inside = |(x, z): &(i32, i32)| x.abs() < half && z.abs() < half;
@@ -66,6 +66,20 @@ fn a_herd_is_measured_in_each_run() {
         "{text}"
     );
     assert!(line(&report, "bodies to move in a tick, at most") <= 30.0);
+}
+
+/// What each eats lies at its feet: all of it is counted, and no more than was there. Who eats nothing of the ground
+/// finds nothing.
+#[test]
+fn a_farm_is_eaten() {
+    let content = shipped();
+    let report = played(&content, "cow", 30, Scene::Farm);
+    let text = report.to_text();
+    let eaten = line(&report, "eaten in all");
+    assert!((20.0..=120.0).contains(&eaten), "{text}");
+    assert!(line(&report, "eaten in a tick, at most") >= 1.0, "{text}");
+    let kittens = played(&content, "lynx_kitten", 5, Scene::Farm);
+    assert_eq!(line(&kittens, "eaten in all"), 0.0);
 }
 
 /// Two groups, one of them run into: those of the other hear of it from the first.

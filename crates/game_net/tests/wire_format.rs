@@ -262,7 +262,7 @@ fn golden_component_bytes() {
             consumed: 3,
             struck: 4,
         },
-        // v80 (ADR 0105).
+        // v82 (ADR 0106).
         PlayerAction {
             act: Act::Drawing {
                 since: 300,

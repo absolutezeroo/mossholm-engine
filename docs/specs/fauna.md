@@ -308,7 +308,7 @@ creature work: a deed asked for may be about another creature, or a place, by th
 | A stack that another mod keeps something on | Left where it is; it goes on with the next thing |
 | Another player rings at it | It listens to who saddled it alone |
 | A chest where the player may not use blocks | It is not shown: the server asks the script only of what would be allowed |
-| The saddle cannot be paid for, or the donkey is gone meanwhile | Nothing changed: the one saddled goes, the donkey stays |
+| The saddle cannot be paid for, or there is no room for the donkey under its load | Nothing changed: a rule of the donkey's file does both (`creature_changes/saddled.ron`) |
 | It dies | Its saddle lies there, with what a donkey leaves |
 
 ## Cases

@@ -218,7 +218,7 @@ impl Checks<'_> {
     }
 
     /// `name` whole; as it was, and refused, when it is none.
-    fn whole(&mut self, field: &str, name: String) -> String {
+    fn whole_name(&mut self, field: &str, name: String) -> String {
         self.name(field, &name).unwrap_or(name)
     }
 
@@ -232,14 +232,14 @@ impl Checks<'_> {
                 .map(|one| {
                     self.vector(&format!("{particles}.offset"), one.offset, 8.0);
                     BurstParticles {
-                        effect: self.whole(&format!("{particles}.effect"), one.effect),
+                        effect: self.whole_name(&format!("{particles}.effect"), one.effect),
                         ..one
                     }
                 })
                 .collect(),
             sounds: (file.sounds.into_iter())
                 .map(|one| BurstSound {
-                    sound: self.whole(&format!("{sounds}.sound"), one.sound),
+                    sound: self.whole_name(&format!("{sounds}.sound"), one.sound),
                     ..one
                 })
                 .collect(),
@@ -253,12 +253,12 @@ impl Checks<'_> {
             self.vector("lasts.particles.offset", one.offset, 8.0);
             self.rate("lasts.particles.per_s", one.per_s);
             let effect = std::mem::take(&mut one.effect);
-            one.effect = self.whole("lasts.particles.effect", effect);
+            one.effect = self.whole_name("lasts.particles.effect", effect);
         }
         for one in &mut file.sounds {
             self.rate("lasts.sounds.per_s", one.per_s);
             let sound = std::mem::take(&mut one.sound);
-            one.sound = self.whole("lasts.sounds.sound", sound);
+            one.sound = self.whole_name("lasts.sounds.sound", sound);
         }
         file
     }

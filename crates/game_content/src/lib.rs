@@ -399,7 +399,7 @@ pub enum ContentError {
     /// A status that cannot be, or that nothing has (ADR 0086); `at` is what names it.
     #[error("{at}: {message}")]
     Status { at: String, message: String },
-    /// A projectile that cannot be, or that nothing has (ADR 0105); `at` is what names it.
+    /// A projectile that cannot be, or that nothing has (ADR 0106); `at` is what names it.
     #[error("{at}: {message}")]
     Projectile { at: String, message: String },
     /// What a block gives, a table or a tag of items that cannot be, or that nothing has (ADR 0092); `at`

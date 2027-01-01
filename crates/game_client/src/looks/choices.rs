@@ -230,8 +230,8 @@ pub(super) fn box_of(
     element: &Element,
     mut place: Node,
 ) {
-    if let Some(frame) = &element.frame {
-        framed(frame, parts.theme, &mut place, pixels.scale).paint(entity);
+    if let Some(frame) = framed((element, false), parts.theme, &mut place, pixels.scale) {
+        frame.paint(entity);
     }
     if let Some(texture) = &element.image {
         let texture = image(parts.server, pixels.source, pack, texture);
@@ -277,7 +277,7 @@ fn draw(
         pack: &drawing.pack,
         focused: false,
         over_game: false,
-        gauges: None,
+        reads: None,
         pixels: drawing.pixels(),
     };
     let item = |index: usize, word: &str| Item {

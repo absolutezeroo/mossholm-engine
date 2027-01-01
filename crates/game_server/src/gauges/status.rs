@@ -17,7 +17,7 @@ use game_sim::{
 
 use super::harm::{BodyRules, Hit};
 use super::{News, PlayerGauges, Source, Why};
-use crate::mechanisms::{HarmKind, TouchRules};
+use crate::mechanisms::TouchRules;
 use crate::world::WorldClock;
 
 /// The most statuses kept for a player that no pack here has.
@@ -202,8 +202,9 @@ impl StatusKinds {
                 },
                 resists: (0..)
                     .zip(touch.kinds())
-                    .filter_map(|(number, kind)| {
-                        let resisted = family(touch, kind)
+                    .filter_map(|(number, _)| {
+                        let resisted = touch
+                            .family(number)
                             .filter_map(|kind| rules.resists.get(&kind.name))
                             .max()?;
                         Some((number, *resisted))
@@ -252,19 +253,6 @@ impl StatusKinds {
     pub(super) fn of(&self, held: &Status) -> Option<&StatusKind> {
         self.get(self.number(held.name.as_str())?)
     }
-}
-
-/// `kind` and the kinds of harm it is one of, from the nearest.
-fn family<'a>(
-    touch: &'a TouchRules,
-    kind: &'a HarmKind,
-) -> impl Iterator<Item = &'a HarmKind> + 'a {
-    std::iter::successors(Some(kind), |kind| {
-        let parent = touch.kind(kind.kind_of.as_deref()?)?;
-        touch.kinds().get(usize::from(parent))
-    })
-    // The loader refuses a loop; one would still end here.
-    .take(touch.kinds().len())
 }
 
 fn change(body: StatusBody, cannot: &[Cannot], allows: &[Allows]) -> BodyChange {
@@ -650,6 +638,7 @@ impl Lasting<'_, '_> {
             moves,
             raises,
             resists: named.collect(),
+            paces: Vec::new(),
         };
         self.gauges.sway(self.rules, sway, self.at.clock);
         self.gauges.harmed.resists = resists;

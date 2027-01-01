@@ -2,6 +2,9 @@
 (
     creature: "eagle",
     with_land: (one_in: 30, group: (1, 2)),
+    // One comes in the place of each that died, in time.
+    over_time: (every_s: 600, most_near: 2),
+    population: (most: 2, back_s: 5400, from_beside_s: 14400),
     where: (
         biomes: [
             "core:mountains",

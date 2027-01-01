@@ -1,7 +1,7 @@
 //! The stacks that lie in the world, drawn and heard ([`crate::lying`], ADR 0091): each item as the hand
 //! holds it, by the same meshes ([`Drawn`]), upright, turning and going up and down over the ground, in as many
 //! copies as its stack is large. What the packs say of all that is a [`LyingLook`]: `assets/ui/lying.ron`, and
-//! `ground` in an item's own look. What flies ([`crate::flying`], ADR 0105) is drawn the same way, its head where it goes,
+//! `ground` in an item's own look. What flies ([`crate::flying`], ADR 0106) is drawn the same way, its head where it goes,
 //! and so is a stack stuck in a block.
 //!
 //! An entity for each stack drawn, the nearest first ([`LyingSettings`]), its copies under it.

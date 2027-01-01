@@ -698,7 +698,7 @@ As written, C6b (protocol 70): `ClientIntent::Strike`, `striking.rs`, `creatures
 
 ## C7: thrown and drawn
 
-**Written 2026-12-31, ADR 0105** (protocol 80, content hash 43, script API 0.31.0; `content/examples_hands`, the quiver of `content/examples_worn`, the bow
+**Written 2026-12-31, ADR 0106** (protocol 82, content hash 43, script API 0.32.0; `content/examples_hands`, the quiver of `content/examples_worn`, the bow
 of the game). As written, it says this, which the plan left open or had otherwise:
 
 - What cannot throw for want of ammunition is refused by the server, which tells the client nothing: its own player sees it drawn for a second
@@ -710,7 +710,7 @@ of the game). As written, it says this, which the plan left open or had otherwis
 - A harm that takes something while an item is drawn wears it by `costs.guard`, 0 without it. Let go, an item without `throws` costs
   `costs.throw`, as one that throws.
 - What only `throws` goes once for each press of the button, held or not.
-- A player is asked of no script before it draws or throws, nor before a flight strikes (`MS-21`).
+- A player is asked of no script before it draws or throws, nor before a flight strikes (`MS-27`).
 - Two flights do not meet, and one does not meet what lies.
 
 ```ron

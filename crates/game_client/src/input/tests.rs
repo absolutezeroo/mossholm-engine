@@ -28,6 +28,7 @@ fn keys(bindings: &[(&str, &[&str])]) -> KeyBindings {
                 ((*action).to_owned(), KeyNames(names))
             })
             .collect(),
+        ..default()
     }
 }
 
@@ -50,7 +51,25 @@ fn set(app: &mut App, trigger: Trigger, down: bool) {
                 buttons.release(button);
             }
         }
+        Trigger::Pad(button) => {
+            let mut pad = pad(world);
+            pad.analog_mut().set(button, f32::from(u8::from(down)));
+        }
+        Trigger::Stick(way) => {
+            let (axis, over) = way.axis();
+            let pushed = if over { 1.0 } else { -1.0 };
+            let mut pad = pad(world);
+            pad.analog_mut().set(axis, if down { pushed } else { 0.0 });
+        }
     }
+}
+
+/// The one controller, there from the first time it is used.
+fn pad(world: &mut World) -> Mut<'_, Gamepad> {
+    let mut pads = world.query_filtered::<Entity, With<Gamepad>>();
+    let there = pads.iter(world).next();
+    let pad = there.unwrap_or_else(|| world.spawn(Gamepad::default()).id());
+    world.get_mut::<Gamepad>(pad).unwrap()
 }
 
 /// The actions down, and those that began this frame.
@@ -114,6 +133,81 @@ fn the_defaults_are_the_keys_the_game_always_had() {
         let trigger = Trigger::named(key).unwrap();
         assert_eq!(tap(&mut app, trigger), [action], "{key}");
     }
+}
+
+/// Beside the keys; what each says is the list of the specification.
+#[test]
+fn a_controller_has_the_actions_too() {
+    let mut app = app(&[(action::JUMP, &["KeyJ"])]);
+    for (button, actions) in [
+        ("StickUp", vec![action::FORWARD]),
+        ("StickDown", vec![action::BACK]),
+        ("StickLeft", vec![action::LEFT]),
+        ("StickRight", vec![action::RIGHT]),
+        // Another key leaves it its button.
+        ("PadSouth", vec![action::JUMP]),
+        ("PadLeftStick", vec![action::SPRINT]),
+        ("PadEast", vec![action::SNEAK]),
+        ("PadRightTrigger", vec![action::BREAK]),
+        ("PadLeftTrigger", vec![action::USE]),
+        ("PadRightShoulder", vec![action::NEXT_BLOCK]),
+        ("PadRight", vec![action::NEXT_BLOCK]),
+        ("PadLeftShoulder", vec![action::PREVIOUS_BLOCK]),
+        ("PadLeft", vec![action::PREVIOUS_BLOCK]),
+        ("PadUp", vec![action::VIEW]),
+        ("PadDown", vec![action::THROW]),
+        ("PadNorth", vec![action::INVENTORY]),
+        ("PadWest", vec![action::PICK_BLOCK]),
+        ("PadSelect", vec![]),
+        ("PadStart", vec![]),
+    ] {
+        let trigger = Trigger::named(button).unwrap();
+        assert_eq!(tap(&mut app, trigger), actions, "{button}");
+    }
+}
+
+/// A button among the keys, or a key among the buttons, is no answer.
+#[test]
+fn a_controllers_buttons_are_apart_from_the_keys() {
+    let names = |name: &str| KeyNames(vec![name.to_owned()]);
+    let bindings = KeyBindings {
+        bindings: [(action::JUMP.to_owned(), names("PadWest"))].into(),
+        pads: [
+            (action::JUMP.to_owned(), names("PadWest")),
+            (action::SNEAK.to_owned(), names("KeyC")),
+        ]
+        .into(),
+    };
+    let (keymap, warnings) = Keymap::new(action::ACTIONS, &bindings);
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    assert_eq!(
+        keymap.triggers(action::JUMP),
+        [Trigger::Key(KeyCode::Space)]
+    );
+    let pads = keymap.on(Device::Pad);
+    let named = |name: &str| [Trigger::named(name).unwrap()];
+    assert_eq!(pads.triggers(action::JUMP), named("PadWest"));
+    assert_eq!(pads.triggers(action::SNEAK), named("PadEast"));
+}
+
+/// A stick counts from where the settings say, at once when they change.
+#[test]
+fn a_stick_counts_as_a_key_once_pushed_far_enough() {
+    let mut app = app(&[]);
+    let push = |app: &mut App, far: f32| {
+        let mut pad = pad(app.world_mut());
+        pad.analog_mut().set(GamepadAxis::LeftStickY, far);
+        app.update();
+        read(app).0
+    };
+    assert_eq!(push(&mut app, 0.3), [] as [&str; 0]);
+    assert_eq!(push(&mut app, 0.5), [action::FORWARD]);
+    assert_eq!(push(&mut app, -0.5), [action::BACK]);
+    assert_eq!(push(&mut app, 0.0), [] as [&str; 0]);
+    app.world_mut().resource_mut::<PadSettings>().stick_press = 0.2;
+    app.update();
+    app.update();
+    assert_eq!(push(&mut app, 0.3), [action::FORWARD]);
 }
 
 #[test]
@@ -192,6 +286,7 @@ fn a_faulty_entry_keeps_its_default_and_an_unknown_action_is_kept() {
         action::ACTIONS,
         &KeyBindings {
             bindings: bindings.clone(),
+            ..default()
         },
     );
     let key = |name: &str| vec![Trigger::named(name).unwrap()];
@@ -216,20 +311,20 @@ fn a_packs_default_key_never_takes_one_in_use() {
     let free = keymap(&KeyBindings::default());
     assert_eq!(free.triggers(map.name), [key(KeyCode::KeyM)]);
     assert_eq!(free.triggers(wave.name), [key(KeyCode::KeyH)]);
-    assert_eq!(free.taken(wave.name), [key(KeyCode::KeyW)]);
+    assert_eq!(free.on(Device::Keys).taken(wave.name), [key(KeyCode::KeyW)]);
     assert_eq!(free.triggers(action::FORWARD), [key(KeyCode::KeyW)]);
 
     // The player gives the pack's key to the game, then to the pack again.
     let mut bindings = keys(&[(action::JUMP, &["KeyM"])]);
     let used = keymap(&bindings);
     assert!(used.triggers(map.name).is_empty());
-    assert_eq!(used.taken(map.name), [key(KeyCode::KeyM)]);
-    bindings.set(&map, &[key(KeyCode::KeyM)]);
+    assert_eq!(used.on(Device::Keys).taken(map.name), [key(KeyCode::KeyM)]);
+    bindings.set(Device::Keys, &map, &[key(KeyCode::KeyM)]);
     let chosen = keymap(&bindings);
     assert_eq!(chosen.triggers(map.name), [key(KeyCode::KeyM)]);
     assert_eq!(chosen.triggers(action::JUMP), [key(KeyCode::KeyM)]);
-    assert!(chosen.taken(map.name).is_empty());
-    assert!(chosen.is_changed(map.name));
+    assert!(chosen.on(Device::Keys).taken(map.name).is_empty());
+    assert!(chosen.on(Device::Keys).is_changed(map.name));
 }
 
 /// The action is read by its name, with no code of its own.

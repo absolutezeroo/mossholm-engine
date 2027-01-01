@@ -463,6 +463,24 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 11zzr. **A mod's own creature** (`docs/specs/fauna.md`, F8), neither built nor tested yet: a world with the pack `examples_creatures`, `/creature donkey`, `/give examples_creatures:pack_saddle` and
     `/give examples_creatures:porter_bell`. Use the saddle on the donkey; ring the bell (use) at it, then at two chests of different places, the first with things in it. Does it go to the one, look back at
     its baskets, go to the other, and are the things there? Take the chest away while it walks, wall it in, fill the second chest, kill it half way: nothing is lost. An empty hand on it says what it is at.
+11zzu. **Milk, wool and eggs** (`docs/specs/creatures.md`, V7b), neither built nor tested yet; the picture of the shorn sheep and ram is `target/creature_models/shorn.png`. `/give shears`,
+    `/creature sheep 4` and `/creature ram`: use the shears on one. Does the wool lie at its feet, is it bare at once, in its own colour, without a flash or a box? Again: nothing, it turns away or
+    lets you be. Leave and come back: still bare. `/creature cow`, a bucket: a stranger's is refused by a look away; feed it hay once, then the bucket is full, and the next one waits some eleven minutes. Drink
+    it: the bucket comes back. A goat too. Leave a hen eight minutes (`/creature hen 3`): it settles, then an egg lies there. Feed a lamb by hand: it is grown sooner. Are the amounts and the times right?
+    With `examples_creatures`: a saddle used on a donkey still makes a porter of it, under a low roof it does not and the saddle stays.
+11zzv. **Breeding** (`docs/specs/creatures.md`, V7c), neither built nor tested yet: in a pen, `/creature sheep 2`, `/creature ram`, a stack of hay. Feed a ewe and the ram, twice each within three minutes:
+    does she go to him, do they stand face to face a moment, and is a lamb there, between them, in the colours of one of the two? Does it follow her? Nothing more until both are fed again. `/why` on
+    each: is it ready, and its traits (`timid`, `woolly`, `milky`)? Two goats, two pigs (up to three piglets), a hen and a rooster. Is twice right, is a day of the game right for a lamb to grow? Does the wool
+    of a `woolly 1.70` differ enough from that of a `woolly 0.80`? A dozen in the pen: no more come. Leave the world and come back: the lamb is the same.
+11zzw. **Animals that eat what lies** (`docs/specs/creatures.md`, V7d), neither built nor tested yet: throw a stack of hay before three sheep. Do they come, stop before it rather than on it, lower their heads,
+    and does the stack go down by one each time, until they have enough? Again with a fence between one stack and them, and another in the open. Seeds before hens, by a dropper or on a belt. Two ewes and a ram fed so
+    alone: do lambs come? Leave raw beef near a wolf or a bear, and stay far: does it come? Is it a nuisance that a fox eats the meat of a hen you killed, before you pick it up?
+11zzx. **What the world does to animals** (`docs/specs/creatures.md`, "What the world does to one"), neither built nor tested yet: strike a cow off a cliff of ten blocks: is it hurt as it lands, and is that seen and heard? A hen or
+    a goat from the same place: nothing. Pour lava beside a sheep that rests: does it burn, run, and die? A pig on `magma_block`: does it walk off it? A cow in a deep lake swims up and out; shut in under water, it
+    drowns after fifteen seconds or so. Watch a herd near a cliff and a lake for some minutes: does any hurt itself by itself?
+11zzy. **Hunted out, and back** (`docs/specs/creatures.md`, V10, ADR 0105), neither built nor tested yet: among sheep, `/creature_region sheep`: how many live there? Kill two and ask again. `/creature_region sheep 8` empties the
+    region: walk about for some minutes, does none come? `/creature_region sheep 0`, with two dead before it: nothing more is to come. Kill three, leave for the time one takes (half an hour a sheep, ten minutes a rabbit): do they
+    come back, out of your sight, and no more than died? In a world played before, do wolves you killed come back now? Fish one place out: is it empty for a while? Are these times too long or too short?
 11zzs. **A pack that changes the creatures of another**, neither built nor tested yet: the same world with `examples_creatures`, `/creature donkey 3` and a saddled one among them. Now and then,
     does a plain donkey come up to the one under its load, and look at it? Strike the one under its load: does it stamp, as the plain one does? `/creature woodpecker 2` by a tree, for ten seconds:
     does its head go on drumming without a jolt every two seconds?
@@ -478,7 +496,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     in water: they float half out; thrown apart by a block, two piles become one once at rest. `/give mossholm_survival:feather 5`, thrown from a height: does
     it drift down well, and is it good on the water?
 
-11zzu. **Bows, spears, shields** (ADR 0105), neither built nor tested yet: a world with the packs `examples_hands` and `examples_worn` and cheats, in
+11zzz. **Bows, spears, shields** (ADR 0106), neither built nor tested yet: a world with the packs `examples_hands` and `examples_worn` and cheats, in
     survival. `/give mossholm_survival:bow`, `/give mossholm_survival:arrow 20`, `/creature cow 3`. Hold use: the bow is pulled in three pictures, the arms
     follow (first person, from behind, on a second client). Is it in the right place in the hand, both ways (`hand`, `first_person` in
     `assets/items/bow.ron`)? Let go early, then late: nearer, farther. The arrow has its head ahead, stays in the ground, a wall, a trunk; break that block:
@@ -647,11 +665,29 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     seller, then "Sold out". Join the club: what you buy is told there. The gallery: the same offers as pictures, with what
     is sold at the market already gone. The titles of the columns stand over them; nothing cut at 100 % and 150 %. With a second
     player (point 15), both on the same ring: one has it, the other is told, and sees neither your purchases nor the club's.
-
 15d. **What is over the game, arranged.** In a world, life and hunger stand over the block bar as wide as it, breath over hunger under water, and no
     display covers another: `/status`, subtitles on (Options, Audio) and a small window together. Then the pause, "Arrange the displays": drag
     the bar, the gauges, the subtitles (they hold to edges and to one another, not with Alt), enlarge one, hide one, undo; the same with Tab and the
     arrows. Resize the window, quit and come back: all is where you put it. "Reset all" brings back the packs' own places.
+15e. **What a script writes over the game.** The same world, with the pack `examples`: give yourself five `examples:post` and put them up one by one.
+    From the first, "Put up posts" stands at the top right with a bar and "1 of 5" beside the picture of a post, then "One more" at the fourth; it goes with the fifth. Quit
+    and come back in between: it is there again. It can be arranged as the others ("The errand").
+15f. **Colours and pictures in the texts.** The same world, the inventory open: a ring worn once says "Bound" in gold, then the rest of the line; a tool worn out says
+    so in orange. The picture of a post in the errand is as high as the words, on their line. A long line of a tooltip goes on under itself, never out of the window.
+15g. **The inventory without the mouse.** Open it, leave the mouse alone: the arrows go through every slot, the grid, the recipes (past the last row shown too), the tabs;
+    the tooltip and the colour follow. Enter takes a stack, Space puts one, Escape puts it back then closes, Delete throws one. Tab goes from one part to the next.
+15h. **A controller.** Plugged in at the title: make a world, enter it, walk, look, break and place, open the inventory (Y), move a stack, close (B), pause (Start), without touching
+    anything else. In the inventory, Y on a stack sends it away and closes nothing. The button that closes a screen does not make the character jump. Options, Controller: another button for the jump.
+15i. **Easier to read.** Options, Video: "Size of the words" at 150 %, then the title, Solo, the inventory and a tooltip, in the window then in a small one: every word whole,
+    every button in sight. "More contrast": nothing is seen through the panels, the borders and the outline of the focus stand out, the game is still seen in play.
+    "Opacity over the game" at 30 %: the bar, the gauges and the displays, not the messages; back at 100 % they are as before.
+15j. **The recipes beside the character.** The inventory, "Recipes": they open beside the character. Make the window narrower with a stack in hand: they take its place, the stack
+    stays in hand, and the character is back as the window grows or the recipes close.
+15k. **What a trade sounds like.** At the market of the examples (15c), a purchase is heard as something picked up, once it is made. With a second player, the ring
+    that the other has just bought: a refusal, once, and the screen says why.
+15l. **An item with a model, in its slot.** No shipped item has one: in `content/examples_worn/assets/items/straw_hat.ron`, for the time of the check, write
+    `model: "assets/models/straw_hat.glb"` in the place of `picture`. Its slot shows the hat, whole and in its colours, then turned by `icon: (turn: (25, 30, 0))`.
+
 ## Stopping (5 minutes)
 
 16. **A clean stop.** Each must log "stop requested", "world saved", "world closed": Ctrl+C and closing

@@ -142,6 +142,17 @@ impl<'a> Read<'a> {
             }
             read.push(looks);
         }
+        // Once each is known: a file may name any other.
+        for one in read.iter_mut().flat_map(|looks| looks.written.values_mut()) {
+            let mut checks = Checks {
+                at: one.file.clone(),
+                pack: one.pack,
+                needs: needs.get(one.pack).unwrap_or(&NONE),
+                errors: &mut *errors,
+                problem,
+            };
+            checks.whole_shown(&mut one.says, &there);
+        }
         if !unusable.is_empty() {
             faults.push(Fault {
                 files: Vec::new(),

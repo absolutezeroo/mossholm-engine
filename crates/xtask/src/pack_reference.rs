@@ -369,7 +369,7 @@ const KINDS: [Kind; 55] = [
         "displays",
         "assets/ui/hud/<name>.ron",
         "HudLook",
-        "What shows over the game of the player's gauges.",
+        "What shows over the game: the player's gauges, and what scripts write there.",
     ),
     kind(
         "languages",

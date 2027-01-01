@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use game_persistence::PlayerSession;
-use game_sim::SimPos;
+use game_sim::{Blocks, SimPos, Tick};
 use game_voxel::{ChunkPos, SUB_BLOCK_UNITS};
 
 use super::super::tests::{MORNING, Shipped, feet, field, gauge, shipped_and, went};
@@ -103,6 +103,27 @@ fn one_struck_to_death_twice_in_a_tick_dies_once() {
     assert_eq!((&creatures.gone[..], creatures.died.len()), (&[id][..], 1));
     assert!(creatures.bury(&shipped.kinds).is_empty());
     assert!(!creatures.harm(id, (&blow(), 1), by, &shipped.kinds));
+}
+
+/// Whatever one dies of, its region has one fewer, unless a player had it born.
+#[test]
+fn one_that_was_born_of_two_is_missed_by_no_region() {
+    let (shipped, world) = (kinds(), field());
+    let mut creatures = Creatures::default();
+    let id = shipped.put(&mut creatures, &world, "dummy", 0, 0);
+    let bred = shipped.put(&mut creatures, &world, "dummy", 5, 0);
+    let row = creatures.all.get_mut(&bred).unwrap().row.as_mut();
+    row.unwrap().coat = Some(0);
+    let by = attacker(feet(0, 0, 2), None);
+    for id in [id, bred] {
+        assert!(creatures.harm(id, (&blow(), 10_000), by, &shipped.kinds));
+    }
+    let mut wild: Vec<_> = (creatures.bury(&shipped.kinds).into_iter())
+        .map(|buried| (buried.id, buried.wild))
+        .collect();
+    wild.sort();
+    let kind = shipped.kinds.named("dummy").unwrap();
+    assert_eq!(wild, [(id, Some((kind, true))), (bred, None)]);
 }
 
 #[test]

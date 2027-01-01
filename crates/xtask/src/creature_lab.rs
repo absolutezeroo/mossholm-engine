@@ -8,7 +8,7 @@ use std::path::Path;
 use crate::content_report::absolute;
 use crate::{Result, cargo};
 
-pub const USAGE: &str = "creature-lab <kind>[=count] ... [--days N] [--floor BLOCK] [--content DIR]\n  creatures lived in on a flat field without the game (10 of each kind for 3 of the world's days),\n  several kinds together to see who hunts whom: how long and how often each of their deeds is done,\n  what their gauges come to, the deeds none ever did; --floor: the block of the field\n  creature-lab <kind>=count ... --scene scattered|packed|panic|maze [--seconds N]\n  what so many cost instead, three runs of 60 s: the ticks, how late they decide, how long they wait for a way\n  (panic: groups of 50 and a player who runs into one; maze: all look for a way at once)";
+pub const USAGE: &str = "creature-lab <kind>[=count] ... [--days N] [--floor BLOCK] [--content DIR]\n  creatures lived in on a flat field without the game (10 of each kind for 3 of the world's days),\n  several kinds together to see who hunts whom: how long and how often each of their deeds is done,\n  what their gauges come to, the deeds none ever did; --floor: the block of the field\n  creature-lab <kind>=count ... --scene scattered|packed|panic|maze|farm [--seconds N]\n  what so many cost instead, three runs of 60 s: the ticks, how late they decide, how long they wait for a way\n  (panic: groups of 50 and a player who runs into one; maze: all look for a way at once;\n  farm: a crowd that eats what lies at its feet)";
 
 pub fn run(args: &[String]) -> Result<()> {
     let cwd = std::env::current_dir().map_err(|e| format!("current folder: {e}"))?;

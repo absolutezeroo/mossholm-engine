@@ -1,4 +1,4 @@
-//! Items that are drawn, and those thrown at once (ADR 0105): a player holds its use on what is in its hand, which
+//! Items that are drawn, and those thrown at once (ADR 0106): a player holds its use on what is in its hand, which
 //! gathers power, and lets go of it. What comes of that is noted ([`Released`]) for `flights`, which throws, and for
 //! the scripts.
 //!

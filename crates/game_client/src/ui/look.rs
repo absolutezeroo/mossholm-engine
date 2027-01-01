@@ -7,10 +7,10 @@ use bevy::sprite::{BorderRect, TextureSlicer};
 use bevy::ui::VisualBox;
 use bevy::ui::widget::NodeImageMode;
 use game_content::screens::{
-    BoxGradient, Corner, Direction, Flow, Frame, Layout, Length, WordShadow,
+    BoxGradient, Corner, Direction, Element, ElementKind, Flow, Layout, Length, WordShadow,
 };
 
-use super::theme::UiTheme;
+use super::theme::{LEAST_BORDER, READ, SEEN, UiTheme, contrast};
 
 /// `hex` as a colour, `or` without it.
 pub(crate) fn colour(hex: Option<&str>, or: Color) -> Color {
@@ -33,19 +33,63 @@ pub(crate) fn text_colour(color: Option<&str>, theme: &UiTheme, or: Color) -> Co
     }
 }
 
-/// Gives `node` the border of `frame`, one of its pixels `scale` of the window's, and answers
-/// what paints it.
-pub(crate) fn framed(frame: &Frame, theme: &UiTheme, node: &mut Node, scale: f32) -> Framed {
+/// `background`, behind words. For a player who asks for contrast it is opaque, if the theme's words are read on it: a
+/// light tint over something dark stays one.
+pub(crate) fn behind_words(background: Color, theme: &UiTheme) -> Color {
+    let opaque = background.with_alpha(1.0);
+    if theme.has_contrast() && background.alpha() > 0.0 && contrast(opaque, theme.text) >= READ {
+        opaque
+    } else {
+        background
+    }
+}
+
+/// Whether `element` has something to read before its own box. Not what is painted and holds nothing, nor, `over_game`,
+/// what covers the window: the player looks through it.
+fn holds_words(element: &Element, over_game: bool) -> bool {
+    let whole = Some(Length::Percent(100));
+    let covers = element.layout.width == whole && element.layout.height == whole;
+    let painted = matches!(element.kind, ElementKind::Panel | ElementKind::Image { .. });
+    !(painted && element.children.is_empty() || over_game && covers)
+}
+
+/// Gives `node` the border of the frame of `element`, one of its pixels `scale` of the window's, and answers
+/// what paints it; `None` without a frame.
+pub(crate) fn framed(
+    (element, over_game): (&Element, bool),
+    theme: &UiTheme,
+    node: &mut Node,
+    scale: f32,
+) -> Option<Framed> {
+    let frame = element.frame.as_ref()?;
     if frame.border.is_some() {
         let width = frame.border_width.map_or(theme.button_border, f32::from);
+        let width = if theme.has_contrast() {
+            // A pack that wants its buttons' thinner in contrast has these so too.
+            width.max(LEAST_BORDER.min(theme.button_border))
+        } else {
+            width
+        };
         node.border = UiRect::all(Val::Px(width * scale));
     }
     let radius = frame.radius.map_or(theme.button_radius, f32::from);
     node.border_radius = BorderRadius::all(Val::Px(radius * scale));
     let colour = |own: &Option<String>| text_colour(own.as_deref(), theme, Color::NONE);
-    Framed {
-        background: BackgroundColor(colour(&frame.background)),
-        border: BorderColor::all(colour(&frame.border)),
+    let mut background = colour(&frame.background);
+    if holds_words(element, over_game) {
+        background = behind_words(background, theme);
+    }
+    let mut border = colour(&frame.border);
+    if frame.border.is_some()
+        && theme.has_contrast()
+        && border.alpha() > 0.0
+        && contrast(border.with_alpha(1.0), theme.backdrop) < SEEN
+    {
+        border = theme.button_border_color;
+    }
+    Some(Framed {
+        background: BackgroundColor(background),
+        border: BorderColor::all(border),
         gradient: frame.gradient.as_ref().map(|said| gradient(said, theme)),
         shadow: frame.shadow.as_ref().map(|said| {
             let px = |pixels: i16| Val::Px(f32::from(pixels) * scale);
@@ -57,7 +101,7 @@ pub(crate) fn framed(frame: &Frame, theme: &UiTheme, node: &mut Node, scale: f32
                 Val::Px(f32::from(said.blur) * scale),
             )
         }),
-    }
+    })
 }
 
 /// What paints a box.
@@ -280,3 +324,6 @@ pub(crate) fn picture(texture: Handle<Image>, slice: Option<u16>, scale: f32) ->
         ..default()
     }
 }
+
+#[cfg(test)]
+mod tests;

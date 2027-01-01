@@ -1,14 +1,20 @@
 // Into everything, onto everything: it eats what others leave, and leaps for the fun of it. What each field is: `docs/pack-reference/creatures.md`.
 (
     based_on: "sheep",
+    // It has no fleece.
+    without: ["traits.woolly", "gauges.wool", "takes.shorn", "shows"],
     body: "mossholm_survival:goat",
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
-        "life": (max: 8, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 8, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.3)]),
+        // Full again some eleven minutes after it was milked, as long as it eats.
+        "milk": (max: 100, start: 100, changes: [(each_s: 0.15, when: gauge(name: "hunger", at_least: 10))]),
     },
     // It leaps down from ledge to ledge; a fence holds it all the same.
     ways: (never: ["#fences"], fluids: wades, drops: 6),
+    // Sure of foot.
+    resists: {"fall": 100},
     feels: [
         (of: one_of(["#hunters"]), gauge: "fear", within: 14, each_s: 80, at_once: 15),
         (of: stranger(20), gauge: "fear", within: 2, each_s: 20, at_once: 0),
@@ -32,12 +38,22 @@
         // After who holds its food, while it is hungry enough to want it.
         (name: "tempted", rank: 4, when: all([knows(who: holding(["#fodder", "#fruits", "#grains"]), within: 12), gauge(name: "hunger", under: 85)]),
             do: follow(who: holding(["#fodder", "#fruits", "#grains"]), least: 1.2, most: 2, s: (3, 8)), again_s: (0, 2)),
+        // What lies on the ground that it would take from a hand: the nearest, one at a time.
+        (name: "find_food", rank: 3, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#fodder", "#fruits", "#grains"], within: 8), then: [
+            act(name: "graze", s: (1.5, 3)),
+            adds(gauge: "hunger", amount: 25),
+            adds(gauge: "ease", amount: 45),
+        ], again_s: (2, 6)),
     ],
     // What is done to it with what is in hand: the first that fits.
     takes: [
-        (name: "fed", of: ["#fodder", "#fruits", "#grains"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 25)],
+        (name: "fed", of: ["#fodder", "#fruits", "#grains"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 25), (gauge: "ease", by: 45)],
             trust: 6, does: "eat_from_hand"),
         (name: "not_hungry", of: ["#fodder", "#fruits", "#grains"], does: "turn_away"),
+        // By one who fed it at least once.
+        (name: "milked", of: ["bucket"], takes: 1, trusts: 5, when: gauge(name: "milk", at_least: 100),
+            gauges: [(gauge: "milk", by: -100)], leaves: "milk_bucket", does: "enjoy"),
+        (name: "not_milked", of: ["bucket"], does: "turn_away"),
     ],
     // How it strikes: the act of that name is played meanwhile.
     strikes: {
@@ -45,4 +61,11 @@
     },
     // Who strikes it is a stranger again, or nearly.
     struck: (trust: -30),
+    // Fed twice, it has young with another that was too, unless a dozen of them are together already. It costs both.
+    breeds: (when: all([gauge(name: "ease", at_least: 60), gauge(name: "hunger", at_least: 40)]),
+        gauges: [(gauge: "ease", by: -100), (gauge: "hunger", by: -40)], young: "kid"),
+    // What differs from one to another, and goes on to its young.
+    traits: {
+        "milky": (from: 0.7, to: 1.5, moves: needs("milk")),
+    },
 )

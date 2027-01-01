@@ -11,7 +11,10 @@
 //! kept, or neither. Such a use is no use of the item elsewhere: it starts no cooldown and `items.on_used` does not tell
 //! of it. Mods' scripts hear it as a use of a creature, a rule taking it or not, and may ask for items no rule of the
 //! kind names ([`super::Kinds::set_uses`]).
-//! In a mode whose items are free (ADR 0099) it costs nothing.
+//! In a mode whose items are free (ADR 0099) it costs nothing, and nothing is left in its place.
+//!
+//! What a rule gives lies where the creature stands ([`super::yields`]). One that has no room for what it would become is
+//! left as it is, and nothing is spent.
 
 use std::num::NonZeroU16;
 
@@ -27,6 +30,7 @@ use lightyear::prelude::ControlledBy;
 
 use super::senses::{Other, sees_through};
 use super::tell::KnownCreatures;
+use super::yields::Yields;
 use super::{Above, CreatureJudge, CreatureUsed, Creatures, Kinds, Land, Over, Touching};
 use crate::gauges::Dead;
 use crate::inventory::{ItemSystem, SelectedSlot};
@@ -73,8 +77,8 @@ impl TouchesCreature {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Pays {
     Nothing,
-    /// So many of the stack.
-    Count((u16, ItemId), NonZeroU16),
+    /// So many of the stack, and what comes in their place.
+    Count((u16, ItemId), NonZeroU16, Option<ItemTypeId>),
     /// So many uses of it.
     Uses((u16, ItemId), u16),
 }
@@ -94,8 +98,14 @@ impl Creatures {
         .flatten()
     }
 
-    /// `player` did to `id` what the rule `rule` of its kind says.
-    fn touched(&mut self, id: CreatureId, rule: usize, player: PlayerId, kinds: &Kinds) {
+    /// `player`, `item` in hand, did to `id` what the rule `rule` of its kind says.
+    pub(super) fn touched(
+        &mut self,
+        (id, rule): (CreatureId, usize),
+        (player, item): (PlayerId, Option<ItemTypeId>),
+        kinds: &Kinds,
+        (land, over): (Land<'_>, Over<'_>),
+    ) {
         let (now, clock) = (self.now, self.clock);
         let met = self
             .players
@@ -112,9 +122,20 @@ impl Creatures {
             return;
         };
         (creature.mind).touched(&kind.rules, rule, (player, met), (now, clock));
+        if let Some(row) = &mut creature.row {
+            row.sooner = row.sooner.saturating_add(rule.ages);
+        }
+        let cell = creature.state.pos.block();
+        if let Some(table) = &rule.gives {
+            let times = creature.mind.gives_so_much(&kind.rules);
+            self.leaves_there(cell, Yields::Table(table.clone(), item, times));
+        }
         self.thinks_soon(id);
         // With what it cost, in this frame.
         self.write_by(id, now);
+        if let Some(into) = rule.becomes {
+            self.turns(id, (into, clock), kinds, (land, over));
+        }
     }
 
     /// Whether one whose feet are at `feet` reaches the creature `id` with `body`, nothing between them.
@@ -282,15 +303,20 @@ pub(crate) fn answer_touches(
             let Some(rule) = creatures.rule_of(id, by, &kinds, (land, above.over())) else {
                 return Ok(None);
             };
-            let count = (creatures.get(id))
-                .and_then(|creature| kinds.get(creature.kind)?.rules.takes.get(rule))
-                .map_or(0, |rule| rule.takes);
+            let said = (creatures.get(id))
+                .and_then(|creature| kinds.get(creature.kind)?.rules.takes.get(rule));
+            let (count, leaves) = said.map_or((0, None), |rule| (rule.takes, rule.leaves));
+            if let Some(into) = said.and_then(|rule| rule.becomes)
+                && !creatures.has_room_as(id, into, &kinds, land)
+            {
+                return Err("the creature has no room for what it would become");
+            }
             let pays = match (stack.filter(|_| !rules.free_items), NonZeroU16::new(count)) {
                 (None, _) => Pays::Nothing,
                 (Some((_, _, held)), Some(count)) if held < count => {
                     return Err("it holds too few");
                 }
-                (Some((stack, ..)), Some(count)) => Pays::Count(stack, count),
+                (Some((stack, ..)), Some(count)) => Pays::Count(stack, count, leaves),
                 (Some((stack, kind, _)), None) => {
                     let uses = (kind.durability.as_ref()).map_or(0, |wears| wears.costs.told);
                     match uses {
@@ -320,6 +346,9 @@ pub(crate) fn answer_touches(
                 || (judge.as_mut()).is_none_or(|judge| judge.lets(world, creatures, &touching));
             lets.then_some(done).ok_or("a script refuses it")
         });
+        // As it was used: it may be another once it is done.
+        let used = creatures.seen(id, &kinds);
+        let kind = (creatures.get(id)).and_then(|creature| kinds.get(creature.kind));
         // What it costs first: refused, nothing is done to the creature.
         let done = done.and_then(|done| {
             let Some((rule, pays)) = done else {
@@ -327,25 +356,35 @@ pub(crate) fn answer_touches(
             };
             match pays {
                 Pays::Nothing => {}
-                Pays::Count(stack, count) => items.spend(player, stack, Some(count), None)?,
+                Pays::Count(stack, count, leaves) => {
+                    let left = items.exchange(player, stack, count, leaves)?;
+                    if let Some((left, seen)) = left.zip(used) {
+                        creatures.leaves_there(seen.cell, Yields::One(left));
+                    }
+                }
                 Pays::Uses(stack, uses) => {
                     if !items.take_uses(player, stack, uses) {
                         return Err("the item could not be worn");
                     }
                 }
             }
-            creatures.touched(id, rule, session.player, &kinds);
+            let by = (session.player, item);
+            let land = Land {
+                world,
+                blocks: &blocks,
+                bodies: &bodies,
+            };
+            creatures.touched((id, rule), by, &kinds, (land, above.over()));
             Ok((true, session.player))
         });
         match done {
             Ok((taken, by)) => {
-                let kind = (creatures.get(id)).and_then(|creature| kinds.get(creature.kind));
                 // The others see the hand move (ADR 0074).
                 if taken || kind.is_some_and(|kind| kind.is_used_by_scripts(item)) {
                     action.used = action.used.wrapping_add(1);
                 }
                 let asked = taken || kind.is_some_and(|kind| kind.is_used_with(item));
-                if let Some(seen) = creatures.seen(id, &kinds).filter(|_| asked) {
+                if let Some(seen) = used.filter(|_| asked) {
                     commands.trigger(CreatureUsed {
                         player: by,
                         id,
@@ -365,4 +404,4 @@ pub(crate) fn answer_touches(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

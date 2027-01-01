@@ -26,3 +26,7 @@ Rejected: an own layer (conditions and gamepads to write ourselves), leafwing-in
 - A new workspace dependency, checked by `cargo deny`, that followed Bevy 0.20 six days late.
 - No system reads a gameplay `KeyCode` directly any more.
 - Tests: today's controls reproduced action by action, AZERTY by physical position, a bad entry recovers, conflicts both ways. Open: whether the fly double tap is a crate condition or stays the game's timer.
+
+## Amendment of 2026-12-31: controllers
+
+An action has its buttons of a controller beside its keys, each device its own list (`keys.pads` in `client.ron`, `pads` in a pack's `client_actions.ron`), so that who changes a key keeps the button. The menus' own keys stay keys: in the interface a controller presses them, which one place translates (`player::pad`). Reasons: `docs/specs/keys-and-pads.md`.

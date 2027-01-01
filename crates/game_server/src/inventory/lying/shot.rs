@@ -1,4 +1,4 @@
-//! A stack that is thrown to fly (ADR 0105): what a player takes to throw, how it leaves them, and where it lies once it
+//! A stack that is thrown to fly (ADR 0106): what a player takes to throw, how it leaves them, and where it lies once it
 //! has flown. Each step is an operation of its tick's batch (INV-23): between the two, the world has the stack in the
 //! chunk its thrower stood in, where nobody finds it until it is known where it ends.
 

@@ -1,9 +1,9 @@
 //! What an author should know of the language files that load: what is missing, what nothing uses,
-//! and arguments that differ from the English text's.
+//! and arguments, roles or pictures that differ from the English text's.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{FALLBACK_LANGUAGE, Languages, PackLanguage, Phrase, arguments, namespace};
+use super::{FALLBACK_LANGUAGE, Languages, PackLanguage, Phrase, arguments, namespace, rich};
 use crate::pack::ENGINE_PACK_ID;
 
 /// The arguments a text names, whatever its form.
@@ -53,6 +53,18 @@ pub fn language_notes(files: &[PackLanguage], needed: &BTreeSet<String>) -> Vec<
                             "{at}: `{key}`: arguments {}, the English text has {}",
                             listed(&own),
                             listed(&expected)
+                        ));
+                    }
+                    let (own, expected) = (rich::tags(phrase), rich::tags(source));
+                    if own != expected {
+                        let listed = |tags: BTreeSet<String>| match tags.len() {
+                            0 => "none".to_owned(),
+                            _ => tags.into_iter().collect::<Vec<_>>().join(" "),
+                        };
+                        notes.push(format!(
+                            "{at}: `{key}`: roles and pictures {}, the English text has {}",
+                            listed(own),
+                            listed(expected)
                         ));
                     }
                 }

@@ -8,6 +8,8 @@
 //! - [`KeyBindings`] is the `keys` section of `client.ron`: only what the player changed. An
 //!   entry that cannot be read leaves its action on its default keys, with a warning; the name
 //!   of an unknown action is kept (its mod may come back).
+//! - A controller's buttons are apart ([`Device`]): a player who changes the key of an action keeps its button. In the
+//!   interface a controller presses keys (`player::pad`).
 //! - [`Keymap`] is the outcome, the triggers of every action, handed to the crate at start-up
 //!   and on each change (from the next frame).
 //!
@@ -24,17 +26,38 @@ use bevy::input::keyboard::KeyboardInput;
 use bevy::input_focus::InputFocusSystems;
 use bevy::prelude::*;
 use bevy_enhanced_input::prelude::{
-    Action, ActionEvents, ActionOf, Binding, BindingOf, Bindings, EnhancedInputPlugin,
-    EnhancedInputSystems, InputAction, InputContextAppExt as _, TriggerState,
+    Action, ActionEvents, ActionOf, Binding, BindingOf, Bindings, Clamp, DeadZone,
+    EnhancedInputPlugin, EnhancedInputSystems, InputAction, InputContextAppExt as _, TriggerState,
 };
 use serde::{Deserialize, Serialize};
 
 pub mod action;
 pub mod label;
+pub mod pad;
 pub mod trigger;
 
 use action::{ActionList, ActionMeta};
+use pad::PadSettings;
 use trigger::Trigger;
+
+/// What an action is triggered by, each with its own list.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Device {
+    /// The keyboard and the mouse.
+    Keys,
+    /// A controller.
+    Pad,
+}
+
+impl Device {
+    fn of(trigger: Trigger) -> Self {
+        if trigger.is_of_pad() {
+            Self::Pad
+        } else {
+            Self::Keys
+        }
+    }
+}
 
 /// The one context: every action of the game (the menus read the interface's own keys).
 #[derive(Component)]
@@ -49,18 +72,34 @@ struct Pressed;
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct KeyBindings {
     pub bindings: BTreeMap<String, KeyNames>,
+    /// The buttons of a controller.
+    pub pads: BTreeMap<String, KeyNames>,
 }
 
 impl KeyBindings {
-    /// Gives `action` these keys. The game's default ones are no change, so they are not
+    pub fn on(&self, device: Device) -> &BTreeMap<String, KeyNames> {
+        match device {
+            Device::Keys => &self.bindings,
+            Device::Pad => &self.pads,
+        }
+    }
+
+    pub fn on_mut(&mut self, device: Device) -> &mut BTreeMap<String, KeyNames> {
+        match device {
+            Device::Keys => &mut self.bindings,
+            Device::Pad => &mut self.pads,
+        }
+    }
+
+    /// Gives `action` these keys, or buttons. The game's default ones are no change, so they are not
     /// written; a pack's are: chosen, they no longer give way.
-    pub fn set(&mut self, action: &ActionMeta, triggers: &[Trigger]) {
-        if triggers == action.defaults && action.pack.is_empty() {
-            self.bindings.remove(action.name);
+    pub fn set(&mut self, device: Device, action: &ActionMeta, triggers: &[Trigger]) {
+        let bindings = self.on_mut(device);
+        if triggers == action.defaults_on(device) && action.pack.is_empty() {
+            bindings.remove(action.name);
         } else {
             let names = triggers.iter().map(|trigger| trigger.name()).collect();
-            self.bindings
-                .insert(action.name.to_owned(), KeyNames(names));
+            bindings.insert(action.name.to_owned(), KeyNames(names));
         }
     }
 }
@@ -90,18 +129,29 @@ impl<'de> Deserialize<'de> for KeyNames {
 }
 
 impl KeyNames {
-    /// The first name that is not a key's is the error.
-    fn triggers(&self) -> Result<Vec<Trigger>, String> {
+    /// The first name that is not a key's, or a button's, of `device` is the error.
+    fn triggers(&self, device: Device) -> Result<Vec<Trigger>, String> {
         self.0
             .iter()
-            .map(|name| Trigger::named(name).ok_or_else(|| name.clone()))
+            .map(|name| {
+                Trigger::named(name)
+                    .filter(|trigger| Device::of(*trigger) == device)
+                    .ok_or_else(|| name.clone())
+            })
             .collect()
     }
 }
 
-/// The triggers of every action, the player's changes applied.
+/// The triggers of every action, the player's changes applied, on each device.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct Keymap {
+    keys: Bound,
+    pads: Bound,
+}
+
+/// The triggers of every action on one device.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Bound {
     triggers: BTreeMap<&'static str, Vec<Trigger>>,
     /// The default keys a pack's action goes without: another action has them.
     taken: BTreeMap<&'static str, Vec<Trigger>>,
@@ -110,29 +160,59 @@ pub struct Keymap {
 }
 
 impl Keymap {
-    /// `actions` with the player's `bindings`, and a warning per entry that cannot be read. A
-    /// pack's default key never takes one that is used: by the game, by a key the player
-    /// chose, or by a pack before it.
+    /// `actions` with the player's `bindings`, and a warning per entry that cannot be read.
     fn new(actions: &[ActionMeta], bindings: &KeyBindings) -> (Self, Vec<String>) {
         let mut warnings = Vec::new();
-        let mut keymap = Self {
-            triggers: BTreeMap::new(),
-            taken: BTreeMap::new(),
-            changed: BTreeSet::new(),
+        let mut on = |device| Bound::new(actions, bindings, device, &mut warnings);
+        let (keys, pads) = (on(Device::Keys), on(Device::Pad));
+        (Self { keys, pads }, warnings)
+    }
+
+    pub fn on(&self, device: Device) -> &Bound {
+        match device {
+            Device::Keys => &self.keys,
+            Device::Pad => &self.pads,
+        }
+    }
+
+    /// The keys and the mouse buttons of `action`; none if it is unbound or unknown.
+    pub fn triggers(&self, action: &str) -> &[Trigger] {
+        self.keys.triggers(action)
+    }
+
+    /// All that triggers `action`.
+    fn all(&self, action: &str) -> Vec<Trigger> {
+        [self.keys.triggers(action), self.pads.triggers(action)].concat()
+    }
+}
+
+impl Bound {
+    /// A pack's default key never takes one that is used: by the game, by a key the player chose, or by a pack before
+    /// it.
+    fn new(
+        actions: &[ActionMeta],
+        bindings: &KeyBindings,
+        device: Device,
+        warnings: &mut Vec<String>,
+    ) -> Self {
+        let section = match device {
+            Device::Keys => "keys.bindings",
+            Device::Pad => "keys.pads",
         };
+        let mut keymap = Self::default();
         let mut waiting = Vec::new();
         for action in actions {
-            let chosen = bindings.bindings.get(action.name);
+            let chosen = bindings.on(device).get(action.name);
             if chosen.is_some() {
                 keymap.changed.insert(action.name);
             }
-            match chosen.map(KeyNames::triggers) {
+            match chosen.map(|names| names.triggers(device)) {
                 Some(Ok(triggers)) => {
                     keymap.triggers.insert(action.name, triggers);
                     continue;
                 }
                 Some(Err(name)) => warnings.push(format!(
-                    "keys.bindings: `{name}` is not a key; `{}` keeps its default",
+                    "{section}: `{name}` is not one; `{}` keeps its default",
                     action.name
                 )),
                 None => {}
@@ -140,13 +220,13 @@ impl Keymap {
             if action.pack.is_empty() {
                 keymap
                     .triggers
-                    .insert(action.name, action.defaults.to_vec());
+                    .insert(action.name, action.defaults_on(device).to_vec());
             } else {
                 waiting.push(action);
             }
         }
         for action in waiting {
-            let (taken, free) = action.defaults.iter().partition(|&trigger| {
+            let (taken, free) = (action.defaults_on(device).iter()).partition(|&trigger| {
                 keymap
                     .triggers
                     .values()
@@ -156,7 +236,7 @@ impl Keymap {
             keymap.triggers.insert(action.name, free);
             keymap.taken.insert(action.name, taken);
         }
-        (keymap, warnings)
+        keymap
     }
 
     /// The triggers of `action`; none if it is unbound or unknown.
@@ -213,23 +293,34 @@ impl Actions<'_, '_> {
 
 fn spawn_actions(
     keymap: Res<'_, Keymap>,
+    pad: Res<'_, PadSettings>,
     mut entities: ResMut<'_, ActionEntities>,
     mut commands: Commands<'_, '_>,
 ) {
     let context = commands.spawn(InGame).id();
-    for (&name, triggers) in &keymap.triggers {
+    for &name in keymap.keys.triggers.keys() {
         let action = commands
             .spawn((Action::<Pressed>::new(), ActionOf::<InGame>::new(context)))
             .id();
-        bind(&mut commands, action, triggers);
+        bind(&mut commands, action, &keymap.all(name), &pad);
         entities.0.insert(name, action);
     }
 }
 
-fn bind(commands: &mut Commands<'_, '_>, action: Entity, triggers: &[Trigger]) {
+fn bind(commands: &mut Commands<'_, '_>, action: Entity, triggers: &[Trigger], pad: &PadSettings) {
     commands.entity(action).despawn_related::<Bindings>();
     for trigger in triggers {
-        commands.spawn((BindingOf(action), Binding::from(*trigger)));
+        let mut binding = commands.spawn((BindingOf(action), Binding::from(*trigger)));
+        if let Trigger::Stick(way) = trigger {
+            // Half of an axis, from where it counts as pressed.
+            let (_, over) = way.axis();
+            let half = if over { Clamp::pos() } else { Clamp::neg() };
+            let zone = DeadZone {
+                lower_threshold: pad.stick_press,
+                ..default()
+            };
+            binding.insert((half, zone));
+        }
     }
 }
 
@@ -238,6 +329,7 @@ fn rebind(
     bindings: Res<'_, KeyBindings>,
     actions: Res<'_, ActionList>,
     entities: Res<'_, ActionEntities>,
+    pad: Res<'_, PadSettings>,
     mut keymap: ResMut<'_, Keymap>,
     mut commands: Commands<'_, '_>,
 ) {
@@ -245,11 +337,11 @@ fn rebind(
     for warning in warnings {
         warn!("{warning}");
     }
-    for (name, triggers) in &changed.triggers {
-        if keymap.triggers(name) != triggers
-            && let Some(&action) = entities.0.get(name)
-        {
-            bind(&mut commands, action, triggers);
+    for (name, &action) in &entities.0 {
+        let triggers = changed.all(name);
+        let on_stick = triggers.iter().any(|on| matches!(on, Trigger::Stick(_)));
+        if (pad.is_changed() && on_stick) || keymap.all(name) != triggers {
+            bind(&mut commands, action, &triggers, &pad);
         }
     }
     keymap.set_if_neq(changed);
@@ -269,6 +361,8 @@ pub fn ensure_keymap(app: &mut App) {
     app.init_resource::<KeyBindings>()
         .init_resource::<ActionList>()
         .init_resource::<Keymap>()
+        .init_resource::<PadSettings>()
+        .init_resource::<pad::PadAsked>()
         .init_resource::<ActionEntities>()
         .init_resource::<label::KeyLabels>()
         .add_message::<KeyboardInput>()
@@ -281,7 +375,12 @@ pub fn ensure_keymap(app: &mut App) {
                 .before(TakesKeys)
                 .before(InputFocusSystems::Dispatch),
         )
-        .add_systems(Last, rebind.run_if(resource_changed::<KeyBindings>));
+        .add_systems(
+            Last,
+            // Eager: a condition that is skipped keeps its change for the next frame.
+            rebind
+                .run_if(resource_changed::<KeyBindings>.or_eager(resource_changed::<PadSettings>)),
+        );
 }
 
 /// Added by each plugin whose systems read [`Actions`]: once, whichever comes first (a headless

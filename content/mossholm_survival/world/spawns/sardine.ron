@@ -3,6 +3,8 @@
     creature: "sardine",
     // They come and go: none is kept with the world.
     over_time: (every_s: 45, most_near: 3, near: 48, away: (24, 60), group: (1, 2)),
+    // Where many were caught, fewer come for a while.
+    population: (most: 10, back_s: 300, from_beside_s: 1800),
     leaves: (beyond: 72, after_s: 20),
     where: (
         in: ["water"],

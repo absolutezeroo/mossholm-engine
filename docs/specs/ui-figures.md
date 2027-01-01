@@ -38,3 +38,23 @@ end, for the owner to change. Amends ADR 0071.
 3. **What it holds is not drawn**, nor the colours of statuses, nor the light of where the player stands.
 4. **First use**: the survival inventory, on the left. The recipes take its place when they open: both would not fit in the canvas of 320 by 240.
 5. **Not creatures**: no screen shows one yet. What draws the character (`character/raster.rs`) will draw them the day one does.
+
+## Models of anything else (UI-14)
+
+**Written on 2026-12-31**, the owner having asked for the rest of the interface without waiting for each spec.
+
+What was asked: a cached picture or a view one turns, of a block, a tool or a creature. The two were compared:
+
+| | A picture kept | A view one turns |
+|---|---|---|
+| Cost | Once for each item, two a frame at most, then nothing | A picture again at each step of a drag, as the character's; a camera's pass at each frame otherwise |
+| Fits | A slot, a row, a sentence, a tooltip | One thing at a time, large |
+| Asked for by | Every slot | No screen: neither a shop, nor a recipe, nor a mode shows one thing apart |
+
+**The picture is the one that was missing.** A block and an item with a picture had theirs; an item with a `.glb` had none, and its slot said its name.
+It is drawn from the model once loaded (`character/held/modelled.rs`), by what draws the character (`character/pieces.rs`): its head at the upper right,
+its edge at the upper left, as the picture of an item is. `icon: (turn: .., size: ..)` of its look changes that, as for a block. Until it is
+drawn, by a task, or if it cannot be (no such file, more than 20 000 triangles), the slot says the name, as before. A file read again (F3+R of the characters) has its picture drawn again.
+
+**The view one turns is not written.** A screen that shows one item apart would ask for it: a `Figure` that says of what. It would be drawn as the
+character is, on the CPU and only when it changes, and end with the screen. A creature the same way, the day a screen has one.

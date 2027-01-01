@@ -342,6 +342,13 @@ fn bounded(command: &Command) -> bool {
         Command::ScreensShowList(show) => [&show.screen, &show.list, &show.source]
             .into_iter()
             .all(name),
+        Command::DisplaysShow(show) => name(&show.screen),
+        Command::DisplaysHide(hide) => name(&hide.screen),
+        Command::DisplaysSetNumber(set) => name(&set.screen) && name(&set.name),
+        Command::DisplaysSetFlag(set) => name(&set.screen) && name(&set.name),
+        Command::DisplaysSetText(set) => {
+            name(&set.screen) && name(&set.name) && set.text.len() <= MAX_SCREEN_TEXT
+        }
         Command::ListsCreate(create) => {
             let players = create.players.as_ref().map_or(0, Vec::len);
             [&create.source, &create.screen, &create.list]

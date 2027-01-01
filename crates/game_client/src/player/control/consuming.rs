@@ -6,7 +6,7 @@
 //! (`ClientIntent::Consume`), and takes it to be over when the count the server keeps of its player
 //! (`PlayerAction::consumed`) changes. Not told in time, it was refused or lost, and is asked again.
 //!
-//! An item that is drawn (ADR 0105) begins the same way, stays drawn for as long as the button is held, and is let go
+//! An item that is drawn (ADR 0106) begins the same way, stays drawn for as long as the button is held, and is let go
 //! with it (`ClientIntent::LetGo`). One the server does not say is drawn after a while was refused: the button does
 //! nothing more until it is pressed again. What is thrown without being drawn is so once for each press.
 

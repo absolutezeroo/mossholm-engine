@@ -681,6 +681,112 @@ fn a_script_opens_a_screen_and_hears_its_button() {
     net.step_until(|net| server_block(net, second) == Some(BlockId::AIR));
 }
 
+/// The first block broken shows a display, whose values are told once with their last; the second hides it. What is
+/// asked of one that is not shown, or that is a screen to open, is refused.
+#[test]
+fn a_script_writes_over_the_game_and_takes_it_away() {
+    let (mut net, [first, second]) = with_script(
+        r#"
+        blocks.on_broken(function(event)
+            local player = event.player
+            if storage.get("shown") then
+                displays.hide(player, "ns:quest")
+                return
+            end
+            storage.set("shown", true)
+            displays.set_number(player, "ns:quest", "done", 9)
+            displays.show(player, "ns:shop")
+            displays.show(player, "ns:gone")
+            displays.show(player, "ns:quest")
+            for done = 1, 4 do
+                displays.set_number(player, "ns:quest", "done", done)
+            end
+            displays.set_number(player, "ns:quest", "done", 11)
+            displays.set_flag(player, "ns:quest", "done", true)
+            displays.set_text(player, "ns:quest", "title", "To the mill")
+            displays.set_text(player, "ns:quest", "title", string.rep("x", 17))
+            displays.set_text(player, "ns:quest", "gone", "x")
+        end)
+        "#,
+    );
+    with_quest(&mut net);
+    send_break(&mut net, 0, first);
+    net.step_until(|net| told_of_screens(net).len() >= 3);
+    // Past the pause between two breaks.
+    for _ in 0..30 {
+        net.step();
+    }
+    let shown = [
+        UiToClient::DisplayShown {
+            screen: 0,
+            shown: true,
+        },
+        UiToClient::DisplayValue {
+            screen: 0,
+            value: 1,
+            now: ScreenValue::Number(4),
+        },
+        UiToClient::DisplayValue {
+            screen: 0,
+            value: 0,
+            now: ScreenValue::Text(BoundedText::new("To the mill").unwrap()),
+        },
+    ];
+    assert_eq!(told_of_screens(&net), shown);
+    send_break(&mut net, 1, second);
+    net.step_until(|net| told_of_screens(net).len() == 4);
+    let hidden = UiToClient::DisplayShown {
+        screen: 0,
+        shown: false,
+    };
+    assert_eq!(told_of_screens(&net).last(), Some(&hidden));
+}
+
+/// The screens `ns:quest`, which a display may show, and `ns:shop`, which asks something.
+fn with_quest(net: &mut Net) {
+    let value = |name: &str, kind| ValueDef {
+        name: name.to_owned(),
+        kind,
+    };
+    let quest = ScreenDef {
+        values: vec![
+            value("title", ValueKind::Text { max_length: 16 }),
+            value("done", ValueKind::Number { min: 0, max: 10 }),
+        ],
+        ..ScreenDef::default()
+    };
+    let shop = ScreenDef {
+        actions: vec!["buy".to_owned()],
+        ..quest.clone()
+    };
+    let screens = [("ns:quest".to_owned(), quest), ("ns:shop".to_owned(), shop)];
+    net.server.insert_resource(PackScreens {
+        defs: ScreenDefs::new(screens.into()),
+        inventory: None,
+    });
+}
+
+/// What the scripts of before showed goes with them: nothing keeps it true. What is asked for a player who left stops
+/// nothing.
+#[test]
+fn a_reload_takes_away_what_scripts_wrote_over_the_game() {
+    const SOURCE: &str = r#"
+        blocks.on_broken(function(event)
+            displays.show(event.player + 1, "ns:quest")
+            displays.show(event.player, "ns:quest")
+        end)
+    "#;
+    let (mut net, [cell, _]) = with_script(SOURCE);
+    with_quest(&mut net);
+    let _folder = watch_on_disk(&mut net, SOURCE, 0);
+    send_break(&mut net, 0, cell);
+    net.step_until(|net| told_of_screens(net).len() == 1);
+    send_command(&mut net, 1, "scripts reload");
+    net.step_until(|net| told_of_screens(net).len() == 2);
+    let shown = |shown| UiToClient::DisplayShown { screen: 0, shown };
+    assert_eq!(told_of_screens(&net), [shown(true), shown(false)]);
+}
+
 /// The screen `ns:shop`, which shows an item and a text.
 fn with_shown_item(net: &mut Net) {
     let value = |name: &str, kind| ValueDef {
@@ -1160,6 +1266,22 @@ fn a_script_that_decides_and_runs_too_long_stays_closed_and_an_admin_is_told() {
     assert_eq!(after, before);
 }
 
+/// The pack `ns` on the disk, its script `source`, to be loaded again by the player, who owns the world.
+fn watch_on_disk(net: &mut Net, source: &str, data_version: u32) -> TempDir {
+    let temp = TempDir::new(&format!("script-reload-{data_version}"));
+    let pack = temp.path().join("ns");
+    std::fs::create_dir_all(pack.join("scripts")).unwrap();
+    let manifest =
+        format!(r#"(id: "ns", version: "1.0.0", api_version: 1, data_version: {data_version})"#);
+    std::fs::write(pack.join("pack.ron"), manifest).unwrap();
+    std::fs::write(pack.join("scripts/test.luau"), source).unwrap();
+    watch_scripts(&mut net.server, temp.path(), &["ns".to_owned()]);
+    let owner = (net.server.world().resource::<ServerRights>())
+        .rights_of(game_persistence::IdentityProvider::LocalHost);
+    net.server.world_mut().entity_mut(net.link).insert(owner);
+    temp
+}
+
 /// The scripts loaded again are older than what their pack keeps: they are stopped, and who may load them again is told
 /// so, once.
 #[test]
@@ -1173,16 +1295,7 @@ fn an_admin_is_told_of_a_script_that_a_reload_stops() {
         data_version: 2,
     };
     insert_scripts(&mut net.server, &[newer], &[]);
-    let temp = TempDir::new("script-reload");
-    let pack = temp.path().join("ns");
-    std::fs::create_dir_all(pack.join("scripts")).unwrap();
-    let manifest = r#"(id: "ns", version: "1.0.0", api_version: 1, data_version: 1)"#;
-    std::fs::write(pack.join("pack.ron"), manifest).unwrap();
-    std::fs::write(pack.join("scripts/test.luau"), SOURCE).unwrap();
-    watch_scripts(&mut net.server, temp.path(), &["ns".to_owned()]);
-    let owner = (net.server.world().resource::<ServerRights>())
-        .rights_of(game_persistence::IdentityProvider::LocalHost);
-    net.server.world_mut().entity_mut(net.link).insert(owner);
+    let _folder = watch_on_disk(&mut net, SOURCE, 1);
 
     send_command(&mut net, 1, "scripts reload");
     net.step_until(|net| is_told(net, "The script ns:test is stopped"));

@@ -92,7 +92,7 @@ pub struct ItemType {
     pub cooldown: Option<Cooldown>,
     /// How its player strikes with it; `None`: as with a bare hand (ADR 0101).
     pub strikes: Option<Strikes>,
-    /// How its use is held to gather power; `None` for an item that is not drawn (ADR 0105).
+    /// How its use is held to gather power; `None` for an item that is not drawn (ADR 0106).
     pub drawn: Option<Drawn>,
     /// What leaves the hand by its use; `None` for an item that throws nothing.
     pub throws: Option<Throws>,
@@ -172,7 +172,7 @@ pub struct ItemRegistry {
     types: Vec<ItemType>,
     /// How a bare hand strikes, and whatever does not strike by itself.
     hand: Option<Strikes>,
-    /// What flies, and how (ADR 0105).
+    /// What flies, and how (ADR 0106).
     flights: FlightTable,
 }
 

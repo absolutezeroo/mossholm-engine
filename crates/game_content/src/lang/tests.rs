@@ -273,6 +273,62 @@ fn the_built_in_english_parses() {
     assert_eq!(built_in().say("en", "mossholm.action.sneak", &[]), "Sneak");
 }
 
+/// A sentence is counted and turned as its language wants, its picture and its role with it.
+#[test]
+fn a_sentence_is_whole_in_each_language() {
+    let english = r#"(plurals: {"ns.cost": (one: "Costs <item:{1}> {0} <name:{1}>", other: "Costs <item:{1}> {0} <name:{1}>s")})"#;
+    let french = r#"(plural: ZeroOne, texts: {"ns.item.coin": "pièce"}, plurals: {
+        "ns.cost": (one: "<strong>{0}</> <name:{1}> <item:{1}>", other: "<strong>{0}</> <name:{1}>s <item:{1}>"),
+    })"#;
+    let languages =
+        Languages::merge(&[good("ns", "fr.ron", french), good("ns", "en.ron", english)]);
+    let said = |language: &'static str| {
+        let languages = &languages;
+        move |count: u32| languages.say(language, "ns.cost", &[&count, &"ns:coin"])
+    };
+    assert_eq!(
+        [0, 1, 2].map(said("fr")),
+        ["0 pièce ", "1 pièce ", "2 pièces "]
+    );
+    assert_eq!(
+        [0, 1, 2].map(said("en")),
+        ["Costs  0 Coins", "Costs  1 Coin", "Costs  2 Coins"]
+    );
+    let args = ["2".to_owned(), "ns:coin".to_owned()];
+    let spans = languages.rich("fr", "ns.cost", &args);
+    let coin = Span::Item {
+        item: "ns:coin".to_owned(),
+        name: None,
+    };
+    assert_eq!(spans.last(), Some(&coin));
+    assert_eq!(
+        languages.rich("fr", "ns.gone", &[]),
+        [Span::plain("ns.gone")]
+    );
+}
+
+/// A name with a tag of its own is its words, whatever it says it is.
+#[test]
+fn a_name_never_names_itself_for_ever() {
+    let text = r#""ns.item.a": "<strong>A</> <name:ns:a>", "ns.b": "<name:ns:a>""#;
+    let languages = Languages::merge(&[good("ns", "en.ron", &texts(text))]);
+    assert_eq!(languages.say("en", "ns.b", &[]), "A ns:a");
+}
+
+#[test]
+fn an_author_is_told_of_roles_and_pictures_that_differ() {
+    let english = r#""ns.a": "<warning>x</> <item:ns:a>", "ns.b": "x""#;
+    let other = r#""ns.a": "<item:ns:a> <strong>x</>", "ns.b": "x""#;
+    let files = [
+        good("ns", "en.ron", &texts(english)),
+        good("ns", "xx.ron", &texts(other)),
+    ];
+    let notes = language_notes(&files, &BTreeSet::new());
+    let said = "`ns.a`: roles and pictures <item:ns:a> <strong>, the English text has <item:ns:a> <warning>";
+    assert_eq!(notes.len(), 1, "{notes:#?}");
+    assert!(notes[0].contains(said), "{notes:#?}");
+}
+
 #[test]
 fn an_author_is_told_what_is_missing_unknown_or_different() {
     let files = [

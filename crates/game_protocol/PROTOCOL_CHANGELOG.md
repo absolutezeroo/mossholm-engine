@@ -5,14 +5,25 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
-## v80 — 2026-12-31
+## v82 — 2026-12-31
 
-- What is drawn, thrown and flies (ADR 0105; `docs/specs/item-components.md`, C7). `ClientIntent::LetGo { tick }`, last, on the edits' channel: the use that `Consume` holds is let go, for the item to do what it does then. `Consume` with no item still ends it for nothing.
+- What is drawn, thrown and flies (ADR 0106; `docs/specs/item-components.md`, C7). `ClientIntent::LetGo { tick }`, last, on the edits' channel: the use that `Consume` holds is let go, for the item to do what it does then. `Consume` with no item still ends it for nothing.
 - `WorldToClient::Flights`, last, on the `World` channel: a count, 27 at most, of events: one that leaves (0) or is there (1), with its number, its projectile, an option of the item it is drawn as, its place, its speed and how often it bounced; or one that ended (2), its number, its place and why (0 a block, 1 a body, 2 its time).
 - A stack that lies says after its speed, by an option, the way it points while it is stuck in a block: a yaw, a varint of 16 bits, and a pitch, one raw byte. So a `Lying` message carries 25 events at most, 28 until then.
 - `PlayerAction`: a player may be `Drawing` (3), since a tick and for so many ticks to its full power.
 - In the registry snapshot, each item type ends with an option of how it is drawn (two varints of milliseconds), one of what it throws (a count of item numbers, none when it is itself, and a varint of its speed in thousandths of a block a second) and one of the number of what it flies as. After the bare hand, a count of projectiles, each its name, its weight and drag, its size, how long it flies, an option of how it bounces, the blocks it goes through and an option of the item it is drawn as. `CONTENT_HASH_VERSION` 43.
-- Goldens, for the owner's review: `world_to_client__golden_wire_format` (two lines of stacks that lie, and a new one), `edit_messages__golden_wire_format` and `wire_format__golden_component_bytes` (a new line each), `the_preimage_layout_is_pinned` (the version byte `2b`, and a count of 0); `PROTOCOL_VERSION` 80: the LAN token request's and announcement's version byte becomes `50` (`tests/lan_golden.rs`).
+- Goldens, for the owner's review: `world_to_client__golden_wire_format` (two lines of stacks that lie, and a new one), `edit_messages__golden_wire_format` and `wire_format__golden_component_bytes` (a new line each), `the_preimage_layout_is_pinned` (the version byte `2b`, and a count of 0); `PROTOCOL_VERSION` 82: the LAN token request's and announcement's version byte becomes `52` (`tests/lan_golden.rs`).
+
+## v81 — 2026-12-31
+
+- What scripts say over the game (ADR 0071, `docs/specs/displays.md`). Two variants appended to `UiToClient`: 14, `DisplayShown { screen, shown }`, a varint of 16 bits, the place of a screen of the registry snapshot, then one raw byte, 0 or 1; 15, `DisplayValue { screen, value, now }`, the same number, one raw byte, then a `ScreenValue`. They name no session: several are shown at once, and nothing is asked of one.
+- A client ignores a value of a screen that is not shown so, and one of another kind than its definition says.
+- Goldens, for the owner's review: `ui_messages__golden_wire_format` (three lines added); `PROTOCOL_VERSION` 81: the LAN token request's and announcement's version byte becomes `51` (`tests/lan_golden.rs`).
+
+## v80 — 2026-12-31
+
+- What is seen of a creature besides what it does (ADR 0102). A variant appended to `CreatureEvent`: 7, `Shows { id, what }`, a varint of 32 bits, then an option of one raw byte before a string of 32 bytes at most, a name `[a-z0-9_]+`, refused when it is none. Sent after `Here` for one of which something is seen, and when that changes.
+- Goldens, for the owner's review: `creature_messages__golden_wire_format` (one line added); `PROTOCOL_VERSION` 80: the LAN token request's and announcement's version byte becomes `50` (`tests/lan_golden.rs`).
 
 ## v79 — 2026-12-31
 

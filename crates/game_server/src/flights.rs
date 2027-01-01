@@ -1,4 +1,4 @@
-//! What flies (ADR 0105): thrown by players as they let go of an item ([`shoot`]), or launched by a script. A flight is an
+//! What flies (ADR 0106): thrown by players as they let go of an item ([`shoot`]), or launched by a script. A flight is an
 //! entry of [`Flights`], moved each tick by the function its watchers draw it with ([`way`]), until it meets
 //! something; what it does then is a pack's ([`rules`]). Clients are told of its two ends alone ([`tell`]).
 //!

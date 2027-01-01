@@ -299,12 +299,13 @@ pub fn release_cursor(mut cursors: Query<'_, '_, &mut CursorOptions, With<Primar
     }
 }
 
-/// Left click grabs and hides the cursor, Escape (or losing focus) releases it. Freed by what opened over
+/// Left click, or a button of a controller, grabs and hides the cursor, Escape (or losing focus) releases it. Freed by what opened over
 /// the game, it is grabbed again without a click: this runs only while the player's controls are on.
 pub(crate) fn grab_cursor(
     mut windows: Query<'_, '_, (&Window, &mut CursorOptions), With<PrimaryWindow>>,
     mouse: Res<'_, ButtonInput<MouseButton>>,
     keys: Res<'_, ButtonInput<KeyCode>>,
+    pads: Query<'_, '_, &Gamepad>,
     mut had: ResMut<'_, GameHasCursor>,
 ) {
     let Ok((window, mut cursor)) = windows.single_mut() else {
@@ -316,7 +317,13 @@ pub(crate) fn grab_cursor(
             cursor.grab_mode = CursorGrabMode::None;
             cursor.visible = true;
         }
-    } else if window.focused && (had.0 || mouse.just_pressed(MouseButton::Left)) {
+    } else if window.focused
+        && (had.0
+            || mouse.just_pressed(MouseButton::Left)
+            || pads
+                .iter()
+                .any(|pad| pad.get_just_pressed().next().is_some()))
+    {
         // Whatever Escape does here: the one that closes the pause is still pressed.
         had.0 = true;
         cursor.grab_mode = CursorGrabMode::Locked;

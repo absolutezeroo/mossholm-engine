@@ -5,7 +5,7 @@
     body: "mossholm_survival:donkey",
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
-        "life": (max: 14, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 14, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.22)]),
     },
     feels: [
@@ -45,4 +45,7 @@
     ],
     // Who strikes it is a stranger again, or nearly.
     struck: (trust: -40, gauges: [(gauge: "anger", by: 70)]),
+    // Fed twice, it has young with another that was too, unless a dozen of them are together already. It costs both.
+    breeds: (when: all([gauge(name: "ease", at_least: 60), gauge(name: "hunger", at_least: 40)]),
+        gauges: [(gauge: "ease", by: -100), (gauge: "hunger", by: -40)], young: "donkey_foal"),
 )

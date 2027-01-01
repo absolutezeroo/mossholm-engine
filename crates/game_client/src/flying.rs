@@ -1,4 +1,4 @@
-//! What flies near the player, as this client knows it (ADR 0105): told as it leaves and as it ends ([`FlightsTold`]),
+//! What flies near the player, as this client knows it (ADR 0106): told as it leaves and as it ends ([`FlightsTold`]),
 //! and in between computed by the function the server flies the real one with ([`step_flight`]). Drawn, and heard, by
 //! `character::held::lying`.
 //!

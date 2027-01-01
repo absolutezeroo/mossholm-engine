@@ -164,6 +164,20 @@ const COMMANDS: &[(&str, &str)] = &[
         r#"screens.show_list(p, "ns:s", "a", "rows")"#,
         "player=7 name=a",
     ),
+    (r#"displays.show(p, "ns:s")"#, "player=7 name=ns:s"),
+    (r#"displays.hide(p, "ns:s")"#, "player=7 name=ns:s"),
+    (
+        r#"displays.set_number(p, "ns:s", "a", 2)"#,
+        "player=7 name=a",
+    ),
+    (
+        r#"displays.set_flag(p, "ns:s", "a", true)"#,
+        "player=7 name=a",
+    ),
+    (
+        r#"displays.set_text(p, "ns:s", "a", "text")"#,
+        "player=7 name=a",
+    ),
     (r#"lists.create("rows", "ns:s", "a", { p })"#, "name=rows"),
     (r#"lists.allow("rows", p)"#, "player=7 name=rows"),
     (r#"lists.forbid("rows", p)"#, "player=7 name=rows"),

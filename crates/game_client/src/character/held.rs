@@ -8,11 +8,12 @@
 //! first held, and shared by every hand ([`Drawn`]); what the packs' files or the world's content
 //! change builds them all again. In first person its own player sees an arm raised before the eyes, not
 //! one that hangs: the same item is held another way there ([`Places`]). One that is drawn before it is let go
-//! (ADR 0105) goes through the pictures its pack gives for its power ([`Stage`]). Lit as the character is
+//! (ADR 0106) goes through the pictures its pack gives for its power ([`Stage`]). Lit as the character is
 //! (`super::material`, `super::light`).
 
 mod icons;
 mod lying;
+mod modelled;
 mod moments;
 pub(super) mod shape;
 

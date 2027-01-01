@@ -41,11 +41,12 @@ impl Lasts {
         self.held.is_empty()
     }
 
-    /// What is left to it of `amount` of the harm `harm`.
-    pub fn resisted(&self, harm: &str, amount: i32) -> i32 {
+    /// What is left of `amount` of the harm `harm` to one that has these, and whose kind does not take `own` hundredths of it.
+    pub fn resisted(&self, harm: &str, own: u8, amount: i32) -> i32 {
         let resisted = (self.resists.iter())
             .find(|(name, _)| &**name == harm)
-            .map_or(0, |(_, percent)| (*percent).min(100));
+            .map_or(own, |(_, percent)| percent.saturating_add(own))
+            .min(100);
         let left = i64::from(amount) * i64::from(100 - resisted) / 100;
         i32::try_from(left).unwrap_or(amount)
     }
@@ -205,6 +206,54 @@ impl Creatures {
         Ok(())
     }
 
+    /// Gives `id` the status `status`, which where it is goes on giving it, or has it last its whole time again: once a second at
+    /// most, and never less than it had, as a player's.
+    pub(super) fn renew_status(
+        &mut self,
+        id: CreatureId,
+        status: &str,
+        (bodies, kinds): (&BodyRules, &Kinds),
+    ) {
+        let now = self.now;
+        let Some(kind) = bodies.statuses.of_name(status) else {
+            return;
+        };
+        let Some(creature) = self.all.get_mut(&id) else {
+            return;
+        };
+        let mut held = creature.lasts.held.iter_mut();
+        let Some(held) = held.find(|held| held.name == *kind.name()) else {
+            // Nothing is done if it cannot be had.
+            self.give_status(id, (status, None), (bodies, kinds)).ok();
+            return;
+        };
+        let Some((until, lasts)) = held.until.zip(kind.lasts().map(u64::from)) else {
+            return;
+        };
+        let left = until.saturating_sub(now);
+        if left.saturating_add(u64::from(TICK_HZ).min(lasts / 2).max(1)) > lasts {
+            return;
+        }
+        // What it does is the same: neither a row nor a thought for it.
+        held.until = Some(now.saturating_add(lasts));
+        self.notes_end(id);
+    }
+
+    /// Notes when the first of its statuses that end is over.
+    fn notes_end(&mut self, id: CreatureId) {
+        let Some(creature) = self.all.get_mut(&id) else {
+            return;
+        };
+        let next = creature.lasts.held.iter().filter_map(|held| held.until);
+        let next = next.min();
+        if let Some(noted) = std::mem::replace(&mut creature.lasts.next_end, next) {
+            self.ends.remove(&(noted, id));
+        }
+        if let Some(next) = next {
+            self.ends.insert((next, id));
+        }
+    }
+
     /// Takes the status `status` off `id`.
     pub(crate) fn take_status(
         &mut self,
@@ -231,9 +280,13 @@ impl Creatures {
         Some(held.until.map(left))
     }
 
-    /// Ends those whose time is over, and gives what follows them.
+    /// Gives what the harms that struck since the last call do, then ends those whose time is over, and gives what follows them.
     pub(super) fn end_due_statuses(&mut self, bodies: &BodyRules, kinds: &Kinds) {
         let now = self.now;
+        for (id, status) in std::mem::take(&mut self.harm_gives) {
+            // Nothing is done if it cannot be had.
+            self.give_status(id, (&status, None), (bodies, kinds)).ok();
+        }
         while let Some(&(at, id)) = self.ends.first() {
             if at > now {
                 break;
@@ -307,14 +360,7 @@ impl Creatures {
         creature.lasts.resists.clone_from(&sway.resists);
         (creature.lasts.body, creature.lasts.fights) = (body, fights);
         creature.mind.sway(rules, sway, now);
-        let next = creature.lasts.held.iter().filter_map(|held| held.until);
-        let next = next.min();
-        if let Some(noted) = std::mem::replace(&mut creature.lasts.next_end, next) {
-            self.ends.remove(&(noted, id));
-        }
-        if let Some(next) = next {
-            self.ends.insert((next, id));
-        }
+        self.notes_end(id);
         // Its row says what it had.
         self.write_by(id, now);
         self.thinks_soon(id);
@@ -345,7 +391,7 @@ impl Creatures {
     }
 }
 
-/// Ends the statuses whose time is over, before the creatures think.
+/// Gives the statuses of the harms of the last tick, and ends those whose time is over, before the creatures think.
 pub(super) fn end_statuses(
     mut creatures: ResMut<'_, Creatures>,
     (bodies, kinds): (Res<'_, BodyRules>, Res<'_, Kinds>),

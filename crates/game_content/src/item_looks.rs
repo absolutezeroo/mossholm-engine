@@ -80,8 +80,7 @@ struct ItemLookFile {
     /// raised in front of the eyes there.
     #[serde(default)]
     first_person: HandPlace,
-    /// How the block it places is drawn in a slot, for an item without a model nor a picture of its
-    /// own.
+    /// How the block it places, or its model, is drawn in a slot; nothing for an item with a picture of its own.
     #[serde(default)]
     icon: IconPlace,
     /// What a stack of it that lies in the world looks and sounds like, over what `assets/ui/lying.ron` says of
@@ -133,19 +132,19 @@ pub struct HandPlace {
     pub size: Option<f32>,
 }
 
-/// How a slot shows the block an item places: as it is in the world, seen from above one of its corners,
-/// unless this says otherwise.
+/// How a slot shows the block an item places, as it is in the world, seen from above one of its corners, or its model, its
+/// head at the upper right, unless this says otherwise.
 #[derive(Clone, Copy, PartialEq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct IconPlace {
     /// Degrees about x, y and z, turned about y first, then x, then z, from its side towards +Z seen
-    /// straight; `(30, -45, 0)` when left out.
+    /// straight; `(30, -45, 0)` when left out, `(15, 60, -45)` for a model, whose head is towards +Y and edge towards -Z.
     #[serde(default)]
     pub turn: Option<[f32; 3]>,
     /// Times as large as what fits the slot; 1 when left out.
     #[serde(default)]
     pub size: Option<f32>,
-    /// Its side towards +Z alone, as a flat picture. A block made only of slanted sheets always is.
+    /// Its side towards +Z alone, as a flat picture. A block made only of slanted sheets always is; a model never.
     #[serde(default)]
     pub flat: bool,
 }
@@ -168,7 +167,7 @@ pub struct ItemLook {
     pub hand: HandPlace,
     /// Over `hand`, for its own player in first person.
     pub first_person: HandPlace,
-    /// Of an item drawn as its block.
+    /// Of an item drawn as its block or from a model.
     pub icon: IconPlace,
     /// Of a stack that lies in the world.
     pub ground: LyingLook,
@@ -289,10 +288,18 @@ fn read(pack: &str, file: &str, src: &str) -> Result<ItemLook, ContentError> {
         check_place(place).map_err(|wrong| refused(format!("`{field}`: {wrong}")))?;
     }
     let icon = read.icon;
-    if icon != IconPlace::default() && drawn != ItemDrawn::Block {
-        return Err(refused(
-            "an `icon` is of a block: a `picture` is its own, a `model` has none".to_owned(),
-        ));
+    match drawn {
+        ItemDrawn::Picture(_) if icon != IconPlace::default() => {
+            return Err(refused(
+                "an `icon` is of a block or of a `model`: a `picture` is its own".to_owned(),
+            ));
+        }
+        ItemDrawn::Model(_) if icon.flat => {
+            return Err(refused(
+                "`icon`: `flat` is of a block, a `model` has a `turn`".to_owned(),
+            ));
+        }
+        _ => {}
     }
     let as_held = HandPlace {
         turn: icon.turn,

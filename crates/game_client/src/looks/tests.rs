@@ -5,7 +5,8 @@
 use bevy::ecs::system::RunSystemOnce;
 use bevy::ecs::world::CommandQueue;
 use game_content::gauges::{GaugeBounds, GaugeTable};
-use game_content::screens::{Direction, SCREEN_TEXT_SIZE};
+use game_content::screens::{Direction, SCREEN_TEXT_SIZE, ScreenDefs};
+use game_sim::GaugeNames;
 
 use super::*;
 use crate::previews::{PreviewStamp, Previewed};
@@ -425,7 +426,7 @@ fn what_a_look_says_of_its_effects_is_on_its_nodes() {
                 pack: &title.pack,
                 focused: false,
                 over_game: false,
-                gauges: None,
+                reads: None,
                 pixels: OF_MENUS,
             };
             let element: Element = ron::Options::default()
@@ -484,7 +485,7 @@ fn what_a_look_says_of_its_effects_is_on_its_nodes() {
 #[derive(Default)]
 struct Place<'a> {
     within: Within<'a>,
-    gauges: Option<&'a GaugeNames>,
+    reads: Option<Reads<'a>>,
     over_game: bool,
     /// A mod's screen, one of whose pixels takes two.
     of_a_screen: bool,
@@ -511,7 +512,7 @@ fn built(app: &mut App, src: &str, facts: Facts<'_>, place: Place<'_>) -> Option
         pack: "a",
         focused: false,
         over_game: place.over_game,
-        gauges: place.gauges,
+        reads: place.reads,
         pixels: if place.of_a_screen {
             Pixels {
                 scale: 2.0,
@@ -564,9 +565,8 @@ fn telling() -> Facts<'static> {
 /// The words of `entity`, their size, their colour and the side they start from.
 fn said(app: &App, entity: Entity) -> (String, f32, Color, Justify) {
     let world = app.world();
-    let FontSize::Px(size) = world.get::<TextFont>(entity).unwrap().font_size else {
-        panic!("a size that is no number of pixels");
-    };
+    let size = world.get::<TextFont>(entity).unwrap().font_size;
+    let size = crate::ui::scale::pixels(size).expect("words that follow the player's size");
     (
         world.get::<Text>(entity).unwrap().0.clone(),
         size,
@@ -798,6 +798,10 @@ fn a_picture_is_whole_or_revealed_by_a_gauge() {
     };
     let table = GaugeTable::new(vec![("a:life".to_owned(), bounds)]).unwrap();
     let gauges = GaugeNames(table);
+    let mut display = app.world().resource::<Menus>().0["title"].clone();
+    display.pack = "a".to_owned();
+    let none = ScreenDefs::default();
+    let reads = Reads::of(&display, &gauges, &none).unwrap();
     let of_gauge = |name: &str| {
         format!(
             r#"(kind: Image(texture: "sun", tint: "ff0000", fill: (value: "{name}", toward: Up)),
@@ -805,7 +809,7 @@ fn a_picture_is_whole_or_revealed_by_a_gauge() {
         )
     };
     let place = || Place {
-        gauges: Some(&gauges),
+        reads: Some(reads),
         over_game: true,
         ..Place::default()
     };
@@ -815,7 +819,7 @@ fn a_picture_is_whole_or_revealed_by_a_gauge() {
     assert!(world.get::<ImageNode>(picture).is_none());
     let window = world.get::<Children>(picture).unwrap()[0];
     let fill = world.get::<HudFill>(window).unwrap();
-    assert_eq!((fill.gauge, fill.toward), (0, Direction::Up));
+    assert_eq!((fill.by, fill.toward), (Measure::Gauge(0), Direction::Up));
     let whole = world.get::<Children>(window).unwrap()[0];
     assert_eq!(world.get::<ImageNode>(whole).unwrap().color, red());
     let node = world.get::<Node>(whole).unwrap();

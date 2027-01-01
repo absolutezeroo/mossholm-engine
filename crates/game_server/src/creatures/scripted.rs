@@ -22,6 +22,7 @@ const FARTHEST_SENT: f32 = 48.0;
 const GONE: &str = "the creature is gone";
 
 /// A creature as a script sees it.
+#[derive(Clone, Copy)]
 pub(crate) struct SeenCreature<'a> {
     pub id: CreatureId,
     /// `pack:name`.
@@ -95,6 +96,8 @@ pub(crate) enum Came {
     Back,
     /// It took the place of the one of this id, which grew.
     Grown(CreatureId),
+    /// It was born of two that are there.
+    Born,
 }
 
 /// One appeared.

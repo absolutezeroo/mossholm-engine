@@ -12,6 +12,7 @@ use game_voxel::ItemTypeId;
 use super::slots::{ItemIcons, Shown, draw_stack};
 use super::view::covering;
 use crate::ui::look::colour;
+use crate::ui::scale::text_size;
 use crate::ui::text_field::show_text;
 use crate::ui::theme::UiTheme;
 
@@ -64,6 +65,18 @@ impl Shelf {
             self.turned += 1.0;
             self.first = self.first.saturating_sub(1);
         }
+    }
+
+    /// Goes one row `down` through `count` things, or up: whether there was one more.
+    pub(super) fn turn(&mut self, down: bool, count: usize) -> bool {
+        let (before, (_, last)) = (self.first, self.rows(count));
+        self.first = if down {
+            before.saturating_add(1).min(last)
+        } else {
+            before.saturating_sub(1)
+        };
+        self.turned = 0.0;
+        self.first != before
     }
 
     /// Which of the things is in the place `node`, counted from the first shown.
@@ -163,7 +176,7 @@ pub(super) fn search_field<W: Component>(
     let pixel = look.pixel;
     let (beside, over) = look.inside;
     let font = TextFont {
-        font_size: FontSize::Px(look.size),
+        font_size: text_size(look.size),
         ..default()
     };
     let field = parent.spawn((
@@ -262,6 +275,8 @@ mod tests {
         assert_eq!(shelf.first, 1);
         shelf.scroll(-16.0, 10);
         assert_eq!(shelf.first, 0);
+        assert!(shelf.turn(true, 10) && shelf.turn(true, 10) && !shelf.turn(true, 10));
+        assert!(shelf.turn(false, 10) && shelf.turn(false, 10) && !shelf.turn(false, 10));
         // Fewer than show: nothing to go through.
         shelf.scroll(5.0, 6);
         assert_eq!(shelf.first, 0);

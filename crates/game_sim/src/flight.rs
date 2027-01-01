@@ -1,4 +1,4 @@
-//! The way of what flies (ADR 0105): one tick of a projectile against the blocks ([`step_flight`]), and the bodies on
+//! The way of what flies (ADR 0106): one tick of a projectile against the blocks ([`step_flight`]), and the bodies on
 //! it ([`flown_into`]). Pure and in integers: the server flies the real one and says what it met, the client draws the
 //! way of its own with the same function.
 //!

@@ -3,6 +3,8 @@
     creature: "trout",
     // They come and go: none is kept with the world.
     over_time: (every_s: 35, most_near: 5, near: 48, away: (18, 52), group: (1, 2)),
+    // Where many were caught, fewer come for a while.
+    population: (most: 24, back_s: 150, from_beside_s: 1200),
     leaves: (beyond: 72, after_s: 20),
     where: (
         in: ["water"],

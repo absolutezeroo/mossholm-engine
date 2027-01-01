@@ -12,7 +12,10 @@ use crate::test_support::{
 };
 use crate::worldgen::load_worldgen;
 
+mod born;
 mod changes;
+mod eaten;
+mod raised;
 
 const SHIPPED_WORLDGEN: &str =
     include_str!("../../../../content/mossholm_survival/world/worldgen.ron");
@@ -988,6 +991,34 @@ fn how_a_creature_strikes_and_where_its_home_is_come_out_whole() {
     );
 }
 
+/// By whole names, entry by entry over the one it is based on; the harms are looked for once they are read.
+#[test]
+fn what_one_resists_is_read_whole() {
+    let cat = r#"(body: "walker", resists: {"fall": 100, "burn": 30})"#;
+    let old = r#"(based_on: "cat", without: ["resists.burn"], resists: {"mymod:fall": 50})"#;
+    let creatures = load(&[("cat.ron", cat), ("old.ron", old)]).unwrap();
+    let resists = |name: &str| {
+        let all = creatures.get(name).unwrap().resists.iter();
+        all.map(|(harm, percent)| (harm.clone(), *percent))
+            .collect::<Vec<_>>()
+    };
+    let fall = |percent| ("mymod:fall".to_owned(), percent);
+    let burn = ("mymod:burn".to_owned(), 30);
+    assert_eq!(resists("mymod:cat"), [burn, fall(100)]);
+    assert_eq!(resists("mymod:old"), [fall(50)]);
+    let unknown = unknown_harms(&creatures, &PackHarms::default());
+    assert_eq!(unknown.len(), 3, "{unknown:?}");
+    for (says, said) in [
+        (r#""fall": 0"#, "`resists.fall`: 0 is not from 1 to 100"),
+        (r#""fall": 101"#, "`resists.fall`: 101"),
+        (r#""fall": 5, "mymod:fall": 6"#, "is there twice"),
+    ] {
+        let text = format!(r#"(body: "walker", resists: {{{says}}})"#);
+        let error = load(&[("a.ron", &text)]).unwrap_err();
+        assert!(error.contains(said), "{said}: {error}");
+    }
+}
+
 /// Tags of items come out as their members; what a rule names is whole, and one it asks for is there.
 #[test]
 fn what_is_done_to_a_creature_is_read_whole() {
@@ -1270,7 +1301,8 @@ fn a_file_says_where_a_creature_comes_from() {
             (
                 "night.ron",
                 r#"(creature: "mymod:statue", over_time: (every_s: 60, most_near: 3), hours: (20, 5),
-                    where: (under_sky: false), leaves: (beyond: 64))"#,
+                    where: (under_sky: false), leaves: (beyond: 64),
+                    population: (most: 40, back_s: 120, from_beside_s: 900))"#,
             ),
         ],
     )
@@ -1295,6 +1327,13 @@ fn a_file_says_where_a_creature_comes_from() {
     assert_eq!((over_time.near, over_time.group), (64.0, (1, 1)));
     assert_eq!(over_time.away, Between::new(24.0, 64.0));
     assert_eq!(other.leaves.unwrap().after_s, 0.0);
+    let population = SpawnPopulation {
+        most: 40,
+        back_s: 120.0,
+        from_beside_s: Some(900.0),
+        region: 256,
+    };
+    assert_eq!((one.population, other.population), (None, Some(population)));
 }
 
 #[test]
@@ -1346,6 +1385,30 @@ fn a_file_that_says_nothing_sound_of_where_is_refused() {
         (
             "over_time: (every_s: 9, most_near: 1), leaves: (beyond: 1)",
             "`leaves.beyond`",
+        ),
+        (
+            "with_land: (one_in: 5), population: (most: 5, back_s: 9)",
+            "made up for `over_time`",
+        ),
+        (
+            "over_time: (every_s: 9, most_near: 1), population: (most: 5, back_s: 9)",
+            "none ever comes without `with_land`",
+        ),
+        (
+            "over_time: (every_s: 9, most_near: 1), population: (most: 0, back_s: 9)",
+            "`population.most` is 0",
+        ),
+        (
+            "over_time: (every_s: 9, most_near: 1), population: (most: 5, back_s: 0)",
+            "`population.back_s`",
+        ),
+        (
+            "over_time: (every_s: 9, most_near: 1), population: (most: 5, back_s: 9, from_beside_s: 0)",
+            "`population.from_beside_s`",
+        ),
+        (
+            "over_time: (every_s: 9, most_near: 1), population: (most: 5, back_s: 9, region: 100)",
+            "`population.region` is 100",
         ),
         (
             "with_land: (one_in: 5), where: (height: (9, 1))",

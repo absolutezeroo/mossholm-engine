@@ -35,14 +35,20 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{RemoteSettings, add_method, invalid_params, parse_params, to_result};
+use crate::input::pad::PadReading;
 /// One key or mouse button of a request.
 pub use crate::input::trigger::Trigger as Press;
 
 pub const METHOD: &str = "game/key";
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<KeyInjections>()
-        .add_systems(PreUpdate, inject_keys.before(InputSystems));
+    app.init_resource::<KeyInjections>().add_systems(
+        PreUpdate,
+        inject_keys
+                .before(InputSystems)
+                // Both write keys: these first.
+                .before(PadReading::Types),
+    );
     add_method(app, METHOD, key);
 }
 
@@ -117,9 +123,9 @@ impl KeyBatch {
 #[derive(Resource, Default, Debug)]
 pub struct KeyInjections(pub Vec<KeyBatch>);
 
-/// A key by its name: `KeyW`, `MouseLeft` ([`Press::named`]).
+/// A key by its name: `KeyW`, `MouseLeft` ([`Press::named`]). None of a controller: there is none to press it on.
 pub fn parse_key(name: &str) -> Option<Press> {
-    Press::named(name)
+    Press::named(name).filter(|press| !press.is_of_pad())
 }
 
 /// Checks `params` into a batch.
@@ -243,6 +249,8 @@ fn inject_keys(
                     window,
                 });
             }
+            // None is in a batch: `parse_key` refuses them.
+            Press::Pad(_) | Press::Stick(_) => {}
         };
         if let Some(&key) = batch.keys.get(age) {
             send(key, ButtonState::Pressed);
@@ -287,6 +295,8 @@ mod tests {
         );
         assert_eq!(parse_key("w"), None);
         assert_eq!(parse_key("Unidentified"), None);
+        assert_eq!(parse_key("PadSouth"), None, "no controller to press it on");
+        assert_eq!(parse_key("StickUp"), None);
         assert_eq!(parse_key(""), None);
     }
 

@@ -4,6 +4,7 @@
 use std::fmt::Write as _;
 
 use game_content::items::ItemRegistry;
+use game_content::lang::Span;
 use game_content::recipes::{Recipe, RecipeTable};
 use game_content::screens::TipFact;
 use game_voxel::ItemTypeId;
@@ -24,7 +25,7 @@ pub(super) struct Known<'a> {
 
 impl Known<'_> {
     /// The lines of `wanted` that say something of `kind`, worn by `wear`.
-    pub(super) fn lines(self, wanted: &[TipFact], kind: ItemTypeId, wear: u16) -> Vec<String> {
+    pub(super) fn lines(self, wanted: &[TipFact], kind: ItemTypeId, wear: u16) -> Vec<Vec<Span>> {
         let mut lines = Vec::new();
         let Some(item) = self.items.get(kind) else {
             return lines;
@@ -34,9 +35,10 @@ impl Known<'_> {
                 TipFact::Uses => lines.extend(item.uses().map(|uses| {
                     let left = uses.saturating_sub(wear);
                     if left == 0 {
-                        self.texts.get("mossholm.tip.worn_out")
+                        self.texts.rich("mossholm.tip.worn_out", &[])
                     } else {
-                        self.texts.say("mossholm.tip.uses", &[&left, &uses])
+                        let args = [left.to_string(), uses.to_string()];
+                        self.texts.rich("mossholm.tip.uses", &args)
                     }
                 })),
                 // Every recipe is read: only for what may be mended.
@@ -44,7 +46,7 @@ impl Known<'_> {
                 TipFact::Mends => {}
                 TipFact::Cooldown => lines.extend(item.cooldown.as_ref().map(|cooldown| {
                     let wait = seconds(cooldown.lasts_ms);
-                    self.texts.say("mossholm.tip.cooldown", &[&wait])
+                    self.texts.rich("mossholm.tip.cooldown", &[wait])
                 })),
             }
         }
@@ -52,11 +54,12 @@ impl Known<'_> {
     }
 
     /// What mends `kind`, a line a recipe: the client is told of the recipes, not of the item's `mends`.
-    fn mends(self, kind: ItemTypeId) -> Vec<String> {
+    fn mends(self, kind: ItemTypeId) -> Vec<Vec<Span>> {
         let recipes = self.recipes.map_or(&[][..], RecipeTable::recipes);
         let mut lines = Vec::new();
         for (with, percent) in recipes.iter().filter_map(|recipe| mended_by(recipe, kind)) {
-            let line = (self.texts).say("mossholm.tip.mended", &[&self.names(with), &percent]);
+            let args = [self.names(with), percent.to_string()];
+            let line = self.texts.rich("mossholm.tip.mended", &args);
             // One recipe for each kind of place may say the same.
             if !lines.contains(&line) {
                 lines.push(line);
@@ -111,6 +114,7 @@ fn seconds(ms: u32) -> String {
 #[cfg(test)]
 mod tests {
     use game_content::items::{Cooldown, Durability, ItemType};
+    use game_content::lang::plain;
     use game_content::recipes::Ingredient;
     use game_content::test_support::shipped;
 
@@ -142,7 +146,8 @@ mod tests {
             items: &items(),
             recipes: None,
         };
-        known.lines(wanted, kind, wear)
+        let lines = known.lines(wanted, kind, wear);
+        lines.iter().map(|line| plain(line)).collect()
     }
 
     #[test]

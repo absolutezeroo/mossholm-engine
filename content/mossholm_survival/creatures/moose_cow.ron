@@ -4,7 +4,7 @@
     without: ["calls.bellow"],
     body: "mossholm_survival:moose_cow",
     gauges: {
-        "life": (max: 18, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 18, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
     },
     voice: [
         (call: "alarm", when: gauge(name: "fear", at_least: 40), every_s: (3, 7)),

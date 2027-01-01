@@ -21,9 +21,10 @@ use game_sim::{
 use game_voxel::{BlockPos, ChunkPos, SubBlockPos};
 
 use super::statuses::Lasts;
+use super::stocks::Lacks;
 use super::{
-    Came, Comes, CreatureLimits, Creatures, DEFAULT_CREATURE_SAVE_INTERVAL, Kind, Kinds, Land,
-    floor_near,
+    Came, Comes, CreatureLimits, Creatures, DEFAULT_CREATURE_SAVE_INTERVAL, DEFAULT_CREATURES_MOST,
+    Kind, Kinds, Land, floor_near, traits,
 };
 use crate::gauges::{BodyRules, StatusKinds};
 use crate::inventory::StackData;
@@ -47,6 +48,10 @@ pub(super) struct Row {
     pub mother: Option<CreatureKey>,
     /// The world's clock when it became the kind it is.
     pub became: u64,
+    /// How much sooner than its kind says it grows, for what was done to it, in ticks of that clock.
+    pub sooner: u64,
+    /// What its colours and its size are drawn from, when it has that from a parent.
+    pub coat: Option<u8>,
     /// The tick by which its row is to be written; `None`: it says how it is.
     due: Option<u64>,
 }
@@ -66,12 +71,16 @@ pub(super) struct Kept {
     due: BTreeSet<(u64, CreatureId)>,
     /// How long one lives before its row is written again, in ticks.
     pub every: u64,
+    /// How many there are in the world at most, for those that are born.
+    pub most: usize,
     /// The land that was given its creatures.
     given: BTreeSet<LandGiven>,
     /// Of that, what is not recorded yet.
     gives: Vec<LandGiven>,
     /// The rows of those that are no more, not recorded yet.
     dropped: Vec<CreatureWrite>,
+    /// What is missing in the regions of land.
+    pub lacks: Lacks,
 }
 
 impl Default for Kept {
@@ -83,9 +92,11 @@ impl Default for Kept {
             here: BTreeMap::new(),
             due: BTreeSet::new(),
             every: DEFAULT_CREATURE_SAVE_INTERVAL.into(),
+            most: DEFAULT_CREATURES_MOST as usize,
             given: BTreeSet::new(),
             gives: Vec::new(),
             dropped: Vec::new(),
+            lacks: Lacks::default(),
         }
     }
 }
@@ -109,6 +120,7 @@ impl Creatures {
             chunks,
             last,
             given,
+            lacks,
         } = index;
         Self {
             now: clock.ticks(),
@@ -117,6 +129,7 @@ impl Creatures {
                 stored: chunks.into_iter().map(ChunkKey::pos).collect(),
                 last,
                 given: given.into_iter().collect(),
+                lacks: Lacks::stored(lacks),
                 ..Kept::default()
             },
             ..Self::default()
@@ -143,6 +156,8 @@ impl Creatures {
             born: self.clock,
             mother: None,
             became: self.clock,
+            sooner: 0,
+            coat: None,
             due: None,
         })
     }
@@ -156,7 +171,7 @@ impl Creatures {
         if let Some(due) = row.due.take() {
             self.kept.due.remove(&(due, from));
         }
-        row.became = became;
+        (row.became, row.sooner) = (became, 0);
         self.kept.here.insert(row.key, to);
         if let Some(creature) = self.all.get_mut(&to) {
             creature.row = Some(row);
@@ -250,10 +265,13 @@ impl Creatures {
             saved: clock,
             mother: row.mother,
             became: row.became,
+            sooner: row.sooner,
             home: creature.mind.home(),
             gauges,
             trusts: creature.mind.trusts().to_vec(),
             statuses: creature.lasts.rows(now),
+            coat: row.coat,
+            traits: creature.born.clone(),
             data: creature.data.as_ref().map(|data| data.bytes().to_vec()),
         };
         let from = row.chunk.replace(chunk);
@@ -290,6 +308,7 @@ impl Creatures {
             saves.record_creature(write, loaded);
         }
         saves.record_land_given(self.kept.gives.drain(..));
+        saves.record_land_lacks(self.kept.lacks.take_changed());
     }
 
     /// Whether the land `given` was given its creatures.
@@ -357,9 +376,12 @@ impl Creatures {
             Some(gauge.value)
         });
         let lasts = Lasts::stored(&record.statuses, self.now, away);
-        // What raises a highest value counts from the first, or what is over the plain one is lost.
-        if !lasts.is_empty() {
-            let raises = lasts.raises(&kind.rules, statuses);
+        let seed = key.get().unsigned_abs();
+        let traits = traits::worked(&kind.rules, &record.traits, seed);
+        // What raises a highest value counts from the first, or what is over the plain one is lost; and it went at its pace.
+        let mut raises = lasts.raises(&kind.rules, statuses);
+        raises.paces = traits::paces(&kind.rules, &traits);
+        if !lasts.is_empty() || !raises.paces.is_empty() {
             kind.rules.gauges.set_sway(&mut held, raises, left);
         }
         // They went on since, as for one that stands still.
@@ -383,8 +405,12 @@ impl Creatures {
                 born: record.born,
                 mother: record.mother,
                 became: record.became,
+                sooner: record.sooner,
+                coat: record.coat,
                 due: None,
             });
+            creature.born.clone_from(&record.traits);
+            creature.mind.takes_traits(traits);
         }
         self.takes_up(number, lasts);
         // Until a player is near, its row says how it is: time does the rest at the next load too.
@@ -469,6 +495,7 @@ pub(super) fn keep_creatures(
 ) {
     let creatures = creatures.bypass_change_detection();
     creatures.kept.every = limits.save_interval;
+    creatures.kept.most = limits.most;
     let land = Land {
         world: &world,
         blocks: &blocks,

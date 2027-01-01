@@ -1,5 +1,6 @@
 //! The Keys page driven by real key messages.
 
+use bevy::input::gamepad::{GamepadSettings, RawGamepadButtonChangedEvent, RawGamepadEvent};
 use bevy::input::mouse::MouseButtonInput;
 use bevy::window::PrimaryWindow;
 
@@ -184,4 +185,47 @@ fn a_packs_actions_are_listed_changed_and_reset() {
         *app.world().resource::<KeyBindings>(),
         KeyBindings::default()
     );
+}
+
+/// The Controller page: a button for each action, asked of the controller; no key is one, and Start gives up.
+#[test]
+fn a_button_is_asked_of_the_controller() {
+    const JUMP: &str = "pad:mossholm.jump";
+    let (mut app, _) = app(Vec::new());
+    press(&mut app, "options");
+    press(&mut app, "tab:pad");
+    assert_eq!(shown(&mut app, JUMP), "A (bottom)");
+    let pad = app.world_mut().spawn(Gamepad::default()).id();
+    let push = |app: &mut App, button: GamepadButton| {
+        let settings = app.world().get::<GamepadSettings>(pad).cloned();
+        assert!(settings.is_some(), "Bevy reads it");
+        for value in [1.0, 0.0] {
+            let raw = RawGamepadButtonChangedEvent::new(pad, button, value);
+            app.world_mut().write_message(RawGamepadEvent::Button(raw));
+            app.update();
+        }
+        app.update();
+    };
+    let buttons = |app: &App| {
+        let keymap = app.world().resource::<Keymap>().on(Device::Pad);
+        keymap.triggers(action::JUMP).to_vec()
+    };
+    press(&mut app, JUMP);
+    tap(&mut app, KeyCode::KeyJ);
+    assert!(app.world().contains_resource::<Capture>(), "still asking");
+    push(&mut app, GamepadButton::North);
+    assert_eq!(buttons(&app), [Trigger::Pad(GamepadButton::North)]);
+    assert_eq!(shown(&mut app, JUMP), "Y (top)");
+    // The keys are as they were.
+    assert_eq!(triggers(&app, action::JUMP), [Trigger::Key(KeyCode::Space)]);
+    assert!(!app.world().contains_resource::<Capture>());
+
+    press(&mut app, JUMP);
+    push(&mut app, GamepadButton::Start);
+    assert!(!app.world().contains_resource::<Capture>());
+    assert!(is_open(&app), "it gave up the question alone");
+    assert_eq!(buttons(&app), [Trigger::Pad(GamepadButton::North)]);
+
+    press(&mut app, "reset-key:mossholm.jump");
+    assert_eq!(buttons(&app), [Trigger::Pad(GamepadButton::South)]);
 }

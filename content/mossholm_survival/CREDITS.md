@@ -142,7 +142,7 @@ From Faithful, unmodified: the rocks from Faithful 32x, their ores from its pack
 Used unmodified (`assets/textures/items/`, same file name as in Faithful 32x's
 `assets/minecraft/textures/item/`): `wooden_axe.png`, `wooden_hoe.png`, `wooden_pickaxe.png`,
 `wooden_shovel.png`, `wooden_sword.png`, `apple.png`, `bowl.png`, `bread.png`, `charcoal.png`, `dried_kelp.png`,
-`bucket.png`, `water_bucket.png`, `lava_bucket.png`, `glass_bottle.png`, `golden_apple.png`, `honey_bottle.png`, `mushroom_stew.png`, `stick.png`,
+`bucket.png`, `milk_bucket.png`, `shears.png`, `egg.png`, `water_bucket.png`, `lava_bucket.png`, `glass_bottle.png`, `golden_apple.png`, `honey_bottle.png`, `mushroom_stew.png`, `stick.png`,
 `coal.png`, `raw_iron.png`, `iron_ingot.png`, `raw_copper.png`, `copper_ingot.png`, `raw_gold.png`,
 `gold_ingot.png`, `beef.png`, `cooked_beef.png`, `mutton.png`, `cooked_mutton.png`, `chicken.png`, `cooked_chicken.png`,
 `leather.png`, `feather.png`, and the `pickaxe`, `axe`, `shovel`, `hoe` and `sword` of `stone_`, `copper_`, `iron_` and

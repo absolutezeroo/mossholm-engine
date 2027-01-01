@@ -21,11 +21,11 @@ use game_protocol::{ItemId, PlayerId};
 
 use crate::{
     ColumnKey, CreatureIndex, CreatureKey, CreatureRecord, FluidRecord, IdentityKey, LandGiven,
-    LyingPlace, OwedChunk, OwedGive, OwedWhat, PlayerLookup, PlayerSession, PlayerSnapshot, SkyRow,
-    StoredAside, StoredCapability, StoredCellData, StoredCooldown, StoredCreatures, StoredFluids,
-    StoredGauge, StoredGrants, StoredLying, StoredMode, StoredPlayer, StoredStack, StoredStatus,
-    StoredTimed, StoredTrust, StoredWork, SurfaceEntry, TickBatch, TimedRecord, WorkRecord,
-    WorldDb, WorldProbe, latest_schema_version,
+    LandLack, LyingPlace, OwedChunk, OwedGive, OwedWhat, PlayerLookup, PlayerSession,
+    PlayerSnapshot, SkyRow, StoredAside, StoredCapability, StoredCellData, StoredCooldown,
+    StoredCreatures, StoredFluids, StoredGauge, StoredGrants, StoredLying, StoredMode,
+    StoredPlayer, StoredStack, StoredStatus, StoredTimed, StoredTrait, StoredTrust, StoredWork,
+    SurfaceEntry, TickBatch, TimedRecord, WorkRecord, WorldDb, WorldProbe, latest_schema_version,
 };
 
 const WORLD: i64 = 20_261_210_120_000;
@@ -55,11 +55,13 @@ const CREATURE_AGES: i64 = 20_261_228_210_000;
 const CREATURE_HOME: i64 = 20_261_229_120_000;
 const CREATURE_DATA: i64 = 20_261_230_120_000;
 const CREATURE_STATUSES: i64 = 20_261_231_120_000;
+const CREATURE_TRAITS: i64 = 20_261_231_180_000;
+const CREATURE_LACK: i64 = 20_261_231_210_000;
 
 /// Each committed migration and the SHA-384 of its text, which every world it was applied to
 /// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
 /// line here never changes.
-const MIGRATIONS: [(i64, &str); 31] = [
+const MIGRATIONS: [(i64, &str); 33] = [
     (
         WORLD,
         "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
@@ -184,11 +186,19 @@ const MIGRATIONS: [(i64, &str); 31] = [
         CREATURE_STATUSES,
         "77013d873036b2c892e9ceab6576eb51bfe7248498452f99146932883372e209c62b36919c677a5f82d4c7490de209ce",
     ),
+    (
+        CREATURE_TRAITS,
+        "24a528efe37cd184f7a26cc2783eb21f340b6ddbce89b014a14e4695b97f7be337ff5b03b2e76f792891d5b7e8bad1ba",
+    ),
+    (
+        CREATURE_LACK,
+        "caeb7ee1611731658a1437636f6b4f3940ba56e4819480ce61c00ed5a6eb8420e7444d6717f7d4622f282efbceb73276",
+    ),
 ];
 
 /// What each migration's tables were first given, by the columns they had then: chunk `key(1)`
 /// (blocks 1 below y 16, air above; two edits), one player with a role and a grant.
-const ROWS: [(i64, &[&str]); 24] = [
+const ROWS: [(i64, &[&str]); 26] = [
     (
         WORLD,
         &[
@@ -346,6 +356,20 @@ const ROWS: [(i64, &[&str]); 24] = [
         &[
             "INSERT INTO creature_status (creature, status, times, left_ticks) \
            VALUES (7, 'ns:slow', 2, 90), (7, 'ns:wet', 1, NULL)",
+        ],
+    ),
+    (
+        CREATURE_TRAITS,
+        &[
+            "UPDATE creature SET sooner = 12, coat = 200 WHERE creature_id = 7",
+            "INSERT INTO creature_trait (creature, trait, value) VALUES (7, 'calm', 850)",
+        ],
+    ),
+    (
+        CREATURE_LACK,
+        &[
+            "INSERT INTO creature_lack (spawn, region, lack, gone, since) \
+           VALUES ('ns:walkers', 2199026401279, 2500, 4, 35)",
         ],
     ),
 ];
@@ -627,6 +651,15 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
                 spawn: "ns:walkers".to_owned(),
                 piece: ColumnKey::of(1, -1).unwrap(),
             }],
+            lacks: (has(CREATURE_LACK).then(|| LandLack {
+                spawn: "ns:walkers".to_owned(),
+                region: ColumnKey::of(1, -1).unwrap(),
+                lack: 2500,
+                gone: 4,
+                since: 35,
+            }))
+            .into_iter()
+            .collect(),
         };
         let record = CreatureRecord {
             kind: "ns:walker".to_owned(),
@@ -660,6 +693,14 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
             } else {
                 Vec::new()
             },
+            sooner: if has(CREATURE_TRAITS) { 12 } else { 0 },
+            coat: has(CREATURE_TRAITS).then_some(200),
+            traits: (has(CREATURE_TRAITS).then(|| StoredTrait {
+                name: "calm".to_owned(),
+                value: 850,
+            }))
+            .into_iter()
+            .collect(),
             data: has(CREATURE_DATA).then(|| vec![1, 2]),
         };
         creatures.creatures = vec![(CreatureKey::new(7).unwrap(), record)];

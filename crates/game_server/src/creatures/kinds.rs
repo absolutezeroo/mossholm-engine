@@ -191,10 +191,12 @@ impl Kinds {
 /// The blocks and the fluids of a world that are no place for a body.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub(crate) struct Perils {
-    /// They harm who is on or in them.
-    pub hurts: BTreeSet<BlockId>,
+    /// They harm who is on or in them, each by these kinds of harm.
+    pub hurts: BTreeMap<BlockId, Vec<String>>,
     /// The fluids that cannot be breathed.
     pub airless: BTreeSet<BlockId>,
+    /// The kinds of harm that are kinds of others, each with these.
+    pub kinds_of: BTreeMap<String, Vec<String>>,
 }
 
 /// What of `blocks` harms a body or leaves it no breath, by the rules of a world.
@@ -202,13 +204,27 @@ pub(crate) fn what_hurts(
     blocks: &BlockRegistry,
     (flow, touch): (&FlowRules, &TouchRules),
 ) -> Perils {
-    let burns = |id| (flow.contact(id)).is_some_and(|contact| contact.damage > 0);
+    let burns = |id| (flow.contact(id)).filter(|contact| contact.damage > 0);
+    let by = |id| {
+        let kind = touch.hurt(id).map(|hurt| usize::from(hurt.kind));
+        let touched = kind.and_then(|kind| Some(touch.kinds().get(kind)?.name.clone()));
+        let harms = touched.into_iter();
+        let harms = harms.chain(burns(id).and_then(|contact| contact.harm.clone()));
+        harms.collect::<Vec<String>>()
+    };
+    let kinds_of = (0..).zip(touch.kinds()).filter_map(|(number, kind)| {
+        let of = touch.family(number).skip(1);
+        let of: Vec<String> = of.map(|kind| kind.name.clone()).collect();
+        (!of.is_empty()).then(|| (kind.name.clone(), of))
+    });
     let is_airless = |id| (flow.contact(id)).is_some_and(|contact| !contact.breathable);
     Perils {
         hurts: (blocks.ids())
-            .filter(|&id| touch.hurt(id).is_some() || burns(id))
+            .filter(|&id| touch.hurt(id).is_some() || burns(id).is_some())
+            .map(|id| (id, by(id)))
             .collect(),
         airless: (blocks.ids()).filter(|&id| is_airless(id)).collect(),
+        kinds_of: kinds_of.collect(),
     }
 }
 

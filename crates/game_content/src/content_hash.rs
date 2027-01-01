@@ -35,7 +35,7 @@
 //! (ADR 0071) the lists of each screen, last of it, and the inputs that are a row of one; version 40
 //! what of each list is searched and what orders it, last of the list; version 41 (ADR 0097) whether a body holds
 //! on to solid blocks, last of what it can, and how, last of the body; version 42 (ADR 0023 and 0091) what
-//! each item asks to place its block, all the tools it is, and how its stacks move; version 43 (ADR 0105) what is
+//! each item asks to place its block, all the tools it is, and how its stacks move; version 43 (ADR 0106) what is
 //! drawn, thrown and flies. Aliases are never hashed nor sent (a registry and its
 //! `BlockRegistry::without_aliases` hash alike).
 //!
@@ -246,7 +246,7 @@ pub(crate) fn encode_bodies(bodies: &PackBodies, out: &mut Vec<u8>) {
 /// of the uses it takes, one of the name of the block it places, what it asks for that (version 42), its tools, one for each class (a list since
 /// version 42), an option of how it is consumed (ADR 0086, version 27) and one of its cooldown (version 30), then whether it
 /// spares blocks (version 31), an option of how it strikes (ADR 0101, version 37), how its stacks move (ADR 0091,
-/// version 42), then options of how it is drawn, of what it throws and of the number of what it flies as (ADR 0105, version
+/// version 42), then options of how it is drawn, of what it throws and of the number of what it flies as (ADR 0106, version
 /// 43). After them all, an
 /// option of how a bare hand strikes (version 38), then the projectiles in name order (version 43), each its name then its
 /// fields as postcard lays [`Flight`](crate::projectiles::Flight) out.

@@ -281,7 +281,7 @@ pub enum ClientIntent {
         players_behind: u8,
         creatures_behind: u8,
     },
-    /// The player lets go of what [`Self::Consume`] holds, for it to do what it does then (protocol v80, ADR 0105):
+    /// The player lets go of what [`Self::Consume`] holds, for it to do what it does then (protocol v82, ADR 0106):
     /// an item that is drawn, whose power the server works out from its own times. `Consume` with no item ends it
     /// for nothing. `tick`: the last one the client simulated, as [`Self::Emote`]'s; the latest of the two in a tick
     /// counts. It says neither what is thrown, nor where, nor how hard: the server takes its own state of the player

@@ -1,4 +1,4 @@
-//! What each client is told of what flies (ADR 0105): one as it leaves, or as it comes into a chunk the client holds near
+//! What each client is told of what flies (ADR 0106): one as it leaves, or as it comes into a chunk the client holds near
 //! its player, then its end. In between it computes the way by itself.
 
 use bevy::prelude::*;

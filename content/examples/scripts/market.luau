@@ -215,6 +215,11 @@ transactions.on_ended(function(event)
         players.tell(player, "No sale: " .. (event.why or "refused"))
         return
     end
+    -- Heard once it is sold: the press of the button says nothing of what comes of it.
+    local at = players.position(player)
+    if at then
+        sounds.play("mossholm:item_taken", at)
+    end
     tell_offers({ offer })
     if own[player] then
         local count = bought(player)[offer.item]

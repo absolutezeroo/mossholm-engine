@@ -3,16 +3,30 @@
     based_on: "hen",
     body: "mossholm_survival:chick",
     // Nothing to have of one so small.
-    without: ["gives"],
+    without: ["breeds", "does.court", "gauges.ease", "gives", "gauges.egg", "does.lay"],
     grows: (into: "hen", after_s: (900, 1200)),
     gauges: {
-        "life": (max: 1, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 1, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
     },
+    // What it eats from the hand has it grow sooner.
+    takes: [
+        (name: "fed", of: ["#grains"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 25)],
+            trust: 5, does: "eat_from_hand", ages_s: 120),
+    ],
     does: [
         // To its mother before all but what it fears, and before it sleeps.
         (name: "keep_up", rank: 6, when: all([knows(who: parent), not(knows(who: parent, within: 3))]),
             do: approach(who: parent, stops: 2, pace: run), again_s: (3, 10)),
         // It runs for nothing.
         (name: "dash", weight: 1.2, do: wander(within: 3, pace: run), again_s: (6, 25)),
+        // What lies on the ground that it would take from a hand: the nearest, one at a time.
+        (name: "find_food", rank: 3, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#grains"], within: 8), then: [
+            act(name: "graze", s: (1.5, 3)),
+            adds(gauge: "hunger", amount: 25),
+        ], again_s: (2, 6)),
     ],
+    // What differs from one to another, and goes on to its young.
+    traits: {
+        "laying": (from: 0.7, to: 1.5, moves: nothing),
+    },
 )

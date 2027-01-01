@@ -1,4 +1,4 @@
-// The item `mossholm_survival:bow`: held in use it is drawn, and lets go of an arrow with the button (ADR 0105).
+// The item `mossholm_survival:bow`: held in use it is drawn, and lets go of an arrow with the button (ADR 0106).
 (
     durability: (
         max: 380,

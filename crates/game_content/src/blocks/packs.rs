@@ -44,7 +44,7 @@ use crate::{
 /// One pack's files as the caller read them: its folder as shown in messages
 /// (`content/mossholm_survival`), the text of its `pack.ron`, its `blocks/` files
 /// (`(path relative to blocks/, contents)`, as [`crate::blocks::load_engine_pack`] takes them), its
-/// `tags/blocks/` files (ADR 0040), its `items/` files (ADR 0023), its `projectiles/` files (ADR 0105), its `bodies/` and
+/// `tags/blocks/` files (ADR 0040), its `items/` files (ADR 0023), its `projectiles/` files (ADR 0106), its `bodies/` and
 /// `body_changes/` files (ADR 0055), its `screens/` files (ADR 0071), its `world/skies/` files (ADR 0080), its
 /// `rules/gauges/` and `rules/gauge_changes/` files (ADR 0086) and its `rules/modes/` files (ADR 0099), listed the same
 /// way; a folder that is not there has none.

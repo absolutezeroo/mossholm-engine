@@ -118,3 +118,9 @@ A look's lengths are in its own pixels. A client multiplies them by the largest 
 - A row is chosen as any input is, by a number never used again, and confirmed by the same offers: any change of the row ends them.
 - The whole list goes to the client, 5,000 rows at most, then only what changes; the bytes are bounded for a player, for a tick and by what the link may take. No page is asked for by the client.
 - Protocol 72 and 75, `CONTENT_HASH_VERSION` 39. Definitions without a list load as they were. Details: `docs/specs/screen-lists.md`.
+
+## Amendment of 2026-12-31: a screen of values is shown over the game
+
+- A definition with only `values`, none of them an item, may also be shown over the game, by a display of `assets/ui/hud/` that `shows` it. "At most one screen at a time" stays true of those that are opened: these have no session, since nothing is asked of the player there, and several are shown at once.
+- The server tells each player which are shown and what their values are; the client keeps what fits the definition alone.
+- Protocol 79; no change of the content hash. Decided by the agent, the owner having left the choices of the interface to it on 2026-12-31. Details: `docs/specs/displays.md`, section 4.

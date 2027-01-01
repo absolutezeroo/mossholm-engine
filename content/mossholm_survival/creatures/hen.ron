@@ -4,14 +4,22 @@
     tags: ["prey", "small_prey"],
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
-        "life": (max: 4, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 4, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
+        // Fifteen seconds with its eyes under what it cannot breathe, then it drowns.
+        "breath": (max: 15, changes: [(each_s: -1, when: breathless), (each_s: 4, when: not(breathless))]),
         "fear": (max: 100, start: 0, changes: [(each_s: -12)]),
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.6)]),
+        // Up each time it is fed: at ease, and fed, it looks for another that is too.
+        "ease": (max: 100, start: 0, changes: [(each_s: -0.15)]),
         // Full again some eight minutes after it was stroked.
         "company": (max: 100, start: 100, changes: [(each_s: 0.2)]),
+        // An egg some fourteen minutes after the last, as long as it eats.
+        "egg": (max: 100, start: 40, changes: [(each_s: 0.12, when: gauge(name: "hunger", at_least: 20))]),
     },
     // A fence holds it; it flutters down from a roof.
     ways: (never: ["#fences"], drops: 4),
+    // It flutters down.
+    resists: {"fall": 100},
     senses: (sees: (range: 12, angle: 320, dark: 0.25), hears: 1.2),
     feels: [
         (of: one_of(["#hunters", "#small_hunters"]), gauge: "fear", within: 12, each_s: 120, at_once: 30),
@@ -37,6 +45,8 @@
     does: [
         // Struck, it runs from who did it, whatever it was doing.
         (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 28)),
+        // Hurt by nobody: a fall, what burns, what is too deep.
+        (name: "start", rank: 29, when: harmed_within(1.5), do: wander(within: 6, pace: run), again_s: (0.5, 1.5)),
         // Away from who it fears, until it is calm.
         (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 50), while: gauge(name: "fear", at_least: 15),
             do: flee(from: cause("fear"), to: 12)),
@@ -53,6 +63,11 @@
             act(name: "graze", s: (1.5, 4)),
             adds(gauge: "hunger", amount: 6),
         ]),
+        // It settles, then an egg is there.
+        (name: "lay", rank: 4, when: all([gauge(name: "egg", at_least: 100), gauge(name: "fear", under: 12)]), do: act(name: "lie", s: (6, 12)), then: [
+            adds(gauge: "egg", amount: -100),
+            gives("egg"),
+        ]),
         (name: "lie", weight: 1.5, when: hours(from: 12.5, to: 14.5), do: act(name: "lie", s: (15, 40)), again_s: (20, 60)),
         (name: "watch", weight: 1, when: knows(who: player, within: 6), do: look_at(who: player, s: (0.5, 1.5)), again_s: (10, 30)),
         (name: "look", weight: 1.5, do: look_around(s: (1, 3))),
@@ -63,16 +78,24 @@
             do: follow(who: holding(["#grains"]), least: 1.2, most: 2, s: (3, 8)), again_s: (0, 2)),
         // Fed: it turns to the hand, and eats.
         (name: "eat_from_hand", rank: 6, asked: true, do: look_at(who: player, s: 0.4), then: [act(name: "graze", s: (2, 3))]),
+        // To the one it may have young with; they stay face to face for a while.
+        (name: "court", rank: 4, when: knows(who: mate), do: approach(who: mate, stops: 1.2), then: [look_at(who: mate, s: (2, 4)), breed], again_s: (5, 15)),
         // Offered what it does not want now.
         (name: "turn_away", rank: 6, asked: true, do: look_around(s: (1, 2))),
         (name: "enjoy", rank: 6, asked: true, do: look_at(who: player, s: (2, 4))),
         // To who fed it often, now and then.
         (name: "greet", weight: 2, when: knows(who: trusted(60), within: 14), do: approach(who: trusted(60), stops: 2),
             then: [look_at(who: trusted(60), s: (2, 5))], again_s: (40, 120)),
+        // What lies on the ground that it would take from a hand: the nearest, one at a time.
+        (name: "find_food", rank: 3, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#grains"], within: 8), then: [
+            act(name: "graze", s: (1.5, 3)),
+            adds(gauge: "hunger", amount: 25),
+            adds(gauge: "ease", amount: 45),
+        ], again_s: (2, 6)),
     ],
     // What is done to it with what is in hand: the first that fits.
     takes: [
-        (name: "fed", of: ["#grains"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 25)],
+        (name: "fed", of: ["#grains"], takes: 1, when: gauge(name: "hunger", under: 85), gauges: [(gauge: "hunger", by: 25), (gauge: "ease", by: 45)],
             trust: 5, does: "eat_from_hand"),
         (name: "not_hungry", of: ["#grains"], does: "turn_away"),
         (name: "stroked", trusts: 10, when: gauge(name: "company", at_least: 100), gauges: [(gauge: "company", by: -100)],
@@ -82,4 +105,12 @@
     gives: "mossholm_survival:hen",
     // Who strikes it is a stranger again, or nearly.
     struck: (trust: -40),
+    // Fed twice, it has young with another that was too, unless a dozen of them are together already. It costs both.
+    breeds: (with: ["rooster"], when: all([gauge(name: "ease", at_least: 60), gauge(name: "hunger", at_least: 40)]),
+        gauges: [(gauge: "ease", by: -100), (gauge: "hunger", by: -40)], young: "chick", count: (1, 2)),
+    // What differs from one to another, and goes on to its young.
+    traits: {
+        "timid": (from: 0.75, to: 1.35, moves: feels("fear")),
+        "laying": (from: 0.7, to: 1.5, moves: needs("egg")),
+    },
 )

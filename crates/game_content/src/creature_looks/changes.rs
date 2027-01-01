@@ -8,7 +8,7 @@ use super::based::{Done, PARTS, Written};
 use super::load::{ModelUse, Usable};
 use super::{CreatureLookChangeFile, CreatureLookFile, CreatureLookPack, parsed, problem};
 use crate::ContentError;
-use crate::changes::{Clash, Needs, Parts, Said, clashes, depends, pack_of, place};
+use crate::changes::{Clash, FileParts, Needs, Parts, clashes, depends, pack_of, place};
 use crate::checks::{Checks, named_files, whole_name};
 use crate::creatures::{MAX_CREATURE_CHANGES, MAX_CREATURE_NAMES};
 
@@ -81,7 +81,7 @@ impl<'a> Changes<'a> {
                 creatures,
                 changes: mut says,
             } = says;
-            checks.look_change(&mut says);
+            checks.look_change(&mut says, there);
             for creature in checks.whose(&creatures, there) {
                 changes.of.entry(creature).or_default().push(at);
             }
@@ -145,8 +145,8 @@ impl<'a> Changes<'a> {
 
     /// Each two files that say one thing of one look otherwise.
     fn clashes(&self, needs: &Needs<'_>) -> Vec<Clash> {
-        let said: Vec<Said<'_>> = (self.all.iter())
-            .map(|one| Said {
+        let said: Vec<FileParts<'_>> = (self.all.iter())
+            .map(|one| FileParts {
                 file: &one.file,
                 pack: one.pack,
                 parts: parts(&one.says),
@@ -201,7 +201,7 @@ pub(super) fn leave_out_unusable(
 
 impl Checks<'_> {
     /// What a file of changes says by itself: something, that is a change's to say, and of its own packs.
-    fn look_change(&mut self, says: &mut CreatureLookFile) {
+    fn look_change(&mut self, says: &mut CreatureLookFile, there: &BTreeSet<String>) {
         if *says == CreatureLookFile::default() {
             self.refuse("`changes`: it says nothing".to_owned());
         }
@@ -216,6 +216,7 @@ impl Checks<'_> {
             }
         }
         self.whole_paths(says);
+        self.whole_shown(says, there);
         let acts = says.acts.values().map(|act| (&act.sounds, &act.particles));
         let gives = (says.gives.values()).map(|gives| (&gives.sounds, &gives.particles));
         let given = || acts.clone().chain(gives.clone());
@@ -282,6 +283,7 @@ fn parts(says: &CreatureLookFile) -> Parts {
         glides,
         leans,
         swarm,
+        shown,
     } = says;
     let mut parts: Parts = without.iter().map(|part| (part.clone(), None)).collect();
     if model.is_some() {
@@ -307,7 +309,8 @@ fn parts(says: &CreatureLookFile) -> Parts {
             .map(|(name, act)| ("acts", name.as_str(), text(act))),
     )
     .chain((gives.iter()).map(|(slot, gives)| ("gives", slot.name(), text(gives))))
-    .chain((calls.iter()).map(|(name, sounds)| ("calls", name.as_str(), text(sounds))));
+    .chain((calls.iter()).map(|(name, sounds)| ("calls", name.as_str(), text(sounds))))
+    .chain((shown.iter()).map(|(name, look)| ("shown", name.as_str(), text(look))));
     parts.extend(named.map(|(field, name, says)| (format!("{field}.{name}"), Some(says))));
     let coats = coats.iter().map(text);
     parts.extend(coats.map(|coat| (format!("coats.{coat}"), Some(coat))));

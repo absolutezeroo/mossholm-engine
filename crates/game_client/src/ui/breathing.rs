@@ -8,6 +8,7 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use game_content::screens::Breathing;
 
+use super::fade::{faded, faded_border, faded_gradient, faded_shadow};
 use crate::texts::InterfaceSettings;
 
 /// On an element that breathes.
@@ -49,10 +50,6 @@ impl Breathes {
     }
 }
 
-fn faded(color: Color, left: f32) -> Color {
-    color.with_alpha(color.alpha() * left)
-}
-
 fn follow(
     time: Res<'_, Time<Real>>,
     settings: Option<Res<'_, InterfaceSettings>>,
@@ -92,34 +89,13 @@ fn follow(
             shown.set_if_neq(BackgroundColor(faded(whole.0, left)));
         }
         if let (Some(mut shown), Some(whole)) = (border, whole.border) {
-            shown.set_if_neq(BorderColor {
-                top: faded(whole.top, left),
-                right: faded(whole.right, left),
-                bottom: faded(whole.bottom, left),
-                left: faded(whole.left, left),
-            });
+            shown.set_if_neq(faded_border(&whole, left));
         }
         if let (Some(mut shown), Some(whole)) = (gradient, &whole.gradient) {
-            let mut now = whole.clone();
-            for gradient in &mut now.0 {
-                let stops = match gradient {
-                    Gradient::Linear(linear) => &mut linear.stops,
-                    Gradient::Radial(radial) => &mut radial.stops,
-                    // No look says one.
-                    Gradient::Conic(_) => continue,
-                };
-                for stop in stops {
-                    stop.color = faded(stop.color, left);
-                }
-            }
-            shown.set_if_neq(now);
+            shown.set_if_neq(faded_gradient(whole, left));
         }
         if let (Some(mut shown), Some(whole)) = (shadow, &whole.shadow) {
-            let mut now = whole.clone();
-            for shadow in &mut now.0 {
-                shadow.color = faded(shadow.color, left);
-            }
-            shown.set_if_neq(now);
+            shown.set_if_neq(faded_shadow(whole, left));
         }
         if let (Some(mut shown), Some(whole)) = (picture, whole.picture) {
             let now = faded(whole, left);

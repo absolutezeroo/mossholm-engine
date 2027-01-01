@@ -206,6 +206,7 @@ pub(super) fn creature_came(
         Came::Wild => ("wild", None),
         Came::Spawned => ("spawned", None),
         Came::Back => ("back", None),
+        Came::Born => ("born", None),
         Came::Grown(was) => ("grown", Some(was.0)),
     };
     let event = Event::CreaturesCame(CreaturesCameEvent {

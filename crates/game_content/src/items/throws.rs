@@ -1,4 +1,4 @@
-//! The `drawn`, `throws` and `projectile` of an item file (ADR 0105): a use that is held to gather power, what leaves
+//! The `drawn`, `throws` and `projectile` of an item file (ADR 0106): a use that is held to gather power, what leaves
 //! the hand as it is let go, and what the item is while it flies.
 
 use std::collections::BTreeMap;

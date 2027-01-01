@@ -3,7 +3,9 @@
     body: "mossholm_survival:hedgehog",
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
-        "life": (max: 4, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 4, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
+        // Fifteen seconds with its eyes under what it cannot breathe, then it drowns.
+        "breath": (max: 15, changes: [(each_s: -1, when: breathless), (each_s: 4, when: not(breathless))]),
         "fear": (max: 100, start: 0, changes: [(each_s: -9)]),
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.2)]),
     },
@@ -42,6 +44,11 @@
         (name: "eat_from_hand", rank: 6, asked: true, do: look_at(who: player, s: 0.4), then: [act(name: "graze", s: (2, 3))]),
         // Offered what it does not want now.
         (name: "turn_away", rank: 6, asked: true, do: look_around(s: (1, 2))),
+        // What lies on the ground that it would take from a hand: the nearest, one at a time.
+        (name: "find_food", rank: 3, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#fruits"], within: 8), then: [
+            act(name: "graze", s: (1.5, 3)),
+            adds(gauge: "hunger", amount: 30),
+        ], again_s: (2, 6)),
     ],
     // What is done to it with what is in hand: the first that fits.
     takes: [

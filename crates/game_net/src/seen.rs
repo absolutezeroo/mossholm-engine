@@ -138,7 +138,7 @@ pub enum Act {
         /// Ticks it takes.
         needed: u16,
     },
-    /// What it holds, an item that is drawn (ADR 0105), for as long as it likes.
+    /// What it holds, an item that is drawn (ADR 0106), for as long as it likes.
     Drawing {
         /// The server's tick it was started at: another one is another start.
         since: u32,

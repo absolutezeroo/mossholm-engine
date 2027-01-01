@@ -4,12 +4,16 @@
     tags: ["small_hunters"],
     gauges: {
         // What the harms of players take from, by its name; it heals in a few minutes.
-        "life": (max: 6, at_min: die, changes: [(each_s: 0.05)]),
+        "life": (max: 6, at_min: die, changes: [(each_s: 0.05), (each_s: -1, when: gauge(name: "breath", under: 0.001))]),
+        // Fifteen seconds with its eyes under what it cannot breathe, then it drowns.
+        "breath": (max: 15, changes: [(each_s: -1, when: breathless), (each_s: 4, when: not(breathless))]),
         "fear": (max: 100, start: 0, changes: [(each_s: -7)]),
         "hunger": (max: 100, start: 50, changes: [(each_s: -0.12)]),
     },
     // A fence keeps it out.
     ways: (never: ["#fences"], fluids: wades, drops: 4),
+    // It lands on its feet.
+    resists: {"fall": 100},
     senses: (sees: (range: 24, angle: 250, dark: 1), hears: 2.6, smells: 24),
     feels: [
         (of: one_of(["#hunters"]), gauge: "fear", within: 18, each_s: 110, at_once: 25),
@@ -32,6 +36,8 @@
         (name: "go_back", weight: 3, when: not(home_within(48)), do: go_home(), again_s: (5, 20)),
         // Struck, it runs from who did it, whatever it was doing.
         (name: "bolt", rank: 30, when: harmed_within(6), while: harmed_within(6), do: flee(from: striker, to: 28)),
+        // Hurt by nobody: a fall, what burns, what is too deep.
+        (name: "start", rank: 29, when: harmed_within(1.5), do: wander(within: 6, pace: run), again_s: (0.5, 1.5)),
         // Away from who it fears, until it is calm.
         (name: "flee", rank: 20, when: gauge(name: "fear", at_least: 50), while: gauge(name: "fear", at_least: 15),
             do: flee(from: cause("fear"), to: 30)),
@@ -62,6 +68,11 @@
         (name: "eat_from_hand", rank: 6, asked: true, do: look_at(who: player, s: 0.4), then: [act(name: "graze", s: (2, 3))]),
         // Offered what it does not want now.
         (name: "turn_away", rank: 6, asked: true, do: look_around(s: (1, 2))),
+        // What lies on the ground that it would take from a hand: the nearest, one at a time.
+        (name: "find_food", rank: 2, by: [low("hunger")], when: gauge(name: "hunger", under: 85), do: eat_item(items: ["#raw_meat"], within: 12), then: [
+            act(name: "graze", s: (1.5, 3)),
+            adds(gauge: "hunger", amount: 30),
+        ], again_s: (2, 6)),
     ],
     // What is done to it with what is in hand: the first that fits.
     takes: [

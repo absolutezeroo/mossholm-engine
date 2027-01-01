@@ -25,7 +25,7 @@ use bevy::gltf::{Gltf, GltfNode};
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
-use game_protocol::{CreatureId, CreatureName};
+use game_protocol::{ActName, CreatureId, CreatureName};
 use game_sim::{Bodies, BodyState, PlayerState, SimPos};
 
 use self::clings::Hold;
@@ -44,7 +44,7 @@ use super::material::{CharacterMaterial, LitMaterials, Spawned};
 use super::parts::bones_under;
 use crate::coords::sub_block_to_vec3;
 use crate::creatures::looks::Looks;
-use crate::creatures::{CreatureSettings, Creatures, LooksAt};
+use crate::creatures::{Creature, CreatureSettings, Creatures, LooksAt};
 use crate::units::to_blocks_f32;
 
 /// The most creatures whose entities are made in a frame: many may come at once.
@@ -81,6 +81,10 @@ struct Loading {
 struct Shown {
     root: Entity,
     kind: CreatureName,
+    /// What was seen of it besides what it does.
+    shows: Option<ActName>,
+    /// The look it is drawn by.
+    look: CreatureName,
     /// Where it is turned to, in radians.
     yaw: f32,
     /// How far its body leans up, in radians.
@@ -168,6 +172,11 @@ struct Workshop<'w> {
 }
 
 impl Workshop<'_> {
+    /// The name of the look `creature` is drawn by.
+    fn look_of(&self, creature: &Creature) -> CreatureName {
+        CreatureName::new(self.looks.name_of(creature)).unwrap_or_else(|| creature.kind.clone())
+    }
+
     /// The kit of `kind`, whose body is `held`, as far as it is ready.
     fn kit<'k>(
         &mut self,
@@ -367,23 +376,37 @@ fn draw(
     for (_, id, creature, feet) in wanted {
         let heads = f32::from(creature.input.yaw) / 65_536.0 * TAU;
         let eyes = to_blocks_f32(workshop.bodies.of(Some(&creature.held())).eyes);
-        // How it is drawn, its body turned to `yaw`.
+        // Along a side, or upside down, its neck would turn the wrong way.
+        let looks_at = (creature.looks_at)
+            .filter(|_| !creature.state.movement.clinging())
+            .and_then(|looked| eyes_of(looked, &workshop.bodies))
+            .map(|at| at - (feet + Vec3::Y * eyes));
+        // How it is drawn, its body turned to `yaw`. It holds nothing of the workshop, which makes kits meanwhile.
         let moves = |yaw: f32| CreatureMoves {
             state: creature.state,
             body: creature.held(),
             act: creature.act.clone(),
-            // Along a side, or upside down, its neck would turn the wrong way.
-            faces: (creature
-                .looks_at
-                .filter(|_| !creature.state.movement.clinging()))
-            .and_then(|looked| eyes_of(looked, &workshop.bodies))
-            .and_then(|at| faces(at - (feet + Vec3::Y * eyes), yaw)),
+            faces: looks_at.and_then(|way| faces(way, yaw)),
         };
         if let Some(mut before) = all.remove(&id) {
-            if before.kind == creature.kind {
+            // Drawn as it was while its other look is not read yet, or has no turn in this frame.
+            let stays = before.kind == creature.kind
+                && (before.shows == creature.shows || {
+                    let look = workshop.look_of(creature);
+                    if look == before.look {
+                        before.shows.clone_from(&creature.shows);
+                    }
+                    look == before.look
+                        || made == IN_A_FRAME
+                        || matches!(
+                            workshop.kit((&look, creature.held()), kits, imported),
+                            Kit::Loading(..)
+                        )
+                });
+            if stays {
                 before.yaw = turn(before.yaw, heads, turned);
                 let most =
-                    (workshop.looks.0.get(creature.kind.as_str())).map_or(0.0, |look| look.leans);
+                    (workshop.looks.0.get(before.look.as_str())).map_or(0.0, |look| look.leans);
                 before.lean += (leans(&creature.state, most) - before.lean) * turned;
                 let body = workshop.bodies.of(Some(&creature.held()));
                 (before.hold).go_on(&creature.state, &body, creature.input.yaw, turned);
@@ -403,13 +426,14 @@ fn draw(
             continue;
         }
         let moves = moves(heads);
-        let kit = workshop.kit((&creature.kind, creature.held()), kits, imported);
+        let look_name = workshop.look_of(creature);
+        let kit = workshop.kit((&look_name, creature.held()), kits, imported);
         if matches!(kit, Kit::Loading(..)) {
             continue;
         }
         made += 1;
         let as_it = moves.clone();
-        let look = workshop.looks.0.get(creature.kind.as_str());
+        let look = workshop.looks.0.get(look_name.as_str());
         let size = look.map_or(1.0, |look| look.size(creature.own));
         let coat = look.and_then(|look| look.coat(creature.own));
         let root = commands
@@ -418,15 +442,10 @@ fn draw(
                 Visibility::default(),
                 CreatureInWorld { eyes },
                 moves,
-                Gives::new(creature.kind.clone(), size),
+                Gives::new(look_name.clone(), size),
             ))
             .id();
-        dress(
-            &mut commands,
-            (root, root),
-            kit,
-            (&creature.kind, coat, size),
-        );
+        dress(&mut commands, (root, root), kit, (&look_name, coat, size));
         // None beside a box: it stands for them all.
         if let (Some(swarm), Kit::Model(..)) = (look.and_then(|look| look.swarm), kit) {
             for number in 0..swarm.count_of(creature.own) {
@@ -436,17 +455,14 @@ fn draw(
                 };
                 let bundle = (member, Transform::default(), Visibility::default());
                 let one = commands.spawn((bundle, as_it.clone(), ChildOf(root))).id();
-                dress(
-                    &mut commands,
-                    (one, root),
-                    kit,
-                    (&creature.kind, coat, size),
-                );
+                dress(&mut commands, (one, root), kit, (&look_name, coat, size));
             }
         }
         let now = Shown {
             root,
             kind: creature.kind.clone(),
+            shows: creature.shows.clone(),
+            look: look_name,
             yaw: heads,
             lean: 0.0,
             hold: Hold::default(),

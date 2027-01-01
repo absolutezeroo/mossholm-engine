@@ -1,0 +1,5 @@
+// What holds for the donkey holds for its foal, which is based on it: but it bears nothing yet.
+(
+    creatures: ["mossholm_survival:donkey_foal"],
+    changes: (without: ["takes.saddled"]),
+)

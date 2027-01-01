@@ -11,7 +11,7 @@ use game_server::creature_lab::{
     CreatureLab, CreatureLoad, Scene, run_creature_lab, run_creature_load,
 };
 
-const USAGE: &str = "usage: <kind>[=count] ... [--days N] [--floor BLOCK] [--content DIR]\n       <kind>=count ... --scene scattered|packed|panic|maze [--seconds N] [--floor BLOCK] [--content DIR]";
+const USAGE: &str = "usage: <kind>[=count] ... [--days N] [--floor BLOCK] [--content DIR]\n       <kind>=count ... --scene scattered|packed|panic|maze|farm [--seconds N] [--floor BLOCK] [--content DIR]";
 /// How many of a kind there are, and the days they live, when nothing is said.
 const COUNT: u32 = 10;
 const DAYS: f32 = 3.0;

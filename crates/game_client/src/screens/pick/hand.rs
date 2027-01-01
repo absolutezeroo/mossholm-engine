@@ -4,16 +4,19 @@
 
 use bevy::prelude::*;
 use bevy::ui::UiScale;
+use bevy::ui_widgets::Activate;
 use bevy::window::PrimaryWindow;
 use game_content::items::ItemType;
 use game_protocol::{SlotRef, WireStack};
 use game_sim::Items;
 
 use super::super::ScreenRoot;
+use super::super::keys::KeyPointer;
 use super::super::slots::{ItemIcons, Shown, draw_stack, inventory_slot, left};
 use super::super::view::{SlotNode, SlotStyle, slot_node};
 use super::Picked;
 use crate::net::inventory::InventoryMirror;
+use crate::ui::escape::EscapePresses;
 use crate::ui::theme::UiTheme;
 
 /// The node of the stack in hand.
@@ -118,27 +121,61 @@ pub(in crate::screens) fn draw(
     });
 }
 
-/// Holds the stack by its middle under the pointer, while there is one in hand.
+/// Escape puts back what is in hand, while the keys have the pointer: by the mouse, a click does.
+pub(in crate::screens) fn put_back(
+    pressed: On<'_, '_, Activate>,
+    hands: Query<'_, '_, (), With<InHand>>,
+    mut picked: ResMut<'_, Picked>,
+) {
+    if hands.contains(pressed.entity) {
+        picked.pick = None;
+    }
+}
+
+/// Holds the stack by its middle under the pointer, while there is one in hand; at the corner of the slot that has the
+/// keyboard, whose own stack is seen.
 pub(in crate::screens) fn follow(
     windows: Query<'_, '_, &Window, With<PrimaryWindow>>,
     interface: Option<Res<'_, UiScale>>,
     picked: Res<'_, Picked>,
-    mut hands: Query<'_, '_, (&InHand, &mut Node, &mut Visibility)>,
+    keys: KeyPointer<'_, '_>,
+    mut hands: Query<
+        '_,
+        '_,
+        (
+            Entity,
+            &InHand,
+            &mut Node,
+            &mut Visibility,
+            Has<EscapePresses>,
+        ),
+    >,
+    mut commands: Commands<'_, '_>,
 ) {
-    let pointer = windows.single().ok().and_then(Window::cursor_position);
+    let ui = interface
+        .map_or(1.0, |interface| interface.0)
+        .max(f32::EPSILON);
+    let slot = keys.slot();
+    let by_keys = slot.is_some() && picked.is_some();
+    for (hand, .., goes_back) in &hands {
+        if by_keys && !goes_back {
+            commands.entity(hand).try_insert(EscapePresses::Hand);
+        } else if goes_back && !by_keys {
+            commands.entity(hand).try_remove::<EscapePresses>();
+        }
+    }
+    let mouse = windows.single().ok().and_then(Window::cursor_position);
+    let pointer = slot.map_or_else(|| mouse.map(|mouse| mouse / ui), |slot| Some(slot.max));
     let Some(pointer) = pointer else {
         // Out of the window: it stays where it was.
         return;
     };
-    let ui = interface
-        .map_or(1.0, |interface| interface.0)
-        .max(f32::EPSILON);
-    for (hand, mut node, mut visibility) in &mut hands {
+    for (_, hand, mut node, mut visibility, _) in &mut hands {
         // Let go, it waits there for the server's answer.
         if !picked.is_some() && *visibility != Visibility::Hidden {
             continue;
         }
-        let to = pointer / ui - hand.middle;
+        let to = pointer - hand.middle;
         let (left, top) = (Val::Px(to.x), Val::Px(to.y));
         if node.left != left || node.top != top {
             node.left = left;

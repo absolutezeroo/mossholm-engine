@@ -3,6 +3,8 @@
     creature: "salmon",
     // They come and go: none is kept with the world.
     over_time: (every_s: 30, most_near: 9, near: 48, away: (18, 52), group: (2, 5)),
+    // Where many were caught, fewer come for a while.
+    population: (most: 40, back_s: 120, from_beside_s: 1200),
     leaves: (beyond: 72, after_s: 20),
     where: (
         in: ["water"],

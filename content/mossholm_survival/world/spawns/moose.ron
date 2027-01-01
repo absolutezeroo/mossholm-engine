@@ -2,6 +2,9 @@
 (
     creature: "moose",
     with_land: (one_in: 100, group: (1, 1)),
+    // One comes in the place of each that died, in time.
+    over_time: (every_s: 600, most_near: 1),
+    population: (most: 1, back_s: 5400, from_beside_s: 14400),
     where: (
         biomes: [
             "core:taiga",

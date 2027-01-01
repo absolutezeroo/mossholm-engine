@@ -1706,7 +1706,7 @@ server_settings! {
                 STRIKE_REWIND_MS_RANGE.start(),
                 STRIKE_REWIND_MS_RANGE.end()
             );
-        /// How many of one player fly at once (`flights.rs`, ADR 0105).
+        /// How many of one player fly at once (`flights.rs`, ADR 0106).
         projectiles_per_player: u32 = DEFAULT_PROJECTILES_PER_PLAYER, range(PROJECTILES_PER_PLAYER_RANGE),
             format!(
                 "The most projectiles of one player in the air: one more is not thrown, and nothing is\n\

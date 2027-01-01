@@ -1,6 +1,7 @@
 // The item `mossholm_survival:rabbit_meat`: the meat of a rabbit, better cooked; raw, it feeds little (ADR 0086).
 (
     stack: (max: 64),
+    tags: ["mossholm_survival:raw_meat"],
     consumed: (
         takes_s: 1.6,
         while_under: [(gauge: "mossholm_survival:hunger", value: 19.5)],

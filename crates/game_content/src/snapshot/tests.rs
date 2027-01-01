@@ -224,7 +224,7 @@ fn the_preimage_layout_is_pinned() {
         &[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         &[1, 1, 1, 1, 1, 1, 1, 1, 0x3f, 0, 0],
         // No block tag (ADR 0040), no item type (ADR 0023), a bare hand that strikes nobody (ADR 0101), nothing that flies
-        // (ADR 0105), no body nor one players have (ADR 0055),
+        // (ADR 0106), no body nor one players have (ADR 0055),
         // no screen (ADR 0071), no sky nor one worlds have (ADR 0080).
         &[0, 0, 0, 0, 0, 0, 0, 0, 0],
         // No gauge (ADR 0086).
@@ -296,7 +296,7 @@ fn the_preimage_layout_is_pinned() {
         &[1, 1, 1, 1, 1, 2, 1, 1, 0x3f, 3, 2],
         &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         // No block tag (ADR 0040): its `on` names a block, not a tag. No item type (ADR 0023), a bare hand
-        // that strikes nobody (ADR 0101), nothing that flies (ADR 0105),
+        // that strikes nobody (ADR 0101), nothing that flies (ADR 0106),
         // no body nor one players have (ADR 0055), no screen (ADR 0071), no sky nor one
         // worlds have (ADR 0080).
         &[0, 0, 0, 0, 0, 0, 0, 0, 0],

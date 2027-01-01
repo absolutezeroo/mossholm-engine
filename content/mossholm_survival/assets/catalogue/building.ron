@@ -6,7 +6,7 @@
     items: [
         "stone", "cobblestone", "mossy_cobblestone", "sandstone", "red_sandstone",
         "*_planks",
-        "glass", "bookshelf",
+        "glass", "bookshelf", "wool",
         "coal_block", "copper_block", "iron_block", "gold_block", "amethyst_block",
         "obsidian", "crying_obsidian",
         "*_stairs", "*_slab", "*_slope", "*_wall", "*_fence", "*_gate", "*_door",

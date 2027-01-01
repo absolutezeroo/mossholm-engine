@@ -1,0 +1,11 @@
+// What the sheep looks like while its wool is cut (`shown` of its look). Its model is written by `tools/creature_models/creatures.py`.
+(
+    based_on: "sheep",
+    model: "assets/models/creatures/sheep_shorn.glb",
+    coats: [
+        // As many of each as with its wool: it keeps its colour.
+        (weight: 12),
+        (weight: 2, skin: "assets/models/creatures/sheep_shorn_grey.png"),
+        (weight: 1, skin: "assets/models/creatures/sheep_shorn_black.png"),
+    ],
+)

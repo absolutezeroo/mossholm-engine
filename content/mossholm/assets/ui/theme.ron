@@ -57,6 +57,17 @@
     console_error: "ff9e8c",
     console_mark: "ff5c4c",
     console_background: "0d142499",
+    // What a text of a language file says some of its words are: `<warning>Worn out</>`. A pack changes one or adds its own.
+    roles: {
+        "warning": "ffc78c",
+        "bonus": "9ee08a",
+        "malus": "ffbfb0",
+        "quiet": "c7ccd1",
+        "strong": "ffdb73",
+    },
+    // For a player who asks for contrast, the game makes another theme from this one: opaque behind words, borders of the
+    // colour of the words, a wider outline of the focus. A pack says what it wants otherwise, for example
+    // contrast: (backdrop: "000000", focus: "ffff00", focus_width: 6.0, roles: { "warning": "ffd000" }),
     // Sounds: `pack:name`, of a pack's assets/sounds/, or "" for none.
     sounds: (
         press: "mossholm:ui_press",

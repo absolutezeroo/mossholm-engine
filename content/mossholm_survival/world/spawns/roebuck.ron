@@ -2,8 +2,9 @@
 (
     creature: "roe",
     with_land: (one_in: 28, group: (1, 2)),
-    // Some come back where they were hunted, slowly.
-    over_time: (every_s: 2400, most_near: 2),
+    // One comes in the place of each that died, in time.
+    over_time: (every_s: 600, most_near: 4),
+    population: (most: 4, back_s: 1800, from_beside_s: 7200),
     with: [
         (creature: "roebuck", count: (0, 1)),
         (creature: "roe_fawn", count: (0, 2)),

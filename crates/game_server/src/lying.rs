@@ -148,7 +148,7 @@ pub(crate) struct Lies {
     pub source: Option<LyingSource>,
     /// How far around the box of a player they pick it up, in units; half as much above and below.
     pub within: i32,
-    /// What it is stuck in, if it is (ADR 0105). Not saved.
+    /// What it is stuck in, if it is (ADR 0106). Not saved.
     pub stuck: Option<Stuck>,
 }
 
@@ -205,7 +205,7 @@ enum Happened {
 pub struct Lying {
     stacks: BTreeMap<LyingId, Lies>,
     chunks: BTreeMap<ChunkPos, BTreeMap<u16, LyingId>>,
-    /// The stacks that fly, by the place that is theirs in the chunk they left (ADR 0105): nothing finds them there.
+    /// The stacks that fly, by the place that is theirs in the chunk they left (ADR 0106): nothing finds them there.
     flying: BTreeMap<LyingSlot, ItemId>,
     /// By the cell of each one's middle.
     cells: BTreeSet<(BlockPos, LyingId)>,
