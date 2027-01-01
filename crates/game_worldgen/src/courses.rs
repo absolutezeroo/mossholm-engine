@@ -9,7 +9,8 @@
 //! the depth a course may cut (`levels`): it never rises on the way down, and stands above the
 //! land in the hollows left to fill.
 //!
-//! Where a course begins, `heads` puts what it springs from; `strewn` lays the pools that stand alone. What fluid is near any place, for the
+//! Where a course begins, `heads` puts what it springs from; where one ends, `mouths` parts it in arms;
+//! `strewn` lays the pools that stand alone. What fluid is near any place, for the
 //! fields that ask, is `near`'s.
 //!
 //! Heights are whole sixteenths of a block from their one conversion on, so nothing after it
@@ -19,16 +20,18 @@ mod basins;
 mod channel;
 mod flood;
 mod heads;
+mod mouths;
 mod near;
 mod settle;
 mod strewn;
+mod taken;
 
 use std::ops::Range;
 use std::sync::OnceLock;
 
 use game_content::worldgen::{
     CourseHead, CourseSettings, CourseShore, DEFAULT_NEAR, FieldGraph, SplinePoint,
-    WorldgenSettings, course_heads, course_pools,
+    WorldgenSettings, course_heads, course_mouths, course_pools,
 };
 use game_voxel::WORLD_HALF_EXTENT;
 
@@ -44,6 +47,7 @@ use near::Near;
 
 pub(crate) use channel::Local;
 pub use heads::Pool;
+pub use mouths::{Arm, Fan};
 use near::far_from_all;
 
 pub(crate) use settle::{DRY, MARGIN, Settled, Spread, Wet, settle};
@@ -99,6 +103,7 @@ pub struct Courses {
     reaches: Box<[Reach]>,
     hollows: Box<[Hollow]>,
     pools: Box<[Pool]>,
+    fans: Box<[Fan]>,
     lone_pools: Box<[Pool]>,
     /// The fluid over the hollows, by where it is.
     basins: Basins,
@@ -136,6 +141,11 @@ impl Courses {
         &self.pools
     }
 
+    /// The mouths that part in several arms, the widest courses first.
+    pub fn fans(&self) -> &[Fan] {
+        &self.fans
+    }
+
     /// The pools that no course springs from, kind by kind.
     pub fn lone_pools(&self) -> &[Pool] {
         &self.lone_pools
@@ -154,6 +164,7 @@ impl Courses {
             reaches: reaches.into(),
             hollows: Box::default(),
             pools: Box::default(),
+            fans: Box::default(),
             lone_pools: Box::default(),
             basins: Basins::default(),
             land: 0,
@@ -260,6 +271,8 @@ pub(crate) struct CoursePlan {
     heads: Box<[CourseHead]>,
     /// Of each, the field that says where it may be.
     head_masks: Box<[Option<Program<1>>]>,
+    /// The kinds of mouths, in the order they are tried.
+    mouths: Box<[mouths::Kind]>,
     /// The pools that stand alone, in the order they are laid.
     strewn: Box<[strewn::Kind]>,
     /// The shape's height, before the courses change it and after.
@@ -342,6 +355,10 @@ impl CoursePlan {
             depth: sizes(&courses.depth),
             head_masks: heads.iter().map(mask).collect(),
             heads: heads.into_iter().cloned().collect(),
+            mouths: course_mouths(&courses.mouths)
+                .into_iter()
+                .filter_map(|mouth| mouths::Kind::new(seed, graph, mouth))
+                .collect(),
             strewn: course_pools(&courses.pools)
                 .into_iter()
                 .filter_map(|pool| strewn::Kind::new(seed, graph, pool))
@@ -458,11 +475,48 @@ impl CoursePlan {
             reaches,
             hollows,
             pools,
+            fans: Box::default(),
             lone_pools: Box::default(),
             basins,
             land: (0..side * side).filter(|&i| !outlets.is_sea(i)).count(),
         };
-        courses.lone_pools = self.strewn(&courses);
+        // What is laid on the land as the courses leave it. What is near of these does not count: no fan is
+        // where that would move the sea, nor a pool where it would move its own land.
+        if self.mouths.is_empty() && self.strewn.is_empty() {
+            return courses;
+        }
+        let near = self.near(&courses);
+        let sea = |places: &[(i32, i32)]| -> Vec<bool> {
+            let node = |v: i32| (v + WORLD_HALF_EXTENT).div_euclid(self.grid as i32);
+            let heights = self.shaped(near.as_ref(), places);
+            let places = places.iter().map(|&(x, z)| (node(x), node(z)));
+            let inside = 0..side as i32;
+            places
+                .zip(heights)
+                .map(|((column, row), [_, height])| {
+                    height.floor() < self.sea_level as f32
+                        && inside.contains(&column)
+                        && inside.contains(&row)
+                        && outlets.is_sea(column as usize + row as usize * side)
+                })
+                .collect()
+        };
+        let coast = mouths::Coast {
+            seed: self.seed,
+            courses: &courses,
+            apart: blend,
+            sea: &sea,
+        };
+        let fans = mouths::fans(&self.mouths, &coast);
+        courses.fans = fans;
+        courses.lone_pools = strewn::pools(
+            &self.strewn,
+            self.seed,
+            &courses,
+            blend,
+            self.sea_level,
+            |places| self.shaped(near.as_ref(), places),
+        );
         courses
     }
 
@@ -472,29 +526,24 @@ impl CoursePlan {
         self.is_read.then(near)
     }
 
-    /// The pools that stand alone beside `courses`.
-    fn strewn(&self, courses: &Courses) -> Box<[Pool]> {
-        if self.strewn.is_empty() {
-            return Box::default();
+    /// The height of the land at each place, before the courses change it and after, where what fluid is near
+    /// is `near`.
+    fn shaped(&self, near: Option<&Near>, places: &[(i32, i32)]) -> Vec<[f32; 2]> {
+        let mut heights = Vec::with_capacity(places.len());
+        for batch in places.chunks(BATCH) {
+            let at = |i: usize| batch.get(i).copied().unwrap_or_default();
+            let xs: [i32; BATCH] = std::array::from_fn(|i| at(i).0);
+            let zs: [i32; BATCH] = std::array::from_fn(|i| at(i).1);
+            let fluid: [[f32; 4]; BATCH] = std::array::from_fn(|i| match near {
+                Some(near) => near.at(xs[i], zs[i]),
+                None => far_from_all(self.near, self.sea_level),
+            });
+            let fluid = std::array::from_fn(|value| fluid.map(|near| near[value]));
+            let [before, after] = self.heights.run_near(&xs, &zs, &fluid);
+            let both = before.into_iter().zip(after).take(batch.len());
+            heights.extend(both.map(|(before, after)| [before, after]));
         }
-        let near = self.near(courses);
-        strewn::pools(
-            &self.strewn,
-            self.seed,
-            courses,
-            self.profile.blend,
-            self.sea_level,
-            |places| {
-                let (xs, zs) = (places.map(|(x, _)| x), places.map(|(_, z)| z));
-                let fluid = places.map(|(x, z)| match &near {
-                    Some(near) => near.at(x, z),
-                    None => far_from_all(self.near, self.sea_level),
-                });
-                let fluid = std::array::from_fn(|value| fluid.map(|near| near[value]));
-                let [before, after] = self.heights.run_near(&xs, &zs, &fluid);
-                std::array::from_fn(|i| [before[i], after[i]])
-            },
-        )
+        heights
     }
 
     /// Every node of the grid, row by row from the north-west.

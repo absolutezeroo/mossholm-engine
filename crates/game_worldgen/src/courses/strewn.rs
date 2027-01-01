@@ -7,20 +7,17 @@
 //! The kinds come one after the other, and the squares of a kind row by row: where two pools would be
 //! too near each other the first is there. So a kind changes nothing of those before it.
 
-use std::collections::BTreeMap;
-
 use game_content::worldgen::{CourseHead, CoursePool, FieldGraph};
 use game_voxel::WORLD_HALF_EXTENT;
 
 use super::heads::{COMPASS, Draws, beside, lobes};
+use super::taken::{ALONE, Taken};
 use super::{BATCH, Courses, LEVEL_PARTS, Pool};
 use crate::fields::Program;
 use crate::hash;
 
-/// Side of a cell of [`Taken`], in blocks.
-const CELL: i32 = 128;
 /// Where the land of a pool is read: its middle, half way and its edge.
-pub(super) const PLACES: usize = 1 + 2 * COMPASS.len();
+const PLACES: usize = 1 + 2 * COMPASS.len();
 
 /// A kind of pool, ready to be strewn.
 pub(super) struct Kind {
@@ -87,7 +84,7 @@ pub(super) fn pools(
     courses: &Courses,
     apart: f32,
     sea_level: i32,
-    land: impl Fn(&[(i32, i32); PLACES]) -> [[f32; 2]; PLACES],
+    land: impl Fn(&[(i32, i32)]) -> Vec<[f32; 2]>,
 ) -> Box<[Pool]> {
     let mut taken = Taken::of(courses);
     let mut found = Vec::new();
@@ -100,7 +97,7 @@ pub(super) fn pools(
                 .find_map(|radius| {
                     let around = |blocks: f32| COMPASS.map(|way| beside(middle, way, blocks));
                     let far = radius + apart;
-                    if !taken.is_clear(middle, far) {
+                    if !taken.is_clear(middle, far, ALONE) {
                         return None;
                     }
                     let floods = |&(x, z): &(i32, i32)| courses.floods(x, z);
@@ -116,9 +113,9 @@ pub(super) fn pools(
                     if heights.iter().any(|[was, is]| (was - is).abs() >= 1.0) {
                         return None;
                     }
-                    let heights = heights.map(|[_, is]| is.floor() as i32);
-                    let low = heights.into_iter().fold(i32::MAX, i32::min);
-                    let high = heights.into_iter().fold(i32::MIN, i32::max);
+                    let heights = heights.iter().map(|[_, is]| is.floor() as i32);
+                    let low = heights.clone().fold(i32::MAX, i32::min);
+                    let high = heights.fold(i32::MIN, i32::max);
                     let level = low - 1;
                     (level > sea_level && (high - low) as f32 <= kind.shape.uneven)
                         .then_some((radius, level))
@@ -126,7 +123,7 @@ pub(super) fn pools(
             let Some((radius, level)) = fits else {
                 continue;
             };
-            taken.add(middle, middle, radius);
+            taken.add(middle, middle, radius, ALONE);
             found.push(Pool {
                 node: Pool::ALONE,
                 kind: i,
@@ -141,62 +138,6 @@ pub(super) fn pools(
         }
     }
     found.into()
-}
-
-/// What fluid is where, by squares of [`CELL`] blocks: each body in every square it touches.
-struct Taken {
-    /// From one end to the other, and how far its edge is from that line.
-    bodies: Vec<((i32, i32), (i32, i32), f32)>,
-    cells: BTreeMap<(i32, i32), Vec<u32>>,
-}
-
-/// The squares from `(x0, z0)` to `(x1, z1)`, `far` blocks wider.
-fn cells((x0, z0): (i32, i32), (x1, z1): (i32, i32), far: f32) -> impl Iterator<Item = (i32, i32)> {
-    let far = far.ceil() as i32 + 1;
-    let span =
-        move |a: i32, b: i32| (a.min(b) - far).div_euclid(CELL)..=(a.max(b) + far).div_euclid(CELL);
-    span(z0, z1).flat_map(move |row| span(x0, x1).map(move |column| (column, row)))
-}
-
-impl Taken {
-    fn of(courses: &Courses) -> Self {
-        let mut taken = Self {
-            bodies: Vec::new(),
-            cells: BTreeMap::new(),
-        };
-        for reach in courses.reaches() {
-            let half = 0.5 * reach.from.width.max(reach.to.width);
-            let (from, to) = (&reach.from, &reach.to);
-            taken.add((from.x, from.z), (to.x, to.z), half);
-        }
-        for pool in courses.pools() {
-            taken.add((pool.x, pool.z), (pool.x, pool.z), pool.radius);
-        }
-        taken
-    }
-
-    fn add(&mut self, from: (i32, i32), to: (i32, i32), half: f32) {
-        let body = self.bodies.len() as u32;
-        self.bodies.push((from, to, half));
-        for cell in cells(from, to, half) {
-            self.cells.entry(cell).or_default().push(body);
-        }
-    }
-
-    /// Whether everything is farther than `far` blocks from `middle`, in the world.
-    fn is_clear(&self, middle: (i32, i32), far: f32) -> bool {
-        let border = WORLD_HALF_EXTENT - far.ceil() as i32 - 1;
-        if middle.0.abs() >= border || middle.1.abs() >= border {
-            return false;
-        }
-        // One that is nearer touches a square that `far` around the middle touches too.
-        let near = cells(middle, middle, far).filter_map(|cell| self.cells.get(&cell));
-        !near.flatten().any(|&body| {
-            self.bodies
-                .get(body as usize)
-                .is_some_and(|&(from, to, half)| super::heads::away(middle, from, to) < far + half)
-        })
-    }
 }
 
 #[cfg(test)]

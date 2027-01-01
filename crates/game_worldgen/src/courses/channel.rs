@@ -19,6 +19,9 @@
 //! A pool a course springs from (`heads`), or that stands alone (`strewn`), is made of the same bends, wide
 //! ones, at one level.
 //!
+//! Where a mouth parts (`mouths`) its arms are bends too, at the sea level, dug in the low land it raises
+//! first.
+//!
 //! Where two courses lie over one column the lower one is there; around several, each counts by
 //! how near it is.
 
@@ -28,7 +31,7 @@ use game_content::worldgen::MAX_COURSE_WIDTH;
 use game_voxel::WORLD_HALF_EXTENT;
 
 use super::basins::{Basins, Shore, Tile};
-use super::{Courses, LEVEL_PARTS, Pool, Reach};
+use super::{Arm, Courses, Fan, LEVEL_PARTS, Pool, Reach};
 use crate::spline::Spline;
 
 /// Side of a cell of the index, in blocks: chunk columns do not cross it.
@@ -94,7 +97,12 @@ pub(crate) struct Channels {
     /// The bends each cell's columns may feel, in ascending order.
     lists: Box<[u32]>,
     basins: Basins,
+    /// With the first and the last column each may raise: few, and far apart.
+    fans: Box<[(Fan, Reached)]>,
 }
+
+/// From one block column to another.
+type Reached = ((i32, i32), (i32, i32));
 
 /// The line of a course around a node.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -138,6 +146,7 @@ pub(crate) struct Local<'a> {
     channels: &'a Channels,
     bends: Vec<LocalBend<'a>>,
     basins: Vec<&'a Tile>,
+    fans: Vec<&'a Fan>,
 }
 
 /// A bend with what measures it, in blocks from its own corner: the same numbers whoever asks,
@@ -192,6 +201,19 @@ impl Channels {
             let reach = from.get(&pool.node).copied();
             bends.extend(pool_bends(pool, reach, &depth, run));
         }
+        let fans = courses.fans().iter().map(|fan| (fan.clone(), fan.reach()));
+        let fans: Box<[(Fan, Reached)]> = fans.collect();
+        if !fans.is_empty() {
+            let run = runs.len() as u32;
+            runs.push(Run {
+                along_x: true,
+                forward: true,
+                level: profile.sea_level,
+                steps: (0, 0),
+            });
+            let arms = fans.iter().flat_map(|(fan, _)| &fan.arms);
+            bends.extend(arms.flat_map(|arm| arm_bends(arm, run)));
+        }
         let reach = |bend: &Bend| profile.blend + 0.5 * bend.width[0].max(bend.width[1]);
         // Counted, then placed: each cell's bends come out in ascending order.
         let mut starts = vec![0_u32; (CELLS * CELLS) as usize + 1].into_boxed_slice();
@@ -219,6 +241,7 @@ impl Channels {
             starts,
             lists,
             basins: courses.basins,
+            fans,
         }
     }
 
@@ -254,16 +277,30 @@ impl Channels {
             })
             .collect();
         let basins: Vec<&Tile> = self.basins.around((x0, z0), (x1, z1)).collect();
-        (!bends.is_empty() || !basins.is_empty()).then_some(Local {
+        let fans: Vec<&Fan> = self.fans((x0, z0), (x1, z1)).collect();
+        (!bends.is_empty() || !basins.is_empty() || !fans.is_empty()).then_some(Local {
             channels: self,
             bends,
             basins,
+            fans,
         })
     }
 
     /// Whether [`Self::around`] may give some, at the cost of a look at the index.
     pub(crate) fn may_reach(&self, from: (i32, i32), to: (i32, i32)) -> bool {
-        self.near(from, to).next().is_some() || self.basins.around(from, to).next().is_some()
+        self.near(from, to).next().is_some()
+            || self.basins.around(from, to).next().is_some()
+            || self.fans(from, to).next().is_some()
+    }
+
+    /// The fans that may raise a column from `(x0, z0)` to `(x1, z1)`.
+    fn fans(&self, (x0, z0): (i32, i32), (x1, z1): (i32, i32)) -> impl Iterator<Item = &Fan> {
+        self.fans
+            .iter()
+            .filter(move |(_, (low, high))| {
+                low.0 <= x1 && high.0 >= x0 && low.1 <= z1 && high.1 >= z0
+            })
+            .map(|(fan, _)| fan)
     }
 
     /// The bends listed in the cells of the columns from `(x0, z0)` to `(x1, z1)`: every one that
@@ -444,6 +481,11 @@ impl Local<'_> {
     pub(crate) fn land(&self, x: i32, z: i32, height: f32, shown: f32) -> Carved {
         let profile = &self.channels.profile;
         let (sea_level, bank, blend) = (profile.sea_level, profile.bank, profile.blend);
+        // Its own first: what runs there digs in it.
+        let fans = self.fans.iter().map(|fan| fan.over(x, z));
+        let raised = fans.fold(f32::NEG_INFINITY, f32::max) + sea_level as f32;
+        let is_raised = raised > height;
+        let height = height.max(raised);
         let (mut course, mut nearest) = (None, f32::INFINITY);
         let (mut pull, mut sum, mut weights) = (0.0_f32, 0.0_f32, 0.0_f32);
         for beside in self.beside(x, z) {
@@ -490,7 +532,7 @@ impl Local<'_> {
         };
         Carved {
             height,
-            relief: 1.0 - pull,
+            relief: if is_raised { 0.0 } else { 1.0 - pull },
             level: None,
             edge: nearest,
         }
@@ -580,6 +622,17 @@ fn pool_bends(
         ],
         width: [core, width],
         depth: [deepest, depth],
+        runs: [run; 2],
+    })
+}
+
+/// The two bends of an arm, both on `run`.
+fn arm_bends(arm: &Arm, run: u32) -> [Bend; 2] {
+    let [a, b, c, d, e] = arm.points.map(|(x, z)| (2 * x, 2 * z));
+    [[a, b, c], [c, d, e]].map(|points| Bend {
+        points,
+        width: [arm.width; 2],
+        depth: [arm.depth; 2],
         runs: [run; 2],
     })
 }

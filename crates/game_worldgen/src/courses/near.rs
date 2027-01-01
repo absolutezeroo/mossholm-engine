@@ -88,7 +88,7 @@ pub(crate) fn far_from_all(near: u32, sea_level: i32) -> [f32; VALUES] {
 impl Near {
     /// The fluids of `courses`, felt as far as `near` blocks.
     pub(super) fn new(courses: &Courses, near: u32, sea_level: i32) -> Self {
-        let bodies = bodies(courses);
+        let bodies = bodies(courses, sea_level);
         let mut nearest = vec![(NONE, near as f32); CORNERS * CORNERS];
         // Every corner of the squares a body lies in.
         for (body, i) in bodies.iter().zip(0..) {
@@ -239,7 +239,7 @@ fn read(value: usize, kept: u16) -> f32 {
 }
 
 /// Every fluid of `courses`, the same order for the same world.
-fn bodies(courses: &Courses) -> Vec<Body> {
+fn bodies(courses: &Courses, sea_level: i32) -> Vec<Body> {
     // From the sea up: what is below is known.
     let mut to_the_sea = std::collections::BTreeMap::new();
     let mut bodies = Vec::with_capacity(courses.reaches().len() + courses.pools().len());
@@ -266,6 +266,33 @@ fn bodies(courses: &Courses) -> Vec<Body> {
     let round = |pool: &Pool| Body::round(pool.x, pool.z, pool.radius, pool.level);
     bodies.extend(courses.pools().iter().map(round));
     bodies.extend(courses.lone_pools().iter().map(round));
+    for fan in courses.fans() {
+        for arm in &fan.arms {
+            let lines: Vec<_> = arm.lines().collect();
+            let length = |&(from, to): &((i32, i32), (i32, i32))| {
+                let by = ((to.0 - from.0) as f32, (to.1 - from.1) as f32);
+                (by.0 * by.0 + by.1 * by.1).sqrt()
+            };
+            let mut left: f32 = lines.iter().map(length).sum();
+            for line in &lines {
+                let end = |(x, z): (i32, i32), mouth: f32| End {
+                    x: x as f32,
+                    z: z as f32,
+                    half: 0.5 * arm.width,
+                    level: sea_level as f32,
+                    // Of the course they are all of: what it makes of its banks does not shrink as it parts.
+                    width: fan.width,
+                    mouth,
+                };
+                let below = (left - length(line)).max(0.0);
+                bodies.push(Body {
+                    from: end(line.0, left),
+                    to: end(line.1, below),
+                });
+                left = below;
+            }
+        }
+    }
     bodies
 }
 

@@ -235,6 +235,21 @@ fn lone_pools_are_added_replaced_or_disabled_by_name() {
         ),
         "othermod:x",
     );
+    // The mouths too, in a list of their own.
+    let mouth = |name: &str, arms: u32| {
+        format!(
+            r#"(name: "{name}", width_from: 9, reach: (90, 200), arms: ({arms}, 5), depth: 2, rise: 1)"#
+        )
+    };
+    let one = format!("(courses: Some((mouths: [{}])))", mouth("mymod:fan", 2));
+    let with = merged(&base, &one);
+    let other = format!("(courses: Some((mouths: [{}])))", mouth("mymod:fan", 4));
+    let courses = merged(&with, &other).courses.unwrap();
+    let mut fans = courses.mouths.iter();
+    let fan = fans.find(|mouth| mouth.name == "mymod:fan");
+    assert_eq!(fan.unwrap().arms, (4, 5));
+    let gone = merged(&with, r#"(courses: Some((disable: ["mymod:fan"])))"#);
+    assert_eq!(gone.courses.unwrap().mouths, base.courses.unwrap().mouths);
 }
 
 /// Two packs add to every list and change values; which loads first changes nothing.
@@ -619,8 +634,8 @@ fn a_long_list_is_refused_before_any_merge() {
             "`courses.heads` holds 17 entries, past 16",
         ),
         (
-            format!("(courses: Some((disable: [{}])))", many(r#""other:x""#, 33)),
-            "`courses.disable` holds 33 entries, past 32",
+            format!("(courses: Some((disable: [{}])))", many(r#""other:x""#, 41)),
+            "`courses.disable` holds 41 entries, past 40",
         ),
         (
             format!(

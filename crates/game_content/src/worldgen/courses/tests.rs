@@ -4,9 +4,9 @@ use crate::test_support::shipped_registry;
 use crate::{
     parse_ron,
     worldgen::{
-        CourseFluid, CourseHead, CoursePool, CourseSettings, CourseShore, CourseValue, FieldNode,
-        NoiseSettings, SplinePoint, WorldgenSettings, course_heads, course_pools, load_worldgen,
-        parse_worldgen, validate_worldgen,
+        CourseFluid, CourseHead, CourseMouth, CoursePool, CourseSettings, CourseShore, CourseValue,
+        FieldNode, NoiseSettings, SplinePoint, WorldgenSettings, course_heads, course_mouths,
+        course_pools, load_worldgen, parse_worldgen, validate_worldgen,
     },
 };
 
@@ -26,6 +26,29 @@ const HEAD: CourseHead = CourseHead {
     core: 0.6,
     mask: None,
 };
+
+fn fan(name: &str) -> CourseMouth {
+    CourseMouth {
+        name: name.into(),
+        priority: 0,
+        chance: 1.0,
+        mask: None,
+        width_from: 12.0,
+        reach: (160.0, 380.0),
+        arms: (3, 5),
+        arm_width: 0.5,
+        depth: 2.0,
+        rise: 1.5,
+        spread: 0.2,
+    }
+}
+
+/// `fan` with one thing wrong.
+fn bad_fan(c: &mut CourseSettings, change: fn(&mut CourseMouth)) {
+    let mut mouth = fan("t:fan");
+    change(&mut mouth);
+    c.mouths = vec![mouth];
+}
 
 /// A kind that stands alone.
 fn alone(name: &str) -> CoursePool {
@@ -176,6 +199,36 @@ fn every_mistake_is_refused_at_its_path() {
         ("courses.heads[0].where", |c| {
             c.heads[0].mask = Some("t:gone".into());
         }),
+        ("courses.mouths", |c| {
+            c.mouths = (0..9).map(|i| fan(&format!("t:m{i}"))).collect();
+        }),
+        ("courses.mouths[0].name", |c| {
+            c.heads[0].name = "t:fan".into();
+            c.mouths = vec![fan("t:fan")];
+        }),
+        ("courses.mouths[0].width_from", |c| {
+            bad_fan(c, |m| m.width_from = 0.5);
+        }),
+        ("courses.mouths[0].reach", |c| {
+            bad_fan(c, |m| m.reach = (100.0, f32::NAN));
+        }),
+        ("courses.mouths[0].arms", |c| {
+            bad_fan(c, |m| m.arms = (1, 3))
+        }),
+        ("courses.mouths[0].arms", |c| {
+            bad_fan(c, |m| m.arms = (3, 8))
+        }),
+        ("courses.mouths[0].arm_width", |c| {
+            bad_fan(c, |m| m.arm_width = 1.5);
+        }),
+        ("courses.mouths[0].depth", |c| bad_fan(c, |m| m.depth = 0.0)),
+        ("courses.mouths[0].rise", |c| bad_fan(c, |m| m.rise = 5.0)),
+        ("courses.mouths[0].spread", |c| {
+            bad_fan(c, |m| m.spread = 0.5);
+        }),
+        ("courses.mouths[0].where", |c| {
+            bad_fan(c, |m| m.mask = Some("t:gone".into()));
+        }),
         ("courses.pools", |c| {
             c.pools = (0..17).map(|i| alone(&format!("t:p{i}"))).collect();
         }),
@@ -219,6 +272,7 @@ fn every_shape_and_fluid_a_pack_may_want_holds() {
             c.heads[0].mask = Some(c.order.clone());
             c.pools = vec![alone("t:a"), alone("t:b")];
             c.pools[1].mask = Some(c.level.clone());
+            c.mouths = vec![fan("t:fan")];
         },
         |c| c.fluid = CourseFluid::Dry,
         |c| c.fluid = block("mossholm_survival:lava"),
@@ -332,6 +386,8 @@ fn lone_pools_are_laid_by_priority_then_by_name() {
         .map(|pool| pool.name.as_str())
         .collect();
     assert_eq!(order, ["t:b", "t:a", "t:c"]);
+    let mouths = [fan("t:z"), fan("t:y")];
+    assert_eq!(course_mouths(&mouths)[0].name, "t:y");
 }
 
 /// What asks where there is fluid cannot say where there is.

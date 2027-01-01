@@ -441,6 +441,7 @@ Lengths are in blocks, areas in square kilometres (a million block columns).
 | `shore` | [CourseShore](#courseshore) | allowed | The shores of the hollows that fill up. |
 | `heads` | list of [CourseHead](#coursehead) | allowed | What courses spring from: each beginning takes the first of these kinds of pools (`course_heads`) whose chance falls to it and that has room there. None, and a course begins by itself. |
 | `pools` | list of [CoursePool](#coursepool) | allowed | Pools that no course springs from, strewn over the land once the courses are found: each where there is room, away from all other fluid. |
+| `mouths` | list of [CourseMouth](#coursemouth) | allowed | What a wide course becomes where it comes to the sea: each mouth takes the first of these kinds (`course_mouths`) that it is wide enough for, whose chance falls to it and that has room there. None, and it ends as wide as it came. |
 
 ## CourseFluid
 
@@ -516,6 +517,24 @@ the land lets it. It stands one block under the lowest of the land it covers.
 | `lobe_radius` | `(…)` of number, number | allowed | As those of a head. |
 | `lobe_depth` | number | `0.7` | As that of a head. |
 | `core` | number | `0.6` | As that of a head. |
+
+## CourseMouth
+
+A kind of mouth: the course parts in several arms, each on a tongue of low land it lays in the sea.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `name` | text | refused | `namespace:name`, unique among the mouths, the pools and the heads: what another pack replaces or removes it by, and what its arms are drawn from: renamed, they run elsewhere. |
+| `priority` | whole number | allowed | -1000 to 1000: the kinds of a higher priority are tried first, then the first by name. |
+| `chance` | number | `1.0` | How many of the mouths left by the kinds before it may be one, 0 to 1. |
+| `where` | text | allowed | A field without `course`: a mouth may be so where it is above 0. Left out, anywhere. |
+| `width_from` | number | refused | The least width of a course that parts so, 1 to 64 blocks. |
+| `reach` | `(…)` of number, number | refused | How long the arms are, the shortest and the longest, 64 to 512 blocks. The shortest is tried where longer ones have no room. |
+| `arms` | `(…)` of whole number, 0 or more, whole number, 0 or more | refused | How many arms, the fewest and the most, 2 to 7. An arm that does not reach the open sea is left out; with fewer than the fewest the mouth stays whole. |
+| `arm_width` | number | `0.5` | How wide an arm is, 0.2 to 1 of its course; 3 blocks at least. |
+| `depth` | number | refused | In the middle of an arm, 1 to 16 blocks. |
+| `rise` | number | refused | How high the land along the arms stands over the sea, 0 to 4 blocks. |
+| `spread` | number | `0.2` | How far that land goes on each side of an arm, 0.05 to 0.4 of the arm's length. Narrow, and the sea comes in between the arms. |
 
 ## ShapeChange
 

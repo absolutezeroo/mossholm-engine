@@ -30,7 +30,7 @@ fn measured(bodies: &[Body], x: i32, z: i32) -> f32 {
 fn the_nearest_is_the_nearest() {
     let found = found();
     let near = Near::new(&found, NEAR, 0);
-    let bodies = bodies(&found);
+    let bodies = bodies(&found, 0);
     let mut close = 0;
     for i in 0..300 {
         let (column, row) = (i * 37 % 800 - 400, i * 53 % 800 - 400);

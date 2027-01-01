@@ -40,6 +40,7 @@ pub(super) fn with(change: impl FnOnce(&mut CourseSettings)) -> WorldgenSettings
         shore: CourseShore::default(),
         heads: Vec::new(),
         pools: Vec::new(),
+        mouths: Vec::new(),
     };
     change(&mut courses);
     WorldgenSettings {
