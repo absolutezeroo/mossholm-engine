@@ -30,8 +30,9 @@ pub use caves::{
     MIN_CAVE_WAVELENGTH, PoolSurfaces, cave_floor, column_reach,
 };
 pub use courses::{
-    COURSE_SHORE_FROM, CourseFluid, CourseHead, CourseSettings, CourseShore, MAX_COURSE_DEPTH,
-    MAX_COURSE_HEADS, MAX_COURSE_WIDTH, MAX_HEAD_LOBES, MAX_HEAD_RADIUS, course_heads,
+    COURSE_SHORE_FROM, CourseFluid, CourseHead, CourseSettings, CourseShore, DEFAULT_NEAR,
+    MAX_COURSE_DEPTH, MAX_COURSE_HEADS, MAX_COURSE_WIDTH, MAX_HEAD_LOBES, MAX_HEAD_RADIUS,
+    course_heads,
 };
 pub use features::{
     Bump, ClimateFit, FeatureCover, FeatureKind, FeaturePlacement, FeatureScatter, FeatureSettings,
@@ -40,10 +41,10 @@ pub use features::{
     ScatterStack, Span, cover_offsets, decoded_library, stem_states,
 };
 pub use fields::{
-    ClimateFields, FIELD_COORDINATE_LIMIT, FieldGraph, FieldNode, Fractal, GraphNode,
-    MAX_FIELD_DEPTH, MAX_FIELD_NODES, MAX_FIELD_OCTAVES, MAX_FIELD_VALUE, NoiseBasis,
-    OverhangSettings, ShapeChange, ShapeName, ShapeOperation, ShapeRanges, ShapeSettings,
-    ShapeSlot, Slots, Warp,
+    ClimateFields, CourseValue, FIELD_COORDINATE_LIMIT, FieldGraph, FieldNode, Fractal, GraphNode,
+    KnownCourses, MAX_FIELD_DEPTH, MAX_FIELD_NODES, MAX_FIELD_OCTAVES, MAX_FIELD_VALUE, MOUTH_FAR,
+    NoiseBasis, OverhangSettings, ShapeChange, ShapeName, ShapeOperation, ShapeRanges,
+    ShapeSettings, ShapeSlot, Slots, Warp,
 };
 pub use fragments::{
     CaveChanges, CourseChanges, FragmentSource, LandPart, WorldgenFragment, fragment_file,
@@ -185,7 +186,17 @@ impl WorldgenSettings {
     /// The fields resolved and checked, or every rule they break ([`validate_worldgen`] lists
     /// them too).
     pub fn field_graph(&self) -> Result<FieldGraph, Vec<ContentError>> {
-        FieldGraph::new(&self.fields, &self.climate, &self.shape, &self.biomes)
+        let fluid = KnownCourses {
+            courses: self.courses.as_ref(),
+            sea_level: self.sea_level,
+        };
+        FieldGraph::new(
+            &self.fields,
+            &self.climate,
+            &self.shape,
+            &self.biomes,
+            fluid,
+        )
     }
 
     /// This land, each of its biomes being also in the groups that the one of its name is in in `today`. For what

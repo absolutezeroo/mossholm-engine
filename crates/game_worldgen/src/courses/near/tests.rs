@@ -1,0 +1,95 @@
+//! The grid against the fluids measured one by one.
+
+use super::*;
+use crate::courses::tests::{courses, with};
+
+const NEAR: u32 = 512;
+
+/// The frozen land's courses, on the grid a world has.
+fn found() -> Courses {
+    courses(
+        42,
+        &with(|courses| {
+            courses.grid = 64;
+            courses.catchment = 1.0;
+        }),
+    )
+}
+
+/// The edge of the nearest of `bodies`, every one measured.
+fn measured(bodies: &[Body], x: i32, z: i32) -> f32 {
+    bodies
+        .iter()
+        .map(|body| body.beside(x as f32, z as f32).0)
+        .fold(NEAR as f32, f32::min)
+}
+
+/// At a corner the distance is the nearest's, a few blocks more at most where two fluids are as far;
+/// between corners it is right within half a square.
+#[test]
+fn the_nearest_is_the_nearest() {
+    let found = found();
+    let near = Near::new(&found, NEAR, 0);
+    let bodies = bodies(&found);
+    let mut close = 0;
+    for i in 0..300 {
+        let (column, row) = (i * 37 % 800 - 400, i * 53 % 800 - 400);
+        let (x, z) = (column * SQUARE, row * SQUARE);
+        let (kept, exact) = (near.at(x, z)[0], measured(&bodies, x, z));
+        assert!(
+            (-0.2..=4.0).contains(&(kept - exact)),
+            "({x}, {z}): {kept}, not {exact}"
+        );
+        let (x, z) = (x + i % SQUARE, z + i * 7 % SQUARE);
+        let (kept, exact) = (near.at(x, z)[0], measured(&bodies, x, z));
+        assert!(
+            (kept - exact).abs() <= 50.0,
+            "({x}, {z}): {kept}, not {exact}"
+        );
+        close += usize::from(exact < 200.0);
+    }
+    assert!(close > 20, "{close}: most places are far from all fluid");
+}
+
+/// From one course to the next the distance goes up and comes down: no step, where all the rest jumps.
+#[test]
+fn distance_has_no_step() {
+    let near = Near::new(&found(), NEAR, 0);
+    let mut jumped = false;
+    for line in 0..100 {
+        let z = line * 311 - 15_000;
+        let mut before = near.at(-15_000, z);
+        for x in -14_999..-5_000 {
+            let now = near.at(x, z);
+            assert!((now[0] - before[0]).abs() <= 1.1, "({x}, {z})");
+            jumped |= (now[3] - before[3]).abs() > 20.0;
+            before = now;
+        }
+    }
+    assert!(jumped, "no watershed was crossed: nothing is proved");
+}
+
+/// Over a course: its own level, its width, and less and less to the sea on the way down.
+#[test]
+fn a_course_says_what_it_is_like() {
+    let found = found();
+    let near = Near::new(&found, NEAR, 0);
+    let wide = found.reaches().iter().filter(|r| r.from.width > 6.0);
+    let mut seen = 0;
+    for reach in wide.take(200) {
+        let [distance, level, width, _] = near.at(reach.from.x, reach.from.z);
+        let own = reach.from.level as f32 / LEVEL_PARTS as f32;
+        assert!(distance <= 50.0, "{reach:?}: {distance}");
+        // Another may be as near to one of the corners around.
+        seen += usize::from((level - own).abs() < 6.0 && (width - reach.from.width).abs() < 4.0);
+    }
+    assert!(seen > 100, "{seen}");
+}
+
+#[test]
+fn far_from_all_fluid_there_is_none() {
+    let near = Near::new(&Courses::of(Vec::new()), 200, 7);
+    for place in [(0, 0), (-32_768, 32_767), (i32::MIN, i32::MAX)] {
+        assert_eq!(near.at(place.0, place.1), far_from_all(200, 7));
+    }
+}

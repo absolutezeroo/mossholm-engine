@@ -4,8 +4,9 @@ use crate::test_support::shipped_registry;
 use crate::{
     parse_ron,
     worldgen::{
-        CourseFluid, CourseHead, CourseSettings, CourseShore, NoiseSettings, SplinePoint,
-        WorldgenSettings, course_heads, load_worldgen, parse_worldgen, validate_worldgen,
+        CourseFluid, CourseHead, CourseSettings, CourseShore, CourseValue, FieldNode,
+        NoiseSettings, SplinePoint, WorldgenSettings, course_heads, load_worldgen, parse_worldgen,
+        validate_worldgen,
     },
 };
 
@@ -48,6 +49,28 @@ fn the_shipped_courses_hold() {
     assert_eq!(with(|_| {}), [""; 0]);
 }
 
+/// A field that asks where the fluid is cannot say where it goes, nor how much there is.
+#[test]
+fn the_fluid_does_not_decide_of_itself() {
+    let registry = shipped_registry();
+    for path in ["order", "supply"] {
+        let mut settings: WorldgenSettings = load_worldgen(SHIPPED_WORLDGEN, &registry).unwrap();
+        let wet = FieldNode::Course(CourseValue::Distance);
+        settings.fields.insert("t:wet".into(), wet);
+        let courses = settings.courses.as_mut().unwrap();
+        match path {
+            "order" => courses.order = "t:wet".into(),
+            _ => courses.supply = Some("t:wet".into()),
+        }
+        let found = validate_worldgen(&settings, &registry);
+        let found: Vec<String> = found.iter().map(ToString::to_string).collect();
+        assert!(
+            found.len() == 1 && found[0].contains(&format!("courses.{path}")),
+            "{found:#?}"
+        );
+    }
+}
+
 #[test]
 fn every_mistake_is_refused_at_its_path() {
     type Change = fn(&mut CourseSettings);
@@ -64,6 +87,8 @@ fn every_mistake_is_refused_at_its_path() {
         ("courses.max_cut", |c| c.max_cut = 65.0),
         ("courses.catchment", |c| c.catchment = 0.0),
         ("courses.min_length", |c| c.min_length = 70_000),
+        ("courses.near", |c| c.near = 63),
+        ("courses.near", |c| c.near = 2048),
         ("courses.width", |c| c.width.clear()),
         ("courses.width", |c| c.width[1].x = c.width[0].x),
         ("courses.depth", |c| c.depth.clear()),

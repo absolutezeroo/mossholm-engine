@@ -240,7 +240,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, the faces of a block, fixed-point sub-block positions and boxes.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::face`
-  - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::fluids`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `light::hood`, `light::sky` and 312 more
+  - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::fluids`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `light::hood`, `light::sky` and 313 more
 - **`spatial::face`** `crates/game_voxel/src/spatial/face.rs`: The six faces of a block.
   - uses: `spatial::coords`
   - used by: `appearance`, `appearance::axes`, `appearance::model`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes`, `mesher::cost` and 102 more
@@ -1191,7 +1191,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `worldgen::caves`, `worldgen::fragments::land`, `game_worldgen::caves::pools`
 - **`worldgen::courses`** `crates/game_content/src/worldgen/courses.rs`: Watercourse settings (`docs/specs/worldgen.md` step R1, ADR 0016 amended): what the one pass over the whole world reads to decide where fluid runs down to the sea, how high it stands and how wide it gets (`game_worldgen::Courses`), then how each course shapes the land it crosses and what it springs from.
   - uses: `game_voxel::fluid`, `game_voxel::names`, `game_voxel::registry`, `(crate root)`, `worldgen`, `worldgen::fields`, `worldgen::fields::graph`, `worldgen::validate`
-  - used by: `worldgen::fragments::land`, `worldgen::validate`, `game_worldgen::courses`, `game_worldgen::courses::basins`, `game_worldgen::courses::channel`, `game_worldgen::courses::heads`
+  - used by: `worldgen::fields::graph`, `worldgen::fields::graph::builder`, `worldgen::fragments::land`, `worldgen::validate`, `game_worldgen::courses`, `game_worldgen::courses::basins`, `game_worldgen::courses::channel`, `game_worldgen::courses::heads`, `game_worldgen::courses::near`
 - **`worldgen::features`** `crates/game_content/src/worldgen/features.rs`: The `features` section of `worldgen.ron` (ADR 0015 amendments of 2026-12-20 and, for programs, of 2026-12-21): feature kinds drawn from pre-grown programs, and where each biome places them.
   - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::shape`, `worldgen`, `worldgen::programs`
   - used by: `worldgen::features::scatter`, `worldgen::features::validate`, `worldgen::fragments`, `worldgen::validate`, `worldgen::veins`, `game_worldgen::features`, `game_worldgen::features::anchors`, `game_worldgen::features::scatter`, `game_worldgen::features::shapes`, `game_server::world::spawn`
@@ -1203,12 +1203,12 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `worldgen::validate`
 - **`worldgen::fields`** `crates/game_content/src/worldgen/fields.rs`: Fields: the land as data (ADR 0015 amendment of 2026-12-23, `docs/specs/worldgen.md` step M1).
   - uses: `game_voxel::spatial::coords`, `worldgen`
-  - used by: `worldgen::courses`, `worldgen::fields::graph`, `worldgen::fields::graph::builder`, `worldgen::fields::shape`, `worldgen::fragments`, `worldgen::surface`, `worldgen::validate`, `game_worldgen::fields`, `game_worldgen::noise`
+  - used by: `worldgen::courses`, `worldgen::fields::graph`, `worldgen::fields::graph::builder`, `worldgen::fields::shape`, `worldgen::fragments`, `worldgen::surface`, `worldgen::validate`, `game_worldgen::courses::near`, `game_worldgen::fields`, `game_worldgen::noise`
 - **`worldgen::fields::graph`** `crates/game_content/src/worldgen/fields/graph.rs`: The fields checked and resolved: nodes in reading order, what the generator's slots read, and the bounds and the octaves known without evaluating anything.
-  - uses: `game_voxel::names`, `(crate root)`, `worldgen`, `worldgen::fields`, `worldgen::fields::shape`
-  - used by: `worldgen::courses`, `worldgen::fields::graph::builder`, `worldgen::surface`, `game_worldgen::column`, `game_worldgen::courses`, `game_worldgen::fields`, `game_worldgen::surface`
+  - uses: `game_voxel::names`, `(crate root)`, `worldgen`, `worldgen::courses`, `worldgen::fields`, `worldgen::fields::shape`
+  - used by: `worldgen::courses`, `worldgen::fields::graph::builder`, `worldgen::surface`, `game_worldgen::column`, `game_worldgen::courses`, `game_worldgen::courses::near`, `game_worldgen::fields`, `game_worldgen::surface`
 - **`worldgen::fields::graph::builder`** `crates/game_content/src/worldgen/fields/graph/builder.rs`: From named fields to the nodes of a `FieldGraph`: names followed, limits checked, equal nodes merged, each node's bounds computed.
-  - uses: `(crate root)`, `worldgen`, `worldgen::fields`, `worldgen::fields::graph`, `worldgen::fields::shape`, `worldgen::validate`
+  - uses: `(crate root)`, `worldgen`, `worldgen::courses`, `worldgen::fields`, `worldgen::fields::graph`, `worldgen::fields::shape`, `worldgen::validate`
 - **`worldgen::fields::shape`** `crates/game_content/src/worldgen/fields/shape.rs`: The terrain's shape as a pack writes it: its slots, the ranges that bound them, and the changes the other packs make to them.
   - uses: `worldgen`, `worldgen::fields`
   - used by: `worldgen::fields::graph`, `worldgen::fields::graph::builder`, `worldgen::fragments`
@@ -1653,8 +1653,8 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - uses: `game_voxel::spatial::coords`, `game_content::worldgen`, `game_content::worldgen::fields::graph`, `biome`, `climate`, `courses`, `courses::channel`, `courses::settle`, `density`, `fields`, `sea`, `surface`
   - used by: `(crate root)`, `build`, `caves`, `caves::biomes`, `caves::entrances`, `caves::field`, `caves::pools`, `chunk`, `far`, `features`, `features::anchors`, `features::crowns` and 6 more
 - **`courses`** `crates/game_worldgen/src/courses.rs`: Watercourses and hollows (`docs/specs/worldgen.md` steps R1 and R3, ADR 0016 amended): one pass over the whole world, on a grid of nodes, that finds where fluid runs down to the sea (`Courses`), and what block columns make of it (`CourseLand`: `channel`, then `settle`).
-  - uses: `game_voxel::spatial::coords`, `game_content::worldgen`, `game_content::worldgen::courses`, `game_content::worldgen::fields::graph`, `courses::basins`, `courses::channel`, `courses::flood`, `courses::heads`, `fields`, `hash`, `noise`, `spline`
-  - used by: `column`, `courses::basins`, `courses::channel`, `courses::heads`, `sea`
+  - uses: `game_voxel::spatial::coords`, `game_content::worldgen`, `game_content::worldgen::courses`, `game_content::worldgen::fields::graph`, `courses::basins`, `courses::channel`, `courses::flood`, `courses::heads`, `courses::near`, `fields`, `hash`, `noise`, `spline`
+  - used by: `column`, `courses::basins`, `courses::channel`, `courses::heads`, `courses::near`, `field_sampler`, `sea`
 - **`courses::basins`** `crates/game_worldgen/src/courses/basins.rs`: Fluid over the hollows that the pass leaves to fill (`docs/specs/worldgen.md` step R4): a still body whose shore is where the land comes up to its level.
   - uses: `game_content::worldgen::courses`, `courses`
   - used by: `courses`, `courses::channel`, `courses::heads`
@@ -1665,7 +1665,10 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - used by: `courses`
 - **`courses::heads`** `crates/game_worldgen/src/courses/heads.rs`: What courses spring from (`docs/specs/worldgen.md` step R4): a pool dug right upstream of where a course begins, so that none starts from nowhere.
   - uses: `game_voxel::spatial::coords`, `game_content::worldgen::courses`, `courses`, `courses::basins`, `hash`
-  - used by: `courses`, `courses::channel`
+  - used by: `courses`, `courses::channel`, `courses::near`
+- **`courses::near`** `crates/game_worldgen/src/courses/near.rs`: What fluid is near any place, for the fields that ask (`game_content::worldgen::CourseValue`, `docs/specs/geography.md` mechanism 5): how far its edge is, how high it stands, how wide the course is and how far its mouth.
+  - uses: `game_voxel::spatial::coords`, `game_content::worldgen::courses`, `game_content::worldgen::fields`, `game_content::worldgen::fields::graph`, `courses`, `courses::heads`
+  - used by: `courses`
 - **`courses::settle`** `crates/game_worldgen/src/courses/settle.rs`: Fluid that goes down and yet never flows (`docs/specs/worldgen.md` step R3): from the level each block column of a course stands at, what to write so that the server's flow finds nothing left to do (INV-33).
   - uses: `game_voxel::fluid`
   - used by: `build`, `column`, `sea`
@@ -1693,9 +1696,11 @@ Procedural world generation: a pure function of (seed, settings, block registry,
 - **`features::view`** `crates/game_worldgen/src/features/view.rs`: The features reaching one chunk column (level two of `super`): drawn from the anchors around it, what is strewn between them, the tops they give its block columns, and their merge into a chunk's blocks.
   - uses: `game_voxel::block_id`, `game_voxel::spatial::coords`, `column`, `features`, `features::anchors`, `features::scatter`, `features::shapes`
   - used by: `(crate root)`, `chunk`, `far`
+- **`field_sampler`** `crates/game_worldgen/src/field_sampler.rs`: One named field of a pack at any place of a world, without a generator: what the tools draw and what the tests judge.
+  - uses: `game_content`, `game_content::worldgen`, `courses`, `fields`
 - **`fields`** `crates/game_worldgen/src/fields.rs`: Evaluates a pack's fields (`game_content::worldgen::FieldGraph`): a flat list of operations, each writing its own register, run over a batch of block columns at a time so that choosing the operation costs once per batch.
-  - uses: `game_content`, `game_content::worldgen`, `game_content::worldgen::fields`, `game_content::worldgen::fields::graph`, `noise`, `spline`
-  - used by: `column`, `courses`, `surface`
+  - uses: `game_content::worldgen::fields`, `game_content::worldgen::fields::graph`, `noise`, `spline`
+  - used by: `column`, `courses`, `field_sampler`, `surface`
 - **`ground`** `crates/game_worldgen/src/ground.rs`: What lies under a column's top block: one filler, as deep as the settings' `surface_depth`, or layers, each with its own block and thickness.
   - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_content::worldgen`, `game_content::worldgen::surface`, `(crate root)`
   - used by: `(crate root)`, `biome`, `build`

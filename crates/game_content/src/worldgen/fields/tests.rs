@@ -5,15 +5,25 @@ use super::*;
 use crate::ContentError;
 use crate::worldgen::NoiseSettings;
 
-/// A graph whose height is `height`, the named `fields` beside it.
+/// A graph whose height is `height`, the named `fields` beside it, in a dry world.
 fn graph(fields: &str, height: &str) -> Result<FieldGraph, Vec<ContentError>> {
+    graph_by(fields, height, "const(0)", KnownCourses::default())
+}
+
+/// [`graph`] with the temperature `temperature`, by the fluid `fluid`.
+fn graph_by(
+    fields: &str,
+    height: &str,
+    temperature: &str,
+    fluid: KnownCourses<'_>,
+) -> Result<FieldGraph, Vec<ContentError>> {
     let fields: BTreeMap<String, FieldNode> = crate::parse_ron(fields).unwrap();
     let axis = || FieldNode::Const(0.0);
     let slot = |value: FieldNode, range| ShapeSlot { value, range };
     FieldGraph::new(
         &fields,
         &ClimateFields {
-            temperature: axis(),
+            temperature: crate::parse_ron(temperature).unwrap(),
             humidity: axis(),
             erosion: axis(),
         },
@@ -32,6 +42,7 @@ fn graph(fields: &str, height: &str) -> Result<FieldGraph, Vec<ContentError>> {
             },
         },
         &[],
+        fluid,
     )
 }
 
@@ -226,4 +237,82 @@ fn unknown_nodes_and_options_do_not_parse() {
     ] {
         assert!(crate::parse_ron::<FieldNode>(written).is_err(), "{written}");
     }
+}
+
+/// Courses that run at the field `t:level`, felt as far as 256 blocks.
+fn courses() -> crate::worldgen::CourseSettings {
+    crate::parse_ron(
+        r#"(
+            salt: "t:courses", order: "t:level", level: "t:level", near: 256, outlet_area: 1,
+            wander: 0, max_cut: 12, catchment: 1, min_length: 0,
+            width: [(x: 1, y: 4)], depth: [(x: 1, y: 2)],
+        )"#,
+    )
+    .unwrap()
+}
+
+#[test]
+fn what_the_fluid_is_like_has_bounds() {
+    let level = r#""t:level": spline(of: x, points: [(x: 0, y: 5), (x: 9, y: 80)])"#;
+    let of = |value: &str, fluid: KnownCourses<'_>| {
+        let fields = format!(r#"{{{level}, "t:a": course({value})}}"#);
+        let graph = graph_by(&fields, "const(0)", "const(0)", fluid).unwrap();
+        graph.bounds(graph.field("t:a").unwrap()).unwrap()
+    };
+    let courses = courses();
+    let fluid = KnownCourses {
+        courses: Some(&courses),
+        sea_level: 0,
+    };
+    assert_eq!(of("distance", fluid), (0.0, 256.0));
+    // Cut 12 under the level at most, and never under the sea.
+    assert_eq!(of("level", fluid), (-7.0, 80.0));
+    assert_eq!(of("width", fluid), (0.0, 64.0));
+    assert_eq!(of("mouth", fluid), (0.0, 65_535.0));
+    // Without courses, what there is far from all of them: a pack may take them away.
+    let dry = KnownCourses {
+        courses: None,
+        sea_level: 9,
+    };
+    assert_eq!(of("distance", dry), (0.0, 512.0));
+    assert_eq!(of("level", dry), (9.0, 9.0));
+}
+
+#[test]
+fn a_rank_is_the_highest_it_reads() {
+    let fields = r#"{
+        "t:plain": noise(period: 64, octaves: 1),
+        "t:wet": course(distance),
+        "t:named": sum([field("t:wet"), const(1)]),
+        "t:warped": noise(period: 64, octaves: 1, warp: Some((x: field("t:named"), z: const(0)))),
+        "t:mixed": mix(from: const(0), to: const(1), by: field("t:warped")),
+    }"#;
+    let graph = graph(fields, "const(0)").unwrap();
+    let rank = |name: &str| graph.rank(graph.field(name).unwrap());
+    assert_eq!(rank("t:plain"), 0);
+    for name in ["t:wet", "t:named", "t:warped", "t:mixed"] {
+        assert_eq!(rank(name), 2, "{name}");
+    }
+    assert!(graph.reads_fluid());
+}
+
+/// The fluid runs once over the land: nothing it depends on may ask where it went.
+#[test]
+fn the_fluid_is_refused_behind_itself() {
+    let fields = r#"{"t:wet": course(distance), "t:level": const(3)}"#;
+    let of = |fields: &str, height: &str, temperature: &str| {
+        let courses = courses();
+        let fluid = KnownCourses {
+            courses: Some(&courses),
+            sea_level: 0,
+        };
+        let errors = graph_by(fields, height, temperature, fluid).unwrap_err();
+        let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        errors.join("; ")
+    };
+    let wet = r#"field("t:wet")"#;
+    assert!(of(fields, wet, "const(0)").contains("shape.height.value"));
+    assert!(of(fields, "const(0)", wet).contains("behind the climate"));
+    let itself = r#"{"t:level": course(level)}"#;
+    assert!(of(itself, "const(0)", "const(0)").contains("t:level"));
 }

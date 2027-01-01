@@ -48,12 +48,13 @@ impl SurfaceRules {
         Self(rules)
     }
 
-    /// The first rule that covers the column `(x, z)`, whose top block is at `height` and which is
+    /// The first rule that covers a column whose top block is at `height` and which is
     /// `edge` blocks from a course's edge (infinite without one near): its index in the order they
-    /// are asked. `rise` is the land's slope there, asked at most once.
+    /// are asked. `value` gives what a rule's field is worth there, `rise` the land's slope, asked at
+    /// most once.
     pub(crate) fn pick(
         &self,
-        (x, z): (i32, i32),
+        value: impl Fn(&Program<1>) -> f32,
         height: i32,
         edge: f32,
         biome: Biome,
@@ -70,8 +71,7 @@ impl SurfaceRules {
                 && rule.height.is_none_or(|(low, high)| match &rule.offset {
                     None => (low..=high).contains(&height),
                     Some(offset) => {
-                        let [offset] = offset.at(x, z);
-                        (low as f32..=high as f32).contains(&(height as f32 + offset))
+                        (low as f32..=high as f32).contains(&(height as f32 + value(offset)))
                     }
                 })
                 && rule
@@ -83,10 +83,7 @@ impl SurfaceRules {
                     }
                     known.is_some_and(|rise| (low..=high).contains(&rise))
                 })
-                && rule.mask.as_ref().is_none_or(|mask| {
-                    let [mask] = mask.at(x, z);
-                    mask > 0.0
-                })
+                && rule.mask.as_ref().is_none_or(|mask| value(mask) > 0.0)
         })?;
         // At most `game_content::worldgen::MAX_SURFACE_RULES` (64).
         u8::try_from(found).ok()

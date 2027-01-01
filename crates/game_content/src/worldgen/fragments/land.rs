@@ -167,6 +167,7 @@ course_changes! {
     ramp: u32,
     fall_from: u32,
     shown_from: f32,
+    near: u32,
     shore: CourseShore,
 }
 
@@ -209,6 +210,7 @@ fn blank_courses() -> CourseSettings {
         ramp: courses::default_ramp(),
         fall_from: courses::default_fall_from(),
         shown_from: courses::default_shown_from(),
+        near: courses::default_near(),
         shore: CourseShore::default(),
         heads: Vec::new(),
     }
