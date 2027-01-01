@@ -43,6 +43,7 @@ A pack is a folder with a `pack.ron`, beside the others in `content/`. The two p
 | `docs/adr/` | the decisions, with the options refused |
 | `docs/PITFALLS.md` | the defects found so far, and the rule that prevents each |
 | `docs/GLOSSARY.md` | the vocabulary |
+| `docs/COMMANDS.md` | every command, its options, and where its results go |
 | `AGENTS.md`, `crates/*/AGENTS.md` | the commands and the rules to work here, for people and for coding agents |
 | `docs/agents/KIT.md` | how the coding agents are set up |
 

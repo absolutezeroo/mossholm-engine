@@ -439,7 +439,8 @@ height); then evaluate the candidates of a chunk column in one batch, as its col
 **First measure of the gate (2027-01-01, `5aac401c1`): over.** `worldgen-surface-cold` 4.09 ms, `far-tile-estimated` 1.95,
 `far-tile-exact` 13.19. The last before it, 2.66, 0.96 and 10.52, is of 2026-12-25 and of an older far view, without its trees.
 Neither step above was taken, the first would have moved the land: what only multiplies a 0 is not computed any more, and a
-feature's candidate asks its chance before its biome. To measure again.
+feature's candidate asks its chance before its biome. Measured again on `f31fec5a1`: 2.51, 1.35 and 8.90 ms. The estimated tile keeps a
+debt of 1.6 ms, accepted by the owner the same day (`perf/budgets.json`).
 
 ### Task 6: a relief and a ground for the regions there are
 
