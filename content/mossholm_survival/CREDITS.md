@@ -29,7 +29,6 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `barrel_top.png`
 - `bedrock.png`
 - `birch_leaves.png`
-- `blue_ice.png`
 - `brain_coral.png`
 - `brain_coral_block.png`
 - `brain_coral_fan.png`
@@ -37,7 +36,6 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `bubble_coral_block.png`
 - `bubble_coral_fan.png`
 - `cherry_leaves.png`
-- `clay.png`
 - `coal_block.png`
 - `cobblestone.png`
 - `comparator.png`
@@ -62,7 +60,6 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `horn_coral.png`
 - `horn_coral_block.png`
 - `horn_coral_fan.png`
-- `ice.png`
 - `iron_block.png`
 - `jungle_leaves.png`
 - `lever.png`
@@ -76,7 +73,6 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `observer_side.png`
 - `observer_top.png`
 - `obsidian.png`
-- `packed_ice.png`
 - `redstone_block.png`
 - `redstone_dust_dot.png`
 - `redstone_dust_line0.png`
@@ -88,7 +84,6 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `repeater.png`
 - `repeater_on.png`
 - `smooth_stone.png`
-- `snow.png`
 - `spruce_leaves.png`
 - `tube_coral.png`
 - `tube_coral_block.png`
@@ -129,7 +124,6 @@ Modified (animation strips, converted to RGBA; their `.mossmeta` files are ours)
 
 Modified (converted from a palette to RGBA, the same colours and alpha):
 
-- `mud.png` (Faithful `mud.png`)
 - `cobweb.png` (Faithful `cobweb.png`)
 - `red_sandstone_top.png`, `red_sandstone_bottom.png`, `sandstone_top.png`,
   `sandstone_bottom.png` (Faithful's of the same names)
@@ -268,6 +262,9 @@ And by `tools/pixel_art/art/rocks.py`, each rock with the four ores in it:
 
 And by `tools/pixel_art/art/soils.py`:
 - `dirt.png`, `coarse_dirt.png`, `podzol_top.png`, `podzol_side.png`, `grass_block_top.png`, `grass_block_side_overlay.png`, `sand.png`, `gravel.png`
+
+And by `tools/pixel_art/art/cold.py`:
+- `snow.png`, `clay.png`, `mud.png`, `ice.png`, `packed_ice.png`, `blue_ice.png`
 
 ## Creatures
 

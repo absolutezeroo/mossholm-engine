@@ -542,6 +542,10 @@ another in the inventory, raw from cooked? Dried kelp, food or cloth? Cooked por
 (`target/pixel_art/supplies_before_after.png`); no item is Faithful's any more. In the game: milk from an empty bucket, leaping from poison, seeds from raw gold, each at a glance?
 To go back: revert "Draw buckets, potions and the last items".
 
+**Snow, clay, mud and the three ices are ours** (`tools/pixel_art/art/cold.py`), chosen by the owner in Python (`target/pixel_art/cold_before_after.png`). In the game: a snowy plain at noon,
+calm, or rows? A bank of clay, a wall of it: do its level strokes make stripes? Ice over water: does one see through it as before? The crystals and the sensors wear the picture of snow under
+a tint (`glow_crystal`, `pull_crystal`, `crystal_bud`, the three sensors): are they still right? To go back: revert "Draw snow, clay, mud and ice".
+
 **How the animals move** (`tools/animation/`, `tools/creature_models/stage.py`), their gaits made again and `fidgets` in the client; neither built nor seen in
 the game yet. Films are made by `python tools/creature_models/stage.py film wolf` (`target/creature_models/film_*.gif`, at their speed and at a quarter of it). In the game:
 walk beside a cow, a wolf, a horse, a hen: do their feet stay where they are put, large ones and small ones? Strike a stag, a rabbit, a boar: do they
