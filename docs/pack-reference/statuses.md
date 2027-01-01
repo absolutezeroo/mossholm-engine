@@ -78,7 +78,7 @@ all, 400 at most. The statuses of a player add up.
 | `sprint` | whole number | allowed | Its speed while it sprints, on top of `walk`. |
 | `jump` | whole number | allowed | How high it jumps. |
 | `gravity` | whole number | allowed | How strongly it falls. |
-| `climb` | whole number | allowed | Its speed on what is climbed. |
+| `climb` | whole number | allowed | Its speed on what is climbed, and on the blocks a body that can (`can.cling`) holds on to. |
 | `swim` | whole number | allowed | Its speed in a fluid. |
 | `fly` | whole number | allowed | Its speed in flight; only down, from -100 to 0. |
 | `glide` | whole number | allowed | Its speed across as it glides, where a status allows it. |
@@ -111,7 +111,7 @@ What a status keeps a body from doing.
 | `sprint` | It does not sprint. |
 | `sneak` | It does not sneak. |
 | `jump` | It does not jump. |
-| `climb` | It holds on to nothing that is climbed. |
+| `climb` | It holds on to nothing: neither what is climbed nor, for a body that can (`can.cling`), any block. |
 | `swim` | It does not swim: it sinks. |
 | `fly` | It does not fly, even where its player may. |
 | `glide` | It does not glide, even where another status allows it. |

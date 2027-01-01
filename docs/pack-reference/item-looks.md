@@ -19,7 +19,7 @@ Contents of an `assets/items/<name>.ron` file.
 | `picture` | text | allowed | A square `.png` from the pack's folder, its item drawn along the diagonal: the grip near the lower left, the head at the upper right, the edge it strikes with on the upper left. |
 | `hand` | [HandPlace](#handplace) | allowed | How the item is held: its size and its place in the hand. |
 | `first_person` | [HandPlace](#handplace) | allowed | How its own player sees it held in first person, where that is not as `hand` says: the arm is raised in front of the eyes there. |
-| `icon` | [IconPlace](#iconplace) | allowed | How the block it places is drawn in a slot, for an item without a model nor a picture of its own. |
+| `icon` | [IconPlace](#iconplace) | allowed | How the block it places, or its model, is drawn in a slot; nothing for an item with a picture of its own. |
 | `ground` | [LyingLook](#lyinglook) | allowed | What a stack of it that lies in the world looks and sounds like, over what `assets/ui/lying.ron` says of every item. |
 | `words` | text | allowed | What is written under its name while the pointer is on it: a key of the language files, as `mymod.item.digger.words`. Its text may have several lines. |
 | `name_color` | text | allowed | The colour of its name there, `RRGGBB` or `RRGGBBAA`, instead of the slot's `tip_color`. |
@@ -39,14 +39,14 @@ How the hand holds an item, over what its kind (a model, a picture, a block) has
 
 ## IconPlace
 
-How a slot shows the block an item places: as it is in the world, seen from above one of its corners,
-unless this says otherwise.
+How a slot shows the block an item places, as it is in the world, seen from above one of its corners, or its model, its
+head at the upper right, unless this says otherwise.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `turn` | `(…)` of 3 × number | allowed | Degrees about x, y and z, turned about y first, then x, then z, from its side towards +Z seen straight; `(30, -45, 0)` when left out. |
+| `turn` | `(…)` of 3 × number | allowed | Degrees about x, y and z, turned about y first, then x, then z, from its side towards +Z seen straight; `(30, -45, 0)` when left out, `(15, 60, -45)` for a model, whose head is towards +Y and edge towards -Z. |
 | `size` | number | allowed | Times as large as what fits the slot; 1 when left out. |
-| `flat` | `true` or `false` | allowed | Its side towards +Z alone, as a flat picture. A block made only of slanted sheets always is. |
+| `flat` | `true` or `false` | allowed | Its side towards +Z alone, as a flat picture. A block made only of slanted sheets always is; a model never. |
 
 ## LyingLook
 

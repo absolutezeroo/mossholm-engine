@@ -30,3 +30,4 @@ One action of a pack, `<pack id>.<name>` in the player's file.
 |---|---|---|---|
 | `name` | text | refused | `[a-z0-9_]+`, unique in the pack. |
 | `keys` | list of text | allowed | The default keys, by position (`KeyW`) or mouse button (`MouseBack`); none leaves the choice to the player. |
+| `pads` | list of text | allowed | The default buttons of a controller, by their place: `PadNorth`, `PadLeftShoulder`, `PadUp`, `StickUp`... The player has the last word, as for the keys. |

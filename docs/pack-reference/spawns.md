@@ -19,6 +19,7 @@ one for each kind of place; one that has none comes only by a command.
 | `where` | [SpawnPlace](#spawnplace) | allowed | The places they come to: all that is written must hold. |
 | `hours` | `(…)` of number, number | allowed | The hours at which they come over time, `(from, to)`, 0 to 24: `(20, 5)` is the night. Any hour without it. |
 | `leaves` | [SpawnLeaves](#spawnleaves) | allowed | They are not kept with the world, and go when the players do. Without it, each stays for as long as the world lasts. |
+| `population` | [SpawnPopulation](#spawnpopulation) | allowed | How many live in each region, and how those that died are made up for. Without it nobody counts: they come `over_time` however many were killed. |
 
 ## SpawnWithLand
 
@@ -71,3 +72,22 @@ When one that is not kept goes.
 |---|---|---|---|
 | `beyond` | number | refused | Farther than this from every player, in blocks... |
 | `after_s` | number | allowed | ...for so many seconds. |
+
+## SpawnPopulation
+
+How many of a file, those that come `with` them included, live in one region of land, and how it recovers. Each that
+dies, whatever it dies of, leaves the region it dies in one fewer; one born of two that a player fed does not count. A region where none died has all of them.
+
+Those that stay (without `leaves`) come `with_land`, then `over_time` only in the place of one that died, once time made
+up for it: one of its kind or of those `with` it, as often as the file has of each, but no young. Of those that leave, fewer come: in proportion to what is left.
+
+```ron
+population: (most: 8, back_s: 1800, from_beside_s: 7200)
+```
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `most` | whole number, 0 to 65535 | refused | How many live in a region that nobody hunts in, 1 to 1000. Once so many died there, none is left. |
+| `back_s` | number | refused | How long until there is one more, in seconds of the world's clock, while some are left: 1 to 604800. |
+| `from_beside_s` | number | allowed | How long until one comes over from a region beside, once none is left, if half of them live there: 1 to 604800 seconds. Without it, they are gone from that region for good. |
+| `region` | whole number, 0 to 65535 | `256` | How many blocks a side a region has, 64 to 1024, by 64. In a world that is played, another size forgets what died. |

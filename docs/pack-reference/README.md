@@ -59,5 +59,5 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`assets/screens/<name>.ron`](screen-looks.md) | A screen, on the client's side: its layout. |
 | [`assets/ui/components/<name>.ron`](ui-components.md) | Elements put together once, for the menus that use them. |
 | [`assets/catalogue/<name>.ron`](catalogue.md) | A tab of the catalogue, from which the players of some modes take any item. |
-| [`assets/ui/hud/<name>.ron`](displays.md) | What shows over the game of the player's gauges. |
+| [`assets/ui/hud/<name>.ron`](displays.md) | What shows over the game: the player's gauges, and what scripts write there. |
 | [`assets/lang/<code>.ron`](languages.md) | The texts of a language. |

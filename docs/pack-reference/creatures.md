@@ -16,6 +16,7 @@ Contents of a `creatures/<name>.ron` file.
     gauges: {
         "hunger": (max: 100, start: 60, changes: [(each_s: -0.1)]),
         "fear": (max: 100, start: 0, changes: [(each_s: -8)]),
+        "coat": (max: 100, start: 100, changes: [(each_s: 0.1)]),
     },
     senses: (sees: (range: 20, angle: 280), hears: 1, smells: 6),
     feels: [(of: player, gauge: "fear", within: 8, each_s: 60)],
@@ -43,7 +44,10 @@ Contents of a `creatures/<name>.ron` file.
     takes: [
         (name: "fed", of: ["#mymod:fodder"], takes: 1, when: gauge(name: "hunger", under: 80),
             gauges: [(gauge: "hunger", by: 30)], trust: 5, does: "chew"),
+        (name: "clipped", of: ["#mymod:clippers"], when: gauge(name: "coat", at_least: 100),
+            gauges: [(gauge: "coat", by: -100)], gives: "mymod:clipped"),
     ],
+    shows: [(name: "bare", when: gauge(name: "coat", under: 60))],
     strikes: { "kick": (harm: "mymod:blow", amount: 2, push: 5) },
     struck: (trust: -40, gauges: [(gauge: "fear", by: 50)]),
     home: (on: ["#mymod:pasture"]),
@@ -52,8 +56,8 @@ Contents of a `creatures/<name>.ron` file.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `based_on` | text | allowed | Another creature, `name` or `pack:name`: what its file says holds here too, unless this file says otherwise. `gauges`, `calls`, `does` and `takes` go entry by entry, by their names: one of the same name takes the place of the other's, a new one comes after them. Any other field that is written here is the whole of it. 8 files one on the other at most. |
-| `without` | list of text | allowed | What it does not take from the one it is based on: a field (`"group"`), or an entry of one (`"does.sleep"`, `"takes.fed"`, `"gauges.fear"`, `"calls.here"`). |
+| `based_on` | text | allowed | Another creature, `name` or `pack:name`: what its file says holds here too, unless this file says otherwise. `gauges`, `calls`, `strikes`, `traits`, `resists`, `does`, `takes` and `shows` go entry by entry, by their names: one of the same name takes the place of the other's, a new one comes after them. Any other field that is written here is the whole of it. 8 files one on the other at most. |
+| `without` | list of text | allowed | What it does not take from the one it is based on: a field (`"group"`), or an entry of one (`"does.sleep"`, `"takes.fed"`, `"gauges.fear"`, `"calls.here"`, `"traits.timid"`, `"shows.bare"`, `"resists.fall"`). |
 | `body` | text | allowed | The body it moves with, a file of `bodies/`: `name`, or `pack:name`. It must have one, of its own or of the creature it is based on. |
 | `tags` | list of text | allowed | The groups it is of, files of `tags/creatures/`: `name`, or `pack:name`. |
 | `gauges` | map from text to [GaugeRules](#gaugerules) | allowed | What it needs and what it feels, 16 at most, each by a name of its own: the rules are those of a file of `rules/gauges/`, without `gives` and `harm`. The other places of this file name one by the same name. A harm takes from the one that its `takes_from` names, `pack:name`: in the pack of that gauge, its own `"life"` is it. A creature without it is not harmed. One of `at_min: die` is what it dies of when it is empty. |
@@ -65,13 +69,17 @@ Contents of a `creatures/<name>.ron` file.
 | `heeds` | list of [Heeds](#heeds) | allowed | What the calls of others do to its gauges, 16 at most. |
 | `does` | list of [Deed](#deed) | allowed | What it does by itself, 64 deeds at most. It stands still without any. |
 | `takes` | list of [Takes](#takes) | allowed | What a player who uses what is in hand on it does to it, 16 rules at most: the first that fits is done. An item that none names is used as if the creature were not there; one that a rule names, while none fits, does nothing. |
+| `shows` | list of [Shows](#shows) | allowed | What may be seen of it besides what it does, 8 at most: the first whose `when` holds is shown, and its look says how (`shown`, in `assets/creatures/`). As it is without any. |
 | `ways` | [CreatureWays](#creatureways) | allowed | What it makes of the ground on its way. |
 | `strikes` | map from text to [CreatureStrike](#creaturestrike) | allowed | How it strikes, 8 ways at most, each by a name of its own, `[a-z0-9_]+`: the step `attack` says which, and its look what it plays meanwhile, the act of that name. |
 | `struck` | [WhenStruck](#whenstruck) | allowed | What a blow that takes something from it does to what it feels. |
 | `home` | [CreatureHome](#creaturehome) | allowed | The place it comes back to; without it, it has none. |
 | `grows` | [Grows](#grows) | allowed | What it becomes once it has lived so long: an age is a creature of its own. It keeps its number, whom it trusts and what it has of the gauges that both have. With no room for its new body, it waits for some. One that only passes does not grow. |
+| `breeds` | [Breeds](#breeds) | allowed | With whom it has young, and what it takes; it has none without it. The step `breed` of a deed is what brings one. |
+| `traits` | map from text to [CreatureTrait](#creaturetrait) | allowed | What differs from one of its kind to another, 8 at most, each by a name of its own, `[a-z0-9_]+`. The young have theirs of their parents, by the same names. |
 | `gives` | text | allowed | What it leaves where it dies: a table, `pack:name`, a file of `crafting/loot/`. Nothing without it. In that table, `tool` is what it was struck with last, `by` is `broken` for one that a player struck, `hunted` for one that another creature did, and `changed` for one that died by itself; an entry of `itself`, or that asks for a `state`, gives nothing. |
 | `resists_push` | whole number, 0 to 255 | allowed | How much it holds its ground when a blow pushes it, in percent: 0, as without this, is pushed as the item says, 100 not at all. |
+| `resists` | map from text to whole number, 0 to 255 | allowed | How much of each kind of harm does nothing to it, in percent, 1 to 100, by the name of the harm, a file of `rules/harms/`: `{"fall": 100}` for one that lands on its feet. A harm that is a `kind_of` it counts too. 16 at most. What hurts by harms that do nothing at all to it, a fluid or a block, is a way like any other to it. A status it has adds its own to these. |
 
 ## GaugeRules
 
@@ -333,6 +341,11 @@ The one it came with, or was born of, wherever it is within 48 blocks; none once
 
 The nearest of those that came with it, or were born of it, within 24 blocks.
 
+### `mate`
+
+The nearest it may have young with now (`breeds`), within 24 blocks: both are ready, and there is room for one more
+among them.
+
 ## CreatureTest
 
 What a file may ask of the creature it is of.
@@ -374,6 +387,10 @@ It stands on one of these blocks: names, `pack:name`, or tags, `"#pack:name"`.
 ### `in_fluid`
 
 Its body is in a fluid.
+
+### `holds_on`
+
+It holds on to a block, by its side or under it.
 
 ### `group_of`
 
@@ -508,7 +525,8 @@ What a deed does with the creature's body.
 
 Goes somewhere near, over what its body steps onto or jumps, and stops before a wall, a fluid or a
 drop that would harm it. In the air it goes to a dry place under the open, and cannot when it finds none; in a fluid,
-to a place of it that nothing stands before, as deep as its `ways.deep` says.
+to a place of it that nothing stands before, as deep as its `ways.deep` says. With the pace `climb`, up, down or along the
+block it holds on to, and from a side to what is over it and back; it cannot when it holds on to none.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
@@ -620,6 +638,8 @@ stands on one. It cannot when there is none, or no way to it.
 | `blocks` | list of text | refused | Names of blocks, `pack:name`, or of tags, `"#pack:name"`. A fluid is one too: into it, with `beside` to its edge, and with the pace `swim` to its surface from under it. |
 | `within` | number | refused | How far it looks for one, in blocks: 1 to 32. |
 | `beside` | `true` or `false` | allowed | `true`: to the dry ground beside one, in place of onto it, and turned to it once there: a bank, the foot of something that stands. |
+| `clings` | [Clings](#clings) | allowed | It holds on to one there, in place of standing: to its `side`, up from the ground, or `under` it. On foot it goes to the foot of one and climbs, on its side alone; with the pace `fly`, straight there. Done at once if it holds on to one. It stays there for as long as what it does next is done in place. For a body that can (`can.cling`). |
+| `up` | [Between](#between) | allowed | How high above the ground it holds on, in blocks: a number, or the least and the most, 1 to 24; 2 to 6 without it. No higher than its blocks go. |
 | `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says another pace. |
 
 ### `circle`
@@ -636,6 +656,15 @@ Goes round and round in the air, beside where it was. Its look says whether it g
 ### `go_home`
 
 Goes back to its `home`; done at once if it is there. It cannot when it has none yet, or no way to it.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says another pace. |
+
+### `go_to_place`
+
+To the cell a mod's script gave with the deed (`creatures.request_deed`): it stands in it, or beside it, turned to it,
+when it is a solid block. It cannot when the script gave none. Only for a deed that is `asked: true` and `told: true`.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
@@ -674,13 +703,40 @@ Adds to one of its gauges, or takes from it under 0, at once.
 | `gauge` | text | refused |
 | `amount` | number | refused |
 
+### `gives`
+
+Written `gives(…)`, with text.
+
+Leaves something where it stands, at once: what a table gives, `pack:name`, a file of `crafting/loot/`. In that table, no
+`tool` is in hand and `by` is `changed`; an entry of `itself`, or that asks for a `state`, gives nothing. A gauge says
+how often it may (`adds`, in the same deed): both are kept, or neither.
+
+### `eat_item`
+
+Goes to the nearest stack that lies on the ground, of one of these, and eats one of it: that one is gone. What it does to
+it is for the steps after it to say (`adds`). It cannot when none lies near, or no way leads there; it fails when
+another has the last one before it.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `items` | list of text | refused | Items, `pack:name`, or their tags, `"#pack:name"`. |
+| `within` | number | refused | How far it looks for some, in blocks: 1 to 32. |
+| `pace` | [Pace](#pace) | allowed | How it goes: `walk`, unless it says another pace. |
+
+### `breed`
+
+Has young with its `mate`, at once, as its `breeds` says: it is to be beside it (`approach(who: mate, stops: 1)`
+before). It cannot when it has none within 3 blocks. Nothing is born, nor spent, without room for one, where they are
+too many, or once the world has as many creatures as it may.
+
 ## Pace
 
 How a creature goes, and how fast. `fly` and `fly_fast` ask for a body that can fly (`can.fly`): it takes off, goes over
 what stands in its way and comes down where it goes. One that flies while what it does is not done flying comes down
 first, on dry ground. `swim` and `swim_fast` ask for a body that can swim (`can.swim`): it goes straight through the fluid
 it is in, up and down too, over or beside what stands in its way, and never out of it. It cannot when it is in none.
-They are not for `to_cover`, `circle`, nor `go_to` with `beside`.
+They are not for `to_cover`, `circle`, nor `go_to` with `beside` or `clings`. `climb` is for `wander` alone, and asks for a body
+that holds on to blocks (`can.cling`). One that holds on while what it does is done on the ground comes down first.
 
 | Written | What it is |
 |---|---|
@@ -690,6 +746,16 @@ They are not for `to_cover`, `circle`, nor `go_to` with `beside`.
 | `fly_fast` | In the air, at the sprint of its body's `fly`. |
 | `swim` | In a fluid, at its body's share of the speed one swims at in it (`swim.speed`). |
 | `swim_fast` | In a fluid, at its body's share of the speed one sprints at in it (`swim.sprint`). |
+| `climb` | Over the block it holds on to, at its body's `cling.speed`. |
+
+## Clings
+
+Where a creature holds on to a block.
+
+| Written | What it is |
+|---|---|
+| `side` | To one of its four sides. |
+| `under` | Under it. |
 
 ## Worth
 
@@ -740,6 +806,10 @@ Something a player may do to a creature with what is in hand.
 | `gauges` | list of [TakesGauge](#takesgauge) | allowed | What it does to its gauges, 8 at most. |
 | `trust` | number | allowed | How much more it trusts that player from then on, or less under 0. Trust goes from 0 to 100, is kept with the creature, and only what is done to it moves it. |
 | `does` | text | allowed | The deed it begins, one of its `does`, about that player; it goes on with what it does without it, or when that is of a higher rank. |
+| `gives` | text | allowed | What comes of it, where it stands: a table, `pack:name`, a file of `crafting/loot/`. In that table, `tool` is what was in hand and `by` is `changed`; an entry of `itself`, or that asks for a `state`, gives nothing. |
+| `leaves` | text | allowed | The item, `pack:name`, that comes in hand in place of what goes, as a full one for an empty one: one of it, however many go. With no room for it, it lies where the creature stands. For a rule that `takes` some. |
+| `becomes` | text | allowed | The creature it becomes at once, `name` or `pack:name`, as one that `grows`: it keeps what both have. One that only passes stays from then on. Nothing is done, nor spent, without room for its new body. Not with `does`. |
+| `ages_s` | number | allowed | How much sooner it grows for it, in seconds, 0 to 604800: for one that `grows`. |
 
 ## TakesGauge
 
@@ -749,6 +819,15 @@ What a rule does to a gauge.
 |---|---|---|---|
 | `gauge` | text | refused |  |
 | `by` | number | refused | What it goes up by, or down under 0. |
+
+## Shows
+
+Something that may be seen of a creature besides what it does.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `name` | text | refused | What its look knows it by, `[a-z0-9_]+`, once in the file. |
+| `when` | [CreatureTest](#creaturetest) | refused | When it is so. |
 
 ## CreatureWays
 
@@ -816,3 +895,72 @@ What a creature becomes.
 |---|---|---|---|
 | `into` | text | refused | The creature it becomes, `name` or `pack:name`. |
 | `after_s` | [Between](#between) | refused | How long after it came to be, or became what it is, in seconds of the world's clock, whether somebody is there or not: a number, or the least and the most, 1 to 604800. A day of the world is 1200, unless its sky says otherwise. |
+
+## Breeds
+
+With whom a creature has young, and what it takes. Two of them are ready when the `when` of each holds, each by its own
+file; one that does the step `breed` beside the other then has them.
+
+```ron
+breeds: (
+    with: ["other_walker"],
+    when: all([gauge(name: "ease", at_least: 60), gauge(name: "hunger", at_least: 40)]),
+    gauges: [(gauge: "ease", by: -100)],
+    young: "small_walker",
+)
+```
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `with` | list of text | allowed | The kinds of the other: names of creatures, `name` or `pack:name`, or of groups, `"#pack:name"`. Its own alone without it. One of them at least must have a `breeds` that names it back; one that has all of this of the creature it is `based_on` has no young until one does. |
+| `when` | [CreatureTest](#creaturetest) | allowed | When it is ready; always without it. |
+| `gauges` | list of [TakesGauge](#takesgauge) | refused | What each birth does to its gauges, 1 to 8: what `when` asks for is best spent here, or it is ready again at once. The other pays what its own file says. |
+| `young` | text | allowed | The creature that is born, `name` or `pack:name`: of its own kind without it. The file of the one that does the step says it. |
+| `count` | `(…)` of whole number, 0 to 255, whole number, 0 to 255 | allowed | How many are born at once, the least and the most, 1 to 8. |
+| `most` | whole number, 0 to 255 | `12` | None is born where so many of its kind, of those it breeds with and of their young are together already, 2 to 64. |
+| `within` | number | `12.0` | How far around it these are counted, in blocks: 4 to 48. |
+
+## CreatureTrait
+
+Something that differs from one creature of a kind to another, for all of its life: a number that multiplies what it
+`moves`. One that was born has the middle of what its parents have, more or less (`strays`); any other has one of its own,
+drawn between the two.
+
+```ron
+traits: {
+    "timid": (from: 0.7, to: 1.4, moves: feels("fear")),
+    "giving": (from: 0.6, to: 1.8, moves: gives),
+}
+```
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `from` | number | refused | The least, 0.1 to 4: 1 changes nothing. |
+| `to` | number | refused | The most, 0.1 to 4, above `from`. |
+| `strays` | number | `100` | How far from the middle of its parents one that is born may be, on either side: a part of the way from `from` to `to`, 0 to 1. A tenth without it. The more, the sooner a flock is made better, or worse. |
+| `moves` | [TraitMoves](#traitmoves) | refused |  |
+
+## TraitMoves
+
+What a trait multiplies.
+
+### `feels`
+
+Written `feels(…)`, with text.
+
+What it `feels`, and the calls it `heeds`, do to this gauge of its own.
+
+### `needs`
+
+Written `needs(…)`, with text.
+
+How fast this gauge of its own goes by itself, by its `changes`: up or down. Those that are a harm go as they do.
+
+### `gives`
+
+How much its rules and its deeds give, of whatever they `gives`: one of each thing at least. What it leaves as it dies
+stays as it is.
+
+### `nothing`
+
+Nothing of its own: it only hands it on to its young.

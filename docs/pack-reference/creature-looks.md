@@ -29,13 +29,14 @@ Contents of an `assets/creatures/<name>.ron` file: the look of the creature `<na
     sizes: (0.9, 1.1),
     glides: (for_s: (2, 5), beats_s: (0.8, 1.6)),
     leans: 40,
+    shown: { "bare": "walker_bare" },
 )
 ```
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `based_on` | text | allowed | The look of another creature of this pack, by its name: what it says holds here too, unless this file says otherwise. `plays`, `acts`, `gives` and `calls` go entry by entry; any other field that is written here is the whole of it. A file with a `model` of its own has no `coats` but its own: a picture is laid out for one model. 8 files one on the other at most. |
-| `without` | list of text | allowed | What it takes nothing of from the one it is based on: a field (`"coats"`, `"head"`), or an entry of `plays`, `acts`, `gives` or `calls` (`"acts.graze"`, `"plays.run"`). |
+| `based_on` | text | allowed | The look of another creature of this pack, by its name: what it says holds here too, unless this file says otherwise. `plays`, `acts`, `gives`, `calls` and `shown` go entry by entry; any other field that is written here is the whole of it. A file with a `model` of its own has no `coats` but its own: a picture is laid out for one model. 8 files one on the other at most. |
+| `without` | list of text | allowed | What it takes nothing of from the one it is based on: a field (`"coats"`, `"head"`), or an entry of `plays`, `acts`, `gives`, `calls` or `shown` (`"acts.graze"`, `"plays.run"`). |
 | `replaces` | text | allowed | The creature of another pack this is the look of, in place of its own: `pack:name`. Without it, that of this pack with the file's name. |
 | `model` | text | allowed | Its model, a `.glb` file from the pack's folder: a block is one unit, its feet at the origin, its front towards −Z. It must have one, of its own or of the look it is based on. |
 | `plays` | map from [BodySlot](characters.md#bodyslot) to [MovementClip](#movementclip) | allowed | The clip of the model for each movement: `idle`, `walk`, `run`, `jump_start`, `fall`, `land`, `swim`, `tread`, `fly`... A movement left out plays the nearest that is there. |
@@ -49,6 +50,7 @@ Contents of an `assets/creatures/<name>.ron` file: the look of the creature `<na
 | `glides` | [Glides](#glides) | allowed | How it holds its wings out between two flights of beats; without it, they beat as long as it flies. |
 | `leans` | number | allowed | How far its body leans up and down as it rises and sinks where it swims or flies, in degrees, 0 to 80; it stays level without it. |
 | `swarm` | [Swarm](#swarm) | allowed | Those drawn around it, each as it is: one creature that is many, as far as the eye goes. What strikes the one strikes them all. |
+| `shown` | map from text to text | allowed | The look it has in place of this one while it shows something (`shows`, in `creatures/`), by the name it is shown by, 8 at most: another file of `assets/creatures/`, `name` or `pack:name`, that need be of no creature. One that is `based_on` this one says only what differs, its model as a rule. What is left out changes nothing. With as many `coats` there, of the same weights, a creature keeps its own. |
 
 ## MovementClip
 

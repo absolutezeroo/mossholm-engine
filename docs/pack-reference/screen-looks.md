@@ -15,6 +15,8 @@ Contents of a look file.
 | `slot` | [SlotLook](#slotlook) | allowed | How every slot of the screen looks, where its element says nothing. |
 | `least_room` | [RoomSize](#roomsize) | allowed | A menu's only: the smallest room it stands in whole, in the interface's pixels (`super::LEAST_ROOM` to `super::USUAL_ROOM`, which is that of a menu saying nothing). In a smaller window the whole interface is drawn smaller while the menu is there. |
 | `appears` | [Opening](#opening) | allowed | A menu's only: how it opens; it is there at once without. |
+| `place` | [DisplayPlace](#displayplace) | allowed | Of a menu drawn over the game only: where it would like to be. Without it, it is over the whole window and its elements say where they are. |
+| `short` | [Element](#element) | allowed | With a `place`: the same said in less, shown instead when there is no room for all. |
 
 ## Element
 
@@ -130,6 +132,7 @@ Exactly one of a fixed text and a value (a text or a number).
 |---|---|---|---|
 | `text` | text | allowed | A key of the language files (ADR 0073). |
 | `value` | text | allowed | The name of one of the screen's values, a number or a text, shown as it changes. In a menu, a text the game gives the menu, or the item of the `List` it is in. In a row of a mod's list, a column too, `ware.name` for the name of the item in the column `ware`, and `why`, the reason it is refused. In a display over the game, a gauge: `life` for what the player has of it, `life max` for the highest it may have now. |
+| `with` | list of text | allowed | With a `text`: what stands for its `{0}`, `{1}`..., 8 at most, by the names that `value` takes. In a mod's screen and in a display, a number or a text; in a row of a list, an item too, for `<item:{0}>` and `<name:{0}>`. So the sentence is one, counted and turned as each language wants. |
 | `size` | whole number, 0 to 65535 | allowed | Its height in look pixels. |
 | `color` | text | allowed | `RRGGBB` or `RRGGBBAA`, or a colour of the player's theme by its name: `text`, `notice_text` or `faint_text`. The same in the elements below that show words. In a menu, a Text may name a colour of `assets/ui/styles.ron` too: `$name`, or `$pack:name`. |
 | `shadow` | [WordShadow](styles.md#wordshadow) | allowed | The shadow under the words. |
@@ -547,6 +550,7 @@ then the client's own. Lengths are in the look's pixels, colours `RRGGBB` or `RR
 | `tip_follows` | `true` or `false` | allowed | Whether it follows the pointer instead, `tip_at` then counted from the pointer. |
 | `tip_delay` | whole number, 0 to 65535 | allowed | How long the pointer stays on a slot before it shows, in milliseconds. |
 | `tip_padding` | whole number, 0 to 65535 | allowed | The room around what it shows. |
+| `tip_width` | whole number, 0 to 65535 | allowed | The widest it is: a longer line goes on under itself. 160 when left out. |
 | `tip_facts` | list of [TipFact](#tipfact) | allowed | The lines the game writes by itself of an item, in this order, under the words of its file and over those of mods: `[Uses, Mends, Cooldown]` when left out, none for an empty list. |
 | `tip_line_color` | text | allowed | The colour of every line under the name. |
 | `tip_bar_color` | text | allowed | The colour of a mod's bar, and of what is behind it. |
@@ -626,7 +630,7 @@ Where an element is and how it lays out its children. Lengths are in the look's 
 | `grow` | `true` or `false` | allowed | It takes the room its siblings leave, and gives it back when there is less. |
 | `end` | `true` or `false` | allowed | Its children are at its far end: the bottom in a column, the right in a row. |
 | `clip` | `true` or `false` | allowed | What does not fit in it is cut, and it gives back the room its parent has not. |
-| `responsive` | list of [ResponsiveRule](#responsiverule) | allowed | What changes with the room its parent leaves inside its padding: every rule that holds applies, in this order, the last one kept where two say the same. A menu's only. |
+| `responsive` | list of [ResponsiveRule](#responsiverule) | allowed | What changes with the room its parent leaves inside its padding, or in a mod's screen with the window: every rule that holds applies, in this order, the last one kept where two say the same. Not over the game. |
 
 ## Flow
 
@@ -651,11 +655,12 @@ earlier rule that holds, says.
 | `padding` | whole number, 0 to 65535 | allowed |  |
 | `grow` | `true` or `false` | allowed |  |
 | `hidden` | `true` or `false` | allowed | It is not shown and takes no room. Only for a decoration: a panel, an image or a fixed text, with nothing else in it. |
+| `gives_way_to` | text | allowed | It is not shown while the element of this name is: there is room for one of the two. In a mod's screen only. |
 
 ## Room
 
-Bounds of the room an element's parent leaves inside its padding, in the interface's pixels. All those
-written hold together; at least one is.
+Bounds of a room: in a menu, what an element's parent leaves inside its padding, in the interface's pixels; in a mod's
+screen, the window, in the look's. All those written hold together; at least one is.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
@@ -745,3 +750,40 @@ How a menu opens. It is used from the first frame, and the one before it is gone
 | `veil` | text | allowed | A colour over the menu that goes away, written as the `color` of a Text; none without. Not shown when the menu before has the same thing furthest behind, which would then be hidden for nothing. |
 | `from` | [Offset](styles.md#offset) | allowed | Where what is in the menu comes from, 64 pixels at most each way; it is in its place at once without. The background does not move. |
 | `curve` | [Curve](styles.md#curve) | allowed | How it goes. |
+
+## DisplayPlace
+
+Where a display would like to be. The game places it so that nothing is covered, and the player may move it.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `at` | [Region](#region) | refused | The region of the window it is in. |
+| `line` | whole number, 0 to 255 | allowed | How far from the edge, 0 the nearest. Without it, after all those that say one. |
+| `order` | whole number, 0 to 255 | allowed | From left to right among those of the same line of `Top` or `Bottom`, which stand side by side; elsewhere, which is the nearest to the edge among those of the same line. |
+| `priority` | [Priority](#priority) | allowed | Who gives way first when there is no room for all. |
+| `or` | [Region](#region) | allowed | The region it goes to when its own has no room. |
+
+## Region
+
+A part of the window where displays stand, never its middle: it is where the player aims.
+
+| Written | What it is |
+|---|---|
+| `TopLeft` | One under the other from the corner. |
+| `Top` | In the middle of the upper edge: those of one line stand side by side. |
+| `TopRight` | One under the other from the corner. |
+| `Left` | One under the other, halfway up the left edge. |
+| `Right` | One under the other, halfway up the right edge. |
+| `BottomLeft` | One over the other from the corner. |
+| `Bottom` | In the middle of the lower edge: those of one line stand side by side. |
+| `BottomRight` | One over the other from the corner. |
+
+## Priority
+
+How long a display keeps its place when there is no room for all.
+
+| Written | What it is |
+|---|---|
+| `Extra` | The first to give way. |
+| `Normal` | The default.  |
+| `Essential` | The last to give way. |

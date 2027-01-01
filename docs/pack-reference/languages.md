@@ -26,7 +26,7 @@ Contents of a language file:
 |---|---|---|---|
 | `name` | [Line](#line) | allowed | The language as its speakers call it; the engine pack's file has the last word. |
 | `plural` | [PluralRule](#pluralrule) | allowed | How this language counts, for `plurals`. |
-| `texts` | [Table](#table) of [Line](#line) | allowed | Each text by its key; `{0}`, `{1}`... stand for what the game puts in it. |
+| `texts` | [Table](#table) of [Line](#line) | allowed | Each text by its key; `{0}`, `{1}`... stand for what the game puts in it. `<warning>words</>` gives words the colour of a role of the theme, `<item:my_mod:thing>` is the picture of an item and `<name:my_mod:thing>` its name; `<item:{0}>` that of the item put there. |
 | `plurals` | [Table](#table) of [Forms](#forms) | allowed | The texts whose words follow a number, their argument `{0}`. |
 
 ## Line
