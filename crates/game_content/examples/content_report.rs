@@ -60,6 +60,7 @@ use game_content::{
         looks::{IMAGES, image_problem},
     },
     skins::{SkinsDef, WardrobePack},
+    statuses::PackStatuses,
 };
 
 #[path = "support/pack_files.rs"]
@@ -165,7 +166,8 @@ fn run() -> Result<bool, String> {
         },
         Check {
             name: "statuses",
-            result: check_statuses(&packs, &loaded),
+            result: read_statuses(&packs, &loaded)
+                .map(|statuses| format!("ok, {} of them", statuses.iter().len())),
         },
         Check {
             name: "structures",
@@ -690,7 +692,7 @@ fn settle_worn_slots(packs: &[PackFolder], loaded: &mut LoadedPacks) -> Result<S
 }
 
 /// The packs' statuses, as a server reads them, and how many there are (ADR 0086).
-fn check_statuses(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
+fn read_statuses(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<PackStatuses, String> {
     let harms = check_harms(packs, loaded).map_err(|_| "not read: a harm is wrong".to_owned())?;
     let mut files = Vec::with_capacity(packs.len());
     for pack in packs {
@@ -712,9 +714,7 @@ fn check_statuses(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, 
             files,
         });
     }
-    let statuses = game_content::pack_rules::load_statuses(&sources, loaded, &harms)
-        .map_err(|e| e.to_string())?;
-    Ok(format!("ok, {} of them", statuses.iter().len()))
+    game_content::pack_rules::load_statuses(&sources, loaded, &harms).map_err(|e| e.to_string())
 }
 
 /// The packs' emotes, as a server reads them (ADR 0074).
@@ -813,6 +813,10 @@ fn check_creatures(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String,
     }
     let unknown = game_content::creatures::unknown_projectiles(&creatures, loaded.items.flights());
     wrong.extend(unknown.iter().map(ToString::to_string));
+    if let Ok(statuses) = read_statuses(packs, loaded) {
+        let unknown = game_content::creatures::unknown_statuses(&creatures, &statuses);
+        wrong.extend(unknown.iter().map(ToString::to_string));
+    }
     if let Ok(harms) = check_harms(packs, loaded) {
         let unknown = game_content::creatures::unknown_harms(&creatures, &harms);
         wrong.extend(unknown.iter().map(ToString::to_string));

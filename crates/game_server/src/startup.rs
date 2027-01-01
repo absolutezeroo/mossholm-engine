@@ -1006,6 +1006,21 @@ mod tests {
         assert!(kicks(donkey) && !kicks(porter) && !kicks("mossholm_survival:donkey_foal"));
         let clod = changed.get(donkey).unwrap().strikes["clod"].throws.as_ref();
         assert_eq!(clod.unwrap().projectile, "examples_creatures:clod");
+        for (name, deed) in [("boar", "dig_up"), ("raccoon", "let_itself_in")] {
+            let named = |creatures: &PackCreatures| {
+                let creature = creatures.get(&format!("mossholm_survival:{name}"));
+                let mut deeds = creature.unwrap().does.iter();
+                deeds.any(|one| one.name == deed)
+            };
+            assert!(!named(&plain) && named(&changed), "{name}");
+        }
+        // What one of the game has by itself, of this pack.
+        let hound = "mossholm_survival:bramblehound";
+        assert!(plain.get(hound).unwrap().statuses.is_empty());
+        let [dazzled] = &changed.get(hound).unwrap().statuses[..] else {
+            panic!("one status");
+        };
+        assert_eq!(dazzled.status, "examples_creatures:dazzled");
         // They eat one thing more of what lies; and its own lands better.
         let gleans = |name: &str| {
             let mut deeds = changed.get(name).unwrap().does.iter();

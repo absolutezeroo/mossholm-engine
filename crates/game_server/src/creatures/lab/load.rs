@@ -456,7 +456,7 @@ impl Eaten {
                 self.lying.take(stack, to, count - 1);
                 now += 1;
             }
-            creatures.has_eaten(id, count.is_some());
+            creatures.is_answered(id, count.is_some());
         }
         self.all += now;
         self.at_once = self.at_once.max(now);

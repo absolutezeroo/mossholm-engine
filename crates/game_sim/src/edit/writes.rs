@@ -174,7 +174,7 @@ pub(super) fn stands_after(
 /// stands, nothing, or what that part leaves (ADR 0033, amendment of 2026-12-23) unless it would
 /// not stand there. Refused where what is written, or a neighbour's shape beside it, would hold a
 /// player.
-pub(super) fn resolve_break(
+pub fn resolve_break(
     world: &VoxelWorld,
     registry: &BlockRegistry,
     pos: BlockPos,

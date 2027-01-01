@@ -275,6 +275,7 @@ fn parts(says: &CreatureFile) -> Parts {
         resists_push,
         strikes,
         struck,
+        statuses,
         home,
         grows,
         breeds,
@@ -312,7 +313,8 @@ fn parts(says: &CreatureFile) -> Parts {
     let added = (tags.iter().map(|tag| ("tags", text(tag))))
         .chain(feels.iter().map(|one| ("feels", text(one))))
         .chain(voice.iter().map(|one| ("voice", text(one))))
-        .chain(heeds.iter().map(|one| ("heeds", text(one))));
+        .chain(heeds.iter().map(|one| ("heeds", text(one))))
+        .chain(statuses.iter().map(|one| ("statuses", text(one))));
     parts.extend(added.map(|(field, says)| (format!("{field}.{says}"), Some(says))));
     parts
 }

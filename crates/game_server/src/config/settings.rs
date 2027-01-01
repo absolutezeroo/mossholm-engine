@@ -1696,6 +1696,10 @@ server_settings! {
         creatures_strike_players: bool = true, none,
             "Creatures strike players: those that defend themselves or their young, and those\n\
              that hunt them. Off, they still threaten, and still hunt one another.";
+        /// Whether creatures break and open blocks (`edit/frame/creatures.rs`).
+        creatures_change_blocks: bool = true, none,
+            "Creatures break and open blocks, those whose file says so, outside the protected\n\
+             areas and the safe place around the spawn point. Off, no block is theirs to change.";
         /// How far back a blow may put those it strikes (`striking.rs`, ADR 0101).
         strike_rewind_ms: u32 = DEFAULT_STRIKE_REWIND_MS, range(STRIKE_REWIND_MS_RANGE),
             format!(

@@ -19,7 +19,7 @@ const HUNGER: &str = "mossholm_survival:hunger";
 const ANGER: &str = "mossholm_survival:anger";
 
 /// The creatures of these tests. What each strikes with takes 1 of a life.
-const FILES: [(&str, &str); 13] = [
+const FILES: [(&str, &str); 14] = [
     // It goes after its prey until that one is dead, then eats.
     (
         "hunter.ron",
@@ -123,6 +123,12 @@ const FILES: [(&str, &str); 13] = [
         r#"(body: "wolf", senses: (smells: 24),
             strikes: {"volley": (throws: (projectile: "arrow", speed: 20, shots: 2), reach: 14, lands_s: 0.3, every_s: 1)},
             does: [(name: "throw", do: attack(who: player, by: "volley", s: 30, blows: 3), again_s: 3600), (name: "wait", do: stand(s: 1))])"#,
+    ),
+    // It strikes nobody, and pricks who strikes it from near.
+    (
+        "spiny.ron",
+        r#"(body: "cow", gauges: {"life": (max: 10, at_min: die)}, struck: (back: (harm: "bite", amount: 1, within: 2)),
+            strikes: {"ram": (harm: "bite", amount: 2)}, does: [(name: "wait", do: stand(s: 1000))])"#,
     ),
     // It goes after players.
     (
@@ -538,6 +544,58 @@ fn night_hounds_run_in_by_turns() {
     let (mut builds, _) = hunted(|met| met.is_nothing = true);
     builds.lives(60);
     assert_eq!(builds.struck, []);
+}
+
+/// Who stands by a lamp is waited for, and not run to.
+#[test]
+fn night_hounds_keep_out_of_the_light() {
+    let sky: &'static _ = Box::leak(Box::new(crate::world::ServerSky::default()));
+    let blows = |lamp: bool| {
+        let (mut fight, _) = hunted(|_| {});
+        fight.over = Over {
+            sky: Some(sky),
+            ..fight.over
+        };
+        if lamp {
+            let blocks = &fight.shipped.blocks;
+            let lamp = (blocks.ids()).find(|&id| blocks.emission(id).red() == 15);
+            fight.world.set_block(BlockPos::new(1, 0, 1), lamp.unwrap());
+        }
+        fight.lives(60);
+        fight.struck.len()
+    };
+    assert!(blows(false) > 0);
+    assert_eq!(blows(true), 0);
+}
+
+/// From near, and where nothing spares them from the creature's own blows.
+#[test]
+fn what_has_spines_pricks_who_strikes_it() {
+    let struck = |far: i32, safe: bool| {
+        let mut fight = Fight::new();
+        let spiny = fight.put("spiny", 0, 0);
+        (fight.players, fight.safe) = (vec![player(feet(far, 0, 0))], safe);
+        let (bite, by) = (fight.bite(), attacker(feet(far, 0, 0)));
+        let kinds = &fight.shipped.kinds;
+        assert!(fight.creatures.harm(spiny, (&bite, 1000), by, kinds));
+        fight.lives(1);
+        let took: Vec<i32> = fight.struck.iter().map(|blow| blow.amount).collect();
+        took
+    };
+    assert_eq!(struck(1, false), [1000], "once");
+    assert!(struck(5, false).is_empty(), "too far");
+    assert!(struck(1, true).is_empty(), "nothing harms there");
+}
+
+/// What it does back is no blow: two of them do not answer each other for ever.
+#[test]
+fn two_with_spines_prick_each_other_once() {
+    let mut fight = Fight::new();
+    let (one, other) = (fight.put("spiny", 0, 0), fight.put("spiny", 1, 0));
+    fight.land(&[(one, other)]);
+    fight.lives(2);
+    assert_eq!(fight.has(other, LIFE), Some(8000));
+    assert_eq!(fight.has(one, LIFE), Some(9000));
 }
 
 /// In the morning they run from whom they hunted.

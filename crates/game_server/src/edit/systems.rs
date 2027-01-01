@@ -23,17 +23,17 @@ use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 use super::means::{Means, Paying};
 use super::stock::Purse;
 use super::{
-    Counts, Deed, EditContext, EditDecisionSink, EditHolds, EditJudge, EditLimiter, Editor,
-    FlowContext, FrameEdits, Held, HeldEdit, HeldEdits, HeldRequest, Requester,
+    Counts, CreatureWorks, Deed, EditContext, EditDecisionSink, EditHolds, EditJudge, EditLimiter,
+    Editor, FlowContext, FrameEdits, Held, HeldEdit, HeldEdits, HeldRequest, Requester,
 };
-use crate::creatures::{Creatures, Kinds};
+use crate::creatures::{CreatureLimits, Creatures, Kinds};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::far::ServerSurface;
 use crate::gauges::{Dead, boxes_of_living};
 use crate::lying::Lying;
 use crate::mechanisms::trace::MechanismTrace;
 use crate::mechanisms::{BlockUpdates, BodiesStruck, Bounded, CollapseRules, MechanismLimits};
-use crate::protected::Areas;
+use crate::protected::{Areas, NearSpawn};
 use crate::rights::edit_rights;
 use crate::rights::{Rights, ServerRights};
 use crate::schedule::{ServerSet, Step};
@@ -61,6 +61,7 @@ pub(super) fn plugin(app: &mut App) {
     app.init_resource::<FrameEdits>()
         .init_resource::<EditJudge>()
         .init_resource::<EditHolds>()
+        .init_resource::<CreatureWorks>()
         .add_systems(
             Update,
             (apply_edit_requests, settle_edits, send_edit_results)
@@ -89,13 +90,24 @@ pub(super) fn plugin(app: &mut App) {
     );
 }
 
-/// The creatures beside a cell the frame changed are moved again, and those around hear who was at work.
-pub(crate) fn wake_creatures(frame: Res<'_, FrameEdits>, mut creatures: ResMut<'_, Creatures>) {
+/// The creatures beside a cell the frame changed are moved again, and those around hear who was at work; those that asked
+/// something of a block are answered, and the next are heard.
+pub(crate) fn wake_creatures(
+    frame: Res<'_, FrameEdits>,
+    mut creatures: ResMut<'_, Creatures>,
+    mut works: ResMut<'_, CreatureWorks>,
+) {
     let creatures = creatures.bypass_change_detection();
     creatures.wake_around(frame.changed_cells());
     for &player in frame.at_work() {
         creatures.hear_work(player);
     }
+    let works = works.bypass_change_detection();
+    for (work, done) in works.done.drain(..) {
+        creatures.has_worked(&work, done);
+    }
+    // For the next frame.
+    creatures.take_works(&mut works.asked);
 }
 
 /// Whether this frame simulates one more tick after the one just simulated: the last one's
@@ -472,12 +484,15 @@ pub(crate) struct Followers<'w> {
 }
 
 /// What lies in the world, for the blocks that count it, and what each item is; and the areas mods protect,
-/// for the blocks that move a fluid by themselves.
+/// for the blocks that move a fluid by themselves and for what creatures do to blocks.
 #[derive(SystemParam)]
 pub(crate) struct LiesAround<'w> {
     lying: Option<ResMut<'w, Lying>>,
     items: Option<Res<'w, Items>>,
     areas: Option<Res<'w, Areas>>,
+    spawn: NearSpawn<'w>,
+    works: Option<ResMut<'w, CreatureWorks>>,
+    creatures: Option<Res<'w, CreatureLimits>>,
 }
 
 /// Every frame, edits or not: what time does, the changes' consequences (blocks losing their support
@@ -542,6 +557,15 @@ pub(crate) fn settle_edits(
         (holds.as_deref_mut()).map_or_else(Vec::new, |holds| std::mem::take(&mut holds.turned))
     {
         frame.turn_block(&mut flow, &bodies, asked);
+    }
+    if let Some(works) = (around.works.as_deref_mut()).filter(|works| !works.asked.is_empty()) {
+        let changes = (around.creatures.as_deref()).is_none_or(|limits| limits.change_blocks);
+        let (areas, spawn) = (around.areas.as_deref(), &around.spawn);
+        let may = |at: BlockPos, using: bool| {
+            changes && !spawn.holds(at) && !areas.is_some_and(|it| it.forbids(None, at, using))
+        };
+        let kept = holds.as_deref().map(|holds| &holds.blocks);
+        frame.work_for_creatures(&mut flow, &bodies, works, may, kept);
     }
     frame.fire(
         &mut flow,

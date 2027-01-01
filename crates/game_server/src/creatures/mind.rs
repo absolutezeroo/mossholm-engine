@@ -22,7 +22,7 @@ use std::fmt::Write as _;
 
 use game_protocol::{ActName, CreatureId, LyingId, MoveInput};
 use game_sim::{DAY_HOURS, GaugesHeld, PlayerState, Sway, TICK_HZ, doing};
-use game_voxel::{BlockPos, SubBlockPos};
+use game_voxel::{BlockId, BlockPos, SubBlockPos};
 use game_worldgen::splitmix64;
 
 use super::herd::{GATHERS_EVERY, Herd};
@@ -31,6 +31,7 @@ use super::rules::{Deed, Moves, Rests, Rules, Step, Test, Worth};
 use super::senses::{Inner, Met, Other, Sensing, apart};
 use super::traits::{by_traits, paces};
 use super::way::{Around, Wet};
+use crate::edit::WorksOn;
 pub(super) use attack::{Quarry, between};
 use flight::is_aloft;
 pub(super) use route::Asked;
@@ -226,7 +227,11 @@ pub(super) struct Mind {
     /// The stack it is to have one of, whether it had it once that is known, and the last it went to without having any: another
     /// is tried first.
     eats: Option<LyingId>,
-    ate: Option<bool>,
+    /// What it asks of the blocks against it, each as it saw it.
+    works: Option<(Vec<(BlockPos, BlockId)>, WorksOn)>,
+    /// The number of what it asked for last, and what came of it.
+    asked: u32,
+    answer: Option<bool>,
     sought: Option<LyingId>,
 }
 
@@ -270,6 +275,8 @@ pub(super) struct Thought {
     pub breeds: Option<CreatureId>,
     /// The stack that lies beside it, of which it asks for one.
     pub eats: Option<LyingId>,
+    /// The cells of what it breaks or uses.
+    pub works: Option<(Vec<(BlockPos, BlockId)>, WorksOn)>,
 }
 
 /// What a mind is asked with: its rules, its body and the world around it at one tick.
@@ -298,8 +305,14 @@ impl Ask<'_> {
                 at_least.is_none_or(|least| value >= least) && under.is_none_or(|most| value < most)
             }
             Test::Hours { from, to } => is_between(self.over.hour, (*from, *to)),
-            Test::Knows { who, within } => inner.find(who, self).is_some_and(|known| {
-                within.is_none_or(|within| apart(known.met.feet, self.state.pos) <= within)
+            Test::Knows { who, within, lit } => inner.find(who, self).is_some_and(|known| {
+                let near = |within: f32| apart(known.met.feet, self.state.pos) <= within;
+                let seen_in = |(least, most): (u8, u8)| {
+                    inner
+                        .light_on(known)
+                        .is_some_and(|light| (least..=most).contains(&light))
+                };
+                within.is_none_or(near) && lit.is_none_or(seen_in)
             }),
             Test::On(kinds) => self.around.stands_on(self.state.pos, kinds),
             Test::InFluid => self.wet != Wet::Dry,
@@ -390,7 +403,9 @@ impl Mind {
             gives: Vec::new(),
             breeds: None,
             eats: None,
-            ate: None,
+            works: None,
+            asked: 0,
+            answer: None,
             sought: None,
         }
     }
@@ -526,6 +541,7 @@ impl Mind {
             gives: std::mem::take(&mut self.gives),
             breeds: self.breeds.take(),
             eats: self.eats.take(),
+            works: self.works.take(),
         }
     }
 
@@ -591,7 +607,7 @@ impl Mind {
                 | Act::Circles { .. }
                 | Act::Approaches { .. }
                 | Act::Reaches { .. }
-                | Act::Eats
+                | Act::Asks
                 | Act::Perches { .. }
                 | Act::Crawls(_)
                 | Act::Follows { .. } => doing.until.min(now + self.soon.clamp(1, LOOKS_EVERY)),
@@ -609,6 +625,12 @@ impl Mind {
             next.min(now + ASKS_EVERY)
         } else {
             next
+        };
+        // What it has by itself is given again before it ends, however seldom it looks about.
+        let next = if rules.statuses.is_empty() {
+            next
+        } else {
+            next.min(now + ASKS_EVERY)
         };
         if moves {
             next.min(now + FELT_EVERY)
@@ -696,14 +718,21 @@ impl Mind {
         by_traits(rules, &self.inner.traits, Moves::Gives, 1000)
     }
 
-    /// Whether it stands beside a stack and waits for one of it.
-    pub fn waits_to_eat(&self) -> bool {
-        self.doing.is_some_and(|doing| doing.act == Act::Eats)
+    /// The number of what it asked for and waits for: one of a stack beside it, or something of a block.
+    pub fn waits_for_answer(&self) -> Option<u32> {
+        let waits = self.doing.is_some_and(|doing| doing.act == Act::Asks);
+        (waits && self.answer.is_none()).then_some(self.asked)
     }
 
-    /// Whether it had it.
-    pub fn has_eaten(&mut self, ate: bool) {
-        self.ate = Some(ate);
+    /// It asks for something more, and has no answer yet.
+    fn asks_again(&mut self) {
+        self.asked = self.asked.wrapping_add(1);
+        self.answer = None;
+    }
+
+    /// Whether it had it, or did it.
+    pub fn is_answered(&mut self, done: bool) {
+        self.answer = Some(done);
     }
 
     /// Whether it is ready to have young, by its file.
@@ -823,6 +852,13 @@ impl Mind {
     pub fn mark(&self, ask: &Ask<'_>) -> Option<usize> {
         let mut shows = ask.rules.shows.iter();
         shows.position(|(_, when)| ask.holds(when, &self.inner))
+    }
+
+    /// The statuses it has by itself as it is now.
+    pub fn has<'a>(&'a self, ask: &'a Ask<'_>) -> impl Iterator<Item = &'a str> {
+        let all = ask.rules.statuses.iter();
+        all.filter(|(_, when)| ask.holds(when, &self.inner))
+            .map(|(status, _)| &**status)
     }
 
     /// What it plays at rest is not seen while it is `aloft`: it comes down first.
