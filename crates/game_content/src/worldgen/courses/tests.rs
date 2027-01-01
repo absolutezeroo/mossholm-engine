@@ -215,10 +215,10 @@ fn every_mistake_is_refused_at_its_path() {
             bad_fan(c, |m| m.reach = (100.0, f32::NAN));
         }),
         ("courses.mouths[0].arms", |c| {
-            bad_fan(c, |m| m.arms = (1, 3))
+            bad_fan(c, |m| m.arms = (1, 3));
         }),
         ("courses.mouths[0].arms", |c| {
-            bad_fan(c, |m| m.arms = (3, 8))
+            bad_fan(c, |m| m.arms = (3, 8));
         }),
         ("courses.mouths[0].arm_width", |c| {
             bad_fan(c, |m| m.arm_width = 1.5);
