@@ -265,6 +265,7 @@ fn bodies(courses: &Courses) -> Vec<Body> {
     bodies.extend(hollows.map(|h| Body::round(h.x, h.z, 0.5 * courses.grid() as f32, h.level)));
     let round = |pool: &Pool| Body::round(pool.x, pool.z, pool.radius, pool.level);
     bodies.extend(courses.pools().iter().map(round));
+    bodies.extend(courses.lone_pools().iter().map(round));
     bodies
 }
 

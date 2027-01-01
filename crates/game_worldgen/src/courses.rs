@@ -9,7 +9,7 @@
 //! the depth a course may cut (`levels`): it never rises on the way down, and stands above the
 //! land in the hollows left to fill.
 //!
-//! Where a course begins, `heads` puts what it springs from. What fluid is near any place, for the
+//! Where a course begins, `heads` puts what it springs from; `strewn` lays the pools that stand alone. What fluid is near any place, for the
 //! fields that ask, is `near`'s.
 //!
 //! Heights are whole sixteenths of a block from their one conversion on, so nothing after it
@@ -21,13 +21,14 @@ mod flood;
 mod heads;
 mod near;
 mod settle;
+mod strewn;
 
 use std::ops::Range;
 use std::sync::OnceLock;
 
 use game_content::worldgen::{
     CourseHead, CourseSettings, CourseShore, DEFAULT_NEAR, FieldGraph, SplinePoint,
-    WorldgenSettings, course_heads,
+    WorldgenSettings, course_heads, course_pools,
 };
 use game_voxel::WORLD_HALF_EXTENT;
 
@@ -98,6 +99,7 @@ pub struct Courses {
     reaches: Box<[Reach]>,
     hollows: Box<[Hollow]>,
     pools: Box<[Pool]>,
+    lone_pools: Box<[Pool]>,
     /// The fluid over the hollows, by where it is.
     basins: Basins,
     land: usize,
@@ -134,6 +136,11 @@ impl Courses {
         &self.pools
     }
 
+    /// The pools that no course springs from, kind by kind.
+    pub fn lone_pools(&self) -> &[Pool] {
+        &self.lone_pools
+    }
+
     /// Nodes out of the sea.
     pub fn land(&self) -> usize {
         self.land
@@ -147,6 +154,7 @@ impl Courses {
             reaches: reaches.into(),
             hollows: Box::default(),
             pools: Box::default(),
+            lone_pools: Box::default(),
             basins: Basins::default(),
             land: 0,
         }
@@ -214,10 +222,7 @@ impl CourseLand {
     fn found(&self) -> &Found {
         self.found.get_or_init(|| {
             let courses = self.plan.run();
-            let near = self
-                .plan
-                .is_read
-                .then(|| Near::new(&courses, self.plan.near, self.plan.sea_level));
+            let near = self.plan.near(&courses);
             let channels = Channels::new(
                 courses,
                 self.plan.profile.clone(),
@@ -253,6 +258,12 @@ pub(crate) struct CoursePlan {
     depth: Spline,
     /// In the order they are tried.
     heads: Box<[CourseHead]>,
+    /// Of each, the field that says where it may be.
+    head_masks: Box<[Option<Program<1>>]>,
+    /// The pools that stand alone, in the order they are laid.
+    strewn: Box<[strewn::Kind]>,
+    /// The shape's height, before the courses change it and after.
+    heights: Program<2>,
     shore: CourseShore,
     /// By which the shores of the hollows stray ([`Basins`]).
     sway: Noise2d,
@@ -302,6 +313,13 @@ impl CoursePlan {
         // keep their turn, whatever each of them drew).
         let farthest = (courses.grid / 4).saturating_sub(1);
 
+        let heads = course_heads(&courses.heads);
+        let mask = |head: &&CourseHead| {
+            let field = graph.field(head.mask.as_ref()?)?;
+            Some(Program::new(seed, graph, [field]))
+        };
+        let slots = graph.slots();
+
         Some(Self {
             seed,
             salt: hash::salt(&courses.salt),
@@ -322,7 +340,13 @@ impl CoursePlan {
             width: sizes(&courses.width),
             level: Program::new(seed, graph, [level]),
             depth: sizes(&courses.depth),
-            heads: course_heads(&courses.heads).into_iter().cloned().collect(),
+            head_masks: heads.iter().map(mask).collect(),
+            heads: heads.into_iter().cloned().collect(),
+            strewn: course_pools(&courses.pools)
+                .into_iter()
+                .filter_map(|pool| strewn::Kind::new(seed, graph, pool))
+                .collect(),
+            heights: Program::new(seed, graph, [slots.height, slots.land_height]),
             shore: courses.shore.clone(),
             sway: Noise2d::new(seed, &courses.shore_noise()),
             profile: Profile {
@@ -420,6 +444,7 @@ impl CoursePlan {
         let basins = Basins::new(&hollows, self.grid, blend, &self.shore, heights, sway);
         let heads = Heads {
             kinds: &self.heads,
+            masks: &self.head_masks,
             seed: self.seed,
             // Not the nodes' own draws.
             salt: hash::splitmix64(self.salt),
@@ -428,14 +453,48 @@ impl CoursePlan {
             apart: blend,
         };
         let pools = heads.pools(&reaches, &basins, |places| self.ground(places));
-        Courses {
+        let mut courses = Courses {
             grid: self.grid,
             reaches,
             hollows,
             pools,
+            lone_pools: Box::default(),
             basins,
             land: (0..side * side).filter(|&i| !outlets.is_sea(i)).count(),
+        };
+        courses.lone_pools = self.strewn(&courses);
+        courses
+    }
+
+    /// What fluid of `courses` is near, `None` when no field reads it.
+    fn near(&self, courses: &Courses) -> Option<Near> {
+        let near = || Near::new(courses, self.near, self.sea_level);
+        self.is_read.then(near)
+    }
+
+    /// The pools that stand alone beside `courses`.
+    fn strewn(&self, courses: &Courses) -> Box<[Pool]> {
+        if self.strewn.is_empty() {
+            return Box::default();
         }
+        let near = self.near(courses);
+        strewn::pools(
+            &self.strewn,
+            self.seed,
+            courses,
+            self.profile.blend,
+            self.sea_level,
+            |places| {
+                let (xs, zs) = (places.map(|(x, _)| x), places.map(|(_, z)| z));
+                let fluid = places.map(|(x, z)| match &near {
+                    Some(near) => near.at(x, z),
+                    None => far_from_all(self.near, self.sea_level),
+                });
+                let fluid = std::array::from_fn(|value| fluid.map(|near| near[value]));
+                let [before, after] = self.heights.run_near(&xs, &zs, &fluid);
+                std::array::from_fn(|i| [before[i], after[i]])
+            },
+        )
     }
 
     /// Every node of the grid, row by row from the north-west.

@@ -39,6 +39,7 @@ pub(super) fn with(change: impl FnOnce(&mut CourseSettings)) -> WorldgenSettings
         near: game_content::worldgen::DEFAULT_NEAR,
         shore: CourseShore::default(),
         heads: Vec::new(),
+        pools: Vec::new(),
     };
     change(&mut courses);
     WorldgenSettings {

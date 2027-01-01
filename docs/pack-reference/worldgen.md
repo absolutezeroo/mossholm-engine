@@ -440,6 +440,7 @@ Lengths are in blocks, areas in square kilometres (a million block columns).
 | `near` | whole number, 0 or more | `DEFAULT_NEAR` | How far from the fluid a field still knows of it (`course(distance)`), 64 to 1024 blocks: as far as what it makes of the land may reach. |
 | `shore` | [CourseShore](#courseshore) | allowed | The shores of the hollows that fill up. |
 | `heads` | list of [CourseHead](#coursehead) | allowed | What courses spring from: each beginning takes the first of these kinds of pools (`course_heads`) whose chance falls to it and that has room there. None, and a course begins by itself. |
+| `pools` | list of [CoursePool](#coursepool) | allowed | Pools that no course springs from, strewn over the land once the courses are found: each where there is room, away from all other fluid. |
 
 ## CourseFluid
 
@@ -494,6 +495,27 @@ A kind of pool that courses spring from, right upstream of where they begin.
 | `lobe_radius` | `(…)` of number, number | allowed | The smallest and the largest radius of a lobe, 0.05 to 1 of the pool's. |
 | `lobe_depth` | number | `0.7` | How deep a lobe is, 0 to 1 of the middle; one block at least. |
 | `core` | number | `0.6` | The radius of its middle, 0.05 to 1 of its own: small, and its lobes are arms. |
+| `where` | text | allowed | A field without `course`: a course may begin so where it is above 0. Left out, anywhere. |
+
+## CoursePool
+
+A kind of pool that no course springs from nor leaves: one at most in each square of `cell` blocks, where
+the land lets it. It stands one block under the lowest of the land it covers.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `name` | text | refused | `namespace:name`, unique among the pools and the heads: what another pack replaces or removes it by, and what its places are drawn from: renamed, it lies elsewhere. |
+| `priority` | whole number | allowed | -1000 to 1000: where two would be too near each other, the one of the higher priority is there, then the first by name. |
+| `cell` | whole number, 0 or more | refused | The side of the squares, 128 to 1024 blocks, a power of two. |
+| `chance` | number | `1.0` | How many of the squares try to have one, 0 to 1. |
+| `where` | text | allowed | A field without `course`: its middle only lies where it is above 0. Left out, anywhere. |
+| `radius` | `(…)` of number, number | refused | The smallest and the largest, from the middle to the farthest edge, 3 to 64 blocks. The smallest is tried where a larger one has no room. |
+| `depth` | number | refused | In the middle, 1 to 16 blocks. |
+| `uneven` | number | refused | How many blocks the land may rise from the lowest place under the pool and at its edge to the highest, 0 to 64. A wide pool wants flat land, or it lies in a pit. |
+| `lobes` | whole number, 0 or more | `3` | As those of a head (`CourseHead`). |
+| `lobe_radius` | `(…)` of number, number | allowed | As those of a head. |
+| `lobe_depth` | number | `0.7` | As that of a head. |
+| `core` | number | `0.6` | As that of a head. |
 
 ## ShapeChange
 

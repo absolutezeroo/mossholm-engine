@@ -64,7 +64,8 @@ What a pack changes in the courses: any field of `CourseSettings`, as `Some(..)`
 |---|---|---|---|
 | `supply` | text | allowed | As in `worldgen.ron`. To feed every place alike, a field that is 1 everywhere. |
 | `heads` | list of [CourseHead](worldgen.md#coursehead) | allowed | Kinds of pools added, each with a name in the pack's namespace; one with the name of a kind already there replaces it. |
-| `disable` | list of text | allowed | Kinds of pools removed, by name. |
+| `pools` | list of [CoursePool](worldgen.md#coursepool) | allowed | The same of those that no course springs from. |
+| `disable` | list of text | allowed | Kinds of pools removed from either list, by name. |
 
 ## CaveChanges
 

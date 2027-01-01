@@ -16,7 +16,8 @@
 //!
 //! Over the hollows left to fill (`basins`) the fluid stands as far as the land lets it.
 //!
-//! A pool a course springs from (`heads`) is made of the same bends, wide ones, at one level.
+//! A pool a course springs from (`heads`), or that stands alone (`strewn`), is made of the same bends, wide
+//! ones, at one level.
 //!
 //! Where two courses lie over one column the lower one is there; around several, each counts by
 //! how near it is.
@@ -180,10 +181,7 @@ impl Channels {
         let mut bends = bends(reaches, &depth);
         let (mut runs, steps) = runs(reaches, &flats(reaches, &bends), &profile, heights);
         let from: BTreeMap<u32, &Reach> = reaches.iter().map(|r| (r.from.node, r)).collect();
-        for pool in courses.pools() {
-            let Some(reach) = from.get(&pool.node) else {
-                continue;
-            };
+        for pool in courses.pools().iter().chain(courses.lone_pools()) {
             let run = runs.len() as u32;
             runs.push(Run {
                 along_x: true,
@@ -191,6 +189,7 @@ impl Channels {
                 level: whole(pool.level),
                 steps: (0, 0),
             });
+            let reach = from.get(&pool.node).copied();
             bends.extend(pool_bends(pool, reach, &depth, run));
         }
         let reach = |bend: &Bend| profile.blend + 0.5 * bend.width[0].max(bend.width[1]);
@@ -552,18 +551,22 @@ fn bends(reaches: &[Reach], depth: impl Fn(f32) -> f32) -> Vec<Bend> {
     bends
 }
 
-/// The middle of `pool` stretched to each of its lobes, and to where `reach` begins.
+/// The middle of `pool` stretched to each of its lobes, and to where `reach` begins; its middle alone
+/// without a course.
 fn pool_bends(
     pool: &Pool,
-    reach: &Reach,
+    reach: Option<&Reach>,
     depth: impl Fn(f32) -> f32,
     run: u32,
 ) -> impl Iterator<Item = Bend> {
-    let neck = (
-        (reach.from.x, reach.from.z),
-        reach.from.width,
-        depth(reach.from.catchment),
-    );
+    let neck = match reach {
+        Some(reach) => (
+            (reach.from.x, reach.from.z),
+            reach.from.width,
+            depth(reach.from.catchment),
+        ),
+        None => ((pool.x, pool.z), 2.0 * pool.core, pool.depth),
+    };
     let lobes = pool
         .lobes
         .iter()

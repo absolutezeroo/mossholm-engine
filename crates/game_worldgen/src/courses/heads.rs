@@ -17,12 +17,13 @@ use game_voxel::WORLD_HALF_EXTENT;
 
 use super::basins::Basins;
 use super::{LEVEL_PARTS, Reach, side_of};
+use crate::fields::Program;
 use crate::hash;
 
 /// Half the square root of 2: the turn from one try to the next, an eighth of a circle.
 const EIGHTH: f32 = std::f32::consts::FRAC_1_SQRT_2;
 /// The eight directions of the compass, in turn.
-const COMPASS: [(f32, f32); 8] = [
+pub(super) const COMPASS: [(f32, f32); 8] = [
     (1.0, 0.0),
     (EIGHTH, EIGHTH),
     (0.0, 1.0),
@@ -36,9 +37,10 @@ const COMPASS: [(f32, f32); 8] = [
 /// A pool a course springs from.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Pool {
-    /// Where its course begins.
+    /// Where its course begins; [`Self::ALONE`] for a pool without one.
     pub node: u32,
-    /// Its kind, by its place in the order they are tried ([`game_content::worldgen::course_heads`]).
+    /// Its kind, by its place in the order they are tried ([`game_content::worldgen::course_heads`]), or laid
+    /// ([`game_content::worldgen::course_pools`]) for a pool without a course.
     pub kind: usize,
     /// Its middle.
     pub x: i32,
@@ -51,6 +53,11 @@ pub struct Pool {
     pub depth: f32,
     pub(super) core: f32,
     pub(super) lobes: Box<[Lobe]>,
+}
+
+impl Pool {
+    /// The node of a pool that no course springs from.
+    pub const ALONE: u32 = u32::MAX;
 }
 
 /// A round end that the middle of a pool stretches to.
@@ -66,6 +73,8 @@ pub(super) struct Lobe {
 pub(super) struct Heads<'a> {
     /// In the order they are tried.
     pub(super) kinds: &'a [CourseHead],
+    /// Of each kind, the field that says where it may be.
+    pub(super) masks: &'a [Option<Program<1>>],
     /// Of the world, for these draws alone.
     pub(super) seed: u64,
     pub(super) salt: u64,
@@ -76,10 +85,10 @@ pub(super) struct Heads<'a> {
 }
 
 /// Draws from 0 to 1, one after the other.
-struct Draws(u64);
+pub(super) struct Draws(pub(super) u64);
 
 impl Draws {
-    fn next(&mut self) -> f32 {
+    pub(super) fn next(&mut self) -> f32 {
         self.0 = hash::splitmix64(self.0);
         (self.0 >> 40) as f32 / (1_u64 << 24) as f32
     }
@@ -116,7 +125,14 @@ impl Heads<'_> {
             let pool = self.kinds.iter().enumerate().find_map(|(kind, head)| {
                 // Drawn whatever comes of it: a kind that fits does not move the next ones.
                 let (chance, size) = (draws.next(), draws.next());
-                if chance >= head.chance {
+                let mask = self.masks.get(kind).and_then(Option::as_ref);
+                let allowed = || {
+                    mask.is_none_or(|mask| {
+                        let [value] = mask.at(reach.from.x, reach.from.z);
+                        value > 0.0
+                    })
+                };
+                if chance >= head.chance || !allowed() {
                     return None;
                 }
                 let (least, most) = head.radius;
@@ -235,18 +251,20 @@ impl Heads<'_> {
 }
 
 /// The block column `blocks` from another one.
-fn beside((x, z): (i32, i32), way: (f32, f32), blocks: f32) -> (i32, i32) {
+pub(super) fn beside((x, z): (i32, i32), way: (f32, f32), blocks: f32) -> (i32, i32) {
     let along = |way: f32| (way * blocks + 0.5).floor() as i32;
     (x + along(way.0), z + along(way.1))
 }
 
 /// From a place to the straight line of a reach, in blocks.
-fn distance((x, z): (i32, i32), reach: &Reach) -> f32 {
-    let to = ((x - reach.from.x) as f32, (z - reach.from.z) as f32);
-    let by = (
-        (reach.to.x - reach.from.x) as f32,
-        (reach.to.z - reach.from.z) as f32,
-    );
+fn distance(at: (i32, i32), reach: &Reach) -> f32 {
+    away(at, (reach.from.x, reach.from.z), (reach.to.x, reach.to.z))
+}
+
+/// From a place to the straight line between two others, in blocks.
+pub(super) fn away((x, z): (i32, i32), from: (i32, i32), end: (i32, i32)) -> f32 {
+    let to = ((x - from.0) as f32, (z - from.1) as f32);
+    let by = ((end.0 - from.0) as f32, (end.1 - from.1) as f32);
     let length2 = (by.0 * by.0 + by.1 * by.1).max(1.0);
     let t = ((to.0 * by.0 + to.1 * by.1) / length2).clamp(0.0, 1.0);
     let away = (to.0 - by.0 * t, to.1 - by.1 * t);
@@ -255,7 +273,12 @@ fn distance((x, z): (i32, i32), reach: &Reach) -> f32 {
 
 /// Lobes all around, none like the others: three eighths of a turn from one to the next, so that
 /// eight of them all have their own direction.
-fn lobes(kind: &CourseHead, middle: (i32, i32), radius: f32, draws: &mut Draws) -> Box<[Lobe]> {
+pub(super) fn lobes(
+    kind: &CourseHead,
+    middle: (i32, i32),
+    radius: f32,
+    draws: &mut Draws,
+) -> Box<[Lobe]> {
     let first = (draws.next() * 8.0) as usize;
     let (least, most) = kind.lobe_radius;
     let lobe = |i: usize| {

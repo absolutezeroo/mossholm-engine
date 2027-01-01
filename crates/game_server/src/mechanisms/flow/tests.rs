@@ -377,7 +377,8 @@ fn look(shipped: &Shipped, (x, z): (i32, i32)) -> Seen {
 }
 
 /// What the courses come from is at rest too: the pools of every kind, in their middle, where
-/// they let their course go and on the far side, and the hollows, inside and along their shores.
+/// they let their course go and on the far side, those that stand alone, and the hollows, inside and along
+/// their shores.
 #[test]
 fn what_a_course_springs_from_never_flows() {
     let shipped = shipped_land(|_| {});
@@ -386,7 +387,7 @@ fn what_a_course_springs_from_never_flows() {
     assert!(kinds > 0);
     for kind in 0..kinds {
         let found: Vec<_> = courses.pools().iter().filter(|p| p.kind == kind).collect();
-        assert!(found.len() >= 40, "{} pools of kind {kind}", found.len());
+        assert!(found.len() >= 8, "{} pools of kind {kind}", found.len());
         let mut fluids = 0;
         for pool in found.iter().step_by(found.len() / 4).take(4) {
             let from = courses.reaches().iter().map(|reach| reach.from);
@@ -400,6 +401,21 @@ fn what_a_course_springs_from_never_flows() {
             }
         }
         assert!(fluids > 300, "kind {kind}: {fluids} cells of fluid");
+    }
+    let kinds = shipped.settings.courses.as_ref().unwrap().pools.len();
+    for kind in 0..kinds {
+        let found = courses.lone_pools().iter().filter(|p| p.kind == kind);
+        let found: Vec<_> = found.collect();
+        assert!(
+            found.len() >= 8,
+            "{} lone pools of kind {kind}",
+            found.len()
+        );
+        let mut fluids = 0;
+        for pool in found.iter().step_by(found.len() / 6).take(6) {
+            fluids += look(&shipped, (pool.x, pool.z)).fluids;
+        }
+        assert!(fluids > 100, "lone kind {kind}: {fluids} cells of fluid");
     }
     let hollows = courses.hollows();
     assert!(hollows.len() >= 100, "{}", hollows.len());

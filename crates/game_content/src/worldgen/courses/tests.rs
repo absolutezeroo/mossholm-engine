@@ -4,9 +4,9 @@ use crate::test_support::shipped_registry;
 use crate::{
     parse_ron,
     worldgen::{
-        CourseFluid, CourseHead, CourseSettings, CourseShore, CourseValue, FieldNode,
-        NoiseSettings, SplinePoint, WorldgenSettings, course_heads, load_worldgen, parse_worldgen,
-        validate_worldgen,
+        CourseFluid, CourseHead, CoursePool, CourseSettings, CourseShore, CourseValue, FieldNode,
+        NoiseSettings, SplinePoint, WorldgenSettings, course_heads, course_pools, load_worldgen,
+        parse_worldgen, validate_worldgen,
     },
 };
 
@@ -24,7 +24,26 @@ const HEAD: CourseHead = CourseHead {
     lobe_radius: (0.3, 0.55),
     lobe_depth: 0.7,
     core: 0.6,
+    mask: None,
 };
+
+/// A kind that stands alone.
+fn alone(name: &str) -> CoursePool {
+    CoursePool {
+        name: name.into(),
+        priority: 0,
+        cell: 256,
+        chance: 0.5,
+        mask: None,
+        radius: (5.0, 8.0),
+        depth: 2.0,
+        uneven: 4.0,
+        lobes: 3,
+        lobe_radius: (0.3, 0.55),
+        lobe_depth: 0.7,
+        core: 0.6,
+    }
+}
 
 fn block(name: &str) -> CourseFluid {
     CourseFluid::Block(name.into())
@@ -154,6 +173,33 @@ fn every_mistake_is_refused_at_its_path() {
             c.heads[0].lobe_depth = 1.5;
         }),
         ("courses.heads[0].core", |c| c.heads[0].core = 0.0),
+        ("courses.heads[0].where", |c| {
+            c.heads[0].mask = Some("t:gone".into());
+        }),
+        ("courses.pools", |c| {
+            c.pools = (0..17).map(|i| alone(&format!("t:p{i}"))).collect();
+        }),
+        ("courses.pools[0].name", |c| c.pools = vec![alone("")]),
+        ("courses.pools[0].name", |c| {
+            c.heads[0].name = "t:twice".into();
+            c.pools = vec![alone("t:twice")];
+        }),
+        ("courses.pools[0].cell", |c| {
+            c.pools = vec![CoursePool {
+                cell: 96,
+                ..alone("t:p")
+            }];
+        }),
+        ("courses.pools[1].radius", |c| {
+            c.pools = vec![alone("t:a"), alone("t:b")];
+            c.pools[1].radius = (9.0, 65.0);
+        }),
+        ("courses.pools[0].where", |c| {
+            c.pools = vec![CoursePool {
+                mask: Some("t:gone".into()),
+                ..alone("t:p")
+            }];
+        }),
     ];
     for (path, change) in cases {
         let found = with(change);
@@ -167,7 +213,13 @@ fn every_mistake_is_refused_at_its_path() {
 /// What a pack may ask for beyond what is shipped.
 #[test]
 fn every_shape_and_fluid_a_pack_may_want_holds() {
-    let changes: [fn(&mut CourseSettings); 5] = [
+    let changes: [fn(&mut CourseSettings); 6] = [
+        |c| {
+            // Where there is fluid may be asked of any field but of one that asks where there is.
+            c.heads[0].mask = Some(c.order.clone());
+            c.pools = vec![alone("t:a"), alone("t:b")];
+            c.pools[1].mask = Some(c.level.clone());
+        },
         |c| c.fluid = CourseFluid::Dry,
         |c| c.fluid = block("mossholm_survival:lava"),
         |c| {
@@ -266,4 +318,39 @@ fn kinds_are_tried_by_priority_then_as_listed() {
         .map(|head| head.name.as_str())
         .collect();
     assert_eq!(order, ["t:b", "t:d", "t:a", "t:c", "t:e"]);
+}
+
+/// Those that stand alone are laid by priority, then by name: in which order packs come changes nothing.
+#[test]
+fn lone_pools_are_laid_by_priority_then_by_name() {
+    let pools = [("t:c", 0), ("t:a", 0), ("t:b", 7)].map(|(name, priority)| CoursePool {
+        priority,
+        ..alone(name)
+    });
+    let order: Vec<&str> = course_pools(&pools)
+        .into_iter()
+        .map(|pool| pool.name.as_str())
+        .collect();
+    assert_eq!(order, ["t:b", "t:a", "t:c"]);
+}
+
+/// What asks where there is fluid cannot say where there is.
+#[test]
+fn no_spring_waits_for_itself() {
+    let mut settings = parse_worldgen(SHIPPED_WORLDGEN).unwrap();
+    let wet = FieldNode::Course(CourseValue::Distance);
+    settings.fields.insert("t:wet".into(), wet);
+    let courses = settings.courses.as_mut().unwrap();
+    courses.heads[0].mask = Some("t:wet".into());
+    courses.pools = vec![CoursePool {
+        mask: Some("t:wet".into()),
+        ..alone("t:p")
+    }];
+    let errors = validate_worldgen(&settings, &registry());
+    let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
+    for list in ["heads", "pools"] {
+        let path = format!("courses.{list}[0].where");
+        assert!(errors.iter().any(|e| e.contains(&path)), "{errors:?}");
+    }
+    assert_eq!(errors.len(), 2, "{errors:?}");
 }

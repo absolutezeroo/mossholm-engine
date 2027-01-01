@@ -19,6 +19,7 @@ const WIDE: CourseHead = CourseHead {
     lobe_radius: (0.3, 0.55),
     lobe_depth: 0.7,
     core: 0.6,
+    mask: None,
 };
 const SMALL: CourseHead = CourseHead {
     name: String::new(),
@@ -31,6 +32,7 @@ const SMALL: CourseHead = CourseHead {
     lobe_radius: (0.3, 0.55),
     lobe_depth: 0.7,
     core: 0.6,
+    mask: None,
 };
 
 /// The land of `pass::wide`, its courses springing from `heads`.

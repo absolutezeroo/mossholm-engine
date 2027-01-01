@@ -12,6 +12,7 @@ const THEIRS: &str = "othermod/world/worldgen/b.ron";
 /// The shipped settings, their kinds of pools named `t:head0`, `t:head1`...
 fn named() -> WorldgenSettings {
     let mut land = base();
+    land.courses.as_mut().unwrap().heads.truncate(3);
     for (i, head) in land.courses.as_mut().unwrap().heads.iter_mut().enumerate() {
         head.name = format!("t:head{i}");
     }
@@ -202,6 +203,38 @@ fn kinds_of_pools_are_replaced_or_disabled_by_name() {
     let courses = land.courses.unwrap();
     assert_eq!(courses.heads[0].radius, (4.0, 6.0));
     assert_eq!(courses.heads[1], base.courses.unwrap().heads[2]);
+}
+
+/// The pools that stand alone: added, replaced and taken away as the heads are, by names of their own.
+#[test]
+fn lone_pools_are_added_replaced_or_disabled_by_name() {
+    let lone =
+        |name: &str| format!(r#"(name: "{name}", cell: 256, radius: (4, 6), depth: 3, uneven: 8)"#);
+    let mut base = named();
+    base.courses.as_mut().unwrap().pools.clear();
+    let base = merged(
+        &base,
+        &format!(
+            r#"(courses: Some((pools: [{}, {}])))"#,
+            lone("mymod:old"),
+            lone("mymod:gone")
+        ),
+    );
+    let text = format!(
+        r#"(courses: Some((pools: [{}], disable: ["mymod:gone"])))"#,
+        lone("mymod:new")
+    );
+    let land = merged(&base, &text);
+    let pools = &land.courses.as_ref().unwrap().pools;
+    let names: Vec<&str> = pools.iter().map(|pool| pool.name.as_str()).collect();
+    assert_eq!(names, ["mymod:old", "mymod:new"]);
+    has(
+        &refused(
+            &base,
+            &format!("(courses: Some((pools: [{}])))", lone("othermod:x")),
+        ),
+        "othermod:x",
+    );
 }
 
 /// Two packs add to every list and change values; which loads first changes nothing.
@@ -586,8 +619,8 @@ fn a_long_list_is_refused_before_any_merge() {
             "`courses.heads` holds 17 entries, past 16",
         ),
         (
-            format!("(courses: Some((disable: [{}])))", many(r#""other:x""#, 17)),
-            "`courses.disable` holds 17 entries, past 16",
+            format!("(courses: Some((disable: [{}])))", many(r#""other:x""#, 33)),
+            "`courses.disable` holds 33 entries, past 32",
         ),
         (
             format!(
