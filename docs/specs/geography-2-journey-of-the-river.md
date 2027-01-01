@@ -344,6 +344,23 @@ Where the code went otherwise than the tasks above, and why.
 - **Names are the salts** of pools and mouths: one thing less to keep unique.
 - **`meander` has a default** (no bend) and is written over whole by a pack, as `shore` is.
 
+## Before delivery 3
+
+What a reading for upkeep found, in the order to do it, once the tests of this delivery pass. None of it changes a block.
+
+1. **Pin the new water.** The frozen files hold no lone pool, mouth, meander, `course_relief` nor place, so nothing says when their land
+   moves. A second frozen file with one of each, its own hash of the pass and two chunks of each kind; those there stay as they are.
+   The new values are the owner's to accept (INV-15). First, for it protects all the rest.
+2. **A program that reads the fluid is never run without it.** `Program::run` gives it zeros, which say "in the water everywhere"; only
+   the validation prevents it. It says so itself (`debug_assert`), and one function runs it over a list of places.
+3. **One `where`.** "There where a field is above 0" is written six times in the generator and three in the validation, and an unknown
+   field does not mean the same in all. One `Mask`, one `check_field`: deliveries 3 and 5 add more of them.
+4. **What each kind of water does to the bounds of the land** goes beside the kinds (`CourseSettings`), taken apart field by field so that
+   a new kind does not compile until it is counted. It was forgotten twice here.
+5. **`Taken::of` counts lone pools too.** Harmless today, since they are laid last.
+6. **The order of the changes of a shape, and "the highest priority, then the first name"**, are each written once.
+7. **The rules of the biomes leave `validate_worldgen`**, before geology adds its own; the distance to a segment has one place.
+
 ## Left for later
 
 - Arms that divide again and join, rivers in braids: "Network of arms" in `geography.md`.
