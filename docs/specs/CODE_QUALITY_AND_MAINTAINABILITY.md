@@ -1,6 +1,19 @@
 # CODE QUALITY AND MAINTAINABILITY
 
-**Proposed, 2027-01-01; it waits for the owner's review.** Built: CQ-12 (a), which the owner allowed the same day.
+**The plan and its order were approved by the owner on 2027-01-01.**
+
+| Item | State |
+|---|---|
+| CQ-11 | Two of the three failures mended; the rivers of the heights wait for the owner (below). `tools/ci/errors.py` marks what the run before had already |
+| CQ-12 | (a) in `AGENTS.md`. (b) and (c) written as a patch of `ci.yml`, which the protection of that file leaves to the owner to apply |
+| CQ-14 | In `cargo xtask all`. Its part in the CI is in the same patch |
+| Others | Not begun |
+
+**The rivers of the heights.** `rivers_of_the_heights_stand_still` asks that more than half of the twelve most raised reaches stand
+on over 20 blocks of `uplift`, before it looks at any cell. They stand on 22.4, 13.6, 8.9, then 8.4 down to 2.8. The land does as its plan
+says: `course_order` gives the crests 65 blocks and the raised land 40, so that rivers go round them, and a massif is whole (40) only where
+erosion is under -0.7. The 20 was a guess: the commit that wrote it, `48f194875`, left the run to judge it. So the test stops at its
+premise, and what it is for, no source beside a dry cell, is not checked on the raised land.
 
 It goes on from two pages that stay as they are until then: the plan and its first fifteen extractions
 (`docs/design/architecture/MOSSHOLM_CODE_QUALITY.md`, CQ-01 to CQ-10) and the report it gave
@@ -504,8 +517,7 @@ Size: S one file or two; M one module and its tests; L several.
 **CQ-11 · A green main branch**
 - Problem and evidence: F-01.
 - Solution: one branch that does only this, from the failures of one run, in this order: Clippy, generated files, tests on Linux, then
-  Windows. Meanwhile `tools/ci/errors.py` also says, for each failed job, the first run of the series that failed: an agent sees at once
-  if it is its own. Once green, a red job is mended or reverted before other work is pushed.
+  Windows. Meanwhile `tools/ci/errors.py` marks each error that the last run over before had too: an agent sees at once if it is its own. Once green, a red job is mended or reverted before other work is pushed.
 - Touches: what fails; `tools/ci/errors.py` and its tests. Depends on: nothing. Size: S, three tests as of `48f194875`.
 - Done when: three runs in a row pass, and a push that breaks a test is named by the script.
 - Check: `python tools/ci/errors.py --wait all`. Performance: none.
@@ -627,5 +639,5 @@ hash. The algorithms of meshing, light, generation and physics are left alone.
 
 1. **May agents run the checks of `xtask` that only read text** (`quality diff`, `codemap`, `deps-check`, `env-check`, `engine-names`,
    `modding-surface`, `pack-reference`)? They build `xtask`, never Bevy. **Yes, 2027-01-01**: CQ-12 (a) is written in `AGENTS.md`.
-2. **May `.github/workflows/ci.yml` change** as CQ-12 and CQ-14 say? Recommended: yes.
-3. **Is it agreed that no measure of shape fails the CI?** Recommended: yes, and to ask again in a month.
+2. **May `.github/workflows/ci.yml` change** as CQ-12 and CQ-14 say? **Yes, 2027-01-01.**
+3. **Is it agreed that no measure of shape fails the CI?** **Yes, 2027-01-01**, and to ask again in a month.

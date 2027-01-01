@@ -268,7 +268,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - uses: `all`, `bench_world`, `ci`, `codemap`, `config_template`, `content_report`, `creature_lab`, `deps_check`, `dist`, `engine_names`, `env_check`, `families`, `fly_bench`, `grow`, `load_test`, `long_tests`, `loot`, `menu_check`, `mod_new`, `mod_test`, `modding_surface`, `mossmeta`, `pack_reference`, `perf`, `profile`, `protocol_check`, `qa`, `quality`, `script_api`, `script_guest`, `sync_skills`, `target_gc`, `world_check`, `world_report`
   - used by: `all`, `bench_world`, `ci`, `codemap`, `codemap::model`, `config_template`, `content_report`, `creature_lab`, `deps_check`, `deps_check::domains`, `deps_check::order`, `dist` and 44 more
 - **`all`** `crates/xtask/src/all.rs`: `cargo xtask all`: what follows a change, in one command: the lint, every generated file written again, the checks that read text, the tests and the content report.
-  - uses: `(crate root)`, `ci`, `codemap`, `config_template`, `content_report`, `deps_check`, `engine_names`, `env_check`, `families`, `grow`, `modding_surface`, `pack_reference`, `perf`, `protocol_check`, `protocol_check::pins`, `script_api`, `sync_skills`
+  - uses: `(crate root)`, `ci`, `codemap`, `config_template`, `content_report`, `deps_check`, `engine_names`, `env_check`, `families`, `grow`, `modding_surface`, `pack_reference`, `perf`, `protocol_check`, `protocol_check::pins`, `quality`, `script_api`, `sync_skills`
   - used by: `(crate root)`
 - **`bench_world`** `crates/xtask/src/bench_world.rs`: `cargo xtask bench-world SCENE --worlds DIR`: makes the world of a scene of `perf/scenes/` (machines that never stop, falling water, shapes, lamps, items), or of `all`, that `cargo xtask fly-bench --world SCENE` then flies over.
   - uses: `(crate root)`, `content_report`
@@ -445,7 +445,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `qa`
 - **`quality`** `crates/xtask/src/quality.rs`: `cargo xtask quality diff`: what a change does to the shape of the code, against the revision it started from (`docs/specs/quality-report.md`).
   - uses: `(crate root)`, `deps_check::domains`, `protocol_check`, `quality::compare`, `quality::cycles`, `quality::report`, `quality::revision`
-  - used by: `(crate root)`, `quality::revision`
+  - used by: `(crate root)`, `all`, `quality::revision`
 - **`quality::compare`** `crates/xtask/src/quality/compare.rs`: What changed between two revisions, function by function, and what of it is worth a look.
   - uses: `codemap::model`, `deps_check::domains`, `quality::revision`, `quality::scan`
   - used by: `quality`, `quality::report`
