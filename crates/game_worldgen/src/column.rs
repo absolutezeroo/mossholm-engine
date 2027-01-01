@@ -276,6 +276,12 @@ impl ColumnSampler {
         )
     }
 
+    /// The height of [`Self::exact_column`], without asking what covers it.
+    pub(crate) fn exact_height(&self, x: i32, z: i32) -> i32 {
+        let (_, shape) = self.sample(x, z);
+        self.top_alone(x, z, &shape)
+    }
+
     /// The top solid block of the block column `(x, z)`, whose density shape is `shape`.
     fn top_alone(&self, x: i32, z: i32, shape: &Shape) -> i32 {
         let mut noise = LatticeColumn::default();

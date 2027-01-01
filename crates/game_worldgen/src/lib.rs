@@ -316,6 +316,12 @@ impl WorldGenerator {
         })
     }
 
+    /// Whether block column `(x, z)` is known without its chunk column: beside a course, none is.
+    fn stands_alone(&self, x: i32, z: i32) -> bool {
+        let (cx, cz) = (x.div_euclid(CHUNK_SIZE), z.div_euclid(CHUNK_SIZE));
+        !self.sampler.may_meet_course(cx, cz)
+    }
+
     /// The block the terrain writes at a column's top (`Column::height`): the floor's block
     /// where the floor reaches it, else the column's top layer (a top solid block has air above
     /// it).
@@ -389,14 +395,19 @@ impl Surface for WorldGenerator {
 
     fn column(&self, x: i32, z: i32) -> Column {
         work::count(&self.work.anchor_columns);
-        if self
-            .sampler
-            .may_meet_course(x.div_euclid(CHUNK_SIZE), z.div_euclid(CHUNK_SIZE))
-        {
-            // Beside a course no column stands alone.
-            WorldGenerator::column(self, x, z)
-        } else {
+        if self.stands_alone(x, z) {
             self.sampler.exact_column(x, z)
+        } else {
+            WorldGenerator::column(self, x, z)
+        }
+    }
+
+    fn height(&self, x: i32, z: i32) -> i32 {
+        work::count(&self.work.anchor_columns);
+        if self.stands_alone(x, z) {
+            self.sampler.exact_height(x, z)
+        } else {
+            WorldGenerator::column(self, x, z).height
         }
     }
 

@@ -75,6 +75,43 @@ fn many_operations_compute_as_few_do() {
     assert_eq!(value(&list(120), 3, 0), 21_780.0);
 }
 
+/// The noises and the other operations of `field` that may be left out.
+fn gated(field: &FieldSampler) -> usize {
+    let steps = field.program.steps.iter();
+    steps.filter(|step| step.gate.is_some()).count()
+}
+
+/// What only multiplies a 0 is not computed; what is read elsewhere too always is, as is a first
+/// factor.
+#[test]
+fn what_only_multiplies_a_zero_is_left_out() {
+    let noise = |salt: &str| format!(r#"noise(salt: Some("t:{salt}"), period: 40, octaves: 3)"#);
+    let (a, b) = (noise("a"), noise("b"));
+    let right = "clamp(of: x, low: 0, high: 1)";
+    // The noise alone.
+    let hill = format!("product([{right}, {a}])");
+    assert_eq!(gated(&field(&hill)), 1);
+    assert_eq!(value(&hill, -7, 5).to_bits(), 0);
+    assert_eq!(value(&hill, 7, 5), value(&a, 7, 5));
+    // Written the other way, the gate is the noise: nothing but `x` and its clamp to spare.
+    assert_eq!(gated(&field(&format!("product([{a}, {right}])"))), 2);
+    // Read elsewhere as well: always computed.
+    let both = format!("sum([product([{right}, {a}]), {a}])");
+    assert_eq!(gated(&field(&both)), 0);
+    assert_eq!(value(&both, -7, 5), value(&a, -7, 5));
+    // A constant is no gate, nor has a product of one factor anything behind it.
+    assert_eq!(gated(&field(&format!("product([const(2), {a}])"))), 0);
+    assert_eq!(gated(&field(&format!("product([{a}])"))), 0);
+    // One in the other, each half shut at its own place. The sum, two noises, the inner product,
+    // `z` and its clamp.
+    let up = "clamp(of: z, low: 0, high: 1)";
+    let nested = format!("product([{right}, sum([{b}, product([{up}, {a}])])])");
+    assert_eq!(gated(&field(&nested)), 6);
+    assert_eq!(value(&nested, -7, 5), 0.0);
+    assert_eq!(value(&nested, 7, -5), value(&b, 7, -5));
+    assert_eq!(value(&nested, 7, 5), value(&b, 7, 5) + value(&a, 7, 5));
+}
+
 /// A biome's field: 1 in its box, 0 past the fade, in proportion between; its bounds hold.
 #[test]
 fn a_biome_is_whole_in_its_box_and_fades_outside() {
@@ -197,7 +234,10 @@ fn written() -> impl Strategy<Value = String> {
             .prop_map(|v| format!("clamp(of: {v}, low: -20, high: 20)"));
         prop_oneof![
             list.clone().prop_map(|l| format!("sum([{l}])")),
-            (small.clone(), small).prop_map(|(a, b)| format!("product([{a}, {b}])")),
+            (small.clone(), small.clone()).prop_map(|(a, b)| format!("product([{a}, {b}])")),
+            // A first factor that is 0 in about half the columns.
+            (inner.clone(), small)
+                .prop_map(|(a, b)| format!("product([clamp(of: {a}, low: 0, high: 20), {b}])")),
             list.clone().prop_map(|l| format!("min([{l}])")),
             list.prop_map(|l| format!("max([{l}])")),
             inner.clone().prop_map(|v| format!("abs({v})")),
@@ -220,9 +260,14 @@ proptest! {
         node in written(),
         at in proptest::array::uniform7((-32_768i32..32_768, -32_768i32..32_768)),
     ) {
-        let field = field(&node);
+        let (field, mut whole) = (field(&node), field(&node));
         let (low, high) = field.bounds();
-        let [batch] = field.program.run(&at.map(|c| c.0), &at.map(|c| c.1));
+        let (xs, zs) = (at.map(|c| c.0), at.map(|c| c.1));
+        let [batch] = field.program.run(&xs, &zs);
+        // And the bits it would have with nothing left out.
+        whole.program.steps.iter_mut().for_each(|step| step.gate = None);
+        let [whole] = whole.program.run(&xs, &zs);
+        prop_assert_eq!(whole.map(f32::to_bits), batch.map(f32::to_bits), "{}", node);
         for ((x, z), value) in at.into_iter().zip(batch) {
             prop_assert_eq!(value.to_bits(), field.at(x, z).to_bits(), "{}", node);
             prop_assert!(low <= value && value <= high, "{} in {}..={}: {}", value, low, high, node);

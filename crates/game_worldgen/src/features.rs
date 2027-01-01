@@ -7,9 +7,9 @@
 //! seed, its salt and the cell (level one, [`Features::anchors`], cached per chunk column).
 //! Every test that keeps or rejects a candidate reads only its own block column (biome,
 //! `Column::height`, the top block, the slope from its four neighbours, which the jitter keeps
-//! inside the chunk column) and pure noises, never another feature. The biome is read first
-//! from the 2D noises alone, and the real column (its top after the density) only for a
-//! candidate that passed it and its chance ([`Surface::column`]): a chunk
+//! inside the chunk column) and pure noises, never another feature. Its chance and its groves are
+//! asked first, then the biome from the 2D noises alone, and the real column (its top after the
+//! density) only for a candidate that passed them ([`Surface::column`]): a chunk
 //! column's anchors never need its whole terrain. A candidate draws from hashes its kind, its
 //! size class, its program and one of four quarter turns.
 //!

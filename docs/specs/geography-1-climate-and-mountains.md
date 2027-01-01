@@ -436,6 +436,11 @@ cargo xtask perf gate
 take `ranges` out of the climate (`chill` then reads a copy of `course_order` without it, 11 octaves; snow still follows the real
 height); then evaluate the candidates of a chunk column in one batch, as its columns are, with its own commit and numbers.
 
+**First measure of the gate (2027-01-01, `5aac401c1`): over.** `worldgen-surface-cold` 4.09 ms, `far-tile-estimated` 1.95,
+`far-tile-exact` 13.19. The last before it, 2.66, 0.96 and 10.52, is of 2026-12-25 and of an older far view, without its trees.
+Neither step above was taken, the first would have moved the land: what only multiplies a 0 is not computed any more, and a
+feature's candidate asks its chance before its biome. To measure again.
+
 ### Task 6: a relief and a ground for the regions there are
 
 **Files:** modify `content/mossholm_survival/world/worldgen.ron`; `crates/game_worldgen/tests/heights.rs`.

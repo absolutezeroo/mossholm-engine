@@ -141,7 +141,9 @@ All of them added, from the first to the last.
 
 Written `product(…)`, with list of [FieldNode](#fieldnode).
 
-All of them multiplied, from the first to the last.
+All of them multiplied, from the first to the last. Where the first is 0, what only the others
+read is not computed: a relief that stands in few places costs nothing elsewhere when what says
+where comes first.
 
 ### `min`
 

@@ -94,7 +94,9 @@ pub enum FieldNode {
     },
     /// All of them added, from the first to the last.
     Sum(Vec<FieldNode>),
-    /// All of them multiplied, from the first to the last.
+    /// All of them multiplied, from the first to the last. Where the first is 0, what only the others
+    /// read is not computed: a relief that stands in few places costs nothing elsewhere when what says
+    /// where comes first.
     Product(Vec<FieldNode>),
     /// The smallest.
     Min(Vec<FieldNode>),
