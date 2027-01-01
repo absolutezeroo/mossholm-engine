@@ -65,7 +65,10 @@ What is written here was read in the two references and in the code on 2026-12-3
   None reads what an item's file says, its tools and where it is placed (`MS-20`).
 - **Shown**: models, tooltips and sounds of packs, a picture for each part of its power as it is drawn (`drawn` of its look); a slot shows the item's picture, else its model or its block turned as `icon` says; a script writes on a tooltip with `items.set_label`.
 - **Kept**: a stack without its pack stays, drawn as the unknown item. A renamed item is another one.
-- **Server**: `inventory_slots`, `stack_data_bytes`, `slot_action_burst`; `/give` is a cheat.
+- **Joined**: two stacks are one if of one item, as worn, with the same data and nothing inside: a mod that keeps a number of its own on each
+  keeps them apart. No script is asked. `/apart` says which of these it is, never whose data nor which.
+- **Server**: `inventory_slots`, `stack_data_bytes`, `slot_action_burst`; `/give` is a cheat. A `max` lowered by an update cuts nothing:
+  `cargo xtask world-check` says who would need more slots.
 - **Example**: `content/examples/items`, `content/examples/scripts/ledger.luau`, `content/examples_hands`
 - **Holes**: `MS-07`, `MS-10`, `MS-20`
 

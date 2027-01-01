@@ -878,12 +878,17 @@ Before the code, one for each row of the tables above. Beyond them:
 `docs/design/gameplay/MOSSHOLM_ITEM_COMPONENTS.md`, revision `51aab77`, keeps C4 to C8 as they are here. Its checks are
 tests of the steps: boots taken off during a potion's effect leave the potion's (C4b), a slot switched during a
 drawn attack costs the new item nothing (C7), a quiver moved in part and a player who leaves and comes back (C5).
-Its two proposals, neither started:
+Its two proposals, **written 2027-01-01**, neither built nor tested yet:
 
-- **I1, what an update makes overflow**: `cargo xtask world-check` says, for each inventory, bag and chest, how many more
-  slots the stacks need under the incoming packs, and drops nothing.
-- **I2, why two stacks stay apart**: asked for, the server's own rule of merging says which it is of capacity, wear,
-  what is inside or data, never which data.
+- **I1, what an update makes overflow** (`opening/check/stacks.rs`, read by `WorldProbe::largest_stacks` and
+  `stacks_past`): `cargo xtask world-check` says, for each inventory, bag and chest, how many more slots the stacks need
+  under the incoming packs, and writes nothing. Stacks alike in wear and in data are counted together, as they would be
+  joined; the others each by themselves. Whether those slots are free is not said, nor is what lies on the ground
+  counted, which needs none. A player is named by their number.
+- **I2, why two stacks stay apart** (`HeldStack::apart_from`, which `stacks_with` asks; `commands/apart.rs`): `/apart`
+  compares what is in hand with another slot, or with the first stack of the same item that stays apart, and says which
+  it is of another item, what is inside, wear, data or a full stack, the first that holds. Never which data, nor whose.
+  Everyone may ask, of their own stacks.
 
 ## Not in it
 

@@ -21,6 +21,7 @@
 //!   run after the players', at most [`CONSOLE_LINES_PER_TICK`] per tick, through the same
 //!   parser, registry and handlers, as the owner, the issuer being [`Issuer::Console`].
 
+mod apart;
 mod body;
 mod builtin;
 mod console;
@@ -239,6 +240,7 @@ pub(crate) fn plugin(app: &mut App) {
     give::register(app);
     repair::register(app);
     improve::register(app);
+    apart::register(app);
     creature::register(app);
     time::register(app);
     weather::register(app);

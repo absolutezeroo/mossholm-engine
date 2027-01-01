@@ -99,7 +99,7 @@ fn a_client_learns_the_commands_it_may_run_and_their_changes() {
 
     let mut net = Net::new();
     net.step_until(|net| !command_name_lists(net).is_empty());
-    assert_eq!(command_name_lists(&net), [vec!["help", "whoami"]]);
+    assert_eq!(command_name_lists(&net), [vec!["apart", "help", "whoami"]]);
     // The same rights inserted again: the same names, nothing sent.
     let rights = net.server.world().get::<Rights>(net.link).unwrap().clone();
     net.server.world_mut().entity_mut(net.link).insert(rights);
@@ -117,8 +117,8 @@ fn a_client_learns_the_commands_it_may_run_and_their_changes() {
     assert_eq!(
         names,
         [
-            "grant", "help", "particle", "pvp", "remember", "revoke", "role", "scripts", "sound",
-            "vitals", "whoami", "why"
+            "apart", "grant", "help", "particle", "pvp", "remember", "revoke", "role", "scripts",
+            "sound", "vitals", "whoami", "why"
         ],
         "sorted, no cheat command where cheats are forbidden"
     );

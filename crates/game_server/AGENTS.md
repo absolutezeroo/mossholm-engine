@@ -191,6 +191,7 @@ the value as an argument, or move what is needed to the lower one.
 | Identity, the players of this run, their placement | `src/session/` | Sessions and players |
 | Pre-game, joins, player rows and saves, fly, noclip | `src/joining/`, `src/world/save/players.rs` | Sessions and players |
 | Inventories, the item system, item ids, `/give`, `/repair` | `src/inventory.rs`, `src/inventory/`, `src/commands/give.rs`, `repair.rs` | Inventories |
+| Why two stacks stay apart, `/apart` | `HeldStack::apart_from` in `src/inventory.rs`, `src/commands/apart.rs` | Inventories, "Whether two stacks become one" |
 | What improves a stack, `/improve` (ADR 0107) | `src/inventory/improved.rs`, `src/commands/improve.rs` | Inventories, "What stacks carry" |
 | Stacks that lie in the world: where, how they move, who is told, what is thrown, picked up, burnt, left by the dead (ADR 0091) | `src/lying.rs`, `src/lying/`, `src/inventory/lying.rs`, `src/inventory/lying/` | Sessions and players, "Stacks lying in the world" |
 | Creatures: their kinds, minds, way, who is told, what players do to them, `/creature` (ADR 0096, 0097, 0102) | `src/creatures.rs`, `src/creatures/`, `src/commands/creature.rs` | Sessions and players, "Creatures" |

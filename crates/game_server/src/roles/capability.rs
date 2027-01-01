@@ -92,7 +92,7 @@ pub struct CapabilityDef {
 pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
     (
         "mossholm.basic",
-        "Run the basic commands (help, whoami)",
+        "Run the basic commands (help, whoami, apart)",
         "visitor",
         false,
     ),
