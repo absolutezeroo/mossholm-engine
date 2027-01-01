@@ -82,6 +82,42 @@ impl Biomes {
         nearest(self.land.iter(), climate).unwrap_or(Biome(0))
     }
 
+    /// Which biomes [`Self::of_land`] may give, by index, of a climate whose axes stay within `climate`.
+    pub(crate) fn within(&self, climate: [(f32, f32); 3]) -> Box<[bool]> {
+        // The least and the most each is away, worked out as `nearest` does.
+        let away = |point: &Point| -> (f32, f32) {
+            let axes = point.at.iter().zip(point.spread).zip(climate);
+            let (least, most): (Vec<f32>, Vec<f32>) = axes
+                .map(|((p, w), (low, high))| {
+                    let out = |c: f32| ((p - c).abs() - w).max(0.0);
+                    let (a, b) = (out(low), out(high));
+                    let least = if low <= *p && *p <= high {
+                        0.0
+                    } else {
+                        a.min(b)
+                    };
+                    (least * least, a.max(b) * a.max(b))
+                })
+                .unzip();
+            (least.iter().sum(), most.iter().sum())
+        };
+        let aways: Vec<(f32, f32)> = self.land.iter().map(away).collect();
+        // One of them is never farther than that: who always is holds nothing.
+        let nearest = aways
+            .iter()
+            .map(|away| away.1)
+            .fold(f32::INFINITY, f32::min);
+        let mut may_be = vec![false; self.shores.len()];
+        for (point, (least, _)) in self.land.iter().zip(aways) {
+            if least <= nearest
+                && let Some(may_be) = may_be.get_mut(usize::from(point.biome.0))
+            {
+                *may_be = true;
+            }
+        }
+        may_be.into()
+    }
+
     /// The biome of a column whose ground lies `depth` blocks under the sea (0 or less: over it):
     /// `land`, what the land is there, unless a biome of the sea holds that depth, past the shore of
     /// that one.
@@ -163,6 +199,35 @@ mod tests {
         assert_eq!(biomes.land.len(), 3);
         for (i, point) in biomes.land.iter().enumerate() {
             assert_eq!(biomes.of_land(point.at), Biome(i as u8));
+        }
+    }
+
+    /// No climate of a box gives a biome that is not named for it, and the climate of one biome names it alone.
+    #[test]
+    fn a_box_of_climates_names_its_biomes() {
+        let mut settings = crate::tests::settings().biomes;
+        settings[0].climate.spread = Some(game_content::worldgen::BiomeSpread {
+            temperature: 0.3,
+            humidity: 0.1,
+            erosion: 0.0,
+        });
+        let biomes = Biomes::new(&settings, true);
+        let along = |from: f32, width: f32, i: i32| from + width * i as f32 / 4.0;
+        for i in 0..2000 {
+            let from = [37, 53, 71].map(|step| (i * step % 200) as f32 / 100.0 - 1.0);
+            let width = (i % 7) as f32 * 0.05;
+            let named = biomes.within(from.map(|from| (from, from + width)));
+            for j in 0..125 {
+                let part = [j % 5, j / 5 % 5, j / 25];
+                let at = std::array::from_fn(|axis| along(from[axis], width, part[axis]));
+                let biome = biomes.of_land(at);
+                assert!(named[usize::from(biome.0)], "{biome:?} at {at:?}");
+            }
+        }
+        for point in &biomes.land {
+            let named = biomes.within(point.at.map(|at| (at, at)));
+            let count = named.iter().filter(|&&may_be| may_be).count();
+            assert!(named[usize::from(point.biome.0)] && count == 1, "{point:?}");
         }
     }
 

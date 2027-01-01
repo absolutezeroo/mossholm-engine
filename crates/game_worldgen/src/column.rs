@@ -370,10 +370,7 @@ impl ColumnSampler {
         courses: Option<&Local<'_>>,
         filled: Option<i32>,
     ) -> Column {
-        // Only how far a course is: the height is known.
-        let edge = courses.map_or(f32::INFINITY, |courses| {
-            courses.land(x, z, height as f32, 0.0).edge
-        });
+        let edge = courses.map_or(f32::INFINITY, |courses| courses.edge(x, z));
         // Just inside: at the very edge, the rule of its banks covers it as well as that of its bed.
         let edge = if filled.is_some() {
             edge.min(-f32::EPSILON)
@@ -414,6 +411,21 @@ impl ColumnSampler {
     pub(crate) fn land_biome(&self, x: i32, z: i32) -> Biome {
         let (_, [region]) = self.placed(&self.climate, &[x], &[z]);
         region
+    }
+
+    /// Which biomes [`Self::land_biome`] may give, by index, from `from` to `to`: never one too few, for the price of a
+    /// few columns. What no climate of the square leaves room for is asked of none of its columns.
+    pub(crate) fn land_biomes_in(&self, from: (i32, i32), to: (i32, i32)) -> Box<[bool]> {
+        let mut may_be = self.biomes.within(self.climate.between(from, to));
+        let regions = may_be.clone();
+        for (region, _) in (0..).zip(&regions).filter(|&(_, &may_be)| may_be) {
+            for place in self.places.within(Biome(region)) {
+                if let Some(may_be) = may_be.get_mut(usize::from(place.0)) {
+                    *may_be = true;
+                }
+            }
+        }
+        may_be
     }
 
     /// Whether [`Self::land_biome`] is one of `biomes`, by biome index. The fields of the places cost more than the
@@ -479,20 +491,20 @@ impl ColumnSampler {
 
     /// [`Self::estimates`] of one block column.
     pub(crate) fn estimate_shown(&self, x: i32, z: i32, shown: f32) -> ColumnEstimate {
-        let [estimate] = self.estimates(&[x], &[z], shown);
+        let [estimate] = self.estimates(&[x], &[z], &mut NearestCourses::new(self, shown));
         estimate
     }
 
     /// [`Self::estimate`] of the `N` block columns `(xs[i], zs[i])`, bit for bit, in one go.
-    /// `shown`: half the width a course shows at least, for who reads one column in many.
+    /// `near` says how wide a course shows at least, and may have been asked before.
     pub(crate) fn estimates<const N: usize>(
         &self,
         xs: &[i32; N],
         zs: &[i32; N],
-        shown: f32,
+        near: &mut NearestCourses<'_>,
     ) -> [ColumnEstimate; N] {
         let (land, regions) = self.placed(&self.land, xs, zs);
-        let mut near = NearestCourses::new(self, shown);
+        let shown = near.shown;
         std::array::from_fn(|i| {
             let mut own: [f32; 5] = std::array::from_fn(|output| land[output][i]);
             let mut course_level = None;
@@ -694,26 +706,31 @@ fn carve<const N: usize>(
     }
 }
 
+/// Squares side by side that [`NearestCourses`] keeps.
+const KEPT: usize = 16;
+
 /// The courses around columns asked one after the other, looked up once for those that are close.
 pub(crate) struct NearestCourses<'a> {
     courses: Option<&'a CourseLand>,
-    /// The most that will be asked to show of them ([`Local::land`]).
+    /// Half the width a course shows at least, for who reads one column in many: the most that will be asked to
+    /// show of them ([`Local::land`]). Who asks for less is told the same as if it were less.
     shown: f32,
-    /// The square last looked up.
-    square: Option<(i32, i32)>,
-    local: Option<Local<'a>>,
+    /// The squares looked up last, each in the place its column of squares gives it: who goes row by row finds
+    /// again those of the row before.
+    squares: [Option<Square<'a>>; KEPT],
 }
+
+/// Where a square is, in squares, and the courses around it.
+struct Square<'a>((i32, i32), Option<Local<'a>>);
 
 impl<'a> NearestCourses<'a> {
     /// Side of the squares looked up at once.
     const SQUARE: i32 = 64;
-
     pub(crate) fn new(sampler: &'a ColumnSampler, shown: f32) -> Self {
         Self {
             courses: sampler.courses.as_deref(),
             shown,
-            square: None,
-            local: None,
+            squares: [const { None }; KEPT],
         }
     }
 
@@ -721,18 +738,21 @@ impl<'a> NearestCourses<'a> {
     pub(crate) fn around(&mut self, x: i32, z: i32) -> Option<&Local<'a>> {
         let courses = self.courses?;
         let square = (x.div_euclid(Self::SQUARE), z.div_euclid(Self::SQUARE));
-        if self.square != Some(square) {
+        let kept = self
+            .squares
+            .get_mut(square.0.rem_euclid(KEPT as i32) as usize)?;
+        if kept.as_ref().is_none_or(|kept| kept.0 != square) {
             // Columns far outside the world are read too: no course is there.
             let first = |square: i32| square.saturating_mul(Self::SQUARE).saturating_sub(1);
             let last = |square: i32| first(square).saturating_add(Self::SQUARE + 1);
-            self.local = courses.around(
+            let local = courses.around(
                 (first(square.0), first(square.1)),
                 (last(square.0), last(square.1)),
                 self.shown,
             );
-            self.square = Some(square);
+            *kept = Some(Square(square, local));
         }
-        self.local.as_ref()
+        kept.as_ref()?.1.as_ref()
     }
 }
 

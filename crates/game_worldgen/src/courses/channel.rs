@@ -492,6 +492,17 @@ impl<'a> LocalBend<'a> {
     }
 }
 
+impl Beside {
+    /// What it counts for in [`Carved::edge`], of courses that shape the land as far as `blend`.
+    fn felt(&self, blend: f32) -> f32 {
+        if self.edge < blend {
+            self.edge.max(-0.5 * MAX_COURSE_WIDTH)
+        } else {
+            f32::INFINITY
+        }
+    }
+}
+
 impl From<Shore> for Beside {
     fn from(shore: Shore) -> Self {
         let Shore { edge, level, depth } = shore;
@@ -523,6 +534,13 @@ impl Local<'_> {
             .fold(None, |found, beside| lower(found, &beside))
     }
 
+    /// [`Carved::edge`] of block column `(x, z)`, the same whatever its land is, without the rest of it.
+    pub(crate) fn edge(&self, x: i32, z: i32) -> f32 {
+        let blend = self.channels.profile.blend;
+        let all = self.beside(x, z).map(|beside| beside.felt(blend));
+        all.fold(f32::INFINITY, f32::min)
+    }
+
     /// What the courses make of block column `(x, z)`, whose land is at `height`. `shown`: half
     /// the width a course has at least, for who reads one column in many.
     pub(crate) fn land(&self, x: i32, z: i32, height: f32, shown: f32) -> Carved {
@@ -544,9 +562,7 @@ impl Local<'_> {
             if edge < 0.0 {
                 course = lower(course, &beside);
             }
-            if beside.edge < blend {
-                nearest = nearest.min(beside.edge.max(-0.5 * MAX_COURSE_WIDTH));
-            }
+            nearest = nearest.min(beside.felt(blend));
             let away = (beside.edge / blend).clamp(0.0, 1.0);
             let near = profile.near(away);
             let edge_height = beside.level as f32 + bank;

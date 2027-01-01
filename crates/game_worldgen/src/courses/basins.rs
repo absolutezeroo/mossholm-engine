@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 
 use game_content::worldgen::{COURSE_SHORE_FROM, CourseShore};
+use game_voxel::WORLD_HALF_EXTENT;
 
 use super::{Hollow, LEVEL_PARTS};
 
@@ -29,6 +30,52 @@ pub(super) struct Basins {
     blend: f32,
     /// By column and row of tiles.
     tiles: BTreeMap<(i32, i32), Tile>,
+    there: There,
+}
+
+/// Which tiles of the world there are, a bit for each, row by row. Most places have none, and every column asks:
+/// one look at a word, where the map takes a walk down its nodes to say no.
+#[derive(Clone, PartialEq, Debug, Default)]
+struct There {
+    /// Tiles from the middle of the world to its side, and a little past.
+    half: i32,
+    bits: Box<[u64]>,
+}
+
+impl There {
+    /// Those of `tiles`, `side` blocks wide.
+    fn of<'a>(tiles: impl Iterator<Item = &'a (i32, i32)>, side: i32) -> Self {
+        let half = WORLD_HALF_EXTENT / side + 2;
+        let all = (4 * half * half) as usize;
+        let mut there = Self {
+            half,
+            bits: vec![0; all.div_ceil(64)].into(),
+        };
+        for &tile in tiles {
+            if let Some((word, bit)) = there.place(tile)
+                && let Some(word) = there.bits.get_mut(word)
+            {
+                *word |= bit;
+            }
+        }
+        there
+    }
+
+    /// The word of a tile and its bit in it; `None` outside the world.
+    fn place(&self, (column, row): (i32, i32)) -> Option<(usize, u64)> {
+        let inside = -self.half..self.half;
+        if !inside.contains(&column) || !inside.contains(&row) {
+            return None;
+        }
+        let i = (column + self.half + (row + self.half) * 2 * self.half) as usize;
+        Some((i / 64, 1 << (i % 64)))
+    }
+
+    /// Whether `tile` may be there: always yes outside the world, which the map knows.
+    fn may_have(&self, tile: (i32, i32)) -> bool {
+        self.place(tile)
+            .is_none_or(|(word, bit)| self.bits.get(word).is_some_and(|word| word & bit != 0))
+    }
 }
 
 impl Default for Basins {
@@ -37,6 +84,7 @@ impl Default for Basins {
             side: LEAST_SIDE,
             blend: 0.0,
             tiles: BTreeMap::new(),
+            there: There::default(),
         }
     }
 }
@@ -107,7 +155,7 @@ impl Basins {
         };
         // One at a time: a land full of pits has a tile for each part of the world, most of them
         // dry and dropped at once.
-        let tiles = near
+        let tiles: BTreeMap<(i32, i32), Tile> = near
             .into_iter()
             .filter_map(|(tile, around)| {
                 let places: [(i32, i32); WIDE * WIDE] = std::array::from_fn(|i| place(tile, i));
@@ -162,7 +210,13 @@ impl Basins {
                 felt.then_some((tile, own))
             })
             .collect();
-        Self { side, blend, tiles }
+        let there = There::of(tiles.keys(), side);
+        Self {
+            side,
+            blend,
+            tiles,
+            there,
+        }
     }
 
     /// Block column `(x, z)`, `None` far from every hollow.
@@ -185,6 +239,7 @@ impl Basins {
         let (first, last) = (x0.div_euclid(self.side), x1.div_euclid(self.side));
         (z0.div_euclid(self.side)..=z1.div_euclid(self.side))
             .flat_map(move |row| (first..=last).map(move |column| (column, row)))
+            .filter(|&at| self.there.may_have(at))
             .filter_map(|at| self.tiles.get(&at))
     }
 }

@@ -219,6 +219,36 @@ fn a_land_full_of_pits_costs_what_its_fluid_covers() {
     }
 }
 
+/// What says at a glance that a tile is not there never forgets one, in the corners of the world or past them.
+#[test]
+fn every_tile_is_found_at_a_glance() {
+    let edge = WORLD_HALF_EXTENT - 1;
+    let places = [
+        (0, 0),
+        (edge, edge),
+        (-edge, edge),
+        (edge, -edge),
+        (3 * edge, 0),
+    ];
+    for grid in [32, 64, 512] {
+        let hollows: Vec<Hollow> = (0..).zip(places).map(|(i, at)| node(i, at, 34)).collect();
+        let heights = |places: &[(i32, i32)]| vec![30.0; places.len()];
+        let shape = CourseShore::default();
+        let basins = Basins::new(&hollows, grid, BLEND, &shape, heights, |_, _| 0.0);
+        for &(x, z) in &places {
+            assert!(basins.at((x, z)).is_some(), "({x}, {z}) of {grid}");
+        }
+        for &(column, row) in basins.tiles.keys() {
+            assert!(basins.there.may_have((column, row)));
+        }
+        let around = (-20..20).flat_map(|row| (-20..20).map(move |column| (column, row)));
+        for tile in around {
+            let is_there = basins.tiles.contains_key(&tile);
+            assert_eq!(basins.there.may_have(tile), is_there, "{tile:?} of {grid}");
+        }
+    }
+}
+
 /// Two hollows at two heights side by side: every column has one level, one of the two.
 #[test]
 fn two_hollows_share_no_column() {

@@ -198,16 +198,16 @@ impl WorldGenerator {
     }
 
     fn estimated_tile(&self, key: TileKey) -> SurfaceTile {
+        let mut courses = NearestCourses::new(&self.sampler, 0.5 * key.cell() as f32);
         // Row by row: what the land's fields are computed fastest in.
         let rows: Vec<[ColumnEstimate; TILE_SAMPLES]> = (0..TILE_SAMPLES)
             .map(|sz| {
                 let columns: [(i32, i32); TILE_SAMPLES] =
                     std::array::from_fn(|sx| key.sample_column(sx, sz));
                 let (xs, zs) = (columns.map(|(x, _)| x), columns.map(|(_, z)| z));
-                self.sampler.estimates(&xs, &zs, 0.5 * key.cell() as f32)
+                self.sampler.estimates(&xs, &zs, &mut courses)
             })
             .collect();
-        let mut courses = NearestCourses::new(&self.sampler, 0.0);
         SurfaceTile::from_samples(|sx, sz| {
             work::count(&self.work.tile_estimates);
             let Some(estimate) = rows.get(sz).and_then(|row| row.get(sx)) else {

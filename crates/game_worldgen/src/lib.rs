@@ -388,6 +388,10 @@ impl Surface for WorldGenerator {
         self.sampler.land_biome(x, z)
     }
 
+    fn land_biomes_in(&self, from: (i32, i32), to: (i32, i32)) -> Option<Box<[bool]>> {
+        Some(self.sampler.land_biomes_in(from, to))
+    }
+
     fn land_is_of(&self, x: i32, z: i32, biomes: &[bool]) -> bool {
         work::count(&self.work.biome_samples);
         self.sampler.land_is_of(x, z, biomes)

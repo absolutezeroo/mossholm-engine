@@ -356,7 +356,14 @@ Where the code went otherwise than the tasks above, and why.
 - **Cost**: a cold chunk went from 2.5 to 4.05 ms. Each of the 1,800 places where a tree might stand around it asked the fields of the
   marsh, of the flood plain and of the delta, for a tree of another region; the region is asked first since: 3.5 ms, on a machine some 16 % slower that time (the caves, untouched,
   say so). A far tile said the rest, 1.35 to 2.2 ms with no tree at all: each place worked out again what the land had just been
-  given. They share its registers now (`Program::run_asking`). To measure again.
+  given. They share its registers now (`Program::run_asking`).
+  Then a profile of the bench, where three guesses had failed: 3.2 to 2.5 ms for the cold chunk, 1.85 to 1.39 for the far tile, under their
+  debts (2.7 and 1.6). Two thirds of a cold chunk were its trees: each list of trees asks the climate of its
+  candidates everywhere, so each biome added cost something in all the others. The climate of a chunk column is bounded first
+  now, and the lists of trees it leaves no room for are not asked (`fields/bounds.rs`): 300 climates read instead of 1,800. The far tile looked for hollows
+  4,600 times in a tree of tiles, measured every arm of a delta it was far from, and looked up the courses of a square eight times over.
+  The world is the same to the bit: 5,600 chunks and 11,000 far tiles of two seeds compared with the code before, along the rivers, the deltas and the pools too.
+  The gate's own measure is still to come.
 - **The walk**: the owner's, to come.
 
 ## Before delivery 3

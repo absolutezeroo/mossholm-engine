@@ -24,6 +24,10 @@ const LEAP: u16 = 1024;
 /// Parts of a block a corner keeps, and the lowest level it can.
 const PARTS: f32 = 4.0;
 const LOWEST: f32 = -8192.0;
+/// What a corner keeps is so much of each value, in [`CourseValue::ALL`]'s order, and counts from there: exact, powers
+/// of two.
+const ONE: [f32; VALUES] = [1.0 / PARTS, 1.0 / PARTS, 1.0 / PARTS, 1.0];
+const ZERO: [f32; VALUES] = [0.0, LOWEST, 0.0, 0.0];
 /// No fluid.
 const NONE: u32 = u32::MAX;
 
@@ -175,19 +179,25 @@ impl Near {
         // Exact: sixty-fourths.
         let part = |v: i32| (v % SQUARE) as f32 / SQUARE as f32;
         let (u, v) = (part(x), part(z));
-        let corner = |i: usize| self.corners.get(first + i).copied().unwrap_or_default();
-        let (a, b) = (corner(0), corner(1));
-        let (c, d) = (corner(CORNERS), corner(CORNERS + 1));
-        std::array::from_fn(|value| {
-            let [a, b, c, d] = [a, b, c, d].map(|corner| read(value, corner[value]));
-            mix(mix(a, b, u), mix(c, d, u), v)
-        })
+        // The corner and the one beside it: every column of the world asks, and the two share a line of the cache.
+        let pair = |i: usize| match self.corners.get(first + i..first + i + 2) {
+            Some(&[a, b]) => mix(read(a), read(b), u),
+            _ => ZERO,
+        };
+        mix(pair(0), pair(CORNERS), v)
     }
 }
 
-/// From `from` to `to`, never past either, whatever the rounding.
-fn mix(from: f32, to: f32, by: f32) -> f32 {
-    (from + (to - from) * by).clamp(from.min(to), from.max(to))
+/// From `from` to `to`, never past either, whatever the rounding. All the values at once: no branch, so that the
+/// compiler does them together.
+fn mix(from: [f32; VALUES], to: [f32; VALUES], by: f32) -> [f32; VALUES] {
+    std::array::from_fn(|value| {
+        let (from, to) = (from[value], to[value]);
+        let (low, high) = if to < from { (to, from) } else { (from, to) };
+        let mixed = from + (to - from) * by;
+        let mixed = if mixed < low { low } else { mixed };
+        if mixed > high { high } else { mixed }
+    })
 }
 
 /// The place of corner `(column, row)`.
@@ -251,14 +261,9 @@ fn kept([distance, level, width, mouth]: [f32; VALUES]) -> [u16; VALUES] {
     ]
 }
 
-/// The value number `value` of a corner that keeps `kept` of it.
-fn read(value: usize, kept: u16) -> f32 {
-    let kept = f32::from(kept);
-    match CourseValue::ALL.get(value) {
-        Some(CourseValue::Level) => kept / PARTS + LOWEST,
-        Some(CourseValue::Mouth) | None => kept,
-        Some(CourseValue::Distance | CourseValue::Width) => kept / PARTS,
-    }
+/// The values of a corner that keeps `kept` of them.
+fn read(kept: [u16; VALUES]) -> [f32; VALUES] {
+    std::array::from_fn(|value| f32::from(kept[value]) * ONE[value] + ZERO[value])
 }
 
 /// Every fluid of `courses`, the same order for the same world.
