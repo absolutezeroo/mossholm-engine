@@ -58,6 +58,8 @@ item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
   its matter told by grain or flakes set by hand. Arms that answer each other bend alike; a ball behind a blade makes a hammer of it. Show the family before it goes in.
 - **Lump** (raw ore, coal; `art/metals.py`): several broken pieces one against the other, the shade in their joints near the outline's tone, a glint near white on two of
   them. One round body is a ball, a smooth one a potato, flat facets a gem. Too little contrast is what the owner sees first in an item.
+- **Food** (`art/food.py`): a cut of its own for each meat, known in white (chop, drumstick, roast in string), never one slice in other tones; fat pale and in a rim; cooked, the
+  same cut in browns with the marks of the grill. Ask what else it looks like: a ball with its laces, trousers, a bean were all drawn here.
 - **Metal item**: two planes, pale and dark, and a white ridge between them; the outline is its own grey.
 - **Round thing** (fruit, ball): one patch of light of 3 to 6 pixels up on the left, never on the edge; 4 or 5 tones that
   bend with the form; at times a faint light low on the right.
