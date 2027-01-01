@@ -4,7 +4,7 @@
     model: "assets/models/creatures/elder.glb",
     plays: {
         idle: (clip: "idle"),
-        walk: (clip: "walk", stride: 2.24),
+        walk: (clip: "walk", stride: 2.48),
         run: (clip: "run", stride: 3.01),
     },
     // What its deeds play while it rests, by the names its file in `creatures/` gives them.
