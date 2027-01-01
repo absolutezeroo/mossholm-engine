@@ -116,3 +116,4 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0105 | [What died in a region is counted, and time makes it up](0105-what-died-in-a-region-is-counted-and-time-makes-it-up.md) | Accepted (2027-01-01) |
 | 0106 | [What flies is a function both sides know](0106-what-flies-is-a-function-both-sides-know.md) | Proposed (2026-12-31) |
 | 0107 | [What improves a stack is a file, which the stack carries by name](0107-what-improves-a-stack-is-a-file-the-stack-carries-by-name.md) | Proposed (2027-01-01) |
+| 0108 | [How dangerous a world is, is a file of the packs, changed any day](0108-how-dangerous-a-world-is-is-a-file-of-the-packs-changed-any-day.md) | Proposed (2027-01-01) |

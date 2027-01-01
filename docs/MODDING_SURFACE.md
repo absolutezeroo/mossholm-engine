@@ -219,6 +219,18 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Example**: none: no example has a mode of its own
 - **Holes**: `MS-07`, `MS-11`
 
+### How dangerous a world is
+
+- **Files**: `dangers`
+- **Data**: how often comes over time what a file of `world/spawns/` says is `dangerous`, what the blows of creatures take from players, which danger is the first, and their order.
+- **Other packs**: add dangers; make a spawn dangerous, or no more, by a file that `replaces` it. None changes another pack's danger.
+- **Scripts**: none reads it, hears that it changed or sets it (`MS-31`).
+- **Shown**: nothing; its name is the file's.
+- **Kept**: the world keeps the name; one that no pack has is as none chosen, until its pack is back.
+- **Server**: `/danger` asks for a right and is no cheat; `creatures_strike_players` spares everybody whatever the danger. Not chosen at the creation of a world yet (`MS-31`).
+- **Example**: none yet: it comes with the first creature of an example that hunts players
+- **Holes**: `MS-31`
+
 ### Creatures
 
 - **Files**: `creatures`, `creature-changes`, `creature-tags`, `creature-looks`, `creature-look-changes`, `spawns`

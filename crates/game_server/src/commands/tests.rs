@@ -157,8 +157,8 @@ fn help_lists_and_describes_only_runnable_commands() {
             "mossholm.help.list",
             // As many names as an argument holds, then the next one.
             &[
-                "apart, boom, grant, help, kick, particle, pvp, remember, revoke, role, scripts, sound, vitals",
-                "whoami, why"
+                "apart, boom, danger, grant, help, kick, particle, pvp, remember, revoke, role, scripts, sound",
+                "vitals, whoami, why"
             ]
         ))
     );

@@ -664,6 +664,7 @@ pub fn insert_world(
         day,
         weather,
         players_harm,
+        danger,
         loads,
         player_loads,
         player_ids,
@@ -717,6 +718,7 @@ pub fn insert_world(
         .insert_resource(day)
         .insert_resource(weather)
         .insert_resource(players_harm)
+        .insert_resource(danger)
         .insert_resource(loads)
         .insert_resource(player_loads)
         .insert_resource(player_ids)
@@ -1552,6 +1554,7 @@ mod tests {
                 "loading the packs' slots to wear in",
             ),
             ("rules/harms/x.ron", NOT_RON, "loading the packs' harms"),
+            ("rules/dangers/x.ron", NOT_RON, "loading the packs' dangers"),
             (
                 "rules/statuses/x.ron",
                 NOT_RON,

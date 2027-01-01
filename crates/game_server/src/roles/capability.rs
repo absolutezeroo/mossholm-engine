@@ -62,6 +62,9 @@ pub const SOUNDS: &str = "mossholm.sounds";
 /// anything: no cheat.
 pub const PVP: &str = "mossholm.pvp";
 
+/// The capability to say how dangerous the world is (ADR 0108): `/danger`. A rule of the world: no cheat.
+pub const DANGER: &str = "mossholm.danger";
+
 /// The capability to load the packs' scripts again and see what they cost: `/scripts`
 /// (ADR 0050). What a script does is the server owner's choice: no cheat.
 pub const SCRIPTS: &str = "mossholm.scripts";
@@ -132,6 +135,7 @@ pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
         "admin",
         false,
     ),
+    (DANGER, "Say how dangerous the world is", "admin", false),
     (SCRIPTS, "Load the mods' scripts again", "admin", false),
     (
         TRACE,

@@ -26,6 +26,7 @@ mod body;
 mod builtin;
 mod console;
 mod creature;
+mod danger;
 mod fluid;
 mod gauge;
 mod give;
@@ -246,6 +247,7 @@ pub(crate) fn plugin(app: &mut App) {
     weather::register(app);
     particle::register(app);
     pvp::register(app);
+    danger::register(app);
     sound::register(app);
     why::register(app);
     vitals::register(app);

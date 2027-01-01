@@ -40,7 +40,7 @@ use crate::world::{
     DATABASE_FILE, OpenedWorld, WorldClock, WorldContent, WorldDatabase, WorldLoads, WorldLock,
     WorldMeta, WorldPlayerLoads, WorldStoreSettings,
 };
-use crate::{ItemIds, PlayerIds, PlayersHarmPlayers, WorldDay, WorldWeather};
+use crate::{ItemIds, PlayerIds, PlayersHarmPlayers, WorldDanger, WorldDay, WorldWeather};
 
 /// An opened world, ready to generate and run: [`crate::insert_world`] puts it in the app.
 #[derive(Debug)]
@@ -67,6 +67,8 @@ pub struct LoadedWorld {
     pub weather: WorldWeather,
     /// Whether players may harm one another (ADR 0101).
     pub players_harm: PlayersHarmPlayers,
+    /// How dangerous it is (ADR 0108).
+    pub danger: WorldDanger,
     /// The chunk load queue.
     pub loads: WorldLoads,
     /// The player loads and the `PlayerId` allocator, from the database's floor.
@@ -377,6 +379,8 @@ pub fn open_world_database(
     }
     let kept = (client.meta_blocking(MetaKey::PlayersHarmPlayers)).map_err(request)?;
     let (players_harm, players_harm_unread) = PlayersHarmPlayers::opened(kept.as_deref());
+    let kept = client.meta_blocking(MetaKey::Danger).map_err(request)?;
+    let danger = WorldDanger::opened(rules.dangers.clone(), kept);
     let mut weathers_gone: Vec<String> = (sky.iter())
         .flat_map(|rules| weather.gone(rules))
         .map(str::to_owned)
@@ -417,6 +421,7 @@ pub fn open_world_database(
             day,
             weather,
             players_harm,
+            danger,
             loads: WorldLoads(loads),
             player_loads: WorldPlayerLoads(player_loads),
             player_ids: PlayerIds::starting_at(info.next_player),
@@ -472,6 +477,13 @@ pub(crate) fn log_database(world: &LoadedWorld) {
     if let Some(why) = &report.players_harm_unread {
         warn!(
             "the world's `players_harm_players` cannot be read ({why}): they do not harm each other"
+        );
+    }
+    if let Some(name) = world.danger.gone() {
+        let name: String = name.chars().take(64).collect();
+        warn!(
+            name,
+            "no pack gives the danger chosen in this world any more: it is as if none was"
         );
     }
     if !report.weathers_gone.is_empty() {

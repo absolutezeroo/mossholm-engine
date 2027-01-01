@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 use game_content::creatures::{PackCreatures, SpawnFile, SpawnOverTime, SpawnWithLand};
+use game_content::dangers::DangerRules;
 use game_content::skies::Daylight;
 use game_content::worldgen::WorldgenSettings;
 use game_persistence::{ColumnKey, LandGiven};
@@ -35,6 +36,7 @@ use super::{
     Came, Comes, CreatureLimits, Creatures, Kind, KindId, Kinds, Land, NotMade, Passing, corners,
     floor_near,
 };
+use crate::danger::WorldDanger;
 use crate::loot::Places;
 use crate::session::SessionPlayer;
 use crate::skies::WorldDay;
@@ -81,6 +83,7 @@ pub(super) struct Spawn {
     /// Who else comes with each group, and how many.
     pub with: Vec<(KindId, (u8, u8))>,
     passing: Option<Passing>,
+    dangerous: bool,
     pub population: Option<Population>,
 }
 
@@ -130,8 +133,12 @@ impl Spawns {
                     .collect(),
                 passing: (says.leaves).map(|leaves| {
                     let after = (leaves.after_s * TICK_HZ as f32).round() as u64;
-                    Passing::new(leaves.beyond, after)
+                    Passing {
+                        dangerous: says.dangerous,
+                        ..Passing::new(leaves.beyond, after)
+                    }
                 }),
+                dangerous: says.dangerous,
                 population: (says.population)
                     .map(|population| Population::new(population, says.leaves.is_none())),
             })
@@ -166,6 +173,8 @@ struct Site<'a> {
     hour: u32,
     /// How much light falls from the open sky by the hour.
     daylight: Daylight,
+    /// How often what is dangerous comes, in percent.
+    danger: u16,
 }
 
 /// Where the ground of a column is.
@@ -552,7 +561,12 @@ impl Creatures {
                 let (Some(says), Some(kind)) = (rule.over_time, kinds.get(rule.kind)) else {
                     continue;
                 };
-                if draws.share() * says.every_s >= 1.0 {
+                let often = if rule.dangerous {
+                    f32::from(site.danger) / 100.0
+                } else {
+                    1.0
+                };
+                if draws.share() * says.every_s >= often {
                     continue;
                 }
                 if self.all.len() >= most {
@@ -699,6 +713,7 @@ pub(super) fn make_spawns(
         Option<Res<'_, WorldClock>>,
         Res<'_, WorldDaylight>,
     ),
+    danger: Option<Res<'_, WorldDanger>>,
     players: Query<'_, '_, Playing>,
     mut creatures: ResMut<'_, Creatures>,
 ) {
@@ -717,6 +732,9 @@ pub(super) fn make_spawns(
         generator: generator.as_deref(),
         hour: super::hour(day.as_deref(), clock.as_deref()),
         daylight: daylight.0,
+        danger: danger
+            .map_or(DangerRules::PLAIN, |danger| danger.rules())
+            .comes,
     };
     creatures.give_land(&spawns, &kinds, site, &limits);
     let players: Vec<Near> = (players.iter())

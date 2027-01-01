@@ -1,0 +1,163 @@
+//! `/danger [name]` (capability `mossholm.danger`; ADR 0108): says how dangerous this world is and how it may be, or has it be
+//! so from then on, by the name of a file of `rules/dangers/` of its packs. A rule of the world and no cheat.
+
+use bevy::prelude::*;
+use game_content::dangers::PackDangers;
+use game_protocol::{MAX_REPLY_ARG_BYTES, ReplyText};
+
+use super::{AppCommandExt, CommandCall, CommandResult};
+use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
+use crate::danger::WorldDanger;
+use crate::roles::DANGER;
+use crate::world::ChunkSaves;
+
+pub(super) fn register(app: &mut App) {
+    app.add_command(
+        CommandSpec {
+            name: "danger".to_owned(),
+            description: "Say how dangerous this world is, or change it".to_owned(),
+            capability: DANGER.to_owned(),
+            args: vec![ArgSpec::optional("name", ArgKind::Word)],
+        },
+        danger,
+    );
+}
+
+fn danger(
+    In(call): In<CommandCall>,
+    mut world: ResMut<'_, WorldDanger>,
+    mut saves: ResMut<'_, ChunkSaves>,
+) -> CommandResult {
+    let all = listed(world.all());
+    if let Some(ArgValue::Word(word)) = call.args.first() {
+        let name = world.all().named(word).map(str::to_owned);
+        let name = name.ok_or_else(|| ReplyText::new("mossholm.danger.unknown", &[word, &all]))?;
+        if !world.change(&name, &mut saves) {
+            return Err(ReplyText::new("mossholm.saves.halted", &[]));
+        }
+    }
+    match world.name() {
+        Some(name) => Ok(ReplyText::new(
+            "mossholm.danger.now",
+            &[short(world.all(), name), &all],
+        )),
+        None => Err(ReplyText::new("mossholm.danger.none", &[])),
+    }
+}
+
+/// `name` without its pack, or whole where that would name another too.
+fn short<'a>(dangers: &PackDangers, name: &'a str) -> &'a str {
+    let path = name.split_once(':').map_or(name, |(_, path)| path);
+    if dangers.named(path) == Some(name) {
+        path
+    } else {
+        name
+    }
+}
+
+/// Every one from the calmest, each as the command takes it back, as many as a reply holds.
+fn listed(dangers: &PackDangers) -> String {
+    const MORE: &str = "...";
+    const NEXT: &str = ", ";
+    let mut list = String::new();
+    for (name, _) in dangers.listed() {
+        let said = short(dangers, name);
+        if list.len() + said.len() + NEXT.len() + MORE.len() > MAX_REPLY_ARG_BYTES {
+            return list + MORE;
+        }
+        if !list.is_empty() {
+            list.push_str(NEXT);
+        }
+        list.push_str(said);
+    }
+    list
+}
+
+#[cfg(test)]
+mod tests {
+    use game_content::dangers::{DangerSource, load_dangers};
+    use game_content::pack::parse_manifest;
+    use game_persistence::IdentityProvider;
+
+    use super::super::particle::tests::said;
+    use super::super::plugin;
+    use super::*;
+    use crate::danger::tests::dangers;
+
+    /// No cheat: a world whose cheats are not allowed has the command.
+    #[test]
+    fn an_operator_says_how_dangerous_the_world_is() {
+        let mut app = App::new();
+        app.add_plugins(plugin)
+            .init_resource::<ChunkSaves>()
+            .insert_resource(WorldDanger::opened(dangers(), None));
+        for (line, key, now) in [
+            ("danger", "now", "normal"),
+            ("danger calm", "now", "calm"),
+            ("danger grim", "unknown", "calm"),
+            ("danger mossholm_survival:hard", "now", "hard"),
+        ] {
+            let answer = said(&mut app, IdentityProvider::LocalHost, line);
+            assert_eq!(answer, format!("mossholm.danger.{key}"), "{line}");
+            let name = app.world().resource::<WorldDanger>().name();
+            assert_eq!(name, Some(&*format!("mossholm_survival:{now}")), "{line}");
+        }
+        let other = said(&mut app, IdentityProvider::LanDevice, "danger calm");
+        assert_eq!(other, "UnknownCommand");
+        app.world_mut().resource_mut::<ChunkSaves>().halt("a test");
+        let halted = said(&mut app, IdentityProvider::LocalHost, "danger calm");
+        assert_eq!(halted, "mossholm.saves.halted");
+        let name = app.world().resource::<WorldDanger>().name();
+        assert_eq!(name, Some("mossholm_survival:hard"));
+        app.insert_resource(WorldDanger::default());
+        let none = said(&mut app, IdentityProvider::LocalHost, "danger");
+        assert_eq!(none, "mossholm.danger.none");
+    }
+
+    /// These of packs `a` and `b`.
+    fn of(a: &[(String, &str)], b: &[(String, &str)]) -> PackDangers {
+        let manifest = |id: &str| {
+            let text = format!(r#"(id: "{id}", version: "1.0.0", api_version: 1)"#);
+            parse_manifest(&text).unwrap()
+        };
+        let (first, second) = (manifest("first"), manifest("second"));
+        let own = |files: &[(String, &str)]| -> Vec<(String, String)> {
+            (files.iter())
+                .map(|(name, text)| (name.clone(), (*text).to_owned()))
+                .collect()
+        };
+        let (a, b) = (own(a), own(b));
+        let source = |manifest, files| DangerSource {
+            dir: "content/x",
+            manifest,
+            files,
+        };
+        load_dangers(&[source(&first, &a), source(&second, &b)]).unwrap()
+    }
+
+    /// Two packs may have the same name: each is then said whole, as the command takes it.
+    #[test]
+    fn a_name_two_packs_have_is_said_whole() {
+        let calm = || ("calm.ron".to_owned(), "()");
+        let all = of(&[calm()], &[calm(), ("grim.ron".to_owned(), "(order: 1)")]);
+        assert_eq!(listed(&all), "first:calm, second:calm, grim");
+        assert_eq!(all.named("calm"), None);
+    }
+
+    /// A list that is too long ends at a whole name, and says that there are more.
+    #[test]
+    fn a_long_list_ends_at_a_whole_name() {
+        let many: Vec<_> = (10..60)
+            .map(|n| (format!("danger_{n}.ron"), "()"))
+            .collect();
+        let list = listed(&of(&many, &[]));
+        assert!(list.len() <= MAX_REPLY_ARG_BYTES);
+        let names = list.strip_suffix("...").unwrap();
+        assert!(
+            names
+                .split(", ")
+                .all(|name| name.len() == "danger_10".len()),
+            "{list}"
+        );
+    }
+}
