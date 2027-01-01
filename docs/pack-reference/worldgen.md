@@ -315,13 +315,15 @@ A fractal (fBm) noise.
 ## BiomeSettings
 
 One biome: a climate point and its surface layers. Those of the land share its climates among
-themselves, those with a `depth` the sea's.
+themselves, those with a `depth` the sea's. Those with a `place` have no climate: a field says where
+they are.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `name` | text | refused | `namespace:path`, unique. |
 | `tags` | list of text | allowed | The groups it is in, of any pack: `tags: ["ns:cold"]`. Whatever lists biomes takes `"#ns:cold"` for all those of the group; one that no biome is in is refused there. At most 16. |
-| `climate` | [BiomeClimate](#biomeclimate) | refused | Where it is: each column takes the biome whose climate is nearest to its own. |
+| `climate` | [BiomeClimate](#biomeclimate) | `BiomeClimate::NOWHERE` | Where it is: each column takes the biome whose climate is nearest to its own. Needed, but by a `place`, which has none. |
+| `place` | [BiomePlace](#biomeplace) | allowed | A local place: what this biome takes over, and where. Left out, its climate says where it is. |
 | `top` | text | refused | Block right under air, by name. |
 | `filler` | text | refused | The next solid blocks under the top one, by name. |
 | `layers` | list of [GroundLayer](#groundlayer) | allowed | What lies under the top block, from the top down, in place of the filler and of its depth: after it comes the file's `default_block`. At most 8 layers and 31 blocks. Left out: the filler, as deep as the file's `surface_depth`. |
@@ -349,6 +351,17 @@ left out is 0.
 | `temperature` | number | allowed |
 | `humidity` | number | allowed |
 | `erosion` | number | allowed |
+
+## BiomePlace
+
+A local place: a biome that takes over some regions of the land where a field says so, whatever the
+climate. It has all that a biome has, and ends where the field does.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `within` | list of text | refused | The biomes of the land it may take the place of, by name or by tag (`"#ns:tag"`); places and biomes of the sea in a tag are left alone. |
+| `where` | text | refused | A field: there where it is above 0. It may read what fluid is near (`course(distance)`). |
+| `priority` | whole number | allowed | -1000 to 1000: of two places that hold a column, the one of higher priority has it, then the first name. |
 
 ## GroundLayer
 

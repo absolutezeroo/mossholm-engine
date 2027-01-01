@@ -56,7 +56,13 @@ impl Biomes {
             biomes
                 .iter()
                 .enumerate()
-                .filter(|(_, b)| b.depth.is_some() == under)
+                .filter(|(_, b)| {
+                    if under {
+                        b.depth.is_some()
+                    } else {
+                        b.is_of_the_land()
+                    }
+                })
                 .map(point)
                 .collect()
         };
@@ -77,9 +83,9 @@ impl Biomes {
     }
 
     /// The biome of a column whose ground lies `depth` blocks under the sea (0 or less: over it):
-    /// the land's, unless a biome of the sea holds that depth, past the land biome's own shore.
-    pub(crate) fn at(&self, climate: [f32; 3], depth: i32) -> Biome {
-        let land = self.of_land(climate);
+    /// `land`, what the land is there, unless a biome of the sea holds that depth, past the shore of
+    /// that one.
+    pub(crate) fn at(&self, land: Biome, climate: [f32; 3], depth: i32) -> Biome {
         let shore = self.shores.get(usize::from(land.0)).copied().unwrap_or(0);
         if self.under.is_empty() || depth <= shore {
             return land;
@@ -256,7 +262,7 @@ mod tests {
         settings.extend([sea(cold, 3, 20), sea(cold + 1.0, 3, 20), sea(cold, 21, 40)]);
         let at = |t: f32| [cold + t, land.climate.humidity, land.climate.erosion];
         let biomes = Biomes::new(&settings, true);
-        let found = |t, depth| biomes.at(at(t), depth).0;
+        let found = |t, depth| biomes.at(biomes.of_land(at(t)), at(t), depth).0;
         for (depth, expected) in [
             (-30, 0),
             (0, 0),
@@ -277,7 +283,8 @@ mod tests {
         let dry = Biomes::new(&settings, false);
         for t in [-1.0, 0.0, 0.4, 0.6, 1.0, 3.0] {
             assert!(biomes.of_land(at(t)).0 < 2);
-            assert_eq!(dry.at(at(t), 10), biomes.of_land(at(t)));
+            let land = biomes.of_land(at(t));
+            assert_eq!(dry.at(land, at(t), 10), land);
         }
     }
 }

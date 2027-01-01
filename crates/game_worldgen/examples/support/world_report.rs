@@ -136,7 +136,8 @@ fn region_lines(
         let (Some((a, spread_a)), Some((b, spread_b))) = (box_of(a), box_of(b)) else {
             return false;
         };
-        gap(a, spread_a, b, spread_b) >= FAR_CLIMATES
+        // A place has no climate: it is at home in those of what it takes over.
+        a.is_finite() && b.is_finite() && gap(a, spread_a, b, spread_b) >= FAR_CLIMATES
     };
     let apart = borders.iter().filter(|&(&(a, b), _)| far(a, b));
     let apart = apart.map(|(_, &sides)| sides).sum();

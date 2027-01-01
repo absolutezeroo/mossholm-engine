@@ -9,9 +9,10 @@ use game_voxel::{
 
 use super::caves::{self, CaveSettings, cave_floor};
 use super::{
-    GroundLayer, MAX_BIOME_DEPTH, MAX_BIOME_TAGS, MAX_BIOMES, MAX_FLOOR_LAYERS, MAX_GROUND_LAYERS,
-    MAX_OCTAVES, MAX_SURFACE_DEPTH, NoiseSettings, WorldgenSettings, courses, features, fields,
-    surface, veins,
+    BiomeClimate, BiomePlace, BiomeSettings, FieldGraph, GroundLayer, MAX_BIOME_DEPTH,
+    MAX_BIOME_TAGS, MAX_BIOMES, MAX_FIELD_OCTAVES, MAX_FLOOR_LAYERS, MAX_GROUND_LAYERS,
+    MAX_OCTAVES, MAX_PLACES, MAX_SURFACE_DEPTH, NoiseSettings, WorldgenSettings, biome_places,
+    courses, features, fields, surface, veins,
 };
 use crate::ContentError;
 
@@ -167,11 +168,11 @@ pub fn validate_worldgen(
 
     if settings.biomes.is_empty() {
         errors.push(ContentError::EmptyTable("biomes".into()));
-    } else if settings.biomes.iter().all(|biome| biome.depth.is_some()) {
+    } else if !settings.biomes.iter().any(BiomeSettings::is_of_the_land) {
         out_of_range(
             &mut errors,
             "biomes".into(),
-            "at least one biome without `depth`: the land's",
+            "at least one biome without `depth` nor `place`: the land's",
         );
     }
     if settings.biomes.len() > MAX_BIOMES {
@@ -207,7 +208,15 @@ pub fn validate_worldgen(
             }
         }
         let c = biome.climate;
-        if ![c.temperature, c.humidity, c.erosion]
+        if biome.place.is_some() {
+            if c != BiomeClimate::NOWHERE {
+                out_of_range(
+                    &mut errors,
+                    at("climate"),
+                    "none: a field says where a `place` is",
+                );
+            }
+        } else if ![c.temperature, c.humidity, c.erosion]
             .iter()
             .all(|v| v.is_finite())
         {
@@ -238,6 +247,18 @@ pub fn validate_worldgen(
                 });
             }
         }
+        if let Some(place) = &biome.place {
+            check_place(
+                &mut errors,
+                &at("place"),
+                place,
+                &settings.biomes,
+                graph.as_ref(),
+            );
+            if biome.depth.is_some() {
+                out_of_range(&mut errors, at("depth"), "none: a `place` is on the land");
+            }
+        }
         if let Some(depth) = biome.depth {
             if !(1 <= depth.min && depth.min <= depth.max && depth.max <= MAX_BIOME_DEPTH) {
                 out_of_range(&mut errors, at("depth"), "1 <= min <= max <= 1024");
@@ -249,6 +270,25 @@ pub fn validate_worldgen(
                     "none: a biome with a `depth` has no shore",
                 );
             }
+        }
+    }
+    let places = biome_places(&settings.biomes);
+    if places.len() > MAX_PLACES {
+        out_of_range(&mut errors, "biomes".into(), "at most 32 with a `place`");
+    }
+    if let Some(graph) = &graph {
+        // Each place asks its own field: counted for each.
+        let octaves = |(_, place): &(usize, &BiomePlace)| {
+            graph
+                .field(&place.mask)
+                .map(|node| graph.octaves_behind(&[node]))
+        };
+        if places.iter().filter_map(octaves).sum::<u32>() > 2 * MAX_FIELD_OCTAVES {
+            out_of_range(
+                &mut errors,
+                "biomes".into(),
+                "at most 96 noise octaves in all behind the places' fields",
+            );
         }
     }
     if let Some(courses) = &settings.courses {
@@ -288,6 +328,54 @@ pub fn validate_worldgen(
         }
     }
     errors
+}
+
+/// What a local place takes over, at `at`: regions of the land there are, and a field.
+fn check_place(
+    errors: &mut Vec<ContentError>,
+    at: &str,
+    place: &BiomePlace,
+    biomes: &[BiomeSettings],
+    graph: Option<&FieldGraph>,
+) {
+    if !(-1000..=1000).contains(&place.priority) {
+        errors.push(ContentError::OutOfRange {
+            at: format!("{at}.priority"),
+            expected: "-1000 to 1000",
+        });
+    }
+    if place.within.is_empty() {
+        errors.push(ContentError::OutOfRange {
+            at: format!("{at}.within"),
+            expected: "at least one biome of the land",
+        });
+    }
+    for (i, name) in place.within.iter().enumerate() {
+        let at = format!("{at}.within[{i}]");
+        let mut named = biomes
+            .iter()
+            .filter(|biome| biome.is_named(name))
+            .peekable();
+        if named.peek().is_none() {
+            errors.push(ContentError::UnknownName {
+                at,
+                kind: "biome",
+                name: name.clone(),
+            });
+        } else if !named.any(BiomeSettings::is_of_the_land) {
+            errors.push(ContentError::OutOfRange {
+                at,
+                expected: "a biome of the land, without `depth` nor `place`",
+            });
+        }
+    }
+    if graph.is_some_and(|graph| graph.field(&place.mask).is_none()) {
+        errors.push(ContentError::UnknownName {
+            at: format!("{at}.where"),
+            kind: "field",
+            name: place.mask.clone(),
+        });
+    }
 }
 
 /// A block the land is made of, by its full name (an unknown one is another check's): solid, a

@@ -215,8 +215,11 @@ impl<'a> Builder<'a> {
                     return None;
                 };
                 // How deep a column lies depends on the height, which may read this field.
-                if biome.depth.is_some() {
-                    self.refuse(at.to_owned(), "a biome of the land, without `depth`");
+                if !biome.is_of_the_land() {
+                    self.refuse(
+                        at.to_owned(),
+                        "a biome of the land, without `depth` nor `place`",
+                    );
                     return None;
                 }
                 let Some([temperature, humidity, erosion]) = self.climate else {

@@ -28,6 +28,7 @@ mod ground;
 mod hash;
 mod noise;
 mod overview;
+mod places;
 mod sea;
 mod spline;
 mod surface;
