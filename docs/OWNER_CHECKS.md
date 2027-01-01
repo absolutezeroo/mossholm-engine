@@ -493,8 +493,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 
 ## The player (10 minutes)
 
-**Pictures drawn again** (`tools/pixel_art/`): the wooden hammer, the bow at rest and as it is pulled, the arrow, the three
-fish raw and cooked; the auger of `examples_hands`, plain and improved. In the inventory beside the other tools, then in the hand, in first and third
+**Pictures drawn again** (`tools/pixel_art/`): the wooden hammer, the bow at rest and as it is pulled, the arrow, the antler
+and its bow, the three fish raw and cooked; the auger of `examples_hands`, plain and improved. In the inventory beside the other tools, then in the hand, in first and third
 person: are they of the same family? Does the bow bend without a jump between its three pictures?
 
 11zzt. **Tools, placements and stacks that say more** (`docs/specs/item-components.md`, C2), neither built nor tested yet: a world with the pack
@@ -529,7 +529,7 @@ person: are they of the same family? Does the bow bend without a jump between it
     strike a wolf: it runs at you and takes nothing; it still eats a sheep. `/danger hard`: its bite takes half as much again. Leave, open again: still hard.
 11zzzzzz. **The night hounds** (`docs/specs/monsters.md`), neither built nor tested yet: survival, in the open, past half past eight in the evening (`/time`); they come in a few minutes, or
     `/creature bramblehound 3` ten blocks away. Are they heard before they are seen? They go round you, one runs in, bites, goes back: too often, too seldom, too hard (3 of 20 a bite)?
-    Throw raw meat: they leave you for it. Behind a fence, or in a doorway? At dawn they run. `/danger calm` while they hunt: gone at once. Run: they are a little faster, is that fair?
+    Throw raw meat: they leave you for it. Stand by a torch: they stay round its light, and run in as you leave it: is five blocks right? Behind a fence, or in a doorway? At dawn they run. `/danger calm` while they hunt: gone at once. Run: they are a little faster, is that fair?
     Their voices are computed: do the whoop and the giggle please?
 11zzzzzzz. **The blind one of the caves** (`stonehide`, `docs/specs/monsters.md`), neither built nor tested yet: survival, in a cave deep down, `/creature stonehide` fifteen blocks away. Stand still: it goes
     about its business. Walk: it lifts its nose, growls, comes. Sneak away: it loses you. Mine: it comes from afar. Its paw takes 5 and throws you: too much? Shoot it: hardly anything. Nearly dead, it digs in, and is better later.
@@ -537,7 +537,14 @@ person: are they of the same family? Does the bow bend without a jump between it
 11zzzzzzzz. **The porcupine that throws** (`thornback`, `docs/specs/monsters.md`), neither built nor tested yet: survival, at night in a wood, `/creature thornback` fifteen blocks away. It rattles, comes to fourteen blocks, shakes and throws
     three quills: do they leave its back well enough, or its eyes too visibly? Stand still: one or two strike (2.5 of 20 each); walk across: they miss. Behind a tree it comes round. Run at it: it backs off, and bites against a wall.
     `/danger calm`: its quills take nothing. Two of them, one behind the other: the first is struck. Its rattle is computed: does it please? A quill and a feather make two arrows: enough?
-    With the pack `examples_creatures`, shoot a donkey from ten blocks: it kicks a clod of earth at you.
+    Strike it with a sword, then with bare hands against it: pricked from near alone.
+    With the pack `examples_creatures`, the night hounds are slow in the light; boars dig flowers up; a raccoon shut in with a closed door opens it by night; shoot a donkey from ten blocks: it kicks a clod of earth at you.
+11zzzzzzzzz. **The elder** (`docs/specs/monsters.md`), neither built nor tested yet: survival, by day in a clear place of a dark wood, `/creature elder` twenty blocks away. It grazes. Come to ten blocks: it lifts its head, snorts, then
+    charges. Step aside as its head goes down. Strike it: its life is written at the top of the window, and goes away when you do. Under two thirds it bellows with its head up, and two or three stags come: do you see them appear? Under a third, shut
+    yourself in a hut of planks, then in one of stone: it breaks the first and not the second. Is it too hard with iron and a bow, or too easy? Do its hooves sink in the ground, does it pass between the trees? Do the two voices, a stag's played
+    low, please? Two antlers make a bow: look at it in the hand, drawn, and shoot far.
+    Its bar is the first script of the game itself: every world now prepares the scripts as it opens, a second or two. Is that seen, in single player?
+    With the pack `examples_creatures`, strike a wolf: one or two others come.
 
 12. **Character.** Its look from every side, its face and hair, in the hand and in third person.
     Its back, arms and legs bend in one piece: waist, chest, elbows, wrists, knees, ankles.

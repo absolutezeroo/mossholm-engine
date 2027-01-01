@@ -9,9 +9,12 @@ use game_sim::{
     overlaps_solid, sin_q16, touched,
 };
 use game_voxel::registry::BlockType;
-use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
+use game_voxel::{
+    Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos,
+};
 
 use super::mind::{LOOKS_EVERY, pace_of};
+use super::senses::turned_from;
 
 /// How far under its feet the floor a body stands on is looked for, in units: under a thin cover too.
 const UNDER_FEET: i32 = SUB_BLOCK_UNITS / 8;
@@ -25,6 +28,11 @@ const INTO: i32 = SUB_BLOCK_UNITS / 2;
 const DOWN_BY: i32 = 2 * SUB_BLOCK_UNITS;
 /// How far apart the depths are at which it is looked whether it floats, in units.
 const FLOATS_BY: i32 = SUB_BLOCK_UNITS / 4;
+
+/// How far from its sides what stands against a body is looked for, in units: it stops in the middle of a cell, about.
+const AGAINST: i32 = SUB_BLOCK_UNITS * 5 / 8;
+/// How far aside of the way it is turned to that is, in degrees.
+const AHEAD: f32 = 60.0;
 
 /// How much of it is in a fluid.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -159,6 +167,75 @@ impl Around<'_> {
             id != BlockId::AIR
                 && (self.blocks.block_type(id)).is_some_and(|kind| kinds.contains(&kind))
         })
+    }
+
+    /// The cells of the blocks of `kinds` that stand against its body, or that it stands in, where its feet are at `feet`, each with its block: those
+    /// the most straight ahead of `yaw` first, then the lowest. With `in_way`, only those that keep it from going on towards them.
+    pub fn against(
+        &self,
+        feet: SubBlockPos,
+        yaw: u16,
+        kinds: &BTreeSet<BlockType>,
+        in_way: bool,
+    ) -> Vec<(BlockPos, BlockId)> {
+        let Aabb { min, max } = self.body.aabb(feet);
+        let low = SubBlockPos::new(
+            min.x.saturating_sub(AGAINST),
+            feet.y,
+            min.z.saturating_sub(AGAINST),
+        )
+        .block();
+        let high = SubBlockPos::new(
+            max.x.saturating_add(AGAINST),
+            max.y - 1,
+            max.z.saturating_add(AGAINST),
+        )
+        .block();
+        let middle = |cell: BlockPos| {
+            let (corner, half) = (SubBlockPos::from_block(cell), SUB_BLOCK_UNITS / 2);
+            SubBlockPos::new(corner.x + half, feet.y, corner.z + half)
+        };
+        // Until its front is at the far side of the cell, where what shuts it may stand, and no farther. In its own, as it is turned.
+        let goes_through = |to: SubBlockPos, here: bool| {
+            let (x, z) = if here {
+                ahead(yaw, SUB_BLOCK_UNITS)
+            } else {
+                (to.x - feet.x, to.z - feet.z)
+            };
+            let far = |to: i32, from: i32, way: i32| {
+                let left = (to - from) * way.signum() + SUB_BLOCK_UNITS / 2 - self.body.half_width;
+                left.max(0) * way.signum()
+            };
+            let by = if x.abs() > z.abs() {
+                SubBlockPos::new(far(to.x, feet.x, x), 0, 0)
+            } else {
+                SubBlockPos::new(0, 0, far(to.z, feet.z, z))
+            };
+            self.moved(feet, by).is_some()
+        };
+        let own = feet.block();
+        let cells = (low.y..=high.y).flat_map(|y| {
+            (low.x..=high.x)
+                .flat_map(move |x| (low.z..=high.z).map(move |z| BlockPos::new(x, y, z)))
+        });
+        let mut found: Vec<(f32, (BlockPos, BlockId))> = cells
+            .filter_map(|cell| Some((cell, self.is_of(cell, kinds)?)))
+            .filter_map(|(cell, block)| {
+                let to = middle(cell);
+                let here = (cell.x, cell.z) == (own.x, own.z);
+                let off = if here {
+                    0.0
+                } else {
+                    turned_from((feet, yaw), to)
+                };
+                (off <= AHEAD && !(in_way && goes_through(to, here)))
+                    .then_some((off, (cell, block)))
+            })
+            .collect();
+        found.sort_by(|(off, (one, _)), (other_off, (other, _))| {
+            (off.total_cmp(other_off)).then((one.y, one.x, one.z).cmp(&(other.y, other.x, other.z)))
+        });
+        found.into_iter().map(|(_, there)| there).collect()
     }
 
     /// The fluid at `at`, if there is one.

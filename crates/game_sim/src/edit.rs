@@ -24,7 +24,8 @@ pub use resolve::{
 pub use trace::{MAX_PLACE_STEPS, Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace};
 pub use worked::{Actor, worked_by};
 pub use writes::{
-    all_stand, change_whole, obstructs_player, standing_parts, stands_at, writes_obstruct,
+    all_stand, change_whole, obstructs_player, resolve_break, standing_parts, stands_at,
+    writes_obstruct,
 };
 
 use crate::{Tick, VoxelWorld};
@@ -229,7 +230,7 @@ pub fn try_edit_traced<O: PlaceObserver>(
                 return Err(EditError::Unbreakable);
             }
             // A neighbour forming corners may become straight again around a player.
-            writes::resolve_break(world, registry, block, old, players)?
+            resolve_break(world, registry, block, old, players)?
         }
         Edit::BreakPart { block, face, hit } => {
             if loaded_block(world, block)? == BlockId::AIR {
@@ -258,7 +259,7 @@ pub fn try_edit_traced<O: PlaceObserver>(
                     return Err(EditError::ObstructedByPlayer);
                 }
                 Some(left) => vec![(block, left)],
-                None => writes::resolve_break(world, registry, block, part, players)?,
+                None => resolve_break(world, registry, block, part, players)?,
             }
         }
         Edit::Place {

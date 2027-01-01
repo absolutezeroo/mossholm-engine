@@ -51,8 +51,11 @@ HEAD = """
 """
 
 
-def limbs(grid, top):
-    upper = items.draw(grid, TONES, at=(0, top))
+def limbs(grid, top, tones=TONES, spurs=()):
+    """Both limbs; `spurs` are what stands out of the upper one, each a grid and its place."""
+    upper = items.draw(grid, tones, at=(0, top))
+    for spur, at in spurs:
+        items.draw(spur, tones, at=at, onto=upper)
     image = items.transposed(upper)
     image.alpha_composite(upper)
     return image
@@ -71,20 +74,20 @@ def arrow_on(image, point, nock):
     return items.draw(HEAD, TONES, at=(point, point), onto=image)
 
 
-def pulled(grid, top, start, runs, nock):
+def pulled(grid, top, start, runs, nock, **horn):
     def draw():
         # The string first: both halves start at a tip and meet at the nock.
         half = items.line(items.blank(), start, runs, (-1, 0), (0, 1), STRING)
         image = items.transposed(half)
         image.alpha_composite(half)
-        image.alpha_composite(limbs(grid, top))
+        image.alpha_composite(limbs(grid, top, **horn))
         return arrow_on(image, nock - 17, nock)
     return draw
 
 
-def rest():
+def rest(**horn):
     image = items.line(items.blank(), (24, 7), (1,) * 18, (-1, 0), (0, 1), STRING)
-    image.alpha_composite(limbs(REST, 3))
+    image.alpha_composite(limbs(REST, 3, **horn))
     return image
 
 

@@ -37,6 +37,60 @@ fn eaters() -> Shipped {
     ])
 }
 
+/// It goes to what it breaks, asks for it once, and does what comes after once it is done; refused, it does not.
+#[test]
+fn one_that_breaks_a_block_waits_for_it() {
+    let shipped = shipped_and(&[(
+        "digger.ron",
+        r#"(body: "cow", gauges: {"hunger": (max: 100, start: 10, changes: [])},
+            does: [
+                (name: "dig", rank: 1, when: gauge(name: "hunger", under: 30), again_s: 3600,
+                    do: go_to(blocks: ["oak_planks"], within: 8, beside: true),
+                    then: [breaks(blocks: ["oak_planks"], most: 2), adds(gauge: "hunger", amount: 30)]),
+                (name: "wait", do: stand(s: 1)),
+            ])"#,
+    )]);
+    let hunger = |done: bool| {
+        let mut world = field();
+        let planks = shipped
+            .blocks
+            .id_of("mossholm_survival:oak_planks")
+            .unwrap();
+        for y in 0..3 {
+            world.set_block(BlockPos::new(4, y, 0), planks);
+        }
+        let mut creatures = Creatures::default();
+        let id = shipped.put(&mut creatures, &world, "digger", 0, 0);
+        let mut asked = Vec::new();
+        for _ in 0..20 * TICK_HZ {
+            let land = shipped.land(&world);
+            creatures.tick(&shipped.kinds, land, MORNING, 100);
+            creatures.look_now(&shipped.kinds, land, 4000);
+            let mut works = Vec::new();
+            creatures.take_works(&mut works);
+            for work in works {
+                // What came of another it asked for before is not for this one.
+                let before = Work {
+                    number: work.number.wrapping_sub(1),
+                    ..work.clone()
+                };
+                creatures.has_worked(&before, !done);
+                creatures.has_worked(&work, done);
+                asked.push(work);
+            }
+        }
+        let [work] = &asked[..] else {
+            panic!("{asked:?}");
+        };
+        assert_eq!((work.by, work.does), (id, crate::edit::WorksOn::Breaks));
+        let cells = [0, 1].map(|y| (BlockPos::new(4, y, 0), planks));
+        assert_eq!(work.cells, cells);
+        gauge((&creatures, &shipped.kinds), id, HUNGER).unwrap()
+    };
+    assert_eq!(hunger(true), 40_000);
+    assert_eq!(hunger(false), 10_000);
+}
+
 struct Meadow {
     app: App,
     shipped: Shipped,

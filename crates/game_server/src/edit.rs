@@ -560,7 +560,7 @@ impl FrameEdits {
 mod frame;
 
 use frame::{Aged, Answered, Fallen, Signalled};
-pub(crate) use frame::{Counts, FlowContext, Held, NotSet};
+pub(crate) use frame::{Counts, CreatureWorks, FlowContext, Held, NotSet, Work, WorksOn};
 
 #[cfg(test)]
 mod parts_tests;

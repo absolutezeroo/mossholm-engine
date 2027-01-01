@@ -162,6 +162,14 @@ pub(crate) struct Met {
     pub holds: Option<ItemTypeId>,
 }
 
+impl Met {
+    /// The same, in the light that `before` was last seen in when nobody looked at where this one is.
+    fn lit_as(self, before: &Self) -> Self {
+        let lit = self.lit.or(before.lit);
+        Self { lit, ..self }
+    }
+}
+
 /// One it knows of.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) struct Known {
@@ -430,7 +438,9 @@ impl Inner {
         let known = self.knows.iter_mut().find(|known| known.met.who == met.who);
         match known {
             Some(known) if !known.told && known.at + LOOK_COUNTS > now => {}
-            Some(known) => (known.met, known.at, known.told) = (met, now, true),
+            Some(known) => {
+                (known.met, known.at, known.told) = (met.lit_as(&known.met), now, true);
+            }
             None => {
                 self.knows.truncate(MOST_KNOWN - 1);
                 self.knows.push(Known {
@@ -446,11 +456,13 @@ impl Inner {
     pub fn keeps_eyes_on(&mut self, met: Met) {
         let known = self.knows.iter_mut().find(|known| known.met.who == met.who);
         if let Some(known) = known.filter(|known| known.at >= self.looked) {
-            known.met = Met {
-                lit: known.met.lit,
-                ..met
-            };
+            known.met = met.lit_as(&known.met);
         }
+    }
+
+    /// The light where `known` is, as it last sensed it: one of its group too, which it knows of without that.
+    pub fn light_on(&self, known: &Known) -> Option<u8> {
+        known.met.lit.or_else(|| self.knows(known.met.who)?.met.lit)
     }
 
     /// It knows nothing more of where `who` is.
@@ -469,7 +481,7 @@ impl Inner {
         };
         let known = self.knows.iter_mut().find(|known| known.met.who == met.who);
         if let Some(known) = known {
-            (known.met, known.at, known.told) = (met, now, false);
+            (known.met, known.at, known.told) = (met.lit_as(&known.met), now, false);
         } else {
             self.knows.truncate(MOST_KNOWN - 1);
             self.knows.push(Known::new(met, now));

@@ -18,6 +18,7 @@ use crate::harms::PackHarms;
 use crate::loot::PackLoot;
 use crate::pack::PackManifest;
 use crate::projectiles::FlightTable;
+use crate::statuses::PackStatuses;
 
 mod breeds;
 mod load;
@@ -76,6 +77,10 @@ pub const MAX_TAKES: usize = 16;
 pub const MAX_TAKEN_ITEMS: usize = 256;
 /// The most names one kind shows ([`Shows`]).
 pub const MAX_SHOWS: usize = 8;
+/// The most statuses a file gives its own creature.
+pub const MAX_CREATURE_STATUSES: usize = 8;
+/// The least that one of them lasts, in milliseconds: it is given again as the creature thinks, once a second at the least.
+const LEAST_OF_A_STATUS_MS: i32 = 2_000;
 /// The most gauges one rule moves.
 pub const MAX_TAKES_GAUGES: usize = 8;
 /// The most files of changes of a set of packs.
@@ -92,6 +97,13 @@ pub const CREATURE_REACH_RANGE: RangeInclusive<f32> = 0.1..=6.0;
 pub const CREATURE_THROW_RANGE: RangeInclusive<f32> = 1.0..=40.0;
 /// The most projectiles of one blow.
 pub const MAX_CREATURE_SHOTS: u8 = 8;
+/// The most blocks that one step breaks.
+pub const MAX_CREATURE_BREAKS: u8 = 8;
+/// How many a step of a deed has come at most, and how many there may be of them around one.
+pub const MAX_CREATURE_BRINGS: u8 = 8;
+pub const MAX_CREATURE_BROUGHT: u8 = 16;
+/// How far from it those come, in blocks.
+pub const BRINGS_AWAY_RANGE: RangeInclusive<f32> = 2.0..=32.0;
 /// The time from one blow of a creature to the next, in seconds.
 pub const CREATURE_BLOW_EVERY_S_RANGE: RangeInclusive<f32> = 0.2..=10.0;
 /// The most blows one step strikes before it is over.
@@ -179,7 +191,7 @@ pub struct CreatureChangeFile {
     /// What changes, in the words of a creature's own file; a name without its pack is of this pack, a gauge of
     /// another's too. `without` comes first, and takes away; then an entry of `gauges`, `calls`, `strikes`, `traits`, `resists`, `does`, `takes` or `shows`
     /// takes the place of the one of the same name, and a new one comes after those there, but in `takes` and `shows`, where it comes
-    /// before them, since the first that fits is done, or shown; what is in `tags`, `feels`, `voice` and `heeds` is added to theirs
+    /// before them, since the first that fits is done, or shown; what is in `tags`, `feels`, `voice`, `heeds` and `statuses` is added to theirs
     /// (`without: ["feels"]` first, to have only this); any other field is the whole of it. No `based_on`. What a new act
     /// or a new call looks and sounds like is for a file of `assets/creature_changes/` to say.
     pub changes: CreatureFile,
@@ -300,6 +312,10 @@ pub struct CreatureFile {
     /// What a blow that takes something from it does to what it feels.
     #[serde(default)]
     pub struck: Option<WhenStruck>,
+    /// The statuses it has for as long as something is so, 8 at most: what burns in the light of the day, is stronger by night, rages
+    /// once it has little left.
+    #[serde(default)]
+    pub statuses: Vec<CreatureStatus>,
     /// The place it comes back to; without it, it has none.
     #[serde(default)]
     pub home: Option<CreatureHome>,
@@ -413,6 +429,43 @@ pub struct WhenStruck {
     /// What it does to its gauges, 8 at most.
     #[serde(default)]
     pub gauges: Vec<TakesGauge>,
+    /// What it does back to who struck it from near: what has spines pricks who bites it.
+    #[serde(default)]
+    pub back: Option<StruckBack>,
+}
+
+/// What a blow costs who strikes it. It is spared by what spares from the creature's own blows, and is itself no blow that
+/// another would answer.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StruckBack {
+    /// The kind of harm, a file of `rules/harms/`: `name`, or `pack:name`.
+    pub harm: String,
+    /// How much it takes: above 0, to 1000.
+    #[serde(deserialize_with = "thousandths")]
+    pub amount: i32,
+    /// How far from its body the other's may be, in blocks: 0.1 to 6. Who strikes from farther, by a long weapon or by what flies, is
+    /// not touched.
+    #[serde(default = "a_bite_away")]
+    pub within: f32,
+}
+
+/// A status a creature has by itself.
+///
+/// ```ron
+/// statuses: [
+///     (status: "mymod:burning", when: all([lit(least: 12), under_sky])),
+///     (status: "mymod:rage", when: gauge(name: "life", under: 15)),
+/// ]
+/// ```
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreatureStatus {
+    /// Its name, a file of `rules/statuses/`: `name`, or `pack:name`. It has a `lasts_s`, of 2 at least: it is given again meanwhile,
+    /// and goes that long after `when` no longer holds.
+    pub status: String,
+    /// When it has it.
+    pub when: CreatureTest,
 }
 
 /// The home of a creature: where it first stood when it had none. It is kept with the creature, and an age hands it to the
@@ -504,7 +557,7 @@ pub struct TakesGauge {
 }
 
 /// What a creature makes of the ground on its way. It never goes over a block that harms who touches it, nor
-/// opens anything.
+/// opens anything on its way: the step `opens` of a deed does.
 #[derive(Clone, PartialEq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreatureWays {
@@ -816,6 +869,10 @@ pub enum CreatureTest {
         /// No farther than this, in blocks; however far without it.
         #[serde(default)]
         within: Option<f32>,
+        /// The light where that one is, from 0 to 15, the least and the most, as it last sensed it: who stands by what shines, or in the
+        /// dark. In any light without it. One of its group that it does not sense is in none.
+        #[serde(default)]
+        lit: Option<(u8, u8)>,
     },
     /// It stands on one of these blocks: names, `pack:name`, or tags, `"#pack:name"`.
     On(Vec<String>),
@@ -1107,6 +1164,57 @@ pub enum Step {
     /// before). It cannot when it has none within 3 blocks. Nothing is born, nor spent, without room for one, where they are
     /// too many, or once the world has as many creatures as it may.
     Breed,
+    /// Breaks the blocks that stand against it, those ahead first, at once: what it plays meanwhile is for an `act` before, and it
+    /// is turned to them by a `go_to` with `beside`, or by a `look_at`. A block of several cells goes whole. It gives what its file says of one
+    /// that is `crushed`, and leaves in its place what it `becomes` on a break; what it held up is not felled with it, as by a player. One that
+    /// changed since it was seen stays. It cannot when none is there, and fails where it may not: in an area that is protected, around the spawn
+    /// point where nothing harms, what holds stacks or cannot be broken, or on a server where creatures change no block
+    /// (`creatures_change_blocks`).
+    Breaks {
+        /// Names of blocks, `pack:name`, or of tags, `"#pack:name"`.
+        blocks: Vec<String>,
+        /// How many at most, 1 to 8.
+        #[serde(default = "one_shot")]
+        most: u8,
+    },
+    /// Uses a block that stands in its way, as a player would: one that swings or slides out of it. One that it goes by as it is is left so. It cannot and fails as `breaks` does; an area where anyone may use what is there lets it.
+    Opens {
+        /// Names of blocks, `pack:name`, or of tags, `"#pack:name"`.
+        blocks: Vec<String>,
+    },
+    /// Has others come around it, at once, on dry ground (or in the fluid, for those that live there) and out of sight of the players where there is
+    /// such a place: what it plays as it calls them is for an `act` before. They are not kept with the world, belong to nobody and live by their own file:
+    /// one that is to hunt with it says so there. Scripts hear each come as `wild`. None comes past the `most` around it, or once the world has as many creatures as it may.
+    Brings {
+        /// The creature that comes: `name` of this pack, or `pack:name`.
+        creature: String,
+        /// How many, `(least, most)`, 1 to 8.
+        #[serde(default = "alone")]
+        count: (u8, u8),
+        /// None comes where as many of the kind are within 32 blocks of it already, 1 to 16.
+        most: u8,
+        /// How far from it they come, in blocks: a number, or the least and the most, 2 to 32.
+        #[serde(default = "brings_away")]
+        away: Between,
+        /// When each goes, as in `world/spawns/`: 48 blocks from every player for 10 seconds without it.
+        #[serde(default = "brought_leaves")]
+        leaves: SpawnLeaves,
+    },
+}
+
+const fn alone() -> (u8, u8) {
+    (1, 1)
+}
+
+const fn brings_away() -> Between {
+    Between::new(8.0, 20.0)
+}
+
+const fn brought_leaves() -> SpawnLeaves {
+    SpawnLeaves {
+        beyond: 48.0,
+        after_s: 10.0,
+    }
 }
 
 /// Where a creature holds on to a block.
@@ -1184,6 +1292,9 @@ impl Step {
             | Self::Hide { .. }
             | Self::Gives(_)
             | Self::Breed
+            | Self::Breaks { .. }
+            | Self::Opens { .. }
+            | Self::Brings { .. }
             | Self::Adds { .. } => None,
         }
     }
@@ -1240,7 +1351,10 @@ pub struct Creature {
     /// `harm` is a kind of harm, by its whole name ([`unknown_harms`]), or empty for one that `throws` a projectile, by its
     /// whole name too ([`unknown_projectiles`]).
     pub strikes: BTreeMap<String, CreatureStrike>,
+    /// The harm of its `back` is a kind of harm, by its whole name ([`unknown_harms`]).
     pub struck: Option<WhenStruck>,
+    /// By their whole names ([`unknown_statuses`]).
+    pub statuses: Vec<CreatureStatus>,
     /// `on` holds blocks by their whole names, those of the tags too.
     pub home: Option<CreatureHome>,
     /// `into` is another creature, by its whole name.
@@ -1300,7 +1414,9 @@ pub fn unknown_harms(creatures: &PackCreatures, harms: &PackHarms) -> Vec<Conten
             .filter(|(_, says)| says.throws.is_none())
             .map(|(strike, says)| (format!("strikes.{strike}.harm"), &says.harm));
         let resists = (creature.resists.keys()).map(|harm| ("resists".to_owned(), harm));
-        for (at, harm) in strikes.chain(resists) {
+        let back = (creature.struck.iter().flat_map(|struck| &struck.back))
+            .map(|back| ("struck.back.harm".to_owned(), &back.harm));
+        for (at, harm) in strikes.chain(resists).chain(back) {
             if harms.get(harm).is_none() {
                 unknown.push(ContentError::Creature {
                     at: format!("creature `{name}`"),
@@ -1310,6 +1426,28 @@ pub fn unknown_harms(creatures: &PackCreatures, harms: &PackHarms) -> Vec<Conten
         }
     }
     unknown
+}
+
+/// What `creatures` have by themselves that is no status of `statuses`, or one that would not last from one thought to the next.
+#[must_use]
+pub fn unknown_statuses(creatures: &PackCreatures, statuses: &PackStatuses) -> Vec<ContentError> {
+    let given = (creatures.iter())
+        .flat_map(|(name, creature)| (creature.statuses.iter()).map(move |has| (name, has)));
+    given
+        .filter_map(|(name, CreatureStatus { status, .. })| {
+            let wrong = match statuses.0.get(status) {
+                None => format!("no loaded pack has the status `{status}`"),
+                Some(rules) if rules.lasts_s.is_none_or(|ms| ms < LEAST_OF_A_STATUS_MS) => {
+                    format!("`{status}` is given again as long as `when` holds: its `lasts_s` is 2 at least")
+                }
+                Some(_) => return None,
+            };
+            Some(ContentError::Creature {
+                at: format!("creature `{name}`"),
+                message: format!("`statuses`: {wrong}"),
+            })
+        })
+        .collect()
 }
 
 /// How much farther than the `reach` of a strike what it throws must get, in blocks: to the middle of who it is thrown at, and up.

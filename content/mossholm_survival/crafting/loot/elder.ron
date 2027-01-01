@@ -1,0 +1,9 @@
+// Loot table `mossholm_survival:elder` (ADR 0092): what the elder leaves where it dies (`gives` of its file in `creatures/`).
+(
+    entries: [
+        // What nothing else leaves: no more of them for a better weapon.
+        (name: "antler", item: "mossholm_survival:antler", count: (2, 2)),
+        (name: "venison", item: "mossholm_survival:venison", improved: true, count: (4, 7), when: (by: [broken, changed])),
+        (name: "leather", item: "mossholm_survival:leather", improved: true, count: (4, 6)),
+    ],
+)

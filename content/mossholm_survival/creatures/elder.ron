@@ -1,0 +1,95 @@
+// The oldest stag of the deep woods, one in a very large land. It grazes, and lets nobody come near. What a fight with it is changes with what it has
+// left: it charges and tramples; under two thirds, it bellows and the young stags come; under a third, it rages and breaks fences and planks.
+// What holds it off: stone walls, trees it has no room between, a bow from high up, to go aside as its head goes down.
+// What each field is: `docs/pack-reference/creatures.md`.
+(
+    body: "mossholm_survival:elder",
+    gauges: {
+        // What the harms of players take from, by its name. Left alone half a minute, it heals in two.
+        "life": (max: 120, at_min: die, changes: [
+            (each_s: 1, when: gauge(name: "sore", under: 0.001)),
+            (each_s: -6, when: gauge(name: "breath", under: 0.001)),
+        ]),
+        // Twenty seconds with its eyes under what it cannot breathe, then it drowns.
+        "breath": (max: 20, changes: [(each_s: -1, when: breathless), (each_s: 4, when: not(breathless))]),
+        // For who comes near, and who strikes it.
+        "wrath": (max: 100, start: 0, changes: [(each_s: -4)]),
+        // The seconds left since it was last harmed.
+        "sore": (max: 30, start: 0, changes: [(each_s: -1)]),
+        // How many times more the others come for it: twice in a fight, then once a quarter of an hour.
+        "kin": (max: 2, start: 2, changes: [(each_s: 0.001)]),
+        "hunger": (max: 100, start: 60, changes: [(each_s: -0.2)]),
+    },
+    ways: (fluids: swims, drops: 3),
+    senses: (sees: (range: 32, angle: 280, dark: 0.8), hears: 1.6, smells: 16, remembers_s: 12),
+    feels: [
+        // A player whom creatures do not sense moves nothing.
+        (of: player, gauge: "wrath", within: 11, each_s: 18, at_once: 6),
+        (of: one_of(["#hunters"]), gauge: "wrath", within: 10, each_s: 18),
+    ],
+    home: (),
+    calls: {
+        // Heard from very far: who hears it knows that it lives there.
+        "bellow": (reaches: 48),
+        "summons": (reaches: 48, about: cause("wrath")),
+        "snort": (reaches: 24, about: cause("wrath")),
+    },
+    voice: [
+        // Those that came to it hear whom it is after.
+        (call: "summons", when: all([gauge(name: "life", under: 80), gauge(name: "wrath", at_least: 30), knows(who: one_of(["young_stag"]))]), every_s: (10, 18)),
+        (call: "snort", when: gauge(name: "wrath", at_least: 15), every_s: (3, 7)),
+        (call: "bellow", when: all([hours(from: 17, to: 8), gauge(name: "wrath", under: 15)]), every_s: (90, 260)),
+    ],
+    // By itself, for as long as it has so little left.
+    statuses: [(status: "old_rage", when: gauge(name: "life", under: 40))],
+    does: [
+        // Hurt by nobody: a fall, what burns, what is too deep.
+        (name: "start", rank: 29, when: all([harmed_within(1.5), not(knows(who: striker))]), do: wander(within: 8, pace: run), again_s: (0.5, 1.5)),
+        // Under two thirds: it bellows, and young stags come out of the wood. Others, a minute later at the soonest, once those are gone.
+        (name: "summon", rank: 36, when: all([
+            gauge(name: "life", under: 80), gauge(name: "wrath", at_least: 30), gauge(name: "kin", at_least: 1), knows(who: cause("wrath")), not(knows(who: one_of(["young_stag"]))),
+        ]), do: act(name: "bellow", s: 2.6), then: [
+            brings(creature: "young_stag", count: (2, 3), most: 3, away: (10, 22)),
+            adds(gauge: "kin", amount: -1),
+        ], again_s: (60, 80)),
+        // Under a third: nothing of wood holds it. Where it has no way to who it is after, or between two charges, what is nearest goes: a fence, a
+        // wall of planks, four blocks at a time. Stone stops it, and an area that mods protect.
+        (name: "break_through", rank: 30, when: all([gauge(name: "life", under: 40), gauge(name: "wrath", at_least: 30), knows(who: cause("wrath"), within: 16)]),
+            do: go_to(blocks: ["#fences", "#planks"], within: 12, beside: true, pace: run), then: [
+            breaks(blocks: ["#fences", "#planks"], most: 4),
+            act(name: "ram", s: 1.2),
+        ], again_s: (1.5, 3)),
+        // From afar, its antlers down and all its weight behind them.
+        (name: "charge", rank: 31, weight: 3, when: all([gauge(name: "wrath", at_least: 50), knows(who: cause("wrath")), not(knows(who: cause("wrath"), within: 4))]),
+            do: attack(who: cause("wrath"), by: "ram", s: (5, 9), blows: 1), then: [
+            // It goes by, and turns.
+            wander(within: 7, pace: run),
+        ], again_s: (1, 3)),
+        // Near it: its hooves.
+        (name: "trample", rank: 31, weight: 2, when: all([gauge(name: "wrath", at_least: 50), knows(who: cause("wrath"), within: 5)]),
+            do: attack(who: cause("wrath"), by: "stomp", s: (3, 5), blows: 2), again_s: (1, 2)),
+        // One more step, and it comes.
+        (name: "warn", rank: 12, when: all([gauge(name: "wrath", at_least: 12), knows(who: cause("wrath"))]), do: look_at(who: cause("wrath"), s: (1, 2.5))),
+        (name: "sleep", rank: 5, when: hours(from: 23, to: 4), do: go_home(), then: [sleep(s: (60, 180))]),
+        // Never far from its home for long.
+        (name: "go_back", rank: 2, when: not(home_within(40)), do: go_home(), again_s: (5, 20)),
+        (name: "browse", weight: 8, by: [low("hunger")], do: go_to(blocks: ["#pasture"], within: 16), then: [
+            act(name: "graze", s: (6, 16)),
+            adds(gauge: "hunger", amount: 12),
+        ]),
+        (name: "lie", weight: 3, when: hours(from: 11, to: 15), do: act(name: "lie", s: (40, 120)), again_s: (20, 60)),
+        (name: "listen", weight: 3, do: look_around(s: (2, 6))),
+        (name: "roam", weight: 3, do: wander(within: 18), again_s: (3, 10)),
+    ],
+    // What it leaves where it dies.
+    gives: "mossholm_survival:elder",
+    // How it strikes: the act of that name is played meanwhile.
+    strikes: {
+        "ram": (harm: "charge", amount: 7, reach: 1.3, push: 14, lands_s: 0.4, every_s: 1.4),
+        "stomp": (harm: "charge", amount: 5, reach: 1.1, push: 6, lands_s: 0.5, every_s: 1.4),
+    },
+    struck: (gauges: [(gauge: "wrath", by: 60), (gauge: "sore", by: 30)]),
+    // An arrow stops in its mane.
+    resists: {"shot": 30},
+    resists_push: 90,
+)

@@ -9,8 +9,8 @@ use crate::ContentError;
 use crate::changes::holds;
 use crate::checks::{Checks, whole_name};
 use crate::creatures::{
-    Breeds, CreatureFile, CreatureHome, CreatureTest, Deed, Feeling, Grows, Heeds, MAX_BASED_ON,
-    Shows, Step, Takes, TakesGauge, TraitMoves, Voice, WhenStruck, Who, Worth,
+    Breeds, CreatureFile, CreatureHome, CreatureStatus, CreatureTest, Deed, Feeling, Grows, Heeds,
+    MAX_BASED_ON, Shows, Step, Takes, TakesGauge, TraitMoves, Voice, WhenStruck, Who, Worth,
 };
 use crate::gauges::GaugeTest;
 
@@ -221,6 +221,7 @@ fn lay_over(all: &mut CreatureFile, over: CreatureFile, lists: Lists) {
         resists_push,
         strikes,
         struck,
+        statuses,
         home,
         grows,
         breeds,
@@ -275,6 +276,7 @@ fn lay_over(all: &mut CreatureFile, over: CreatureFile, lists: Lists) {
     one(&mut all.resists_push, resists_push);
     all.strikes.extend(strikes);
     one(&mut all.struck, struck);
+    list(&mut all.statuses, statuses, lists);
     one(&mut all.home, home);
     one(&mut all.grows, grows);
     one(&mut all.breeds, breeds);
@@ -331,6 +333,7 @@ fn leave_out(all: &mut CreatureFile, part: &str) -> bool {
             "resists_push" => all.resists_push.take().is_some(),
             "strikes" => !std::mem::take(&mut all.strikes).is_empty(),
             "struck" => all.struck.take().is_some(),
+            "statuses" => list(&mut all.statuses),
             "home" => all.home.take().is_some(),
             "grows" => all.grows.take().is_some(),
             "breeds" => all.breeds.take().is_some(),
@@ -386,6 +389,7 @@ pub(super) fn every_name(file: &mut CreatureFile, each: &mut dyn FnMut(&mut Stri
         resists_push: _,
         strikes,
         struck,
+        statuses,
         home,
         grows,
         breeds,
@@ -477,10 +481,17 @@ pub(super) fn every_name(file: &mut CreatureFile, each: &mut dyn FnMut(&mut Stri
             each(&mut throws.projectile);
         }
     }
-    if let Some(WhenStruck { gauges, .. }) = struck {
+    if let Some(WhenStruck { gauges, back, .. }) = struck {
         for TakesGauge { gauge, .. } in gauges {
             each(gauge);
         }
+        if let Some(back) = back {
+            each(&mut back.harm);
+        }
+    }
+    for CreatureStatus { status, when } in statuses {
+        each(status);
+        of_test(when, each);
     }
     if let Some(CreatureHome { on }) = home {
         all_of(on, each);
@@ -531,10 +542,13 @@ fn of_deed(deed: &mut Deed, each: &mut dyn FnMut(&mut String)) {
             | Step::Follow { who: one, .. }
             | Step::Attack { who: one, .. }
             | Step::Flee { from: one, .. } => who(one, each),
-            Step::GoTo { blocks, .. } => all_of(blocks, each),
+            Step::GoTo { blocks, .. } | Step::Breaks { blocks, .. } | Step::Opens { blocks } => {
+                all_of(blocks, each);
+            }
             Step::EatItem { items, .. } => all_of(items, each),
             Step::Adds { gauge, .. } => each(gauge),
             Step::Gives(table) => each(table),
+            Step::Brings { creature, .. } => each(creature),
             Step::Wander { .. }
             | Step::Stand { .. }
             | Step::LookAround { .. }

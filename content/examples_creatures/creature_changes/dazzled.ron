@@ -1,0 +1,8 @@
+// The night hounds of the game cannot stand the light: slow by a lamp or by day, and a moment after. A status of its own, for as long as something is
+// so, given to a creature of another pack. What each field is: `docs/pack-reference/creature-changes.md`.
+(
+    creatures: ["mossholm_survival:bramblehound"],
+    changes: (
+        statuses: [(status: "dazzled", when: lit(least: 10))],
+    ),
+)

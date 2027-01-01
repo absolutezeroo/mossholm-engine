@@ -287,6 +287,9 @@ impl Creatures {
             // Nothing is done if it cannot be had.
             self.give_status(id, (&status, None), (bodies, kinds)).ok();
         }
+        for (id, status) in std::mem::take(&mut self.renews) {
+            self.renew_status(id, &status, (bodies, kinds));
+        }
         while let Some(&(at, id)) = self.ends.first() {
             if at > now {
                 break;

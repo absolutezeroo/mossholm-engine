@@ -19,6 +19,7 @@ use crate::creatures::paths::{Goal, aside};
 use crate::creatures::rules::{Deed, Step, Whom};
 use crate::creatures::senses::{Other, apart};
 use crate::creatures::way::{Around, Way, Wet, ahead, under, yaw_to};
+use crate::edit::WorksOn;
 
 /// How near its home one is at home, in blocks.
 const AT_HOME: f32 = 1.0;
@@ -48,7 +49,7 @@ const PLACES_TRIED: usize = 48;
 const PLACES_ASIDE: i32 = 3;
 /// How much farther a stack may be than where it stopped before it, in blocks: it is carried, or was pushed.
 const REACHES_MORE: f32 = 0.8;
-/// How long it waits for one of it, in ticks: it is taken in the same frame, and refused at once.
+/// How long it waits for what it asks for, in ticks: a stack is taken in the same frame, a block in the next, and refused at once.
 const ANSWERED: u64 = TICK_HZ as u64;
 /// How long one steps out of the body of another, and rests from it, in ticks.
 const ASIDE_FOR: u64 = 15;
@@ -111,7 +112,7 @@ pub(super) enum Act {
         pace: Pace,
     },
     /// Until it has one of the stack beside it.
-    Eats,
+    Asks,
     /// Over the block it holds on to.
     Crawls(Crawl),
     /// Until that one is dead.
@@ -122,7 +123,7 @@ impl Act {
     /// How its body goes for it; `None` while it stays where it is.
     fn pace(&self) -> Option<Pace> {
         match self {
-            Self::Stands | Self::Looks { .. } | Self::LooksAt { .. } | Self::Eats => None,
+            Self::Stands | Self::Looks { .. } | Self::LooksAt { .. } | Self::Asks => None,
             Self::Goes { pace, .. }
             | Self::Flees { pace, .. }
             | Self::Approaches { pace, .. }
@@ -287,7 +288,7 @@ impl Mind {
             }
         }
         // One that was answered had it, however late it thinks of it.
-        let answered = matches!(doing.act, Act::Eats) && self.ate.is_some();
+        let answered = matches!(doing.act, Act::Asks) && self.answer.is_some();
         let goes = if doing.until <= ask.now && !answered {
             match doing.act {
                 Act::Stands
@@ -300,7 +301,7 @@ impl Mind {
                 Act::Goes { .. }
                 | Act::Approaches { .. }
                 | Act::Reaches { .. }
-                | Act::Eats
+                | Act::Asks
                 | Act::Perches { .. }
                 | Act::Attacks(_) => Goes::Failed,
             }
@@ -402,7 +403,7 @@ impl Mind {
                 }
                 self.head(ask, input, (beside(there, *near), there), *pace)
             }
-            Act::Eats => match self.ate.take() {
+            Act::Asks => match self.answer.take() {
                 None => Goes::On,
                 Some(true) => {
                     self.sought = None;
@@ -816,8 +817,24 @@ impl Mind {
                     return Begun::Failed;
                 };
                 turn(input, towards(at, there), 0);
-                (self.eats, self.ate) = (Some(stack), None);
-                Begun::Acts(Act::Eats, now + ANSWERED)
+                self.asks_again();
+                self.eats = Some(stack);
+                Begun::Acts(Act::Asks, now + ANSWERED)
+            }
+            Step::Works { blocks, most, does } => {
+                let in_way = *does == WorksOn::Opens;
+                let mut cells = ask.around.against(at, input.yaw, blocks, in_way);
+                cells.truncate(*most);
+                if cells.is_empty() {
+                    return Begun::Failed;
+                }
+                self.asks_again();
+                self.works = Some((cells, *does));
+                Begun::Acts(Act::Asks, now + ANSWERED)
+            }
+            Step::Brings(brings) => {
+                self.brings.push(*brings);
+                Begun::Done
             }
             Step::Breed => {
                 let mate = self.inner.find(&Whom::Mate, ask).map(|known| known.met);

@@ -1,0 +1,15 @@
+// The game's raccoons let themselves in by night: to a door, a moment at it, and it opens, as by a hand. One that they go by as it is, they leave.
+// What each field is: `docs/pack-reference/creature-changes.md`.
+(
+    creatures: ["mossholm_survival:raccoon"],
+    changes: (
+        does: [
+            (name: "let_itself_in", weight: 3, when: hours(from: 20, to: 4),
+                do: go_to(blocks: ["mossholm_survival:oak_door", "mossholm_survival:oak_planks_gate"], within: 12, beside: true), then: [
+                    act(name: "graze", s: (1, 2)),
+                    opens(blocks: ["mossholm_survival:oak_door", "mossholm_survival:oak_planks_gate"]),
+                    wander(within: 6),
+                ], again_s: (30, 90)),
+        ],
+    ),
+)
