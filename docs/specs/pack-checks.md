@@ -32,10 +32,10 @@ the lists the server draws from, by the same `When::unmet`.
   something: a block of the land, a block broken, an item placed, a recipe at a place that makes it, a fluid taken, a
   table that creatures or rules give from. `--against` works out what can be had before and after, and names each first
   thing lost, why, and what goes with it. What scripts give is not known, and said.
-- [ ] **D1, exact odds** (`game_server/src/loot/odds.rs`). How often nothing comes, of each item how many on average and
+- [x] **D1, exact odds** (`game_server/src/loot/odds.rs`). How often nothing comes, of each item how many on average and
   how often at least one, and each outcome with how often, up to 1,024 of them; past that the averages alone, which stay
   exact.
-- [ ] **D2, yields of two versions** (`game_server/src/loot/yields.rs`). For each block and each table, by way, tool,
+- [x] **D2, yields of two versions** (`game_server/src/loot/yields.rs`). For each block and each table, by way, tool,
   biome and state as far as its entries ask of them: how many of each item for 1,000. What changed is told under the table
   it comes from.
 - [ ] **S1, sounds without their words** (`game_content/src/sounds/notes.rs`). A sound that `says` a text no language has;

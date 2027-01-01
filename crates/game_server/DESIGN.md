@@ -1109,6 +1109,13 @@ first that is not so, or its numbers against its chance, or where a `last` stops
 server's come from a secret, so it says nothing of a game. A table that other packs changed is named with their files
 (`PackLoot::changed`). Tests: `src/loot/explain/tests.rs`.
 
+What a list gives is also worked out without a draw (`src/loot/odds.rs`): how often nothing, how many of each item, and each
+outcome up to 1,024 of them. It goes through the same lists and asks by the same `When::unmet`; the test
+`many_draws_come_to_what_is_worked_out` holds the two together, which a new field of `Entry` must keep true. With it,
+`--yields` writes what every block and table gives on average (`src/loot/yields.rs`), told apart by the tools, biomes and
+states that its entries name, and `--against` compares: a change is told under the table whose own entries changed
+(`Gives::says`), then under each block that gives from it. Tests: `src/loot/odds/tests.rs`, `src/loot/yields/tests.rs`.
+
 `inventory::lying::give_blocks` runs once the frame is journaled, before the tools wear:
 
 1. A container that went spills: each of its stacks is moved (`ItemOp::Move`) to the ground of its cell
