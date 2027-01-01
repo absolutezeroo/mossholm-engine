@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+use game_content::worldgen::WorldgenSettings;
 use game_worldgen::{Courses, LEVEL_PARTS, Overview, Reach, WorldGenerator, shade};
 
 /// Samples along the world's side.
@@ -15,6 +16,10 @@ const SIDE: u32 = 1024;
 /// The least area of a sea, or of a land mass, in km² (blocks are metres): smaller ones are
 /// ponds and islets.
 const LARGE: f64 = 1.0;
+/// Two biomes whose boxes are this far apart in temperature have no reason to touch.
+const FAR_CLIMATES: f32 = 0.9;
+/// How many pairs of biomes that touch are named.
+const PAIRS: usize = 10;
 
 /// One world, drawn and measured.
 pub struct World {
@@ -89,6 +94,85 @@ fn steps_to(from: &[bool], side: usize) -> Vec<Option<u32>> {
     steps
 }
 
+/// How many sides of cells separate each two of `kinds`, the smaller first; `None` has no border.
+fn borders(kinds: &[Option<u8>], side: usize) -> BTreeMap<(u8, u8), usize> {
+    let mut borders = BTreeMap::new();
+    for (cell, kind) in kinds.iter().enumerate() {
+        // Each side once: from the cell before it.
+        for next in neighbours(cell, side, kinds.len()).filter(|&next| next > cell) {
+            if let (Some(a), Some(b)) = (*kind, kinds[next])
+                && a != b
+            {
+                *borders.entry((a.min(b), a.max(b))).or_default() += 1;
+            }
+        }
+    }
+    borders
+}
+
+/// How far apart two boxes are along an axis, by their middles and half widths; 0 when they meet.
+fn gap(a: f32, spread_a: f32, b: f32, spread_b: f32) -> f32 {
+    ((a - b).abs() - spread_a - spread_b).max(0.0)
+}
+
+/// Which biomes of the land touch, whether far climates do, and which are nowhere. `kinds`: the biome of each
+/// cell of the land.
+fn region_lines(
+    settings: &WorldgenSettings,
+    kinds: &[Option<u8>],
+    side: usize,
+) -> Vec<(String, String)> {
+    let biome = |number: u8| settings.biomes.get(usize::from(number));
+    let name = |number| biome(number).map_or("?", |biome| biome.name.as_str());
+    let borders = borders(kinds, side);
+    let all: usize = borders.values().sum();
+    let far = |a, b| {
+        let box_of = |number| {
+            biome(number).map(|biome| {
+                let spread = biome.climate.spread.unwrap_or_default();
+                (biome.climate.temperature, spread.temperature)
+            })
+        };
+        let (Some((a, spread_a)), Some((b, spread_b))) = (box_of(a), box_of(b)) else {
+            return false;
+        };
+        gap(a, spread_a, b, spread_b) >= FAR_CLIMATES
+    };
+    let apart = borders.iter().filter(|&(&(a, b), _)| far(a, b));
+    let apart = apart.map(|(_, &sides)| sides).sum();
+    let mut pairs: Vec<_> = borders.iter().collect();
+    // The longest first, then by number.
+    pairs.sort_by_key(|&(pair, &sides)| (std::cmp::Reverse(sides), pair));
+    let touch: Vec<String> = pairs
+        .iter()
+        .take(PAIRS)
+        .map(|&(&(a, b), &sides)| {
+            format!("`{}` and `{}` {}", name(a), name(b), percent(sides, all))
+        })
+        .collect();
+    let covers: BTreeSet<u8> = kinds.iter().copied().flatten().collect();
+    let nowhere: Vec<String> = (0..=u8::MAX)
+        .zip(&settings.biomes)
+        .filter(|(number, biome)| biome.depth.is_none() && !covers.contains(number))
+        .map(|(_, biome)| format!("`{}`", biome.name))
+        .collect();
+    let listed = |names: Vec<String>| {
+        if names.is_empty() {
+            "none".to_owned()
+        } else {
+            names.join(", ")
+        }
+    };
+    vec![
+        ("regions that touch most".to_owned(), listed(touch)),
+        (
+            "borders between far climates".to_owned(),
+            percent(apart, all),
+        ),
+        ("regions that cover nothing".to_owned(), listed(nowhere)),
+    ]
+}
+
 /// The value at quantile `q` of `sorted`.
 fn quantile<T: Copy + Default>(sorted: &[T], q: f64) -> T {
     let last = sorted.len().saturating_sub(1);
@@ -102,8 +186,15 @@ fn percent(part: usize, whole: usize) -> String {
     format!("{:.1} %", 100.0 * part as f64 / whole.max(1) as f64)
 }
 
-/// Draws and measures the whole world of `generator`; `octaves` is what its land costs a column.
-pub fn measure(label: String, generator: &WorldGenerator, sea_level: i32, octaves: u32) -> World {
+/// Draws and measures the whole world of `generator`, made with `settings`; `octaves` is what its land costs a
+/// column.
+pub fn measure(
+    label: String,
+    generator: &WorldGenerator,
+    settings: &WorldgenSettings,
+    octaves: u32,
+) -> World {
+    let sea_level = settings.sea_level;
     let view = Overview::whole_world(SIDE);
     let side = SIDE as usize;
     let started = std::time::Instant::now();
@@ -196,6 +287,11 @@ pub fn measure(label: String, generator: &WorldGenerator, sea_level: i32, octave
     for (name, cells) in biomes {
         lines.push((format!("land in `{name}`"), percent(cells, land)));
     }
+    let kinds: Vec<Option<u8>> = samples
+        .iter()
+        .map(|s| (s.surface > sea_level).then_some(s.biome.0))
+        .collect();
+    lines.extend(region_lines(settings, &kinds, side));
     lines.push(("noise octaves a column".to_owned(), octaves.to_string()));
     lines.push((
         "time a column (this machine)".to_owned(),
@@ -468,6 +564,71 @@ mod tests {
         let steps = steps_to(&from, side);
         assert_eq!(steps[..4], [Some(0), Some(1), Some(2), Some(2)]);
         assert_eq!(steps_to(&[false; 4], 2), [None; 4]);
+    }
+
+    #[test]
+    fn borders_are_counted_by_pair() {
+        let of = |rows: [&str; 2]| {
+            let kinds: Vec<Option<u8>> = (rows.concat().bytes())
+                .map(|c| (c != b'.').then_some(c))
+                .collect();
+            borders(&kinds, 3)
+        };
+        let pair = (b'a', b'b');
+        // One side in each row, one between the rows.
+        assert_eq!(of(["aab", "abb"]), BTreeMap::from([(pair, 3)]));
+        assert_eq!(of(["bba", "baa"]), BTreeMap::from([(pair, 3)]));
+        // The sea between two is no border, nor is the end of a row beside the start of the next.
+        assert_eq!(of(["a.b", "..b"]), BTreeMap::new());
+        assert_eq!(of(["..a", "b.a"]), BTreeMap::new());
+    }
+
+    #[test]
+    fn the_gap_of_two_boxes() {
+        assert!((gap(-1.0, 0.5, 0.65, 0.0) - 1.15).abs() < 1e-6);
+        assert!((gap(0.65, 0.0, -1.0, 0.5) - 1.15).abs() < 1e-6);
+        assert_eq!(gap(0.0, 0.5, 0.6, 0.2), 0.0);
+        assert_eq!(gap(0.0, 2.0, 0.1, 0.0), 0.0);
+    }
+
+    /// The land of the game's own file: what touches, the far climates, and a biome that is nowhere.
+    #[test]
+    fn the_regions_of_a_world_are_told() {
+        let mut settings = game_content::worldgen::load_worldgen(
+            include_str!("../../../../content/mossholm_survival/world/worldgen.ron"),
+            &game_content::test_support::shipped_registry(),
+        )
+        .unwrap();
+        settings.biomes.truncate(3);
+        for (i, (name, temperature)) in [("t:cold", -1.0), ("t:mild", -0.2), ("t:hot", 0.5)]
+            .into_iter()
+            .enumerate()
+        {
+            let biome = &mut settings.biomes[i];
+            (biome.name, biome.depth) = (name.to_owned(), None);
+            biome.climate.temperature = temperature;
+            biome.climate.spread = None;
+        }
+        let value = |kinds: &[Option<u8>], name: &str| {
+            let lines = region_lines(&settings, kinds, 2);
+            let line = lines.into_iter().find(|(line, _)| line == name);
+            line.unwrap().1
+        };
+        // Three sides: cold and mild once, cold and hot once, mild and hot... the sea.
+        let kinds = [Some(0), Some(1), Some(2), None];
+        assert_eq!(
+            value(&kinds, "regions that touch most"),
+            "`t:cold` and `t:mild` 50.0 %, `t:cold` and `t:hot` 50.0 %"
+        );
+        assert_eq!(value(&kinds, "borders between far climates"), "50.0 %");
+        assert_eq!(value(&kinds, "regions that cover nothing"), "none");
+        let kinds = [Some(1); 4];
+        assert_eq!(value(&kinds, "regions that touch most"), "none");
+        assert_eq!(value(&kinds, "borders between far climates"), "0.0 %");
+        assert_eq!(
+            value(&kinds, "regions that cover nothing"),
+            "`t:cold`, `t:hot`"
+        );
     }
 
     #[test]
