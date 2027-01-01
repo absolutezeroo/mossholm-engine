@@ -22,6 +22,7 @@ Show the command you ran and its output before saying "it passes".
 | Goal | Command |
 |---|---|
 | Fast loop (one crate) | `cargo check -p game_voxel` |
+| **After a change, all at once**: format, lint, every generated file written again (families, programs, skills, configuration examples, code map, pack reference, script API, protocol pins), the checks, every test, the content report. It goes on after a step that fails, sums up at the end and names the files to commit; what the compiler and the tests said is in `target/all.log`, which an agent reads rather than have it pasted | `cargo xtask all` |
 | Check everything quickly | `cargo xtask check` |
 | Format | `cargo fmt --all` (check: `cargo fmt --all --check`) |
 | Lint (blocking in CI) | `cargo clippy --workspace --all-targets --locked -- -D warnings` |
