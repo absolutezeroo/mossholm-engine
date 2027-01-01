@@ -264,7 +264,8 @@ fn a_crowd_of_ends_is_bounded() {
         ("two", "(emitters: [(count: 64, life_s: 9)])"),
     ];
     let mut scene = Scene::new(EMPTY, &files);
-    for _ in 0..64 {
+    // Past the places of any warning, 6 of each in those kept for first signs.
+    for _ in 0..90 {
         scene.start(Vec3::ZERO);
     }
     assert_eq!(scene.pool.len(), MOST);
@@ -386,6 +387,54 @@ fn a_warning_always_finds_room() {
     assert_eq!(once(&mut scene, "t:flame"), 10);
     scene.settings.amount = Amount::Off;
     assert_eq!(once(&mut scene, "t:flame"), 0);
+}
+
+/// Twenty dangers at once where there is hardly any room, each asking for far more than its share: every one shows
+/// something, whichever started first, at once as little by little.
+#[test]
+fn each_of_many_warnings_shows_something() {
+    const MANY: usize = 20;
+    for says in [
+        "count: 100, life_s: 30",
+        "per_s: 200, lasts_s: 9, life_s: 30",
+    ] {
+        for backward in [false, true] {
+            let warning = format!("(matters: warning, emitters: [({says})])");
+            let files = [
+                ("chips", "(emitters: [(count: 200, life_s: 30)])"),
+                ("trap", warning.as_str()),
+            ];
+            let mut scene = Scene::new(EMPTY, &files);
+            let start = |scene: &mut Scene, name: &str, at: Vec3| {
+                let effect = scene.looks.particles.effects[name].clone();
+                let start = Start::new(&effect, Place::point(at), None);
+                scene.with(|pool, around| pool.start(&start, around));
+            };
+            for _ in 0..40 {
+                start(&mut scene, "t:chips", Vec3::ZERO);
+            }
+            let others = scene.pool.len();
+            assert!(others > MOST * 8 / 10, "{others}");
+            let place = |one: usize| Vec3::X * (1 + one) as f32;
+            let mut order: Vec<usize> = (0..MANY).collect();
+            if backward {
+                order.reverse();
+            }
+            for one in order {
+                start(&mut scene, "t:trap", place(one));
+            }
+            scene.go(0.25);
+            let mut shown = [0; MANY];
+            for one in &scene.pool.all {
+                let at = (one.at.x.round() as usize).saturating_sub(1);
+                if one.effect.name == "t:trap" {
+                    shown[at] += 1;
+                }
+            }
+            assert!(shown.iter().all(|&count| count >= 3), "{says}: {shown:?}");
+            assert!(scene.pool.len() <= MOST);
+        }
+    }
 }
 
 /// `name`: how many there are, how many started, and what did not come.

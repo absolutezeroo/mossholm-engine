@@ -38,10 +38,10 @@ impl WorldGenerator {
         }
         let y_min = pos.block(LocalPos::default()).y;
         let y_max = y_min + CHUNK_SIZE - 1;
-        let depth = self.surface_depth;
+        let depth = self.deepest_layers;
         let has_floor = self.blocks.floor.is_some_and(|b| y_min <= b.top);
         // Early exits from the global bounds, before touching any column. A block is the default
-        // one when it and the `surface_depth` blocks above it are solid.
+        // one when it and the `deepest_layers` blocks above it are solid.
         // Nothing placed over ground at most this high reaches higher.
         let reached = |ground: i32| match &self.features {
             Some(features) => ground.max(self.sea_level) + features.up,
@@ -183,11 +183,10 @@ impl WorldGenerator {
             .then(|| Wet::new(y_min, columns.level))
             .flatten();
         let mut noise = LatticeColumn::default();
-        let surface_depth = self.surface_depth;
         for local in LocalPos::all().take(COLUMNS) {
             let i = local.index();
             let BlockPos { x, z, .. } = pos.block(local);
-            let (top, filler) = self.layers(&columns.columns[i]);
+            let ground = self.ground(&columns.columns[i]);
             let course = columns.courses.as_ref().and_then(|of| *of.get(i)?);
             let fluid = self.fluid_of(course.is_some());
             let own = course.is_some() && self.course_fluid.is_some();
@@ -202,16 +201,16 @@ impl WorldGenerator {
                 wet.flow(i, y_min, course, fluid);
             }
             let shape = columns.shapes[i];
-            // Starting `surface_depth` blocks above the chunk sees every air block that
-            // decides a layer inside it.
-            let y_top = y_max + surface_depth;
+            // Starting as many blocks above the chunk as this column's layers are deep sees every air
+            // block that decides a layer inside it.
+            let y_top = y_max + ground.depth;
             let (lo, hi) = (y_min.max(shape.band_bottom()), y_top.min(shape.band_top()));
             if lo <= hi {
                 columns.lattice.column(x, z, lo, hi, &mut noise);
             }
-            // Solid blocks counted down from the last air block above (`surface_depth` when
+            // Solid blocks counted down from the last air block above (the layers' depth when
             // there is none within reach).
-            let mut depth = surface_depth;
+            let mut depth = ground.depth;
             for y in (y_min..=y_top).rev() {
                 if !shape.is_solid(y, || noise.sample(y)) {
                     depth = 0;
@@ -222,15 +221,13 @@ impl WorldGenerator {
                     }
                     continue;
                 }
-                depth = (depth + 1).min(surface_depth + 1);
+                depth = (depth + 1).min(ground.depth + 1);
                 if y > y_max {
                     continue;
                 }
                 let block = match self.blocks.floor {
                     Some(b) if y <= b.top && y <= b.top_at(self.seed, x, z) => b.block,
-                    _ if depth == 1 => top,
-                    _ if depth <= surface_depth => filler,
-                    _ => self.blocks.default_block,
+                    _ => ground.at(depth).unwrap_or(self.blocks.default_block),
                 };
                 // `y - y_min` is in 0..32 and `local` is in the y = 0 layer.
                 let index = local.index() + (y - y_min) as usize * COLUMNS;

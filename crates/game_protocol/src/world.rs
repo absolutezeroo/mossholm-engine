@@ -206,10 +206,13 @@ pub enum WorldToClient {
     Gauges(GaugesNow),
     /// The player this client plays died (ADR 0086, protocol v44): sent to it alone, once. `words`:
     /// the key of what is said of it, a text of the packs' language files; without it, or when the
-    /// client has no such text, its own words. That the player is dead is in its replicated
+    /// client has no such text, its own words. `lines` (protocol v85): what harmed it lately, the last first,
+    /// of the gauge that killed it alone; none when that gauge is not its to see. Decoding bounds their count and
+    /// checks each name's form: a name that the client's packs say nothing of is shown as it is. That the player is dead is in its replicated
     /// `MoveAbilities`; it stays so until `ClientIntent::ComeBack`.
     Died {
         words: Option<crate::BoundedText<MAX_DEATH_WORDS_BYTES>>,
+        lines: BoundedList<DeathLine, MAX_DEATH_LINES>,
     },
     /// What happens, in order, to the stacks that lie in the chunks near the player (ADR 0091, protocol
     /// v50): each one of a chunk when the client is first told of it, then what changes. Nothing for one at
@@ -238,6 +241,29 @@ pub enum WorldToClient {
 
 /// Longest key of a [`WorldToClient::Died`], in bytes: the longest a language file may have.
 pub const MAX_DEATH_WORDS_BYTES: usize = 160;
+
+/// The most lines of a [`WorldToClient::Died`].
+pub const MAX_DEATH_LINES: usize = 5;
+
+/// One thing that led to a player's death.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct DeathLine {
+    pub what: DeathPart,
+    /// How many seconds before the death it was last so, whole.
+    pub ago_s: u16,
+}
+
+/// See [`DeathLine`].
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum DeathPart {
+    /// A kind of harm took this much, in thousandths, all its times together.
+    Harm {
+        harm: crate::ContentName,
+        taken: u32,
+    },
+    /// A status that protected the player from one of them ended.
+    Ended { status: crate::ContentName },
+}
 
 /// The most gauges one message tells: as many as the packs may have.
 pub const MAX_TOLD_GAUGES: usize = 64;

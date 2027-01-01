@@ -162,7 +162,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     then go. Their pictures are the agent's (`life`, `breath`).
 11q. **Harm and death** (ADR 0086), in the same world: fall from four blocks, half a heart; from twenty-three, dead.
     On a slime block, nothing. Stand on magma, then sneak on it; step in lava; stay under water past the last
-    bubble. The death screen: its red, its words, Come back, Escape then Resume, `/`. Have someone watch: the dead
+    bubble. The death screen: its red, its words, what led to it (hold your breath too long while poisoned, then fall: three lines,
+    the last first, do they add up?), Respawn, Main menu, in the window then in a small one, Escape then Resume, `/`. Have someone watch: the dead
     one vanishes, held item and all, and is back at the spawn point. Quit while dead, then play again.
     Is each as hard as you want it (`rules/harms/`, `rules/gauges/life.ron`, the blocks)? In creative, where nothing
     harms and no heart shows, `/harm fall 20` kills all the same.
@@ -497,6 +498,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 and its bow, the three fish raw and cooked; the quill; and every item of the packs `examples*`. In the inventory beside the other tools, then in the hand, in first and third
 person: are they of the same family? Does the bow bend without a jump between its three pictures?
 
+**Coats of the animals drawn again** (`tools/creature_models/gallery.py`), all but the insects, and the monsters with them; never seen in the
+game yet. A bear, a wolf, a fox, a cow, a sheep, a pig, an eagle, by day, at dusk and by torchlight: is it hair, wool, feathers? Too quiet or too
+busy from ten blocks away? A herd of cows or horses in all its coats. Young ones beside their mothers.
+
 11zzt. **Tools, placements and stacks that say more** (`docs/specs/item-components.md`, C2), neither built nor tested yet: a world with the pack
     `examples_hands` and cheats, in survival. `/give examples_hands:auger`: it digs stone fast, then dirt fast too, though not as much.
     `/give examples_hands:stake 5`: a fence on grass or dirt costs two; on stone nothing happens, nor four blocks away, nor with one stake left. Throw some
@@ -726,6 +731,9 @@ person: are they of the same family? Does the bow bend without a jump between it
     that the other has just bought: a refusal, once, and the screen says why.
 15l. **An item with a model, in its slot.** No shipped item has one: in `content/examples_worn/assets/items/straw_hat.ron`, for the time of the check, write
     `model: "assets/models/straw_hat.glb"` in the place of `picture`. Its slot shows the hat, whole and in its colours, then turned by `icon: (turn: (25, 30, 0))`.
+
+15m. **What packs are told** (`docs/specs/pack-checks.md`), not built yet: `cargo xtask content-report`, its warnings: is each one true, and is any missing? Then `cargo xtask loot` on a block that
+    gives by chance: do the odds read well? The death screen is 11q.
 
 ## Stopping (5 minutes)
 

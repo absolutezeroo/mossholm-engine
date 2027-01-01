@@ -30,9 +30,9 @@ pub(super) struct Fragment {
 
 /// Every pack of `content` (ADR 0039: the engine pack and the packs on it, each in the folder
 /// named after it), loaded together as in a world that chose them all, and the game pack's
-/// `worldgen.ron` checked against their registry; then the packs' `world/worldgen/` fragments, in load
-/// order.
-pub(super) fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {
+/// `worldgen.ron` checked against their registry; then the `world/worldgen/` fragments of the game pack and of
+/// those of `with`, in load order: a world has the others only when it is made with them.
+pub(super) fn load_content(content: &Path, with: &[String]) -> Result<Content, Box<dyn Error>> {
     let read = |path: &Path| {
         std::fs::read_to_string(path).map_err(|e| format!("reading {}: {e}", path.display()))
     };
@@ -70,8 +70,12 @@ pub(super) fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {
         &read(&content.join(&game.id).join("world/worldgen.ron"))?,
         &loaded.registry,
     )?;
+    if let Some(gone) = with.iter().find(|&id| !ids.contains(id)) {
+        return Err(format!("{}: no pack `{gone}`", content.display()).into());
+    }
     let mut fragments = Vec::new();
-    for manifest in &loaded.manifests {
+    let chosen = |id: &String| *id == game.id || with.contains(id);
+    for manifest in loaded.manifests.iter().filter(|of| chosen(&of.id)) {
         let folder = content.join(&manifest.id).join("world/worldgen");
         if folder.is_dir() {
             for (name, text) in read_block_files(&folder)? {

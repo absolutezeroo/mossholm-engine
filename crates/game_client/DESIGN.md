@@ -124,8 +124,9 @@ room are counted (`LeftOut`), and `hud` says how many in the look `crowded`, its
 
 ADR 0086, `src/menu/death.rs`, look `death`. Shown while the local player is `inert` and neither the
 loading screen, the pause nor the console is there; built again when one of them goes or the words
-(`session::Died`) come. Its buttons do nothing for half a second: the click of a fight is not a
-choice. "Come back" is asked once (`net::death`); the screen goes when the server says the player is
+(`session::Died`) come. Its list `harms` is what led to it (`death/lines.rs`): a harm by the text `pack.harm.name`, a
+protection that had ended by its look, unless that is hidden. Its buttons do nothing for half a second: the click of a fight is not a
+choice. To come back is asked once (`net::death`); the screen goes when the server says the player is
 alive. The controls are off meanwhile (`PlayerControls::dead`). A dead player's model is hidden whole,
 with what hangs from it (`character::own_view`), and gives off neither particles nor sounds. Tests
 `src/menu/death/tests.rs`.
@@ -449,7 +450,7 @@ Each system of `StartsParticles` pushes in `Starts` (512 a frame at most), then 
 
 ### Which ones come
 
-`ParticleSettings::room`: how full the pool may be for one more of an effect, by what it `matters` and how far it starts; the emitters that go on are shared out the same way. Nothing there is ever taken away for another: a place that is kept costs no search. An effect that keeps `apart` from itself is looked for among its own starts of late (`lately.rs`, 128 an effect at most) before it counts as started. "reduced" thins all but warnings. `Shine` softens those that add their light, or draws them over what is behind.
+`ParticleSettings::room`: how full the pool may be for one more of an effect, by what it `matters` and how far it starts; the emitters that go on are shared out the same way. Nothing there is ever taken away for another: a place that is kept costs no search. Of the places kept for warnings, a third (`first_signs`) takes only the first particles of each one that starts (`FIRST_SIGN`, shared by its emitters; `Source::sign` what is left of it): twenty dangers at once all show something, whichever came first. An effect that keeps `apart` from itself is looked for among its own starts of late (`lately.rs`, 128 an effect at most) before it counts as started. "reduced" thins all but warnings. `Shine` softens those that add their light, or draws them over what is behind.
 
 ### What each effect comes to
 

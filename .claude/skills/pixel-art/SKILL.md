@@ -1,6 +1,6 @@
 ---
 name: pixel-art
-description: Use when drawing or changing a texture or picture of a pack: an item icon, a tool, food, a block face, an ore, a GUI icon, or when a picture looks bad, noisy or out of place. Covers tools/pixel_art: shapes placed by hand in letter grids, shared ramps, materials, the review sheet, and the loop draw, look, mend that is required before install.
+description: Use when drawing or changing a texture of a pack: an item, a tool, food, a block face, an ore, a GUI icon, an animal's or monster's coat (fur, wool, feathers, scales, markings), or when one looks bad or noisy. Covers tools/pixel_art and tools/creature_models: shapes by hand, shared ramps, materials, review sheets, the loop draw, look, mend required before install.
 ---
 
 # Drawing a picture
@@ -63,13 +63,47 @@ item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
 When in doubt, look before drawing: `studio.py sheet --file` on two or three of Faithful's pictures of the same matter
 (the game pack holds many; the owner has the whole packs). Learn how they are made, then draw ours from nothing.
 
+## Animals are judged otherwise
+
+An item is a silhouette, a block is a surface without end, an animal is a body seen from every side. It has no outline and
+is laid beside nothing: never pass its picture to `studio.py`. Its command is `tools/creature_models/gallery.py`, the
+same loop: `sheet NAME`, open `target/creature_models/seen_NAME.png` with Read, mend, `install NAME --seen CODE --notes`,
+`check`. Several names make one sheet, two animals a line with what the pack holds as `before`: for a change that touches
+many. That one does not show the other coats: `creatures.py` without a name draws them all in `coats.png`.
+
+What is asked of each, by the eye and by `validation.py` or `creature_validation.py`:
+
+| | Item | Block | Animal |
+|---|---|---|---|
+| First question | is it known in white? | what does one count, 8 x 8? | is it hair, or bark? |
+| Edge | dark outline, never cut | goes on at the other side | a marking goes on over the edge of a box |
+| Light | from the upper left | none | from above: back pale, belly dark, left and right alike |
+| Contrast | 0.12 a tone | 0.05 | 0.05, the game lights it too |
+| Colours | 16 | 16 | 8 tones a colour, 76 in all |
+| Lone pixels | 8 % | 8 % | 10 %, on the body, not on the picture |
+| Its own fault | pillow shading, doubled corners | stain, seam | combed in columns, flat, cut at the boxes |
+
+How a coat is made (`covering.py`): the painter in `beasts.py` and its neighbours says only which colour a place is. The
+animal is then laid out as one surface (`anatomy`), tufts are spread over it, and a tuft takes the colour and the light
+of the place where it grows. So borders fall in locks by themselves:
+
+- **Say a marking in the animal's space** (`markings.patch`, `spots`, `stripes`, `waver`, or `t.x`, `t.y`, `t.z`), never by face nor by
+  chance a texel: `side(t)` in a marking is how the mud of the pig stopped short at a corner.
+- **Matter**: `fur` (length, strength), `fur.spines`, `wool` (round tufts a tone down, their tops lit; a line round each makes
+  stones of them), `feathers` (overlapping on the body, long behind), `scales.fish`, `scales.plates`, `scales.hide`.
+- **What stays as drawn**: names in `anatomy.DRAWN` (eyes, horns, hooves, beaks) and `KEPT` (bars, spots), and what is narrow
+  (`covering.NARROW`, wider on a head: masks and blazes).
+- **Quiet** first: large areas of one or two tones, the contrast at the ruff, the cheeks, the edge of the belly, the feet.
+  A dark patch on a dark coat is camouflage: take it off. A dark belly climbs on the flank.
+- **Look at the young and at the coats** after any change: a coat must name every colour that would clash.
+
 ## The library
 
-`palette` (ramps), `items` (grids, rods, lines), `wood`, `metal`, `stone`, `crystal`, `organic`, `clusters` and
+`palette` (ramps, `coat` for animals), `items` (grids, rods, lines), `wood`, `metal`, `stone`, `crystal`, `organic`, `clusters` and
 `validation` (faults measured), `tiling` (a face that wraps, mosaic, seam), `preview` (the sheet), `studio` (the command).
 `art/studies.py` holds one face of each block material to start from. A draft made by code may propose an outline; what
 is kept is the grid, gone over by hand. A fault meant in one picture goes in its `excused`, with the reason beside it.
 Any picture can be looked at: `studio.py sheet --file PNG --kind block --top PNG`.
 
-Tests: `python -m unittest discover tools/pixel_art`. What each picture was seen to have is in `reviews.json`.
+Tests: `python -m unittest discover tools/pixel_art`, and the same of `tools/creature_models`. What each picture was seen to have is in `reviews.json`.
 Never copy another pack's pixels; the credits of the pack name the script of each picture that is ours.

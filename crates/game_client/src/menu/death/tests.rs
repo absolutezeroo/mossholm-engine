@@ -2,6 +2,7 @@
 //! it says what the player died of, asks once to come back, and goes when the server says so.
 
 use bevy::time::TimeUpdateStrategy;
+use game_protocol::{ContentName, DeathLine, DeathPart};
 
 use super::super::title::tests::{button, menu_app, press, texts};
 use super::*;
@@ -52,6 +53,58 @@ fn says(app: &mut App, words: &str) -> bool {
     texts(app).iter().any(|text| text == words)
 }
 
+fn of(words: &str) -> Died {
+    Died {
+        words: Some(words.to_owned()),
+        ..Died::default()
+    }
+}
+
+/// What led to it, each thing with how much it took and when; the same two buttons here and on a server.
+#[test]
+fn it_says_what_led_to_it() {
+    let (mut app, player) = game();
+    let name = |name: &str| ContentName::new(name).unwrap();
+    let harm = |harm: &str, taken, ago_s| DeathLine {
+        what: DeathPart::Harm {
+            harm: name(harm),
+            taken,
+        },
+        ago_s,
+    };
+    let ended = DeathLine {
+        what: DeathPart::Ended {
+            status: name("m:thick_skin"),
+        },
+        ago_s: 9,
+    };
+    app.insert_resource(Died {
+        words: None,
+        lines: vec![
+            harm("m:deep_cold", 6_000, 0),
+            harm("m:fall", 2_500, 4),
+            ended,
+        ],
+    });
+    die(&mut app, player, true);
+    for words in [
+        "Deep cold",
+        "-6",
+        "just now",
+        "Fall",
+        "-2.5",
+        "4 s ago",
+        "Thick skin",
+        "ended",
+        "9 s ago",
+        "Respawn",
+        "Main menu",
+    ] {
+        assert!(says(&mut app, words), "{words}: {:?}", texts(&mut app));
+    }
+    assert!(button(&mut app, "quit-to-title").is_some());
+}
+
 #[test]
 fn it_says_what_the_player_died_of_and_goes_when_the_player_is_back() {
     let (mut app, player) = game();
@@ -60,17 +113,18 @@ fn it_says_what_the_player_died_of_and_goes_when_the_player_is_back() {
     assert!(shown(&mut app));
     assert!(says(&mut app, "You are dead."), "no words yet");
     // A key this client has a text for, then one it has not.
-    app.insert_resource(Died(Some("mossholm.pause.title".to_owned())));
+    app.insert_resource(of("mossholm.pause.title"));
     app.update();
     assert!(says(&mut app, "Paused"));
-    app.insert_resource(Died(Some("m.nothing".to_owned())));
+    app.insert_resource(of("m.nothing"));
     app.update();
     assert!(says(&mut app, "You are dead."));
     die(&mut app, player, false);
     assert!(!shown(&mut app));
-    assert_eq!(app.world().resource::<Died>().0, None);
+    let died = app.world().resource::<Died>();
+    assert!(died.words.is_none() && died.lines.is_empty());
     // Words that come before the death are kept for it.
-    app.insert_resource(Died(Some("mossholm.pause.title".to_owned())));
+    app.insert_resource(of("mossholm.pause.title"));
     app.update();
     die(&mut app, player, true);
     assert!(says(&mut app, "Paused"));

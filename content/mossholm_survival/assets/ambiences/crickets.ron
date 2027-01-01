@@ -4,7 +4,7 @@
     hours: (20, 4.5),
     hours_fade: 1,
     weathers: ["mossholm_survival:clear", "mossholm_survival:overcast"],
-    not_biomes: ["core:snowy_taiga", "core:mountains", "mossholm_survival:frozen_sea", "mossholm_survival:deep_frozen_sea"],
+    not_biomes: ["core:snowy_taiga", "core:mountains", "mossholm_survival:snowy_peaks", "mossholm_survival:frozen_sea", "mossholm_survival:deep_frozen_sea"],
     open: (least: 0.3, fade: 0.25),
     near: [(of: ["mossholm_survival:grass_block"], least: 20, whole: 200)],
     fade_s: 6

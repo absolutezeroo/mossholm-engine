@@ -76,7 +76,9 @@ worldmap: top-down PNG map of a region of the world generator.
                     file's
   --seeds A,B       seeds of the report (default --seed alone)
   --content DIR     content folder: every pack in a folder named after it, the game
-                    pack's worldgen.ron generating (default the repo's content/)";
+                    pack's worldgen.ron generating (default the repo's content/)
+  --with ID         the land as this pack changes it too, by its world/worldgen/ files; once for
+                    each pack (default the game pack's own land)";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Layer {
@@ -153,6 +155,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut entrances_radius = None;
     let mut climate_side = None;
     let mut layers = (-8, 4);
+    let mut with: Vec<String> = Vec::new();
     let mut content = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
 
     let mut args = std::env::args().skip(1);
@@ -194,6 +197,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 layers = (lo.trim().parse()?, hi.trim().parse()?);
             }
             "--content" => content = PathBuf::from(value),
+            "--with" => with.push(value),
             _ => return Err(format!("unknown option {flag}\n\n{USAGE}").into()),
         }
     }
@@ -206,13 +210,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         fluids,
         settings: base,
         fragments,
-    } = load_content(&content)?;
+    } = load_content(&content, &with)?;
     let mut settings = merged(&base, &fragments, &registry)?;
     let mut compared = vec![("content".to_owned(), settings.clone())];
     if let Some(path) = worldgen {
         let src = std::fs::read_to_string(&path)
             .map_err(|e| format!("reading {}: {e}", path.display()))?;
-        // The other packs' fragments on it too: only the game pack's file is replaced.
+        // The fragments on it too: only the game pack's file is replaced.
         settings = game_content::worldgen::load_worldgen(&src, &registry)
             .and_then(|other| merged(&other, &fragments, &registry))
             .map_err(|e| format!("{}: {e}", path.display()))?;
@@ -300,8 +304,7 @@ fn write_report(
         for &seed in seeds {
             let generator = WorldGenerator::with_fluids(seed, settings, registry, fluids)?;
             let label = format!("{name}, seed {seed}");
-            let world =
-                world_report::measure(label, &generator, settings.sea_level, graph.octaves());
+            let world = world_report::measure(label, &generator, settings, graph.octaves());
             image_of(&world.pixels, world.side).save(dir.join(format!("{name}-{seed}.png")))?;
             worlds.push(world);
         }
@@ -355,8 +358,16 @@ mod tests {
             settings,
             fragments,
             ..
-        } = load_content(content).unwrap();
-        assert!(merged(&settings, &fragments, &registry).is_ok());
+        } = load_content(content, &[]).unwrap();
+        // The land of the game alone, whatever packs are beside it.
+        assert_eq!(merged(&settings, &fragments, &registry).unwrap(), settings);
+        let gone = load_content(content, &["nowhere".to_owned()]);
+        assert!(
+            gone.err()
+                .unwrap()
+                .to_string()
+                .contains("no pack `nowhere`")
+        );
         // The add-on packs' blocks are there beside: the others are the shipped game's, in its order.
         let shipped = game_content::test_support::shipped_registry();
         let of_the_game = |(_, name, flags, color): (_, &str, _, _)| {

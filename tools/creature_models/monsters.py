@@ -1,9 +1,12 @@
 """The beasts that hunt players, drawn and painted as the animals of `beasts.py` and `wilds.py` are: each has the coat of a real one, in a few plain
-areas whose borders follow the hair. Nothing glows, and nothing grows on them. Our own shapes. Written by `creatures.py`.
+areas whose borders follow the hair. Nothing glows, and nothing grows on them. Our own shapes. Written by `gallery.py`.
 """
 import math
 
-from beasts import FINE, Beast, across, chance, eye, hair, plain, ragged, side, soft
+from beasts import FINE, Beast, chance, eye, hair, plain, ragged, side
+import scales
+from markings import stripes
+from tufts import mixed
 from wilds import INK, gaze, jagged, paws
 
 
@@ -18,15 +21,6 @@ def chain(a, name, bone, start, parts, wide, paint):
         x, y, z = x + long * math.cos(u) * math.sin(v), y + long * math.cos(u) * math.cos(v), z + long * math.sin(u)
         joints.append((x, y, z))
     return joints
-
-
-def stripes(t, every, wide, reach=1.0, seed=0):
-    """Whether the texel is in one of the dark bands that go down a flank: each broken, bent by the hair, thinner as it goes down."""
-    at = t.z + 0.9 * math.sin(0.55 * t.y + seed) + 0.5 * jagged(t, 1.6)
-    band = math.floor(at / every)
-    within = at / every - band
-    down = (t.box.b[3] - t.y) / max(t.box.h, 1)
-    return within * every < wide * (1.15 - 0.7 * down) and down < reach * (0.65 + 0.5 * chance(band, seed, 17))
 
 
 def bramblehound():
@@ -171,24 +165,9 @@ def thornback():
     return a
 
 
-def scales(t):
-    """Rows of scales that overlap backwards, all alike as a pangolin's are: a thin dark line round the edge of each, a lit middle."""
-    if not t.box.name.startswith(("plate", "brow", "tail", "club")):
-        return hair(0.07, 2)(t)
-    face = 1 if t.face == "up" else 2
-    a = math.floor(FINE * (t.y if side(t) else t.x))
-    b = math.floor(FINE * (-t.y if t.face in ("north", "south") else t.z))
-    row = b // 4
-    a += 3 * (row % 2)
-    x, y = a % 6, b % 4
-    edge = y == 3 and x in (1, 2, 3, 4) or y == 2 and x in (0, 5)
-    lit = y == 1 and x in (2, 3) or y == 0 and x in (1, 2, 3, 4)
-    return (-0.16 if edge else 0.05 if lit else 0.0) + 0.05 * (chance(a // 6, row, face) - 0.5) + 0.04 * soft(a, b, face, 20)
-
-
 def stonehide():
     """What digs in the deep: a blind mole as large as a cow, in the scales of a pangolin. It hears every step."""
-    a = Beast("stonehide", {**INK, "scale": "#7a6c5c", "deep": "#62564a", "pale": "#94836c", "fur": "#4a403c", "skin": "#a07a6c", "pink": "#c08a7c", "claw": "#d2c4a6", "hole": "#4a2b29"}, scales)
+    a = Beast("stonehide", {**INK, "scale": "#7a6c5c", "deep": "#62564a", "pale": "#94836c", "fur": "#4a403c", "skin": "#a07a6c", "pink": "#c08a7c", "claw": "#d2c4a6", "hole": "#4a2b29"}, mixed(("plate", "brow", "tail", "club"), scales.plates(), hair(0.07, 2)))
     a.bone("body", "root", (0, 10, 0)), a.bone("head", "body", (0, 8, -11)), a.bone("tail", "body", (0, 8, 11)), a.bone("tail_end", "tail", (0, 7, 17))
     a.box("trunk", "body", (-6, 6, 4, 12, -11, 11), lambda t: ("skin" if t.face == "down" else "fur", 0.5))
 

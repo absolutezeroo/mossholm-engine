@@ -10,6 +10,8 @@ use game_content::test_support::{
 
 use super::super::status::rows;
 use super::*;
+use game_protocol::{ContentName, DeathLine, DeathPart};
+
 use crate::mechanisms::{FlowRules, TouchRules};
 
 const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,
@@ -234,6 +236,38 @@ fn the_rule_of_a_block_gives_and_ends() {
     game.act(|on| on.struck(&end("m:wet")));
     game.act(|on| on.struck(&end("m:nothing")));
     assert_eq!(game.held(), [("proof", 1, Some(S))]);
+}
+
+/// A protection that ended before the harm it was against is said of the death.
+#[test]
+fn a_death_says_which_protection_had_ended() {
+    let mut game = Game::new();
+    game.give("proof");
+    game.harm("m:burn", 5_000);
+    game.ticks(1);
+    assert_eq!(game.life(), 20_000);
+    game.ticks(u64::from(10 * S));
+    game.harm("m:burn", 20_000);
+    game.ticks(1);
+    let dead = game.app.world().get::<Dead>(game.player).unwrap();
+    let burn = ContentName::new("m:burn").unwrap();
+    let status = ContentName::new("m:proof").unwrap();
+    assert_eq!(
+        dead.lines.as_slice(),
+        [
+            DeathLine {
+                what: DeathPart::Harm {
+                    harm: burn,
+                    taken: 20_000
+                },
+                ago_s: 0
+            },
+            DeathLine {
+                what: DeathPart::Ended { status },
+                ago_s: 1
+            },
+        ]
+    );
 }
 
 /// What a gauge gives is had as long as the gauge says, whatever else takes it off or gives it, and goes

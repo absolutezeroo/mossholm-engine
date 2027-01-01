@@ -187,7 +187,9 @@ What is written here was read in the two references and in the code on 2026-12-3
   draws from one.
 - **Shown**: the screen of a kind of place is the pack's.
 - **Kept**: a recipe is read again at each start; what was made of one that is gone stays.
-- **Server**: `works_changes_per_tick`; `cargo xtask loot` explains a draw.
+- **Server**: `works_changes_per_tick`; `cargo xtask loot` explains a draw with its exact odds, and with
+  `--against` tells what two versions give otherwise. `cargo xtask content-report` tells recipes that give back
+  more than they take, what no file gives, and, `--against` an older report, what an update leaves nobody able to have.
 - **Example**: `content/examples_creatures/crafting`, `content/examples/scripts/gatherer.luau`, `content/examples/scripts/plenty.luau`,
   `content/examples/tests/plenty.ron`, `content/examples/scripts/trophy.luau`, `content/examples/tests/trophy.ron`,
   `content/examples/scripts/keeper.luau`, `content/examples/tests/keeper.ron`
@@ -211,7 +213,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Gauges, harms and statuses
 
 - **Files**: `gauges`, `gauge-changes`, `harms`, `statuses`, `status-changes`, `harm-looks`, `status-looks`; its displays are with the screens
-- **Data**: bounds, what moves a gauge, its ends, kinds of harm, how often a block or a fluid harms, what a status changes of the
+- **Data**: bounds, what moves a gauge, its ends, the statuses it gives and what ends each (`until`, which the content report
+  asks for where one goes on and off by itself), kinds of harm, how often a block or a fluid harms, what a status changes of the
   body and the hands.
 - **Other packs**: add their own; change a gauge of a pack they depend on (`rules/gauge_changes/`: a bound, where it starts, its
   end, a status it gives, and what moves it, by the `name` of the change; a change without a name only goes with all the others).
@@ -222,9 +225,10 @@ What is written here was read in the two references and in the code on 2026-12-3
   rules of a harm.
 - **Scripts**: `gauges`, `statuses`, `harms`. Nobody is asked before a harm, by decision: a shield is a status that resists it, a safe
   place is an area (`areas.protect`), so that the rule holds when the script fails.
-- **Shown**: icons, colours, particles, sounds and the displays over the game, by packs.
+- **Shown**: icons, colours, particles, sounds and the displays over the game, by packs. What a death says: the words of its
+  harm, and what led to it, in the look `death` (its list `harms`, left out if a pack wants), each harm by the text `pack.harm.name`.
 - **Kept**: a value without its gauge stays saved, unused; one whose gauge or status was renamed follows it (`former_names`).
-- **Server**: `creatures_strike_players`, `strike_rewind_ms`; a mode says who is `harmed` and `drained`; `/gauge`, `/harm` and `/status` are
+- **Server**: `creatures_strike_players`, `strike_rewind_ms`, `death_lines_s`; a mode says who is `harmed` and `drained`; `/gauge`, `/harm` and `/status` are
   cheats.
 - **Example**: `content/examples/rules/statuses`, `content/examples_worn/rules/statuses`,
   `content/examples_creatures/rules/gauge_changes`, `content/examples_hands/rules/status_changes`
@@ -316,14 +320,16 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Scripts**: `sounds.play`, `particles.emit`
 - **Shown**: it is nothing but a look.
 - **Kept**: nothing is saved.
-- **Server**: only what is near a player is told to it.
+- **Server**: only what is near a player is told to it. `cargo xtask content-report` checks them as the client does, and tells a sound
+  without its words and what warns less than what it replaces.
 - **Example**: none: the examples use those of the game pack
 - **Holes**: `MS-11`
 
 ### The land
 
 - **Files**: `worldgen`, `worldgen-fragments`
-- **Data**: fields, shape, biomes, surface, caves, courses, veins, what stands on it.
+- **Data**: fields, shape, biomes, surface, caves, courses, veins, what stands on it. A biome and a surface rule say what is under their
+  top block, one filler or `layers` (8 of them, 31 blocks in all).
 - **Other packs**: a fragment adds, replaces and disables by name or by salt. A biome says the groups it is in (`tags`), and whatever
   lists biomes on the server takes `"#ns:tag"`: surface rules, veins, scatters, placements, where creatures come from, the `when` of what
   is given. A biome of another pack so gets what was made for its kind. Ambiences, particles and skies name theirs one by one (`MS-37`).

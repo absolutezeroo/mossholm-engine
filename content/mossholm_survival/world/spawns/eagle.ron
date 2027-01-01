@@ -7,7 +7,7 @@
     population: (most: 2, back_s: 5400, from_beside_s: 14400),
     where: (
         biomes: [
-            "core:mountains",
+            "#mossholm_survival:heights",
         ],
         on: ["#pasture", "#rock"],
     ),

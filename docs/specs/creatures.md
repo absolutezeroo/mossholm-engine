@@ -781,9 +781,13 @@ choices: danger comes mostly from natural hunters, with one thing of the dark, a
 animals are saved with the world, and worlds that exist already get theirs; the models are our own.
 
 Their shapes, colours, joints and clips (`idle`, `walk`, `run`, `fly` for what has wings) are written by
-`python tools/creature_models/creatures.py` from `tools/creature_models/beasts.py`; `--sheet-only` writes them, with a
-sheet of all of them, in `target/creature_models/` only. It refuses a box that floats, and two faces in one place.
+`python tools/creature_models/gallery.py install` from `tools/creature_models/beasts.py`, once its sheet was looked at;
+`creatures.py` draws them, with a sheet of all of them, in `target/creature_models/` only. It refuses a box that floats, and two faces in one place.
 Boxes are measured in sixteenths of a block and painted with 32 texels a block, as the blocks are (`FINE`).
+
+Their coats (2027-01-01): what covers an animal is laid on its body, not on the faces of its boxes (`covering.py`, and `fur`,
+`wool`, `feathers`, `scales`, `markings` of `tools/pixel_art/`). Before, each face had strokes of its own: bears looked like
+bark, wool like cracked stone, and every border fell as a comb. The insects, painted letter by letter, are as they were.
 
 ## Read on 2026-12-27
 

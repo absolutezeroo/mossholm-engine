@@ -386,6 +386,10 @@ impl Load {
         if !errors.is_empty() {
             return Err(LoadError::Invalid(self.errors));
         }
+        let sound = |name: &String| Some(Arc::new(self.sounds.read.get(name)?.what.clone()));
+        let replaced = (sounds_taken.iter())
+            .filter_map(|(old, new)| Some((sound(old)?, sound(new)?)))
+            .collect();
         let mut ambiences = self.ambiences.by_name(&BTreeMap::new());
         ambiences.retain(|name, _| !ambiences_taken.contains_key(name));
         Ok(Sounds {
@@ -393,6 +397,7 @@ impl Load {
             sets: self.sets.by_name(&sets_taken),
             ambiences,
             blocks: self.blocks,
+            replaced,
         })
     }
 }

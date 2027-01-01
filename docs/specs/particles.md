@@ -27,7 +27,8 @@ Decision: ADR 0083 (Proposed). Every field, its bounds and its default: [`docs/p
 - `matters`: what gives way when there are too many particles. `decor` (dust, a leaf) goes first, from afar before near; `event`, when left out (a block breaks); `warning` for what harms who does not see it: room is kept for these, and "reduced" particles still show all of them. No rule may count on a particle being seen.
 - `apart: (blocks: 4, seconds: 0.25)`: once it started, another that near and that soon does not. For what many blocks give at the same moment (a hall of lamps switched together): a few are seen as well as a hundred, and cost what a few do. Left out, each starts; none of the shipped effects says it yet.
 - `at_contact`, `at_end`: the effects that start there. A drop hangs, falls, then splashes: three files.
-- `replaces: "othermod:spark"` takes the place of an effect of a pack this one depends on.
+- `replaces: "othermod:spark"` takes the place of an effect of a pack this one depends on. In the place of a `warning`, keep it
+  one, as soon seen: `cargo xtask content-report` tells what warns less.
 
 ## What a block gives
 
@@ -82,7 +83,7 @@ A client whose packs lack the effect shows nothing.
 
 ## Known limits
 
-- 4,096 particles at once: what only decorates stops coming at 60% (30% far away), events at 90%, warnings at the end. `decor_share` and `kept_for_warnings` in `client.ron`.
+- 4,096 particles at once: what only decorates stops coming at 60% (30% far away), events at 90%, warnings at the end. A third of what is kept for the warnings is for the first 6 particles of each alone, so that of twenty dangers at once none shows nothing because it started last. `decor_share` and `kept_for_warnings` in `client.ron`.
 - A particle in a fluid or behind it is drawn over it.
 - `biomes` and `weathers` are those the world's sky lists: the others are not told to a client.
 - Rain and snow are the sky's (ADR 0081), not effects.

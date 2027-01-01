@@ -2,6 +2,9 @@
 import math
 
 from beasts import (COATS, FINE, Beast, across, bead, chance, eye, hair, leg_paint, plain, ragged, shell_grain, side)
+import fur
+from markings import spots, waver
+from tufts import mixed
 
 COATS.update({
     "bear": {"black": {"coat": "#4a403c", "deep": "#2c2625", "pale": "#6b5a4e"}, "cinnamon": {"coat": "#9c6840", "deep": "#6d4429", "pale": "#c69a68"}},
@@ -39,13 +42,7 @@ def gaze(t, row, iris=None):
 
 def blobs(t, size, wide, seed=0):
     """Whether the texel is in one of the round spots strewn on the coat, one about every `size` texels, `wide` across."""
-    a, b, face = across(t)
-    for i in (a // size - 1, a // size, a // size + 1):
-        for j in (b // size - 1, b // size, b // size + 1):
-            x, y = (i + 0.2 + 0.6 * chance(i, j, face, seed)) * size, (j + 0.2 + 0.6 * chance(i, j, face, seed + 1)) * size
-            if (a - x) ** 2 + (b - y) ** 2 < (wide * (0.6 + 0.6 * chance(i, j, face, seed + 2)) / 2) ** 2:
-                return True
-    return False
+    return spots((t.x, t.y, t.z), 0.84 * size / FINE, 1.12 * wide / FINE, seed)
 
 
 def arc(a, name, bone, start, parts, wide, paint, out=0):
@@ -60,9 +57,8 @@ def arc(a, name, bone, start, parts, wide, paint, out=0):
 
 
 def jagged(t, deep=2.0):
-    """As `ragged`, for a border that goes up and down the animal: it changes from one lock to the one under it."""
-    row = math.floor(-t.y * FINE) if t.face not in ("up", "down") else math.floor(t.x * FINE)
-    return deep * (0.4 * chance(row, 9) + 0.6 * chance(row // 3, 11))
+    """As `ragged`, for a border that goes up and down the animal: it wavers closer."""
+    return deep * (0.5 + 0.5 * waver(t.x, t.y, t.z, 3.5))
 
 
 def paws(coat, sock, sock_to=0.5, claw=None):
@@ -77,13 +73,13 @@ def paws(coat, sock, sock_to=0.5, claw=None):
 
 # ------------------------------------------------------------------ bears
 def bear():
-    a = Beast("bear", {**INK, "coat": "#7b5338", "deep": "#4c3325", "pale": "#ac8459", "claw": "#cdbb99", "ear": "#5d4030"}, hair(0.09, 3))
+    a = Beast("bear", {**INK, "coat": "#7b5338", "deep": "#543522", "pale": "#ac8459", "claw": "#cdbb99", "ear": "#5d4030"}, hair(0.09, 3))
     a.bone("body", "root", (0, 13, 0)), a.bone("neck", "body", (0, 16, -9)), a.bone("head", "neck", (0, 17, -13)), a.bone("tail", "body", (0, 16, 12))
 
     def coat(t):
         if t.face == "down" or t.face != "up" and t.y < 10.5 + ragged(t, 2):
             return "deep", 0.6
-        if t.face == "up" and abs(t.x) < 2.4 - ragged(t, 1) or side(t) and t.z < -7.5 + jagged(t, 5) and t.y < 17.5 - ragged(t, 3):
+        if t.face == "up" and abs(t.x) < 2.4 - ragged(t, 1):
             return "deep", 0.76
         return ("pale" if side(t) and t.y > 17.6 + ragged(t, 2) else "coat"), 0.55
     a.box("chest", "body", (-6, 6, 8, 20, -11, 1), coat)
@@ -278,17 +274,8 @@ def badger():
     return a
 
 
-def quills(t):
-    """Spines that lie back, their tips light, dark between them."""
-    if t.box.name.startswith(("face", "snout", "ear", "front", "hind")):
-        return hair(0.05, 2)(t)
-    a, b, face = across(t)
-    at = (b + 2 * (a % 3) + int(2 * chance(a, face))) % 4
-    return (0.24, 0.10, -0.06, -0.20)[at] + 0.06 * (chance(a, b, face) - 0.5)
-
-
 def hedgehog():
-    a = Beast("hedgehog", {**INK, "spine": "#8b6f54", "coat": "#c7a681", "deep": "#8d6e52", "tip": "#e3d2b0"}, quills)
+    a = Beast("hedgehog", {**INK, "spine": "#8b6f54", "coat": "#c7a681", "deep": "#8d6e52", "tip": "#e3d2b0"}, mixed(("face", "snout", "ear", "front", "hind"), hair(0.05, 2), fur.spines()))
     a.bone("body", "root", (0, 2.4, 0)), a.bone("head", "body", (0, 2.8, -2))
     a.box("trunk", "body", (-3, 3, 1.2, 6, -2.4, 4.2), lambda t: ("coat" if t.face == "down" or t.face != "up" and t.y < 2.2 else "spine", 0.52))
     a.box("dome", "body", (-2.3, 2.3, 5.9, 7.2, -1.6, 3.3), plain("spine", 0.6))
@@ -644,7 +631,7 @@ def salamander():
     a.box("face", "head", (-2.2, 2.2, 0.8, 2.9, -7.4, -4), head)
     a.box("whip", "tail", (-1.1, 1.1, 0.8, 2.8, 4, 8), coat)
     a.box("whip_end", "tail_end", (-0.6, 0.6, 0.9, 2.2, 8, 12), coat)
-    p = lambda t: ("spot" if t.y > 0.9 and chance(*across(t)) > 0.6 else "coat", 0.56)
+    p = lambda t: ("spot" if t.y > 0.9 and blobs(t, 4, 2.4, 42) else "coat", 0.56)
     a.leg("front", 2.2, -2.6, 1.7, 0.8, p, w=1, d=1), a.leg("hind", 2.2, 2.8, 1.7, 0.8, p, w=1, d=1, back=True)
     a.gait = dict(walk=36, run=46, bob=0.1)
     return a

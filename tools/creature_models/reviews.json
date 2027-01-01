@@ -1,0 +1,354 @@
+{
+  "arctic_fox": {
+    "notes": "The ruff of the wolf and the white of the foxes end in locks; the reindeer's pale neck holds together; white foxes keep their shape by tone alone.",
+    "picture": "d1c85af6e62c0baf95f8aadf1eddda466e9378280fca3b311c3b5f105cfdb74a"
+  },
+  "arctic_fox_cub": {
+    "notes": "The ruff of the wolf and the white of the foxes end in locks; the reindeer's pale neck holds together; white foxes keep their shape by tone alone.",
+    "picture": "b973ae7b1fce693d06709707feb4cfbd0baafc45aaf205467ee587afca972188"
+  },
+  "badger": {
+    "notes": "The bear looked like bark and then like camouflage: one dark patch was taken off and its tones brought closer. The lynx had lost its spots, then had too many. The badgers' masks are whole again.",
+    "picture": "a9c80ebcc5e2629cd18e5e18d89318353b70fd78e9a7aba9f8b69b8d6f6c99c7"
+  },
+  "badger_cub": {
+    "notes": "The bear looked like bark and then like camouflage: one dark patch was taken off and its tones brought closer. The lynx had lost its spots, then had too many. The badgers' masks are whole again.",
+    "picture": "33c330de523cb497c2c1c3263061da63e860091d9cf3fcc73a5bae86f2edfa0f"
+  },
+  "bat": {
+    "notes": "Small ones have locks at their own size. The hedgehog was a chequerboard: its spines are now dark at the root and light at the tip. Bands of the bee stay straight.",
+    "picture": "d55a9319b01cba724b6b72213e21ecb57fd9a39340f05aee2690acf527608fee"
+  },
+  "bear": {
+    "notes": "The bear looked like bark and then like camouflage: one dark patch was taken off and its tones brought closer. The lynx had lost its spots, then had too many. The badgers' masks are whole again.",
+    "picture": "1d67b03bf450b6d970739adef4389c19c8d4821aa612ec87d3002b6cd5b0aa75"
+  },
+  "bear_cub": {
+    "notes": "The bear looked like bark and then like camouflage: one dark patch was taken off and its tones brought closer. The lynx had lost its spots, then had too many. The badgers' masks are whole again.",
+    "picture": "f53fa2c4bf541504e4178461637a5dc575ab7d29edb7c65d0ae51cd202cc809b"
+  },
+  "beaver": {
+    "notes": "Masks of the raccoons kept as drawn; the seal's spots are strewn through its body and go over its edges; beaver, otter and marmots have thick short locks.",
+    "picture": "d82e6ed6e7c28d8592e55d56a51293623a1bbe736c5b73cc367a937ef665a4ee"
+  },
+  "bee": {
+    "notes": "Small ones have locks at their own size. The hedgehog was a chequerboard: its spines are now dark at the root and light at the tip. Bands of the bee stay straight.",
+    "picture": "ab2468020a00a46c95df1d16b32218bcb8e23347180be5ef2b5ced776928eb1d"
+  },
+  "boar": {
+    "notes": "The pig's mud stopped at the edge of its box, it now goes round. The wool was cracked stone, then scratches: round tufts now, light above. The boar was too restless, its locks are calmer.",
+    "picture": "5137f71e38ebac214e0682e5d9081c526fb507dd71d8fc7abc2d90112645ca84"
+  },
+  "boarlet": {
+    "notes": "The pig's mud stopped at the edge of its box, it now goes round. The wool was cracked stone, then scratches: round tufts now, light above. The boar was too restless, its locks are calmer.",
+    "picture": "0eb3406df90249a66fb8f1020db034bdbd3aca36f6c02566ffa3a1092be441cd"
+  },
+  "bramblehound": {
+    "notes": "The turtle and the crab keep what was drawn by hand, in fewer tones. The plates of the stonehide were noise and are now large, with a dark edge. The hound's stripes end in locks.",
+    "picture": "350b4b7511ee81ff1f371673324b1d86451a6bf96d6841f8080c6d0437cf7175"
+  },
+  "bull": {
+    "notes": "The bark of the flanks is gone: short locks lie along the body. White patches have a soft edge and go over the back; the cow's were too large and were drawn again. The blazes of the horses stay straight.",
+    "picture": "63dc1c2760d62fbe9f80bd2240e4ded2acb46dc8b6b4dab0b0380ce5f87e27a1"
+  },
+  "calf": {
+    "notes": "The bark of the flanks is gone: short locks lie along the body. White patches have a soft edge and go over the back; the cow's were too large and were drawn again. The blazes of the horses stay straight.",
+    "picture": "a563158325b4e06fd9130de8ad2b29e5b05952db844c84d28d02fc19a9880acc"
+  },
+  "cave_fish": {
+    "notes": "Wings read as rows of feathers, each with its dark edge, and long ones behind; the bars on the owl's breast had been swallowed and are back; the fish have short strokes of scales on the flank only.",
+    "picture": "eec20aea09a5ab3507592d7bf7c76c3cba48b71b88a9aa8265ab10e9500dd170"
+  },
+  "chick": {
+    "notes": "The brick pattern of the breasts is gone, feathers overlap instead. The songbird's were too large for it and hid its flank; the chick's head had turned white and is yellow again.",
+    "picture": "00b99de55b100dad652dc2aab9fe665aabaa278130ecadfe454ff76f76ed6de8"
+  },
+  "cow": {
+    "notes": "The bark of the flanks is gone: short locks lie along the body. White patches have a soft edge and go over the back; the cow's were too large and were drawn again. The blazes of the horses stay straight.",
+    "picture": "b6a8b9db826619ce89cf5a4992168a2b3a2e9d5999c0d02c59926c5c0fd313d3"
+  },
+  "crab": {
+    "notes": "The turtle and the crab keep what was drawn by hand, in fewer tones. The plates of the stonehide were noise and are now large, with a dark edge. The hound's stripes end in locks.",
+    "picture": "e4a3dbde0f0fd2ffa9c4d1c775d9eb6e6027d2eea6157c0669e29ff6582640c5"
+  },
+  "crow": {
+    "notes": "The brick pattern of the breasts is gone, feathers overlap instead. The songbird's were too large for it and hid its flank; the chick's head had turned white and is yellow again.",
+    "picture": "0dff143e4aa66041c3c008bf9543910acc3bf48860bff3dbb144e9d769379ad9"
+  },
+  "doe": {
+    "notes": "No more red streaks down the legs; the white of the throat and the rump has ragged ends, the spots of the fawns are whole and the darker collar of the stag melts into the back.",
+    "picture": "16a485743fcc7e3f037c3c64873c1c605f0e8f6386b35a8e7ffd2ceef34c304d"
+  },
+  "donkey": {
+    "notes": "The bark of the flanks is gone: short locks lie along the body. White patches have a soft edge and go over the back; the cow's were too large and were drawn again. The blazes of the horses stay straight.",
+    "picture": "3ee5b057e326431f59f8379b9e245f60f85758efead64accdd01dc7bfb525f77"
+  },
+  "donkey_foal": {
+    "notes": "The bark of the flanks is gone: short locks lie along the body. White patches have a soft edge and go over the back; the cow's were too large and were drawn again. The blazes of the horses stay straight.",
+    "picture": "8bf560944f50583cfe58f7328e575d5b8c8514ae56e40838866c15cc73a45045"
+  },
+  "duck": {
+    "notes": "Spots of the frog and the salamander go round their edges, their legs are no longer speckled; the duck had a dark wedge under its wing, from its belly, gone; the rooster's hackle falls in feathers.",
+    "picture": "b06652976522750c27708d4325295d8538d78af800cd8e54ef5f81dfb8485ac8"
+  },
+  "eagle": {
+    "notes": "Wings read as rows of feathers, each with its dark edge, and long ones behind; the bars on the owl's breast had been swallowed and are back; the fish have short strokes of scales on the flank only.",
+    "picture": "d314ef803f5a09504ce2e2f696bba1d73478c045d7818ad4816180525e1f6165"
+  },
+  "elder": {
+    "notes": "The turtle and the crab keep what was drawn by hand, in fewer tones. The plates of the stonehide were noise and are now large, with a dark edge. The hound's stripes end in locks.",
+    "picture": "ed8cdf79cf7f4ead0ab65a9566b67759bebee3b83006d52674b440bf96cd613b"
+  },
+  "fawn": {
+    "notes": "No more red streaks down the legs; the white of the throat and the rump has ragged ends, the spots of the fawns are whole and the darker collar of the stag melts into the back.",
+    "picture": "8e23adfe0e1ef6fb5018f0b2bd61be23fa52af97a04239938ef31d78e1265aa6"
+  },
+  "foal": {
+    "notes": "The bark of the flanks is gone: short locks lie along the body. White patches have a soft edge and go over the back; the cow's were too large and were drawn again. The blazes of the horses stay straight.",
+    "picture": "578ebca26b641cf8106c6a0e530321ff4b852e203e7340519138bdcb0db7cdd8"
+  },
+  "fox": {
+    "notes": "Orange in a few flat tones, long locks where the white of the throat and the tail begins, stockings that end in points; seen walking, running and in its dark coat.",
+    "picture": "ca12d3704b6b66688860caaf9f932cfdf419f5d9e0f830e6c2ed3699e2eba2e5"
+  },
+  "fox_cub": {
+    "notes": "The ruff of the wolf and the white of the foxes end in locks; the reindeer's pale neck holds together; white foxes keep their shape by tone alone.",
+    "picture": "3d6700b77fe184786e51d97ddde01a266d84615ac68c8fd3bc22b76eefb1d000"
+  },
+  "frog": {
+    "notes": "Spots of the frog and the salamander go round their edges, their legs are no longer speckled; the duck had a dark wedge under its wing, from its belly, gone; the rooster's hackle falls in feathers.",
+    "picture": "8948d4ba057242cdc4831c62fcb99403a489c3770269241d599ac20b15e257d4"
+  },
+  "goat": {
+    "notes": "Pale coats read as hair without streaks, belly edges by locks; the ibex keeps its dark spine in patches; the rabbits' faces stay clean.",
+    "picture": "0b11f5ee32babafce51ca20a15acaa77349a1023ca99011ff40dc8c2a427ceb2"
+  },
+  "gull": {
+    "notes": "The brick pattern of the breasts is gone, feathers overlap instead. The songbird's were too large for it and hid its flank; the chick's head had turned white and is yellow again.",
+    "picture": "9d191e974535c5862795dc3bb00e30d803c827c2a1d8c55b5a8da6d62479b409"
+  },
+  "hedgehog": {
+    "notes": "Small ones have locks at their own size. The hedgehog was a chequerboard: its spines are now dark at the root and light at the tip. Bands of the bee stay straight.",
+    "picture": "068384de99d2357df913cb944ebe340e6ca3bdfa3731598691288dc9c6ff1039"
+  },
+  "hen": {
+    "notes": "The brick pattern of the breasts is gone, feathers overlap instead. The songbird's were too large for it and hid its flank; the chick's head had turned white and is yellow again.",
+    "picture": "519f4152bc4116c1faf0ab77011b58b25522bbaa2b3bd1c63b31de3058fe5198"
+  },
+  "heron": {
+    "notes": "Wings read as rows of feathers, each with its dark edge, and long ones behind; the bars on the owl's breast had been swallowed and are back; the fish have short strokes of scales on the flank only.",
+    "picture": "d31b23b087e82d4f12e84d7ea90f41e9b4664b236c7a08a83180c8c2f7eb9b7b"
+  },
+  "horse": {
+    "notes": "The bark of the flanks is gone: short locks lie along the body. White patches have a soft edge and go over the back; the cow's were too large and were drawn again. The blazes of the horses stay straight.",
+    "picture": "63e68f09b11fb35dd205ab9651d6e468b47913a8251d0a5e744d00fcd7d6b084"
+  },
+  "ibex": {
+    "notes": "Pale coats read as hair without streaks, belly edges by locks; the ibex keeps its dark spine in patches; the rabbits' faces stay clean.",
+    "picture": "5cbaeffd7c72afcecd583d0ae561819c48b1dd938c04549979cde962c382fc0f"
+  },
+  "ibex_doe": {
+    "notes": "Pale coats read as hair without streaks, belly edges by locks; the ibex keeps its dark spine in patches; the rabbits' faces stay clean.",
+    "picture": "4e143f62e9f5b090d3926030a62f37dae63aa1997785c7077b49bc5a18cf644f"
+  },
+  "ibex_kid": {
+    "notes": "Pale coats read as hair without streaks, belly edges by locks; the ibex keeps its dark spine in patches; the rabbits' faces stay clean.",
+    "picture": "64c1b967976dbe94f7c1585888c647b862c50f1fdab0ba877b718ed0eb88936b"
+  },
+  "jellyfish": {
+    "notes": "The turtle and the crab keep what was drawn by hand, in fewer tones. The plates of the stonehide were noise and are now large, with a dark edge. The hound's stripes end in locks.",
+    "picture": "137c03f68750a99f2df72433e23ccec66fb7ebd74c8f2a4f745bd7fd51de1f33"
+  },
+  "kid": {
+    "notes": "Pale coats read as hair without streaks, belly edges by locks; the ibex keeps its dark spine in patches; the rabbits' faces stay clean.",
+    "picture": "1027f4a830a941d039666d2c5e64d90f7e0a99188fab39ab714e129c8ec9105e"
+  },
+  "kit": {
+    "notes": "Pale coats read as hair without streaks, belly edges by locks; the ibex keeps its dark spine in patches; the rabbits' faces stay clean.",
+    "picture": "bb646f58ff371e19591c9cdec62db778c1f6d4aeb831cf58a528237347005211"
+  },
+  "lamb": {
+    "notes": "The pig's mud stopped at the edge of its box, it now goes round. The wool was cracked stone, then scratches: round tufts now, light above. The boar was too restless, its locks are calmer.",
+    "picture": "80d3fff7ef3f6f1e40bb5671c00deff2d1b28f98e3eba2037d1bd0e5fb111209"
+  },
+  "lynx": {
+    "notes": "The bear looked like bark and then like camouflage: one dark patch was taken off and its tones brought closer. The lynx had lost its spots, then had too many. The badgers' masks are whole again.",
+    "picture": "06ed50004fe003d53e093f517268c38cef08d28d536174e2417c0df4dcaad1f9"
+  },
+  "lynx_kitten": {
+    "notes": "The bear looked like bark and then like camouflage: one dark patch was taken off and its tones brought closer. The lynx had lost its spots, then had too many. The badgers' masks are whole again.",
+    "picture": "dbe81e83fe661c08f321257edeb4e5828cd8d5f2ae8d97bff00aa45b3f05fc5d"
+  },
+  "marmot": {
+    "notes": "Masks of the raccoons kept as drawn; the seal's spots are strewn through its body and go over its edges; beaver, otter and marmots have thick short locks.",
+    "picture": "bd998ae8b4a30ceed292a3f7da11c5d401b6557f6734c98df26e2068f18fc06e"
+  },
+  "marmot_pup": {
+    "notes": "Masks of the raccoons kept as drawn; the seal's spots are strewn through its body and go over its edges; beaver, otter and marmots have thick short locks.",
+    "picture": "07edcc9bfad1f99d663dd93d69f0f6653cafaa99be3ab0481202c7f61685d362"
+  },
+  "moose": {
+    "notes": "No more red streaks down the legs; the white of the throat and the rump has ragged ends, the spots of the fawns are whole and the darker collar of the stag melts into the back.",
+    "picture": "7a014663bb666e3670e435349c11740d9c9fede1aebc67a9f6f762c133300ca3"
+  },
+  "moose_calf": {
+    "notes": "The ruff of the wolf and the white of the foxes end in locks; the reindeer's pale neck holds together; white foxes keep their shape by tone alone.",
+    "picture": "b1d761976b94c6c5c38c968656261b63daea98e544802bb59427d681bcb79eee"
+  },
+  "moose_cow": {
+    "notes": "No more red streaks down the legs; the white of the throat and the rump has ragged ends, the spots of the fawns are whole and the darker collar of the stag melts into the back.",
+    "picture": "626435065e27c0b0c867e609238fffe55c4d77acfdd66580f795ca72d83dbd7d"
+  },
+  "mouse": {
+    "notes": "Small ones have locks at their own size. The hedgehog was a chequerboard: its spines are now dark at the root and light at the tip. Bands of the bee stay straight.",
+    "picture": "458955fae5f0cf9e0c00b347f6ed46b336120e0df59c3a08ba51189aa86ad59b"
+  },
+  "otter": {
+    "notes": "Masks of the raccoons kept as drawn; the seal's spots are strewn through its body and go over its edges; beaver, otter and marmots have thick short locks.",
+    "picture": "dcb8077b6925183d693a9c79024fa225fe77eacabf75e9cef9afa1df43249b2f"
+  },
+  "owl": {
+    "notes": "Wings read as rows of feathers, each with its dark edge, and long ones behind; the bars on the owl's breast had been swallowed and are back; the fish have short strokes of scales on the flank only.",
+    "picture": "63ed2507f9b1d9bcae2b8e8988cf455a9139210cbd05538b6122a33a4d0fc5fa"
+  },
+  "pack_donkey": {
+    "notes": "The bark of the flanks is gone: short locks lie along the body. White patches have a soft edge and go over the back; the cow's were too large and were drawn again. The blazes of the horses stay straight.",
+    "picture": "d2c30c2957eae6047d1ab943329a41c06be22b3f50a90f17ea0f3b1006ef489b"
+  },
+  "pig": {
+    "notes": "Wide quiet patches of skin, mud all round its belly with a wavering edge. Its black and rust coats kept the patch and the mud of the pink one: they have their own now.",
+    "picture": "39c65e6554cb772778d066b223dda87840c7ea68ca52e76dcf68d261672b26e9"
+  },
+  "piglet": {
+    "notes": "Plain pink in wide patches, a few folds, darker under its belly; the eyelids of its black and rust coats follow their colour.",
+    "picture": "f30dad24e9f337e2216f6673b3bf4a10993b2cac49444ea491489399b139639d"
+  },
+  "polar_bear": {
+    "notes": "The bear looked like bark and then like camouflage: one dark patch was taken off and its tones brought closer. The lynx had lost its spots, then had too many. The badgers' masks are whole again.",
+    "picture": "2651e2d9711b1798e8a65ae78b98a70bc096f1e374f0fbf06229f86cb476f6a7"
+  },
+  "polar_cub": {
+    "notes": "The bear looked like bark and then like camouflage: one dark patch was taken off and its tones brought closer. The lynx had lost its spots, then had too many. The badgers' masks are whole again.",
+    "picture": "6b412c4c06ed6e943eb5f40fc782a3aaa87c0349835407ff58afe3b58ff5e629"
+  },
+  "rabbit": {
+    "notes": "Pale coats read as hair without streaks, belly edges by locks; the ibex keeps its dark spine in patches; the rabbits' faces stay clean.",
+    "picture": "cf57bdbbcb1ab674a993fbf96bc1aeec4bbc02defcb56ad51f9200aee621d0d9"
+  },
+  "raccoon": {
+    "notes": "Masks of the raccoons kept as drawn; the seal's spots are strewn through its body and go over its edges; beaver, otter and marmots have thick short locks.",
+    "picture": "a254a821fc3bf3885e35984f0e6c0c49bda179f33c01f0259a9e7a38c8a8f49d"
+  },
+  "raccoon_kit": {
+    "notes": "Masks of the raccoons kept as drawn; the seal's spots are strewn through its body and go over its edges; beaver, otter and marmots have thick short locks.",
+    "picture": "4f9969c7fd413a8776b21a81fc6186f8b6f89f904cef9eb62931a175e90f909d"
+  },
+  "ram": {
+    "notes": "The pig's mud stopped at the edge of its box, it now goes round. The wool was cracked stone, then scratches: round tufts now, light above. The boar was too restless, its locks are calmer.",
+    "picture": "5d25be987b2680a893eeb65b6650b2d41c80a2733865296c7a9b21aba3aebe92"
+  },
+  "ram_shorn": {
+    "notes": "Pale coats read as hair without streaks, belly edges by locks; the ibex keeps its dark spine in patches; the rabbits' faces stay clean.",
+    "picture": "0c1c8325ad215ec7c626bbd9635f38c32b2156f2e41c7804a27933709db72c2e"
+  },
+  "rat": {
+    "notes": "Small ones have locks at their own size. The hedgehog was a chequerboard: its spines are now dark at the root and light at the tip. Bands of the bee stay straight.",
+    "picture": "9bec202d7dc766307b845bc24fa75a4779c06cc2402113dd3458fd1424e33637"
+  },
+  "reindeer": {
+    "notes": "The ruff of the wolf and the white of the foxes end in locks; the reindeer's pale neck holds together; white foxes keep their shape by tone alone.",
+    "picture": "17d6afb4fc00a94f20118f21171b3e75a949155708505fd8649207b588eb0382"
+  },
+  "reindeer_calf": {
+    "notes": "The ruff of the wolf and the white of the foxes end in locks; the reindeer's pale neck holds together; white foxes keep their shape by tone alone.",
+    "picture": "6667d57c314871972357f3ac24c1f8d77b97f45287d961dcb2840ec6dd7b1db2"
+  },
+  "roe": {
+    "notes": "No more red streaks down the legs; the white of the throat and the rump has ragged ends, the spots of the fawns are whole and the darker collar of the stag melts into the back.",
+    "picture": "fa1ae06886cf7c7b99dcd976e322c4f59b4307cee9fba71cf57a6a1c02d8de30"
+  },
+  "roe_fawn": {
+    "notes": "No more red streaks down the legs; the white of the throat and the rump has ragged ends, the spots of the fawns are whole and the darker collar of the stag melts into the back.",
+    "picture": "b1253781f4cdb51bd9c99728ca8920c3c5323eafc4487c24cebcc61c155b6eff"
+  },
+  "roebuck": {
+    "notes": "No more red streaks down the legs; the white of the throat and the rump has ragged ends, the spots of the fawns are whole and the darker collar of the stag melts into the back.",
+    "picture": "58fd1806c20e4273cdcb3216db9b5d5c0b13bc9abcea96d61652e90de9019f0f"
+  },
+  "rooster": {
+    "notes": "Spots of the frog and the salamander go round their edges, their legs are no longer speckled; the duck had a dark wedge under its wing, from its belly, gone; the rooster's hackle falls in feathers.",
+    "picture": "55b5dcc33fa7bc7a020420b59f4b41bd498dd0e3ceddf95941465337a7ce2b2d"
+  },
+  "salamander": {
+    "notes": "Spots of the frog and the salamander go round their edges, their legs are no longer speckled; the duck had a dark wedge under its wing, from its belly, gone; the rooster's hackle falls in feathers.",
+    "picture": "c585e99784bfa3284ab7351a6307af75e83a39b1c6ff80d2e770e9dbc21a243d"
+  },
+  "salmon": {
+    "notes": "Wings read as rows of feathers, each with its dark edge, and long ones behind; the bars on the owl's breast had been swallowed and are back; the fish have short strokes of scales on the flank only.",
+    "picture": "6a6ff8ada9c3a440debbef79aa94e280e4cf11c6315a1154570eb3b7b181c406"
+  },
+  "sardine": {
+    "notes": "Wings read as rows of feathers, each with its dark edge, and long ones behind; the bars on the owl's breast had been swallowed and are back; the fish have short strokes of scales on the flank only.",
+    "picture": "4869cc49abc0f99de0a7548b89b0c6c18a99199c542c19277d8b10e278e68a44"
+  },
+  "sea_turtle": {
+    "notes": "The turtle and the crab keep what was drawn by hand, in fewer tones. The plates of the stonehide were noise and are now large, with a dark edge. The hound's stripes end in locks.",
+    "picture": "840590e4027e15ce67d6730b1448476af9f6de37254d528abb40a9264492d108"
+  },
+  "seal": {
+    "notes": "Masks of the raccoons kept as drawn; the seal's spots are strewn through its body and go over its edges; beaver, otter and marmots have thick short locks.",
+    "picture": "e06edc5eeb198e72cf668ead8f2407f6f975c5ae1f41f31a4de674cac340d2b9"
+  },
+  "sheep": {
+    "notes": "The pig's mud stopped at the edge of its box, it now goes round. The wool was cracked stone, then scratches: round tufts now, light above. The boar was too restless, its locks are calmer.",
+    "picture": "75274fc1f60f06e515f1024ce7fa34a4181f2d24057e6ef985d82419b6002807"
+  },
+  "sheep_shorn": {
+    "notes": "The pig's mud stopped at the edge of its box, it now goes round. The wool was cracked stone, then scratches: round tufts now, light above. The boar was too restless, its locks are calmer.",
+    "picture": "493adf1c9b68b60282cced26dbb05175e91e4ee2d6de993b7297f611b093cfaa"
+  },
+  "snowy_owl": {
+    "notes": "Wings read as rows of feathers, each with its dark edge, and long ones behind; the bars on the owl's breast had been swallowed and are back; the fish have short strokes of scales on the flank only.",
+    "picture": "288353045ee110bd19ca56677ed8a4da2d582182c2277ef7428b2a2eff16b05f"
+  },
+  "songbird": {
+    "notes": "The brick pattern of the breasts is gone, feathers overlap instead. The songbird's were too large for it and hid its flank; the chick's head had turned white and is yellow again.",
+    "picture": "44337956c7e97fc8ae78632e9b52804a4cbb1de47e980217f8e2085b601682fc"
+  },
+  "spider": {
+    "notes": "Small ones have locks at their own size. The hedgehog was a chequerboard: its spines are now dark at the root and light at the tip. Bands of the bee stay straight.",
+    "picture": "97e8611bbc04b18956c2de04fd4a314983d8652a9fd4abdfe55cd84f145191b1"
+  },
+  "squirrel": {
+    "notes": "Masks of the raccoons kept as drawn; the seal's spots are strewn through its body and go over its edges; beaver, otter and marmots have thick short locks.",
+    "picture": "46f918af6f169680d71940603867cbe830333385dde6369000c00ebaef7e7d21"
+  },
+  "stag": {
+    "notes": "No more red streaks down the legs; the white of the throat and the rump has ragged ends, the spots of the fawns are whole and the darker collar of the stag melts into the back.",
+    "picture": "0e7eed498b732271f491bb6a3652c94b4de15e65a71832ccbad34866c60e4157"
+  },
+  "stonehide": {
+    "notes": "The turtle and the crab keep what was drawn by hand, in fewer tones. The plates of the stonehide were noise and are now large, with a dark edge. The hound's stripes end in locks.",
+    "picture": "6c66f7b0e15dd4f32cc24f94f4f28f56ea12e0e5ba102237d2a3e3fa2b8dda8c"
+  },
+  "thornback": {
+    "notes": "The turtle and the crab keep what was drawn by hand, in fewer tones. The plates of the stonehide were noise and are now large, with a dark edge. The hound's stripes end in locks.",
+    "picture": "656a95db16124c2eea5dc47ebf97f4bc8c83aab63d6f6550932ae1773c11bd90"
+  },
+  "trout": {
+    "notes": "Wings read as rows of feathers, each with its dark edge, and long ones behind; the bars on the owl's breast had been swallowed and are back; the fish have short strokes of scales on the flank only.",
+    "picture": "0e182c1a2df6a251ea6ebfc6bfbd37c5d1679677a0dc76ba2556601a95ac762d"
+  },
+  "wolf": {
+    "notes": "The ruff of the wolf and the white of the foxes end in locks; the reindeer's pale neck holds together; white foxes keep their shape by tone alone.",
+    "picture": "1e78bdbd2ad6a80d8a46e59de02f843c1680913814a47573fa1cf1fa3ee86e9f"
+  },
+  "wolf_pup": {
+    "notes": "The ruff of the wolf and the white of the foxes end in locks; the reindeer's pale neck holds together; white foxes keep their shape by tone alone.",
+    "picture": "44450caa32524dc619417faa72fac7a75a75dc98356c3c7504bb37f0eb397a2c"
+  },
+  "woodpecker": {
+    "notes": "The brick pattern of the breasts is gone, feathers overlap instead. The songbird's were too large for it and hid its flank; the chick's head had turned white and is yellow again.",
+    "picture": "dc40c43ef8f1b98b0137477f861531ff4cbb1af94e52bfd618cac4fac840d089"
+  }
+}

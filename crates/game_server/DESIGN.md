@@ -643,6 +643,14 @@ feel it), `inventory` (but closing a screen), `emotes`, the scripts' `screens.op
 `come_back`, run with the rights (`joining.rs`), puts it at the spawn point as a new player is
 (`Placing`), alive. Of a death only the empty gauge is saved: one who left dead is dead as it joins
 (`joining/join/steps.rs`). `/harm` alone takes from one whose mode is not `harmed`: it is asked for by name.
+
+What led to a death is kept as it comes (`Past`, `gauges/past.rs`): of each kind of harm all it took, by `Harmed::take`
+at once and, as time passes, by the rates `Gauges::drains` gives each time what moves the gauges is worked out again
+(nothing is counted tick by tick), and the statuses that resisted one and ended. 16 of each at most; a kind that comes
+again after half a minute is counted anew. `led_to_death` makes the lines of `Died`: of the gauge that killed alone, none
+when it is not its player's to see (`shown_to`), no further back than `death_lines_s`. Nothing for one who entered dead.
+Tests: `src/gauges/past/tests.rs`.
+
 Two more things come to a body. `struck_by_blocks` does what the blocks' rules asked (`harm`, `give`,
 `end` of `responds`): `ResponseRules::judge` finds who is struck, the frame queues it in `BodiesStruck`,
 bounded, and it is done after the next `step`. And where nothing harms (`Doing::SAFE`), `Harmed::take`
@@ -1126,6 +1134,13 @@ reading (`draw_told`, of which `draw` is the silent one) gives each `Step`, an e
 first that is not so, or its numbers against its chance, or where a `last` stops. Its numbers come from a seed; a
 server's come from a secret, so it says nothing of a game. A table that other packs changed is named with their files
 (`PackLoot::changed`). Tests: `src/loot/explain/tests.rs`.
+
+What a list gives is also worked out without a draw (`src/loot/odds.rs`): how often nothing, how many of each item, and each
+outcome up to 1,024 of them. It goes through the same lists and asks by the same `When::unmet`; the test
+`many_draws_come_to_what_is_worked_out` holds the two together, which a new field of `Entry` must keep true. With it,
+`--yields` writes what every block and table gives on average (`src/loot/yields.rs`), told apart by the tools, biomes and
+states that its entries name, and `--against` compares: a change is told under the table whose own entries changed
+(`Gives::says`), then under each block that gives from it. Tests: `src/loot/odds/tests.rs`, `src/loot/yields/tests.rs`.
 
 `inventory::lying::give_blocks` runs once the frame is journaled, before the tools wear:
 

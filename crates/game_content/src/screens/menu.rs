@@ -165,7 +165,14 @@ pub const MENUS: [MenuSpec; 23] = [
         values: &["words"],
         widgets: &[],
         anywhere: &[],
-        lists: &[],
+        // What led to it, the last first: a harm with what it took, or a protection that ended.
+        lists: &[ListSpec {
+            name: "harms",
+            values: &["name", "took", "ago"],
+            required: &["value:name"],
+            conditions: &["ended"],
+            ..PLAIN
+        }],
         scrolls: false,
         conditions: &["local", "remote"],
         cases: &[&["local"], &["remote"]],

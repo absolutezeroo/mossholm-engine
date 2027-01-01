@@ -384,6 +384,7 @@ impl Lasting<'_, '_> {
         self.write(list);
         // Told before what it does at once.
         if started && let Some(status) = self.bodies.statuses.number(kind.name.as_str()) {
+            self.gauges.harmed.past.protects(status);
             self.gauges.harmed.note(News::Started { status });
         }
         self.move_gauges(&kind.once, Source::Status);
@@ -413,6 +414,7 @@ impl Lasting<'_, '_> {
         }
         self.write(list);
         if started {
+            self.gauges.harmed.past.protects(number);
             self.gauges.harmed.note(News::Started { status: number });
         }
     }
@@ -586,6 +588,9 @@ impl Lasting<'_, '_> {
         }
         for held in self.statuses.iter().filter(|held| !kept(held)) {
             if let Some(status) = self.bodies.statuses.number(held.name.as_str()) {
+                if why != Why::Death && !self.bodies.resists(status).is_empty() {
+                    self.gauges.harmed.past.ended(status, self.at.clock);
+                }
                 self.gauges.harmed.note(News::Ended { status, why });
             }
         }

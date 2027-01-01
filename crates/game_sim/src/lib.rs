@@ -38,7 +38,7 @@ pub use edit::{
 pub use flight::{FlightBody, FlightMet, FlightTurn, flown_into, step_flight};
 pub use game_protocol::PlaceAim;
 pub use gauges::{
-    Doing, Flow, Gauges, GaugesHeld, Move, Pull, PulledBy, Stopped, Sway, doing, is_under,
+    Doing, Drain, Flow, Gauges, GaugesHeld, Move, Pull, PulledBy, Stopped, Sway, doing, is_under,
 };
 pub use mining::{MiningOutcome, mining_outcome};
 pub use modes::{GameModes, PlayModes, PlayerMode, abilities_in, body_in, breaks_at_once};

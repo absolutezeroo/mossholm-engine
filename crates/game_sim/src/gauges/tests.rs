@@ -190,6 +190,80 @@ fn a_gauge_gives_a_status_from_the_tick_it_passes_its_mark() {
     assert_eq!(given(&held), is(false, false));
 }
 
+/// With `until`, a status stays between what gives it and what ends it, and starts again only from what gives it.
+#[test]
+fn a_gauge_s_status_stays_until_what_ends_it() {
+    let gauges = gauges(&[(
+        "a.ron",
+        r#"(max: 9, changes: [(each_s: 1, when: still)], gives: [
+            (status: "m:low", when: gauge(name: "m:a", under: 2), until: gauge(name: "m:a", at_least: 4)),
+        ])"#,
+    )]);
+    let has = |held: &GaugesHeld| gauges.given(held).any(|(_, has)| has);
+    let mut held = gauges.held(0, |_| Some(3_000));
+    gauges.step(&mut held, Doing::default(), 0);
+    assert!(!has(&held), "between the two, it was never given");
+    gauges.set(&mut held, 0, 1_000, 1);
+    // Up from 1 to 4 in three seconds: the end is known in advance, as its start is.
+    let end = 1 + seconds(3);
+    for now in 1..=end {
+        gauges.step(&mut held, Doing::STILL, now);
+        assert_eq!(has(&held), now < end, "{now}");
+    }
+    gauges.set(&mut held, 0, 3_000, end + 1);
+    gauges.step(&mut held, Doing::default(), end + 1);
+    assert!(!has(&held), "over, it waits for what gives it");
+    // One whose mode spares it, or who comes back from death, has it no more.
+    let spared = Doing::default().with(Doing::UNDRAINED, true);
+    for lose in [true, false] {
+        gauges.set(&mut held, 0, 1_000, end + 2);
+        gauges.step(&mut held, Doing::default(), end + 2);
+        assert!(has(&held));
+        if lose {
+            gauges.step(&mut held, spared, end + 2);
+        } else {
+            gauges.come_back(&mut held, end + 2);
+        }
+        gauges.set(&mut held, 0, 3_000, end + 2);
+        gauges.step(&mut held, Doing::default(), end + 2);
+        assert!(!has(&held));
+    }
+}
+
+/// What harms is told one by one, until the gauge has nothing left or is full in spite of it; what is no harm is not.
+#[test]
+fn what_drains_a_gauge_is_told_with_its_end() {
+    let gauges = gauges(&[(
+        "a.ron",
+        r#"(max: 9, changes: [
+            (each_s: -2, harm: "m:cold", when: still),
+            (each_s: -1, harm: "m:thirst"),
+            (each_s: -1, when: sprinting),
+            (each_s: 4, when: swimming),
+            (each_s: 1, when: in_fluid),
+        ])"#,
+    )]);
+    let of = |value: i32, doing: Doing| {
+        let mut held = gauges.held(0, |_| Some(value));
+        gauges.step(&mut held, doing, 0);
+        assert_eq!(held.worked_out(), Some(0));
+        let drains = gauges.drains(&held, 0);
+        let told = drains
+            .iter()
+            .map(|one| (one.harm.to_owned(), one.takes, one.until));
+        told.collect::<Vec<_>>()
+    };
+    let thirst = |until| ("m:thirst".to_owned(), 1_000, until);
+    let cold = ("m:cold".to_owned(), 2_000, Some(seconds(2)));
+    assert_eq!(of(6_000, Doing::STILL), [cold, thirst(Some(seconds(2)))]);
+    assert_eq!(of(6_000, Doing::SPRINTING), [thirst(Some(seconds(3)))]);
+    assert_eq!(of(0, Doing::default()), [thirst(Some(0))]);
+    // Healed by 3 in all, it is full in a second; healed as fast as it is harmed, never, but where it is.
+    assert_eq!(of(6_000, Doing::SWIMMING), [thirst(Some(seconds(1)))]);
+    assert_eq!(of(6_000, Doing::IN_FLUID), [thirst(None)]);
+    assert_eq!(of(9_000, Doing::IN_FLUID), [thirst(Some(0))]);
+}
+
 /// Where nothing harms, what goes down by a harm stays; the rest goes on, a status's too.
 #[test]
 fn what_a_harm_takes_as_time_passes_waits_where_its_player_is_safe() {

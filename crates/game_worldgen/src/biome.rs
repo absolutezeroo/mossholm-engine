@@ -7,6 +7,7 @@
 use game_content::worldgen::BiomeSettings;
 use game_voxel::{BlockId, BlockRegistry};
 
+use crate::ground::{self, LayerStack};
 use crate::{WorldGenError, block_id};
 
 /// Biome of a column: its index in the settings' biome table (at most
@@ -89,10 +90,10 @@ impl Biomes {
 }
 
 /// Surface blocks of one biome, resolved in the registry.
-#[derive(Clone, Copy)]
 pub(crate) struct Layers {
     pub(crate) top: BlockId,
     pub(crate) filler: BlockId,
+    pub(crate) layers: LayerStack,
     /// Its own shore block, and how far below the sea level it goes.
     pub(crate) shore: Option<(BlockId, i32)>,
     /// A biome of the sea: its blocks cover its ground, however low.
@@ -110,6 +111,7 @@ pub(crate) fn resolve_layers(
             Ok(Layers {
                 top: block_id(registry, &b.top)?,
                 filler: block_id(registry, &b.filler)?,
+                layers: ground::resolve(&b.layers, registry)?,
                 shore: match &b.shore {
                     Some(shore) => Some((block_id(registry, &shore.block)?, shore.depth)),
                     None => None,

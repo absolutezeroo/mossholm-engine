@@ -10,6 +10,7 @@ use crate::caves::Caves;
 use crate::column::{ColumnCache, ColumnSampler, Held};
 use crate::courses::Spread;
 use crate::features::Features;
+use crate::ground::Cover;
 use crate::sea::{Fluid, Sea};
 use crate::veins::Veins;
 use crate::{Blocks, Floor, WorldGenError, WorldGenerator, biome, block_id, hash, work};
@@ -56,11 +57,7 @@ impl WorldGenerator {
             biomes: biome::resolve_layers(&settings.biomes, registry)?,
             rules: game_content::worldgen::surface_order(&settings.surface)
                 .into_iter()
-                .map(|rule| {
-                    let filler = rule.filler.as_ref();
-                    let filler = filler.map(|name| block_id(registry, name)).transpose()?;
-                    Ok((block_id(registry, &rule.top)?, filler))
-                })
+                .map(|rule| Cover::new(rule, registry))
                 .collect::<Result<_, WorldGenError>>()?,
         };
         let graph = settings.field_graph().map_err(WorldGenError::Invalid)?;
@@ -125,6 +122,7 @@ impl WorldGenerator {
             blocks,
             sea_level: settings.sea_level,
             surface_depth: settings.surface_depth,
+            deepest_layers: settings.deepest_layers(),
             biome_names,
             features,
             veins,

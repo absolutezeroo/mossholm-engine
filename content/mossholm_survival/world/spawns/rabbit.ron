@@ -13,7 +13,7 @@
             "core:plains",
             "core:forest",
             "core:birch_forest",
-            "core:taiga",
+            "#mossholm_survival:conifers",
             "core:snowy_taiga",
             "core:cherry_grove",
         ],

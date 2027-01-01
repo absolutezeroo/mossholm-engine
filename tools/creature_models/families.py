@@ -242,10 +242,7 @@ def kit():
 
 
 def chick():
-    def down(t):
-        a, b, s = across(t)
-        return 0.0 if t.box.name.startswith(("beak", "leg")) else 0.10 * (chance(a, b, s) - 0.5) + 0.06 * (chance(a // 2, b // 2, s) - 0.5)
-    a = Beast("chick", {"coat": "#f2cf56", "deep": "#c99a34", "pale": "#fae79a", "beak": "#e08f3c", "leg": "#d98a3f", "eye": "#17100f", "glint": "#fdf6e6"}, down)
+    a = Beast("chick", {"coat": "#f2cf56", "deep": "#c99a34", "pale": "#fae79a", "beak": "#e08f3c", "leg": "#d98a3f", "eye": "#17100f", "glint": "#fdf6e6"},hair(0.035, 1.8))
     a.bone("body", "root", (0, 1.6, 0)), a.bone("head", "body", (0, 4, -0.8)), a.bone("tail", "body", (0, 3.4, 1.6))
     a.bone("wing_r", "body", (1.6, 3.8, -0.2)), a.bone("wing_l", "body", (-1.6, 3.8, -0.2))
     a.box("trunk", "body", (-1.6, 1.6, 1.4, 4.4, -1.6, 1.8), lambda t: ("pale" if t.face == "down" or t.y < 2.2 else "coat", 0.6))

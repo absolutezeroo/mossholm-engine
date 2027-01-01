@@ -124,6 +124,19 @@ pub struct GaugeStatus {
     pub status: String,
     /// When its player has it.
     pub when: GaugeTest,
+    /// Once its player has it, what ends it: it then stays while `when` no longer holds, until this does and `when` does
+    /// not. Without it, it ends as soon as `when` no longer holds. For a status that pushes its own gauge, which
+    /// would otherwise go on and off: `when: gauge(name: "mymod:food", under: 6), until: gauge(name: "mymod:food",
+    /// at_least: 9)`. A player who enters the world or comes back from death has it by `when` alone.
+    #[serde(default)]
+    pub until: Option<GaugeTest>,
+}
+
+impl GaugeStatus {
+    /// What it asks.
+    pub(crate) fn tests(&self) -> impl Iterator<Item = &GaugeTest> {
+        std::iter::once(&self.when).chain(&self.until)
+    }
 }
 
 /// What happens to a player whose gauge is at its lowest value.
@@ -222,7 +235,7 @@ impl GaugeRules {
             .changes
             .iter()
             .filter_map(|change| change.when.as_ref());
-        changes.chain(self.gives.iter().map(|given| &given.when))
+        changes.chain(self.gives.iter().flat_map(GaugeStatus::tests))
     }
 
     #[must_use]
@@ -271,6 +284,11 @@ impl PackGauges {
     /// Each with its name, sorted by it: the order [`GaugeTable`] numbers them in.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &GaugeRules)> {
         self.0.iter().map(|(name, rules)| (name.as_str(), rules))
+    }
+
+    /// The gauge of that full name.
+    pub(crate) fn get(&self, name: &str) -> Option<&GaugeRules> {
+        self.0.get(name)
     }
 
     /// What the clients know of them.

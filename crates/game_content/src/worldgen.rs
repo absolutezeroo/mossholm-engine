@@ -57,7 +57,7 @@ pub use programs::{
 pub use rest::fluid_rest_hash;
 pub use surface::{MAX_SURFACE_RULES, SurfaceRule, surface_order};
 pub use validate::validate_worldgen;
-use validate::{check_block, check_ground};
+use validate::{check_block, check_ground, check_layers};
 pub use veins::{
     MAX_VEIN_HEIGHTS, MAX_VEIN_REACH, MAX_VEIN_WORK, MAX_VEINS, VEIN_CELLS, VeinHeights,
     VeinRadius, VeinRegion, VeinSettings, VeinShare,
@@ -74,6 +74,8 @@ pub const MAX_OCTAVES: u32 = 16;
 /// At most this many surface blocks (top + filler) per column: the generator scans this far
 /// above each chunk to find the air that decides the layers.
 pub const MAX_SURFACE_DEPTH: i32 = 32;
+/// At most this many layers under one top block.
+pub const MAX_GROUND_LAYERS: usize = 8;
 /// At most this many floor layers: the floor stays inside the world's lowest chunk.
 pub const MAX_FLOOR_LAYERS: i32 = 32;
 // The validation messages spell these program_bounds out ("1 to 16", "1 to 32", "at most 256 biomes",
@@ -213,6 +215,19 @@ impl WorldgenSettings {
         }
     }
 
+    /// The most solid blocks under air that are not the `default_block` in a column of this land, the top one
+    /// included: `surface_depth`, or deeper `layers`.
+    #[must_use]
+    pub fn deepest_layers(&self) -> i32 {
+        let all = self.biomes.iter().map(|biome| &biome.layers);
+        all.chain(self.surface.iter().map(|rule| &rule.layers))
+            .map(|layers| {
+                let thick = layers.iter().map(|layer| layer.thick);
+                thick.fold(1, i32::saturating_add)
+            })
+            .fold(self.surface_depth, i32::max)
+    }
+
     /// `(lowest, highest)`: whatever the seed, in every column of the land of these settings
     /// (validated, their fields `graph`), blocks at or below `lowest` are solid and blocks above
     /// `highest` are air, but for features. From the bounds of the fields: the height is within
@@ -308,6 +323,11 @@ pub struct BiomeSettings {
     pub top: String,
     /// The next solid blocks under the top one, by name.
     pub filler: String,
+    /// What lies under the top block, from the top down, in place of the filler and of its depth: after it comes
+    /// the file's `default_block`. At most 8 layers and 31 blocks. Left out: the filler, as deep as the file's
+    /// `surface_depth`.
+    #[serde(default)]
+    pub layers: Vec<GroundLayer>,
     /// This biome's own shore; left out, the file's `shore_block`.
     #[serde(default)]
     pub shore: Option<BiomeShore>,
@@ -327,6 +347,16 @@ impl BiomeSettings {
             None => self.name == wanted,
         }
     }
+}
+
+/// One layer of the ground, under the top block.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GroundLayer {
+    /// By name.
+    pub block: String,
+    /// How many blocks of it, 1 to 31.
+    pub thick: i32,
 }
 
 /// A biome's own shore: top and filler of its columns whose top block is `depth` below the sea

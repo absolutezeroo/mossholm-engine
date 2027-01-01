@@ -313,7 +313,7 @@ models of `tools/plants/flora.py`:
 ## Creatures
 
 Our own, no third-party shape, pixel or clip: `assets/models/creatures/`, written by
-`tools/creature_models/creatures.py`, `insects.py`, `waters.py` and `climbers.py`.
+`tools/creature_models/` (`gallery.py`, `insects.py`), their coats laid by `tools/pixel_art/`.
 
 ## PrimitiveTools (purchased)
 

@@ -1,5 +1,5 @@
 //! The death screen (ADR 0086): while the server says that the local player does nothing by itself
-//! (`MoveAbilities::inert`), what it died of ([`Died`]), a button to come back and one to leave. The
+//! (`MoveAbilities::inert`), what it died of and what led to it ([`Died`], [`lines`]), a button to come back and one to leave. The
 //! world goes on behind it. Where each is and how it looks is the menu look `death` (`crate::looks`).
 //!
 //! It gives way to the pause and to the console, over which it would be drawn, and comes back after
@@ -22,8 +22,11 @@ use crate::looks::{self, Facts, Item, Menus, Parts};
 use crate::net::death::AskComeBack;
 use crate::player::input_gate::{Console, KeysTaken, Pause};
 use crate::session::{Died, LeaveSession, LocalWorld};
+use crate::statuses::looks::Looks as StatusLooks;
 use crate::texts::Texts;
 use crate::ui::theme::UiTheme;
+
+mod lines;
 
 /// How long its buttons do nothing at first: a click meant for the world the player was in comes too
 /// late to be one for them.
@@ -80,6 +83,7 @@ fn follow_death(
     mut died: ResMut<'_, Died>,
     screens: Query<'_, '_, Entity, With<DeathScreen>>,
     (menus, theme, texts): (Res<'_, Menus>, Res<'_, UiTheme>, Res<'_, Texts>),
+    status_looks: Option<Res<'_, StatusLooks>>,
     local: Option<Res<'_, LocalWorld>>,
     server: Option<Res<'_, AssetServer>>,
     time: Res<'_, Time<Real>>,
@@ -118,10 +122,18 @@ fn follow_death(
         true
     };
     let words = died
-        .0
+        .words
         .as_deref()
         .and_then(|key| texts.find(key))
         .unwrap_or_else(|| texts.get("mossholm.death.no_words"));
+    let looks = status_looks.as_ref().map(|looks| &looks.0);
+    let items = |list: &str| {
+        if list == "harms" {
+            lines::items(&died.lines, looks, &texts)
+        } else {
+            Vec::new()
+        }
+    };
     let facts = Facts {
         holds: &|condition| match condition {
             "local" => local,
@@ -130,7 +142,7 @@ fn follow_death(
         },
         act: &act,
         value: &|value| (value == "words").then(|| words.clone()),
-        items: &|_| Vec::new(),
+        items: &items,
         long: None,
         widget: &|_, _, _| None,
         notice: None,

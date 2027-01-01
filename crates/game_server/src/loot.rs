@@ -19,6 +19,8 @@ use game_voxel::{BlockId, BlockRegistry, ItemTypeId, registry::BlockType};
 use crate::world::BlockBiomes;
 
 pub mod explain;
+mod odds;
+pub mod yields;
 
 /// How deep a table may name another as it is read: the content's loader holds them far under it.
 const MAX_DEPTH: u32 = 16;

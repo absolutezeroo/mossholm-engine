@@ -61,3 +61,18 @@ def ramp(base, darker=3, lighter=3, step=0.1, turn=10.0):
         return from_oklch(light + k * step, chroma * (1 - 0.1 * abs(k)), turned)
 
     return tuple(base if k == 0 else tone(k) for k in range(-darker, lighter + 1))
+
+
+def coat(base, darker=4, lighter=3, step=0.05, turn=2.5):
+    """The tones of what covers an animal: close to one another, the base fifth of eight. Near black and near white the
+    steps are shorter, so that no two tones are alike; a yellow darkens towards orange, never towards green."""
+    light, chroma, hue = to_oklch(base)
+    down, up = min(step, (light - 0.10) / darker), min(step, max((0.955 if chroma < 0.05 else 0.93) - light, 0.02) / lighter)
+
+    def tone(k):
+        goal = LIGHT_HUE if k > 0 else 40.0 if 40 < hue < 120 else SHADOW_HUE
+        way = (goal - hue + 180) % 360 - 180
+        turned = hue + math.copysign(min(abs(way), turn * abs(k)), way) if chroma > 0.02 else hue
+        return from_oklch(light + k * (up if k > 0 else down), chroma * (1 - 0.05 * abs(k)), turned)
+
+    return tuple(base if k == 0 else tone(k) for k in range(-darker, lighter + 1))

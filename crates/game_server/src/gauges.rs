@@ -6,7 +6,7 @@
 //!
 //! What lasts on a player is in [`status`], what its items give it in [`given`], what harms it in [`harm`],
 //! what an item it consumes does in [`consumed`], what creatures do to it in [`by_creatures`], what becomes of one whose gauge that kills is empty in
-//! [`death`]. What became of each player is told once a tick ([`Became`],
+//! [`death`], and what had harmed it until then in [`past`]. What became of each player is told once a tick ([`Became`],
 //! [`news`]), for who listens: the scripts.
 
 use std::collections::BTreeMap;
@@ -36,6 +36,7 @@ mod explain;
 mod given;
 mod harm;
 mod news;
+mod past;
 mod status;
 #[cfg(test)]
 mod tests;
@@ -43,7 +44,10 @@ mod tests;
 use by_creatures::struck_by_creatures;
 pub(crate) use by_creatures::{StruckPlayer, StruckPlayers, push_player};
 pub(crate) use consumed::ConsumedKind;
-pub(crate) use death::{Dead, boxes_of_living};
+use death::DeathLines;
+pub(crate) use death::{
+    DEATH_LINES_S_RANGE, DEFAULT_DEATH_LINES_S, Dead, DeathRecap, boxes_of_living,
+};
 pub(crate) use explain::{Explains, shown};
 pub(crate) use given::{GivenKinds, ItemsGive, with_given};
 pub(crate) use harm::{BodyRules, HarmWaits, Where, WorldHarm, harms_landing, harms_there};
@@ -175,6 +179,16 @@ impl PlayerGauges {
         }))
     }
 
+    /// Has its gauges go for `doing` at `now`, and keeps what harms took meanwhile. `true` when a rate changed.
+    fn go(&mut self, bodies: &BodyRules, rules: &Gauges, doing: Doing, now: u64) -> bool {
+        let before = self.held.worked_out();
+        let changed = rules.step(&mut self.held, doing, now);
+        if self.held.worked_out() != before {
+            (self.harmed.past).goes_on(bodies, &rules.drains(&self.held, now), now);
+        }
+        changed
+    }
+
     /// Stops every gauge: its player is dead.
     fn stop(&mut self, rules: &Gauges, now: u64) {
         rules.stop(&mut self.held, now);
@@ -289,6 +303,7 @@ pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<BodyRules>()
         .init_resource::<BodiesStruck>()
         .init_resource::<StruckPlayers>()
+        .init_resource::<DeathRecap>()
         .add_observer(death::leave_all)
         .add_observer(settle_entering);
 }
@@ -330,7 +345,7 @@ fn step(
     ),
     rules: Option<Res<'_, GaugeRules>>,
     content: Res<'_, BodyRules>,
-    (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
+    (clock, tick, recap): (Res<'_, WorldClock>, Res<'_, Tick>, Res<'_, DeathRecap>),
     (safe_places, modes): (SafePlaces<'_>, PlayModes<'_>),
     mut players: Query<
         '_,
@@ -394,7 +409,7 @@ fn step(
             // keeps it alive, it waits: its rates would bring it back before its death is seen.
             if !gauges.emptied(&rules, now) {
                 let doing = gauges.held.doing();
-                gauges.told &= !rules.step(&mut gauges.held, doing, now);
+                gauges.told &= !gauges.go(&content, &rules, doing, now);
             }
             // What it holds is known wherever it is.
             if let Some((statuses, gives)) = statuses.as_mut().zip(gives)
@@ -416,10 +431,10 @@ fn step(
         let doing = (doing.with(Doing::UNHARMED, !of_mode.harmed))
             .with(Doing::UNDRAINED, !of_mode.drained)
             .with(Doing::SAFE, safe);
+        let changed = gauges.go(&content, &rules, doing, now);
         let PlayerGauges {
             held, harmed, told, ..
         } = gauges;
-        let changed = rules.step(held, doing, now);
         let place = Where {
             world: &world,
             registry: &blocks,
@@ -453,6 +468,12 @@ fn step(
             }
             continue;
         };
+        // One who entered dead died before: nothing here says of what.
+        let lines = if was_dead {
+            DeathLines::default()
+        } else {
+            gauges.led_to_death(&content, &rules, &killer, (now, *recap))
+        };
         gauges.stop(&rules, now);
         if let Some(statuses) = &mut statuses {
             let mut lasting = Lasting {
@@ -480,7 +501,7 @@ fn step(
         // It may be leaving in this very frame.
         commands
             .entity(entity)
-            .try_insert(Dead::by(kind.and_then(|kind| kind.words.as_deref())));
+            .try_insert(Dead::by(kind.and_then(|kind| kind.words.as_deref()), lines));
     }
 }
 
@@ -554,8 +575,8 @@ fn tell(
         }
         if let Some(mut dead) = dead {
             dead.told = true;
-            let words = dead.words.clone();
-            sender.send::<WorldChannel>(WorldToClient::Died { words });
+            let (words, lines) = (dead.words.clone(), dead.lines.clone());
+            sender.send::<WorldChannel>(WorldToClient::Died { words, lines });
         }
     }
 }
