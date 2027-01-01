@@ -2,7 +2,8 @@
 
 **Status: approved by the owner on 2027-01-01. Delivery 1 is merged, its tests pass and the owner likes it in game.** The owner chose the approach (2) and the seven deliveries the same
 day. Each delivery gets its own detailed plan, and its ADRs, when its turn comes: delivery 1 is
-[`geography-1-climate-and-mountains.md`](geography-1-climate-and-mountains.md).
+[`geography-1-climate-and-mountains.md`](geography-1-climate-and-mountains.md), delivery 2, written and not yet judged,
+[`geography-2-journey-of-the-river.md`](geography-2-journey-of-the-river.md).
 
 Evidence was read in the code and in the shipped settings (`worldgen.ron` version 22, generator version 3). Nothing was
 compiled or measured for this page: a number is marked *budget* (`perf/budgets.json`), *earlier measure* or *to measure*.
@@ -150,11 +151,10 @@ interpolated:
 
 | `course(...)` | Value |
 |---|---|
-| `distance` | blocks to the nearest course, lake or pool, up to a bound the pack gives |
-| `area` | the area that feeds it: a brook or a great river |
-| `above` | how high the land stands over its level |
-| `way` | 0 at the source, 1 at the mouth |
-| `mouth` | 1 at a mouth, 0 at its reach |
+| `distance` | blocks to the nearest course, lake or pool, up to a bound the pack gives (`courses.near`) |
+| `level` | the height it stands at |
+| `width` | how wide that course is there, in blocks; 0 for a lake or a pool |
+| `mouth` | blocks along that course to where it ends |
 
 - **Two precisions**: this grid is for shapes of 64 to 1,000 blocks. Within 24 blocks of a bank, the exact distance exists
   already (`course` in surface rules).
@@ -191,7 +191,7 @@ mechanism gives four things that were asked for:
 | Microclimates: a mild valley, a cold hollow, a damp bank | `course(distance)`, the general relief, a noise |
 
 Its relief follows the field (the mask), never the choice itself, so no wall rises at its border. Changes that read rank 2
-are a list apart (`waterside`, same form as today's `ShapeChange`), applied after the height the pass has read.
+are a list apart (`course_relief`, same form as today's `ShapeChange`), applied after the height the pass has read.
 
 ### 7. More beginnings and more ends of rivers (delivery 2)
 

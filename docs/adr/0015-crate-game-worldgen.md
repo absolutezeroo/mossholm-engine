@@ -159,6 +159,14 @@ Chosen options: **1, a, i**.
 - **Ruled out**: foothills as a wide band of erosion, which would take 27 % of the land, since a box wins over the points of climate well outside itself; foothills by distance belong to what places find around them (delivery 2). The game's land cut in several files of its own pack: what is in a fragment cannot be changed by another pack's.
 - **Versioning**: all optional, so the frozen files generate as before and `GENERATOR_VERSION` stays; the shipped `worldgen.ron` moves to version 24, and existing worlds keep their own copy.
 
+**Amendment (2027-01-01, `docs/specs/geography.md`, delivery 2; status Proposed, the owner approved the design and the plan): fields that read the water, local places, the relief after the water.**
+- **A field has a rank**: 0 reads the place alone, 1 a biome, 2 the courses (`course(distance|level|width|mouth)`). A node has the highest rank of those it reads. What the courses are found with must be under 2, the climate at 0, and the load refuses what is not, by name: a circle cannot be written, so none has to be detected while the world is made.
+- **A place is a biome without a climate** (`place: (within, where, priority)`): it takes over the part of the regions it is within where its field is above 0. It is a biome in all else, so plants, creatures, skies and sounds needed nothing new. The choice is by priority then by name, never by load order.
+- **`course_relief` is a second list of changes of the shape**, asked once the courses are known. The height the courses are found on stays as it was (`height`), and every block is made on the changed one (`land_height`). A `lower` or a `raise` keeps the better of two heights, so the half-way line between two rivers, where `level` and `width` jump, makes no step as long as both are far enough to change nothing.
+- **Fields of places cost apart**: 96 octaves in all of them, where the surface rules have 48. A column only asks those of its own region.
+- **Ruled out**: places drawn by climate boxes, which cannot follow a river; a place that reads the finished height, which the slot of the height cannot give without a circle: valleys are judged by the ceiling they are given instead.
+- **Versioning**: all optional, so the frozen files generate as before and `GENERATOR_VERSION` stays; the shipped `worldgen.ron` moves to version 28, and existing worlds keep their own copy.
+
 ### Consequences
 
 - Positive: parallel generation with no lock and no dependency on the order; unit tests and goldens without a Bevy App.

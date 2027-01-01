@@ -18,6 +18,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     birch wood and a dark one, each has its own floor. Boulders here and there, none that floats.
 3d. **A world made before**: its land is as it was up to the last chunk, and ibex still come in its mountains.
 3e. **From afar**: fly towards a mountain: its colours and its snow line do not change as the full chunks replace the far view.
+3f. **The journey of a river** (`docs/specs/geography.md`, delivery 2), once its tests pass; in a new world. `cargo xtask world-report`
+    gives where the longest rivers begin. From the ice it springs from, walk down to the sea: a valley with a floor and no wall,
+    a flood plain and its marsh, bends where it is slow, then a delta that can be crossed from arm to arm. No step in the land half way
+    between two rivers; no water that hangs or runs out of its bed. Away from rivers: a bog with its dark pools, an oasis in the
+    middle of a desert.
+3g. **Clay, peat and reeds**: their pictures, beside the blocks around them; peat burns in a furnace, half as long as coal.
 4. **Water.** A river, a fall, the sea's edge. Dig a bank: the water flows. Pour and drain it with
    `/pour` and `/drain`.
 5. **Caves.** Go down an entrance: size of the rooms, stalactites and stalagmites, cave biomes.

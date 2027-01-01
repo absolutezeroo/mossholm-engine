@@ -14,7 +14,8 @@ after the water. Springs gain a condition, and lone pools and mouths join them. 
 
 **Spec:** [`geography.md`](geography.md), mechanisms 5, 6 and 7, and "Delivery 2".
 
-**Status:** waiting for the owner's approval. No code.
+**Status:** approved by the owner on 2027-01-01, and written the same day, all ten tasks. Gates A and B, the owner's, are judged
+together: see "As built".
 
 ## Global constraints
 
@@ -318,6 +319,30 @@ The commands of gate A, into `target/geography/e`, and `cargo xtask long-tests l
 - The CI, or the owner, says every test passes; no golden moved.
 - Gate B holds, and the owner has walked one river from ice to sea.
 - A world made before opens with its land as it was.
+
+## As built
+
+Where the code went otherwise than the tasks above, and why.
+
+- **`course_relief`**, not `waterside`: the engine names mechanisms (INV-16).
+- **`course(..)` without courses is not refused**: it reads what there is far from all water. A pack may take the courses away, and the
+  game's own fields read them.
+- **A brook has a narrow valley**, where the plan gave it none: a spur of high land would have crossed the valley of its river. Sides
+  climb at most about 2 blocks for one, or a range was cut by a wall.
+- **Flood plains and marshes are judged by the ceiling of the valley**, not by the land's height, which a field cannot read.
+- **No bog in the snowy taiga**: rain would fall there in the midst of snow.
+- **It rains more on the heights** (`rain`, 3 times the massif more). Without it no river of the world began on one: water leaves
+  a massif on every side before enough of it has met. Found by the first run of the tests, then counted by a model of the pass: 16
+  to 28 rivers a world now begin in the ice, 0 to 2 before. A glacier is where the massif and the cold say, not over a height.
+- **Reeds are two blocks**, a stem and a head, as kelp is.
+- **A lone pool is never where `course_relief` changed the land**: it would be felt by the fields and move its own ground.
+- **The land of a delta is a tongue along each arm** (`spread`), not a sector: the sea comes in between, and no arm is shut in.
+- **The last reach before the sea does not wind**: its arms leave from its straight line.
+- **The way to the mouth grows by 1,024 blocks a corner at most**, or a delta would end along a side of the grid beside a pool.
+- **Lone pools have a cap in all** (524,288 squares that try): their work comes before the first chunk, and a pack decides of it.
+- **A shipped place is taken away by its field**, not by `disable`: the game's rules and plants name it.
+- **Names are the salts** of pools and mouths: one thing less to keep unique.
+- **`meander` has a default** (no bend) and is written over whole by a pack, as `shore` is.
 
 ## Left for later
 

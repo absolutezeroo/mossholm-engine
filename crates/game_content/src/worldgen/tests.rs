@@ -45,14 +45,14 @@ fn unweighed() -> WorldgenSettings {
 #[test]
 fn shipped_worldgen_loads() {
     let s = core();
-    assert_eq!(s.biomes.len(), 23);
+    assert_eq!(s.biomes.len(), 30);
     let graph = s.field_graph().unwrap();
     // The land's declared range: what the fields could reach together is past it, what they do
     // reach is not (`game_worldgen`'s `tests/seas.rs`).
     assert_eq!(graph.bounds(graph.slots().height), Some((-160.0, 330.0)));
     assert_eq!(
         graph.octaves(),
-        28,
+        29,
         "a dearer land needs `perf gate` run by hand"
     );
 }
@@ -543,7 +543,8 @@ fn a_biome_of_the_sea_is_bounded() {
     let refused = |change: &dyn Fn(&mut WorldgenSettings)| {
         let mut s = unweighed();
         s.surface.clear();
-        s.biomes.retain(|biome| biome.depth.is_none());
+        // Not the places either: one is within the region that goes under the sea here.
+        s.biomes.retain(BiomeSettings::is_of_the_land);
         s.biomes[1].depth = Some(Span { min: 1, max: 1024 });
         s.features = FeatureSettings::default();
         assert_eq!(validate_worldgen(&s, &registry()), []);
@@ -675,6 +676,7 @@ fn a_land_taller_than_the_world_is_refused() {
             s.features = FeatureSettings::default();
         }
         s.courses = None;
+        s.course_relief.clear();
         s.shape.height.value = FieldNode::Const(height);
         s.shape.height.range = (-512.0, 512.0);
         s.shape.amplitude.value = FieldNode::Const(2.5);

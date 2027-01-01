@@ -52,7 +52,7 @@ Each step: failure modes as tests first, checks scoped to the crates touched, do
 | R2 | A water level per column in place of the single sea level: caves' seals, features, spawn, far tiles, pools | goldens unchanged with no course |
 | R3 **look** | Courses in the world: land blend, reaches, ramps, falls, mouths | Rust proptest: no generated cell can flow, across chunk borders; caves never open a bed; no tree in the water; nobody spawns in it |
 | R4a **look** | What courses come from: springs and lakes at their beginnings, fluid over the hollows (the owner's request of 2026-12-23), wider courses | every course begins in a pool or a hollow; nothing generated can flow |
-| R4b **look** | Meanders, valley profiles, banks | world-report bands accepted by the owner |
+| R4b **look** | Meanders, valley profiles, banks: done in [`geography-2-journey-of-the-river.md`](geography-2-journey-of-the-river.md) (tasks 4, 6 and 9) | its gate B, the owner's |
 | R5 **look** | Sea biomes (the owner's requests of 2026-12-23 and 2026-12-24): a biome says how deep it lies; warm, temperate, cold, frozen and deep seas with their own floors, relief and life | the land's biomes unchanged; a mod adds a sea biome without engine code; the owner's look |
 | M4 | Every shape of the courses and the caves in `worldgen.ron` (the owner's rule of 2026-12-23: everything goes through the `.ron` files); courses, sea and caves open to mod fragments; dry and molten courses | same bytes as before without the new settings; a mod changes them without engine code |
 | E | `perf gate`, start time in solo, far view; docs closed | owner's flight in game |

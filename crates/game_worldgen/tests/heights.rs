@@ -1,7 +1,7 @@
 //! The shipped heights (`docs/specs/geography.md`, delivery 1): every region of the land is somewhere, height
 //! makes the cold, far climates hardly touch, and the rivers that run on the raised land stand still.
 
-use game_content::worldgen::{BiomeSettings, WorldgenSettings};
+use game_content::worldgen::{BiomeSettings, FieldNode, WorldgenSettings};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, LocalPos};
 use game_worldgen::{ColumnEstimate, FieldSampler, LEVEL_PARTS, Reach, WorldGenerator};
 
@@ -197,7 +197,17 @@ fn rivers_of_the_heights_stand_still() {
 /// hardly there, on either side.
 #[test]
 fn a_regions_relief_ends_at_its_border() {
-    let world = world();
+    // Without the places: what water makes within a region is no border of it.
+    let world = world_with(|settings| {
+        let places = settings
+            .biomes
+            .iter()
+            .filter_map(|biome| biome.place.as_ref());
+        let masks: Vec<String> = places.map(|place| place.mask.clone()).collect();
+        for mask in masks {
+            settings.fields.insert(mask, FieldNode::Const(0.0));
+        }
+    });
     let land = world.land();
     let all = land.iter().flatten().count();
     for (region, heart, relief) in [
