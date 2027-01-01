@@ -173,6 +173,8 @@ Used unmodified under another name (the side of a log: Faithful's `<wood>_log.pn
 - `oak_log_side.png` (Faithful `oak_log.png`)
 - `spruce_log_side.png` (Faithful `spruce_log.png`)
 
+Used unmodified under another name: `wool.png` (Faithful `white_wool.png`).
+
 Used unmodified (animation strips; their `.mossmeta` files are ours):
 
 - `kelp.png` (Faithful `kelp.png`)
