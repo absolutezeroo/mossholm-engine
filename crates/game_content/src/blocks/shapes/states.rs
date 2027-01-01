@@ -92,60 +92,7 @@ pub(super) fn state_shapes(
             {
                 requires = Some((*side, area.as_ref()));
             }
-            Component::RequiresSupport { .. }
-            | Component::Orientable { .. }
-            | Component::Half
-            | Component::Mount
-            | Component::HalfCell
-            | Component::Replaceable
-            | Component::Connects { .. }
-            | Component::Corners
-            | Component::Swing { .. }
-            | Component::Interact { .. }
-            | Component::Joins { .. }
-            | Component::Connected { .. }
-            | Component::Tapered { .. }
-            | Component::Branching { .. }
-            | Component::Light { .. }
-            | Component::Surface { .. }
-            | Component::Climbable { .. }
-            | Component::Drag { .. }
-            | Component::Carries { .. }
-            | Component::Lift { .. }
-            | Component::Field { .. }
-            | Component::SkyCap { .. }
-            | Component::Dampens { .. }
-            | Component::Collapse { .. }
-            | Component::Placed
-            | Component::Fluid { .. }
-            | Component::HoldsFluid
-            | Component::Falls { .. }
-            | Component::Floodable { .. }
-            | Component::Becomes { .. }
-            | Component::MultiCell { .. }
-            | Component::Pushes { .. }
-            | Component::Push { .. }
-            | Component::Responds { .. }
-            | Component::Timed { .. }
-            | Component::Spreads { .. }
-            | Component::Signal { .. }
-            | Component::Senses { .. }
-            | Component::Matches { .. }
-            | Component::Network { .. }
-            | Component::Hurts { .. }
-            | Component::Cushions { .. }
-            | Component::DestroysItems { .. }
-            | Component::Script { .. }
-            | Component::Container { .. }
-            | Component::Opens { .. }
-            | Component::KeepsData
-            | Component::Works { .. }
-            | Component::Gathers { .. }
-            | Component::Throws { .. }
-            | Component::Reservoir { .. }
-            | Component::Draws { .. }
-            | Component::Drains { .. }
-            | Component::Worked { .. } => {}
+            _ => {}
         }
     }
     let (collision, selection) = local_shapes(block, collision, selection, values)?;

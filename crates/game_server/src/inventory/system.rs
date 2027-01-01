@@ -203,6 +203,48 @@ pub(crate) struct ContainerSlots<'a> {
     pub(crate) takes: Takes,
 }
 
+/// Whose slots a change is asked of, by name or as they are lent.
+pub(crate) enum Whose<'a> {
+    Player(Entity),
+    Container(ContainerSlots<'a>),
+}
+
+impl From<Entity> for Whose<'_> {
+    fn from(player: Entity) -> Self {
+        Self::Player(player)
+    }
+}
+
+impl<'a> From<ContainerSlots<'a>> for Whose<'a> {
+    fn from(container: ContainerSlots<'a>) -> Self {
+        Self::Container(container)
+    }
+}
+
+/// The slots of a player or of a container, on the copy a change is worked out on: all in which the two differ.
+struct Slots<'a> {
+    owner: ItemOwner,
+    inventory: &'a mut Inventory,
+    /// Those that are there: a container's as its screen counts them, all of a player's.
+    there: u16,
+    /// What is given joins the stacks of these: a player's past its limit too, but never in a grid.
+    merge_below: u16,
+    /// It takes the free ones of these.
+    free_below: u16,
+    /// What each of them takes; a player's take anything.
+    takes: Option<Takes>,
+}
+
+impl Slots<'_> {
+    /// The slot `slot`, if it is there.
+    fn at(&self, slot: u16) -> Result<ItemSlot, &'static str> {
+        let owner = self.owner;
+        (slot < self.there)
+            .then_some(ItemSlot { owner, slot })
+            .ok_or("no such slot")
+    }
+}
+
 /// Changes worked out on copies of what is held, not yet made: [`ItemSystem::commit`] makes all of
 /// them in the tick's batch, and dropping them makes none. What one asks of them sees what was
 /// asked before it.
@@ -585,37 +627,18 @@ impl ItemSystem<'_, '_> {
         Ok((name, uses))
     }
 
-    /// Gives back `uses` uses to what is in `slot` of `player`, with what else `changes` does, all of it or nothing.
-    pub(crate) fn mend(
+    /// Gives back `uses` uses to what is in `slot` of `whose`, with what else `changes` does, all of it or nothing.
+    pub(crate) fn mend<'a>(
         &self,
-        changes: &mut Changes,
-        player: Entity,
+        changes: &'a mut Changes,
+        whose: impl Into<Whose<'a>>,
         slot: u16,
         uses: u32,
     ) -> Result<(), &'static str> {
-        let (owner, inventory) = self.copy(changes, player)?;
-        let at = ItemSlot {
-            owner: ItemOwner::Player(owner),
-            slot,
-        };
+        let of = self.slots(changes, whose.into())?;
+        let at = of.at(slot)?;
         let items = self.items.as_ref().ok_or("the server has no items")?;
-        let (op, better) = mend_by(inventory, at, items, uses)?;
-        changes.ops.push(op);
-        changes.better(better);
-        Ok(())
-    }
-
-    /// The same of the stack of a container in `slot`, as [`Self::set_data_in`].
-    pub(crate) fn mend_in(
-        &self,
-        changes: &mut Changes,
-        in_: ContainerSlots<'_>,
-        slot: u16,
-        uses: u32,
-    ) -> Result<(), &'static str> {
-        let at = container_slot(&in_, slot)?;
-        let items = self.items.as_ref().ok_or("the server has no items")?;
-        let (op, better) = mend_by(in_.inventory, at, items, uses)?;
+        let (op, better) = mend_by(of.inventory, at, items, uses)?;
         changes.ops.push(op);
         changes.better(better);
         Ok(())
@@ -660,43 +683,20 @@ impl ItemSystem<'_, '_> {
         Ok(level)
     }
 
-    /// The same with what else `changes` does, all of it or nothing.
-    pub(crate) fn improve(
+    /// The same of what is in `slot` of `whose`, with what else `changes` does, all of it or nothing.
+    pub(crate) fn improve<'a>(
         &self,
-        changes: &mut Changes,
-        player: Entity,
+        changes: &'a mut Changes,
+        whose: impl Into<Whose<'a>>,
         slot: u16,
         asked: (&str, Option<u8>),
     ) -> Result<(), &'static str> {
-        let most = self.limits.data_bytes;
-        let (owner, inventory) = self.copy(changes, player)?;
-        let at = ItemSlot {
-            owner: ItemOwner::Player(owner),
-            slot,
-        };
+        let of = self.slots(changes, whose.into())?;
+        let at = of.at(slot)?;
         let items = self.items.as_ref().ok_or("the server has no items")?;
-        let (op, _, better) =
-            betters_at(inventory, at, items, (asked, most)).map_err(NotBettered::why)?;
-        actions::apply(inventory, &op);
-        changes.ops.push(op);
-        changes.better(better);
-        Ok(())
-    }
-
-    /// The same of the stack of a container in `slot`, as [`Self::set_data_in`].
-    pub(crate) fn improve_in(
-        &self,
-        changes: &mut Changes,
-        in_: ContainerSlots<'_>,
-        slot: u16,
-        asked: (&str, Option<u8>),
-    ) -> Result<(), &'static str> {
-        let at = container_slot(&in_, slot)?;
-        let items = self.items.as_ref().ok_or("the server has no items")?;
-        let most = self.limits.data_bytes;
-        let (op, _, better) =
-            betters_at(in_.inventory, at, items, (asked, most)).map_err(NotBettered::why)?;
-        actions::apply(in_.inventory, &op);
+        let (op, _, better) = betters_at(of.inventory, at, items, (asked, self.limits.data_bytes))
+            .map_err(NotBettered::why)?;
+        actions::apply(of.inventory, &op);
         changes.ops.push(op);
         changes.better(better);
         Ok(())
@@ -883,6 +883,35 @@ impl ItemSystem<'_, '_> {
         Ok((session.player, copy))
     }
 
+    /// The slots of `whose`, a player's on its copy in `changes`.
+    fn slots<'c>(
+        &self,
+        changes: &'c mut Changes,
+        whose: Whose<'c>,
+    ) -> Result<Slots<'c>, &'static str> {
+        Ok(match whose {
+            Whose::Player(player) => {
+                let (owner, inventory) = self.copy(changes, player)?;
+                Slots {
+                    owner: ItemOwner::Player(owner),
+                    inventory,
+                    there: u16::MAX,
+                    merge_below: FIRST_GRID_SLOT,
+                    free_below: self.limits.slots,
+                    takes: None,
+                }
+            }
+            Whose::Container(of) => Slots {
+                owner: ItemOwner::Block(of.cell),
+                inventory: of.inventory,
+                there: of.slots,
+                merge_below: of.slots,
+                free_below: of.slots,
+                takes: Some(of.takes),
+            },
+        })
+    }
+
     /// The type `kind` as the content has it.
     fn kind(&self, kind: ItemTypeId) -> Result<&ItemType, &'static str> {
         let items = self.items.as_ref().ok_or("the server has no items")?;
@@ -899,80 +928,51 @@ impl ItemSystem<'_, '_> {
         StackData::of_new(pack, value, label, self.limits.data_bytes)
     }
 
-    /// The recipe `recipe` made `times` times of what `player` holds, all or nothing: asked by a
-    /// mod's script, which is the place it is made at.
-    pub(crate) fn craft_for(
+    /// The recipe `recipe` made `times` times of what `whose` slots hold, all or nothing: asked by a
+    /// mod's script, which is the place it is made at. What it gives goes there as a gift.
+    pub(crate) fn craft_for<'a>(
         &mut self,
-        changes: &mut Changes,
-        player: Entity,
+        changes: &'a mut Changes,
+        whose: impl Into<Whose<'a>>,
         (recipe, times): (&str, u32),
     ) -> Result<(), &'static str> {
         let drawn = self.chances.next();
-        let slots = self.limits.slots;
-        let (owner, inventory) = self.copy(changes, player)?;
+        let of = self.slots(changes, whose.into())?;
         let (Some(items), Some(recipes), Some(ids)) = (&self.items, &self.recipes, &mut self.ids)
         else {
             return Err("the server has no recipes");
         };
         let (recipe, times) = asked_recipe(&recipes.0, recipe, times)?;
+        let takes = of.takes.as_ref();
+        let takes = |slot, name: &str| takes.is_none_or(|takes| takes.takes(slot, name, items));
         let anywhere = Anywhere {
             items,
-            owner: ItemOwner::Player(owner),
-            from: u16::MAX,
-            // As a gift: onto its stacks past the limit too, but never in a grid.
-            merge_below: FIRST_GRID_SLOT,
-            free_below: slots,
-            takes: &|_, _| true,
-        };
-        let (ops, held) = craft(&anywhere, inventory, (recipe, times), drawn, ids)?;
-        *inventory = held;
-        changes.ops.extend(ops);
-        Ok(())
-    }
-
-    /// The same of what a container holds: its slots take what they take.
-    pub(crate) fn craft_in(
-        &mut self,
-        changes: &mut Changes,
-        in_: ContainerSlots<'_>,
-        (recipe, times): (&str, u32),
-    ) -> Result<(), &'static str> {
-        let drawn = self.chances.next();
-        let (Some(items), Some(recipes), Some(ids)) = (&self.items, &self.recipes, &mut self.ids)
-        else {
-            return Err("the server has no recipes");
-        };
-        let (recipe, times) = asked_recipe(&recipes.0, recipe, times)?;
-        let takes = |slot, name: &str| in_.takes.takes(slot, name, items);
-        let anywhere = Anywhere {
-            items,
-            owner: ItemOwner::Block(in_.cell),
-            from: in_.slots,
-            merge_below: in_.slots,
-            free_below: in_.slots,
+            owner: of.owner,
+            from: of.there,
+            merge_below: of.merge_below,
+            free_below: of.free_below,
             takes: &takes,
         };
-        let (ops, held) = craft(&anywhere, in_.inventory, (recipe, times), drawn, ids)?;
-        *in_.inventory = held;
+        let (ops, held) = craft(&anywhere, of.inventory, (recipe, times), drawn, ids)?;
+        *of.inventory = held;
         changes.ops.extend(ops);
         Ok(())
     }
 
-    /// Takes `count` items of type `kind` from the player `player`, all of them or none, from the
-    /// stacks without data: its most worn first, then from its last slots, which leaves the
-    /// hand's to last.
-    pub(crate) fn take(
+    /// Takes `count` items of type `kind` from `whose` slots, all of them or none, from the
+    /// stacks without data: the most worn first, then from the last slots, which leaves a player's
+    /// hand to last.
+    pub(crate) fn take<'a>(
         &self,
-        changes: &mut Changes,
-        player: Entity,
+        changes: &'a mut Changes,
+        whose: impl Into<Whose<'a>>,
         kind: ItemTypeId,
         count: u32,
     ) -> Result<(), &'static str> {
         let name = &self.kind(kind)?.name;
         let mut ops = Vec::new();
-        let (owner, inventory) = self.copy(changes, player)?;
-        let held = (ItemOwner::Player(owner), u16::MAX);
-        destroy(&mut ops, inventory, held, name, count)?;
+        let of = self.slots(changes, whose.into())?;
+        destroy(&mut ops, of.inventory, (of.owner, of.there), name, count)?;
         changes.ops.append(&mut ops);
         Ok(())
     }
@@ -1023,39 +1023,32 @@ impl ItemSystem<'_, '_> {
         Ok(given)
     }
 
-    /// Takes `count` items from the stack of `player` in `slot`, whatever it carries.
-    pub(crate) fn take_slot(
+    /// Takes `count` items from the stack in `slot` of `whose`, whatever it carries.
+    pub(crate) fn take_slot<'a>(
         &self,
-        changes: &mut Changes,
-        player: Entity,
+        changes: &'a mut Changes,
+        whose: impl Into<Whose<'a>>,
         slot: u16,
         count: u32,
     ) -> Result<(), &'static str> {
-        let (owner, inventory) = self.copy(changes, player)?;
-        let at = ItemSlot {
-            owner: ItemOwner::Player(owner),
-            slot,
-        };
-        let op = destroy_at(inventory, at, count)?;
+        let of = self.slots(changes, whose.into())?;
+        let at = of.at(slot)?;
+        let op = destroy_at(of.inventory, at, count)?;
         changes.ops.push(op);
         Ok(())
     }
 
-    /// Replaces what `pack` keeps on the stack of `player` in `slot`, `None` taking it away.
-    pub(crate) fn set_data(
+    /// Replaces what `pack` keeps on the stack in `slot` of `whose`, `None` taking it away.
+    pub(crate) fn set_data<'a>(
         &self,
-        changes: &mut Changes,
-        player: Entity,
+        changes: &'a mut Changes,
+        whose: impl Into<Whose<'a>>,
         slot: u16,
         (pack, value): (&str, Option<&[u8]>),
     ) -> Result<(), &'static str> {
-        let most = self.limits.data_bytes;
-        let (owner, inventory) = self.copy(changes, player)?;
-        let at = ItemSlot {
-            owner: ItemOwner::Player(owner),
-            slot,
-        };
-        let op = write_data(inventory, at, (pack, value), most)?;
+        let of = self.slots(changes, whose.into())?;
+        let at = of.at(slot)?;
+        let op = write_data(of.inventory, at, (pack, value), self.limits.data_bytes)?;
         changes.ops.extend(op);
         Ok(())
     }
@@ -1101,48 +1094,6 @@ impl ItemSystem<'_, '_> {
             return Err("no id is left for a new stack");
         }
         changes.ops.append(&mut ops);
-        Ok(())
-    }
-
-    /// Takes `count` items of type `kind` out of a container, all of them or none, as
-    /// [`Self::take`].
-    pub(crate) fn take_from(
-        &self,
-        changes: &mut Changes,
-        from: ContainerSlots<'_>,
-        kind: ItemTypeId,
-        count: u32,
-    ) -> Result<(), &'static str> {
-        let name = &self.kind(kind)?.name;
-        let held = (ItemOwner::Block(from.cell), from.slots);
-        destroy(&mut changes.ops, from.inventory, held, name, count)
-    }
-
-    /// Takes `count` items from the stack of a container in `slot`, as [`Self::take_slot`].
-    pub(crate) fn take_slot_from(
-        &self,
-        changes: &mut Changes,
-        from: ContainerSlots<'_>,
-        slot: u16,
-        count: u32,
-    ) -> Result<(), &'static str> {
-        let at = container_slot(&from, slot)?;
-        let op = destroy_at(from.inventory, at, count)?;
-        changes.ops.push(op);
-        Ok(())
-    }
-
-    /// Replaces what `pack` keeps on the stack of a container in `slot`, as [`Self::set_data`].
-    pub(crate) fn set_data_in(
-        &self,
-        changes: &mut Changes,
-        in_: ContainerSlots<'_>,
-        slot: u16,
-        (pack, value): (&str, Option<&[u8]>),
-    ) -> Result<(), &'static str> {
-        let at = container_slot(&in_, slot)?;
-        let op = write_data(in_.inventory, at, (pack, value), self.limits.data_bytes)?;
-        changes.ops.extend(op);
         Ok(())
     }
 
@@ -1202,101 +1153,54 @@ impl ItemSystem<'_, '_> {
         Ok(())
     }
 
-    /// Moves `count` items of the stack of `player` in `from` into its stack in `slot`, which
+    /// Moves `count` items of the stack in `from` of `whose` into its stack in `slot`, which
     /// holds stacks.
-    pub(crate) fn put_inside(
+    pub(crate) fn put_inside<'a>(
         &mut self,
-        changes: &mut Changes,
-        player: Entity,
+        changes: &'a mut Changes,
+        whose: impl Into<Whose<'a>>,
         (slot, from, count): (u16, u16, u32),
     ) -> Result<(), &'static str> {
-        let (slots, most) = (self.limits.slots, self.limits.inner_stacks);
-        let (owner, inventory) = self.copy(changes, player)?;
+        let slots = self.slots(changes, whose.into())?;
+        slots.at(slot)?;
+        slots.at(from)?;
         let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
             return Err("the server has no items");
         };
-        let owner = ItemOwner::Player(owner);
         let of = Of {
-            owner,
-            slots,
-            most,
+            owner: slots.owner,
+            slots: slots.free_below,
+            most: self.limits.inner_stacks,
             takes: &|_, _| true,
             holders: self.holders.as_deref().map(|holders| &*holders.0),
         };
-        let ops = inside::put(items, ids, inventory, &of, (slot, from, count))?;
+        let ops = inside::put(items, ids, slots.inventory, &of, (slot, from, count))?;
         changes.ops.extend(ops);
         Ok(())
     }
 
-    /// Moves `count` items of the stack in `inner`, inside the stack of `player` in `slot`, out
+    /// Moves `count` items of the stack in `inner`, inside the stack in `slot` of `whose`, out
     /// to its other slots.
-    pub(crate) fn take_inside(
+    pub(crate) fn take_inside<'a>(
         &mut self,
-        changes: &mut Changes,
-        player: Entity,
+        changes: &'a mut Changes,
+        whose: impl Into<Whose<'a>>,
         (slot, inner, count): (u16, u16, u32),
     ) -> Result<(), &'static str> {
-        let (slots, most) = (self.limits.slots, self.limits.inner_stacks);
-        let (owner, inventory) = self.copy(changes, player)?;
+        let slots = self.slots(changes, whose.into())?;
+        slots.at(slot)?;
         let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
             return Err("the server has no items");
         };
-        let owner = ItemOwner::Player(owner);
+        let takes = slots.takes.as_ref();
         let of = Of {
-            owner,
-            slots,
-            most,
-            takes: &|_, _| true,
+            owner: slots.owner,
+            slots: slots.free_below,
+            most: self.limits.inner_stacks,
+            takes: &|slot, name| takes.is_none_or(|takes| takes.takes(slot, name, &items.0)),
             holders: None,
         };
-        let ops = inside::take_out(items, ids, inventory, &of, (slot, inner, count))?;
-        changes.ops.extend(ops);
-        Ok(())
-    }
-
-    /// [`Self::put_inside`] between two slots of a container.
-    pub(crate) fn put_inside_in(
-        &mut self,
-        changes: &mut Changes,
-        in_: ContainerSlots<'_>,
-        (slot, from, count): (u16, u16, u32),
-    ) -> Result<(), &'static str> {
-        container_slot(&in_, slot)?;
-        container_slot(&in_, from)?;
-        let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
-            return Err("the server has no items");
-        };
-        let of = Of {
-            owner: ItemOwner::Block(in_.cell),
-            slots: in_.slots,
-            most: self.limits.inner_stacks,
-            takes: &|_, _| true,
-            holders: self.holders.as_deref().map(|holders| &*holders.0),
-        };
-        let ops = inside::put(items, ids, in_.inventory, &of, (slot, from, count))?;
-        changes.ops.extend(ops);
-        Ok(())
-    }
-
-    /// [`Self::take_inside`] within a container.
-    pub(crate) fn take_inside_in(
-        &mut self,
-        changes: &mut Changes,
-        in_: ContainerSlots<'_>,
-        (slot, inner, count): (u16, u16, u32),
-    ) -> Result<(), &'static str> {
-        container_slot(&in_, slot)?;
-        let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
-            return Err("the server has no items");
-        };
-        let of = Of {
-            owner: ItemOwner::Block(in_.cell),
-            slots: in_.slots,
-            most: self.limits.inner_stacks,
-            takes: &|slot, name| in_.takes.takes(slot, name, &items.0),
-            holders: None,
-        };
-        let ops = inside::take_out(items, ids, in_.inventory, &of, (slot, inner, count))?;
+        let ops = inside::take_out(items, ids, slots.inventory, &of, (slot, inner, count))?;
         changes.ops.extend(ops);
         Ok(())
     }
@@ -1501,17 +1405,6 @@ impl ItemSystem<'_, '_> {
             *inventory.bypass_change_detection() = lent;
         }
     }
-}
-
-/// The slot `slot` of a container, one its screen counts.
-fn container_slot(of: &ContainerSlots<'_>, slot: u16) -> Result<ItemSlot, &'static str> {
-    if slot >= of.slots {
-        return Err("no such slot");
-    }
-    Ok(ItemSlot {
-        owner: ItemOwner::Block(of.cell),
-        slot,
-    })
 }
 
 /// The most times a script asks a recipe made at once.

@@ -62,7 +62,7 @@ fn look(
             items.give_into(changes, into, kind, count, None)
         }),
         Ask::Take(count) => containers.with(chest(), &world, &mut changes, |from, changes| {
-            items.take_from(changes, from, kind, count)
+            items.take(changes, from, kind, count)
         }),
         Ask::Deposit(count) => containers.with(chest(), &world, &mut changes, |into, changes| {
             items.transfer(changes, player, into, kind, count, false)

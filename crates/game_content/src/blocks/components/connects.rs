@@ -23,68 +23,10 @@ pub(in crate::blocks) fn type_support_on(block: &BlockEntry) -> Vec<String> {
 /// The block's connection group, from its root components (what it needs to stand is each
 /// state's, compiled with its shapes: `shapes::compile`).
 pub(in crate::blocks) fn type_connects(block: &BlockEntry) -> Option<String> {
-    let mut connects = None;
-    for placed in &block.components {
-        match &placed.component {
-            Component::Connects { group } => connects = Some(group.clone()),
-            Component::Orientable { .. }
-            | Component::Half
-            | Component::Mount
-            | Component::HalfCell
-            | Component::Replaceable
-            | Component::RequiresSupport { .. }
-            | Component::Shape { .. }
-            | Component::Support { .. }
-            | Component::Corners
-            | Component::Swing { .. }
-            | Component::Interact { .. }
-            | Component::Joins { .. }
-            | Component::Connected { .. }
-            | Component::Tapered { .. }
-            | Component::Light { .. }
-            | Component::Surface { .. }
-            | Component::Climbable { .. }
-            | Component::Drag { .. }
-            | Component::Carries { .. }
-            | Component::Lift { .. }
-            | Component::Field { .. }
-            | Component::SkyCap { .. }
-            | Component::Dampens { .. }
-            | Component::Branching { .. }
-            | Component::Collapse { .. }
-            | Component::Placed
-            | Component::Fluid { .. }
-            | Component::HoldsFluid
-            | Component::Falls { .. }
-            | Component::Floodable { .. }
-            | Component::Becomes { .. }
-            | Component::MultiCell { .. }
-            | Component::Pushes { .. }
-            | Component::Push { .. }
-            | Component::Responds { .. }
-            | Component::Timed { .. }
-            | Component::Spreads { .. }
-            | Component::Signal { .. }
-            | Component::Senses { .. }
-            | Component::Matches { .. }
-            | Component::Network { .. }
-            | Component::Hurts { .. }
-            | Component::Cushions { .. }
-            | Component::DestroysItems { .. }
-            | Component::Script { .. }
-            | Component::Container { .. }
-            | Component::Opens { .. }
-            | Component::KeepsData
-            | Component::Works { .. }
-            | Component::Gathers { .. }
-            | Component::Throws { .. }
-            | Component::Reservoir { .. }
-            | Component::Draws { .. }
-            | Component::Drains { .. }
-            | Component::Worked { .. } => {}
-        }
-    }
-    connects
+    (block.components.iter().rev()).find_map(|placed| match &placed.component {
+        Component::Connects { group } => Some(group.clone()),
+        _ => None,
+    })
 }
 
 /// Its `branching` (ADR 0034 amendment of 2026-12-21): each state's

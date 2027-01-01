@@ -295,10 +295,9 @@ impl FrameEdits {
         if reservoirs.rules.is_empty() {
             return;
         }
-        for record in self.records.iter().skip(self.kept) {
+        for record in self.kept.rest_of(&self.records) {
             reservoirs.settled(record.pos, alone(world, record.pos));
         }
-        self.kept = self.records.len();
     }
 }
 

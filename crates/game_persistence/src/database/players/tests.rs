@@ -671,6 +671,70 @@ fn gauges_that_cannot_be_are_refused_before_anything_is_written() {
     });
 }
 
+/// Each thing kept of players is held to the same, and says which it is: a bug of the server is found by these words.
+#[test]
+fn what_is_saved_twice_or_in_another_session_is_named() {
+    let batch = || TickBatch {
+        new_players: vec![new_player(7, 1)],
+        ..TickBatch::default()
+    };
+    let refused = |batch: TickBatch| match super::check(&batch) {
+        Err(DbError::InvalidBatch(why)) => why,
+        other => panic!("{other:?}"),
+    };
+    // In its session and twice, then in another: the first is enough.
+    for at in [[1, 1], [2, 2]] {
+        let many = [
+            (
+                "gauges",
+                TickBatch {
+                    gauge_saves: at.map(|at| gauges(7, at, &[])).into(),
+                    ..batch()
+                },
+            ),
+            (
+                "statuses",
+                TickBatch {
+                    status_saves: at.map(|at| statuses(7, at, &[])).into(),
+                    ..batch()
+                },
+            ),
+            (
+                "cooldowns",
+                TickBatch {
+                    cooldown_saves: at.map(|at| cooldowns(7, at, &[])).into(),
+                    ..batch()
+                },
+            ),
+        ];
+        for (what, batch) in many {
+            assert_eq!(
+                refused(batch),
+                format!(
+                    "the {what} of player 7 are saved twice, in another session or as they cannot be"
+                )
+            );
+        }
+        let modes = TickBatch {
+            mode_saves: at.map(|at| mode(7, at, None, "", &[])).into(),
+            ..batch()
+        };
+        assert_eq!(
+            refused(modes),
+            "the mode of player 7 is saved twice, in another session or as it cannot be"
+        );
+    }
+    // Once, and in the session that starts, all of it goes.
+    let sound = TickBatch {
+        gauge_saves: vec![gauges(7, 1, &[])],
+        status_saves: vec![statuses(7, 1, &[])],
+        cooldown_saves: vec![cooldowns(7, 1, &[])],
+        mode_saves: vec![mode(7, 1, None, "", &[])],
+        ..batch()
+    };
+    assert!(super::check(&sound).is_ok());
+}
+
 fn statuses(raw: u32, at_session: u32, held: &[(&str, u8, Option<u32>)]) -> StatusSave {
     StatusSave {
         player: id(raw),
