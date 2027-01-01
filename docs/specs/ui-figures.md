@@ -27,8 +27,11 @@ end, for the owner to change. Amends ADR 0071.
 - **On the CPU, no second camera.** Some twenty systems look for the one `Camera3d` (sounds, particles, culling, clouds), several of them for exactly
   one, and the light of the frame is shared by all that is lit. A camera for a picture would cost the card a pass at each frame, too.
 - **Only when it changes**: another look, turn, size, or shading. Nothing is drawn at a frame where nothing changed.
+- **By tasks, behind the frame**: bands of 64 rows each, and the picture before stays until the new one is whole. During a drag one is drawn at a time, then the
+  next as the character is turned by then.
 - **Nothing is kept of what is not seen**: the picture goes with the screen, and as soon as its panel is hidden.
-- 320 pixels at most on its longest side; a larger place shows it larger.
+- **One pixel of it is one of the window.** It had 320 on its longest side until 2027-01-01, and was made two or three times larger on an ordinary screen: it was
+  blurred. 2160 at most now, the height of a 4K screen.
 - Its pose is that of a body that stands, worked out apart: in first person, the model in the world is bent for its own player's eyes and has no head.
 
 ## The choices made

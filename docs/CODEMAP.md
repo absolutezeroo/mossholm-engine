@@ -1980,7 +1980,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `character::raster`, `character::skin`, `shading::lighting`
   - used by: `character::held::modelled`, `character::portrait`
 - **`character::portrait`** `crates/game_client/src/character/portrait.rs`: This client's player drawn in a screen, where its look says (`Figure`): its body, its colours and the parts it wears, standing.
-  - uses: `character::animation`, `character::animation::slots`, `character::animation::standing`, `character::assets`, `character::held::shape`, `character::looks`, `character::material`, `character::parts`, `character::pieces`, `character::raster`, `character::skin_material`, `character::spawn`, `local_player`, `schedule`, `screens::figure`, `shading`, `shading::lighting`
+  - uses: `character::animation`, `character::animation::slots`, `character::animation::standing`, `character::assets`, `character::held::shape`, `character::looks`, `character::material`, `character::parts`, `character::pieces`, `character::raster`, `character::skin_material`, `character::spawn`, `local_player`, `schedule`, `screens::figure`, `shading`, `shading::lighting`, `terrain::places`
   - used by: `character`
 - **`character::raster`** `crates/game_client/src/character/raster.rs`: Triangles drawn on the CPU into a small picture for the interface: a block in its slot (`held::shape::icon`), a character in a screen (`portrait`).
   - uses: `shading::lighting`
@@ -2877,7 +2877,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `terrain::moving`, `terrain::moving::passages`
 - **`terrain::places`** `crates/game_client/src/terrain/places.rs`: The places the work behind the frame shares (ADR 0089): the chunk meshes, the light and the far view here, and in single player the server's chunks and far tiles, which are given the same ones.
   - uses: `game_work`, `terrain::meshing`
-  - used by: `character::held::modelled`, `debug::capture`, `terrain::far::meshing`, `terrain::light`, `terrain::light::worker`, `terrain::meshing`, `terrain::meshing::threads`, `world_picture`, `game::integrated`
+  - used by: `character::held::modelled`, `character::portrait`, `debug::capture`, `terrain::far::meshing`, `terrain::light`, `terrain::light::worker`, `terrain::meshing`, `terrain::meshing::threads`, `world_picture`, `game::integrated`
 - **`terrain::ready`** `crates/game_client/src/terrain/ready.rs`: Keeps the pipelines of both vertex layouts ready (ADR 0090).
   - uses: `terrain::chunks`, `terrain::material`, `terrain::vertex`, `terrain::vertex::looks`
   - used by: `terrain::material`

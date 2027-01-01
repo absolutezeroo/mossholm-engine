@@ -5,17 +5,23 @@
 //! It is drawn when what it shows changes, never at each frame: another look, another way it is turned,
 //! another size. The picture goes with its node, and as soon as its node is not shown.
 //!
+//! It has the pixels of its place in the window, each shown as it is: a smaller one made larger is blurred. That may be
+//! a million of them, so tasks draw it, some rows each, and the picture before stays until it is whole. One that changes
+//! meanwhile (a drag) is drawn again after, as it is then.
+//!
 //! What it is drawn from is the player's model in the world, whose meshes and colours are held here too;
 //! never the pose of that model ([`Standing`]), nor what is hidden of it for its own player's eyes.
 
 use std::f32::consts::PI;
+use std::ops::Range;
+use std::sync::Arc;
 
 use bevy::ecs::system::SystemParam;
-use bevy::image::ImageSampler;
 use bevy::math::Affine3A;
 use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
+use bevy::tasks::{AsyncComputeTaskPool, Task, futures::check_ready};
 
 use super::animation::{Clips, PlaysOn, Standing};
 use super::assets::CharacterKit;
@@ -30,20 +36,91 @@ use super::spawn::{CharacterBones, CharacterModel};
 use crate::local_player::LocalPlayer;
 use crate::screens::Figure;
 use crate::shading::{ShadingLook, ShadingSettings};
+use crate::terrain::places::WorkPlaces;
 
-/// The longest side of a picture, in pixels: a larger place shows it larger.
-const LONGEST: f32 = 320.0;
+/// The longest side of a picture, in pixels, the height of a 4K screen: a larger place shows it larger.
+const LONGEST: f32 = 2160.0;
+/// The rows of a picture that a task draws.
+const BAND: usize = 64;
 /// How far from above it is seen, in radians.
 const FROM_ABOVE: f32 = 8.0 * PI / 180.0;
 
-/// On a [`Figure`] that is drawn: what its picture shows.
-#[derive(Component, Clone, PartialEq, Debug)]
-struct Painted {
+/// Who is drawn: the meshes of a model, in the colours of a look.
+#[derive(Clone, PartialEq, Debug)]
+struct Subject {
     meshes: Vec<Entity>,
     look: LookSlot,
+}
+
+/// How they are seen.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Sight {
     turn: f32,
     size: UVec2,
     shading: ShadingLook,
+}
+
+/// On a [`Figure`] that is drawn. Dropped, it stops what is being drawn.
+#[derive(Component)]
+struct Portrait {
+    subject: Subject,
+    /// Copied out of the model once: turned, it is drawn from the same.
+    pieces: Arc<[Piece]>,
+    /// What its picture shows, or will once it is drawn.
+    sight: Option<Sight>,
+    /// The pixels of `sight`, until they are in its picture.
+    drawing: Option<Task<Vec<u8>>>,
+}
+
+impl Portrait {
+    fn of(subject: Subject, pieces: Arc<[Piece]>) -> Self {
+        Self {
+            subject,
+            pieces,
+            sight: None,
+            drawing: None,
+        }
+    }
+
+    /// Gives a picture that is now whole, then has one drawn as `wanted` if the last was not. One at a time, and each
+    /// to its end: a drag that goes on would leave none the time.
+    fn step(&mut self, wanted: Sight, places: &WorkPlaces) -> Option<Image> {
+        let mut whole = None;
+        if let Some(task) = &mut self.drawing {
+            let pixels = check_ready(task)?;
+            self.drawing = None;
+            whole = (self.sight).map(|Sight { size, .. }| image(size.x, size.y, pixels));
+        }
+        if self.sight != Some(wanted) {
+            self.sight = Some(wanted);
+            self.drawing = Some(start(&self.pieces, wanted, places));
+        }
+        whole
+    }
+}
+
+/// Has `pieces` drawn by tasks, a band of rows each.
+fn start(pieces: &Arc<[Piece]>, sight: Sight, places: &WorkPlaces) -> Task<Vec<u8>> {
+    let pool = AsyncComputeTaskPool::get();
+    let height = sight.size.y as usize;
+    let bands: Vec<Task<Vec<u8>>> = (0..height)
+        .step_by(BAND)
+        .map(|top| {
+            let (pieces, places) = (Arc::clone(pieces), places.clone());
+            pool.spawn(async move {
+                // The player waits for it: counted, never waiting for a turn.
+                let _place = places.0.take();
+                draw(&pieces, &sight, top..(top + BAND).min(height))
+            })
+        })
+        .collect();
+    pool.spawn(async move {
+        let mut pixels = Vec::new();
+        for band in bands {
+            pixels.extend(band.await);
+        }
+        pixels
+    })
 }
 
 pub(super) fn plugin(app: &mut App) {
@@ -89,59 +166,68 @@ type Own<'a> = (
 
 fn paint(
     mut commands: Commands<'_, '_>,
-    figures: Query<'_, '_, (Entity, &Figure, &ComputedNode, Option<&Painted>)>,
+    mut figures: Query<'_, '_, (Entity, &Figure, &ComputedNode, Option<&mut Portrait>)>,
     players: Query<'_, '_, (&LookSlot, &Worn), With<LocalPlayer>>,
     owned: Query<'_, '_, Own<'_>, With<CharacterModel>>,
     models: Models<'_, '_>,
-    (kit, looks, shading): (
+    (kit, looks, shading, places): (
         Res<'_, CharacterKit>,
         Res<'_, SkinLooks>,
         Res<'_, ShadingSettings>,
+        Option<Res<'_, WorkPlaces>>,
     ),
     mut images: ResMut<'_, Assets<Image>>,
 ) {
-    for (node, figure, computed, painted) in &figures {
+    for (node, figure, computed, portrait) in &mut figures {
         let own = owned.iter().find_map(|own| {
             let (look, worn) = players.get(own.1.parent()).ok()?;
             Some((own, look, worn))
         });
-        let (Some((own, look, worn)), Some(size)) = (own, size_of(computed.size())) else {
-            if painted.is_some() {
-                commands.entity(node).try_remove::<(ImageNode, Painted)>();
+        let (Some((own, look, worn)), Some(size)) = (own, size_of(computed.content_box().size()))
+        else {
+            if portrait.is_some() {
+                commands.entity(node).try_remove::<(ImageNode, Portrait)>();
             }
             continue;
         };
         let (model, _, bones, overlays, parts, plays) = own;
-        let now = Painted {
+        let subject = Subject {
             meshes: models.shown(model, overlays, parts, worn),
             look: *look,
+        };
+        let sight = Sight {
             turn: figure.turn,
             size,
             shading: ShadingLook::new(&shading),
         };
-        if painted == Some(&now) {
-            continue;
-        }
-        let skin = (looks.bodies.get(&worn.shape))
-            .zip(looks.table.rows().get(usize::from(look.0)))
-            .map(|(data, row)| Skin { data, row });
-        let clips = plays.map(|own| own.0.as_ref()).or(kit.clips.as_ref());
-        let held = Held::new(model, bones, clips);
-        let pixels = {
-            let pieces: Vec<Piece<'_>> = (now.meshes.iter())
-                .filter_map(|&mesh| models.piece(mesh, &held, skin, &images))
-                .collect();
-            draw(&pieces, now.turn, size, &now.shading)
+        let places = places.as_deref().cloned().unwrap_or_default();
+        let drawn = match portrait {
+            Some(mut portrait) if portrait.subject == subject => portrait.step(sight, &places),
+            _ => {
+                let skin = (looks.bodies.get(&worn.shape))
+                    .zip(looks.table.rows().get(usize::from(look.0)))
+                    .map(|(data, row)| Arc::new(Skin::of(data, row)));
+                let clips = plays.map(|own| own.0.as_ref()).or(kit.clips.as_ref());
+                let held = Held::new(model, bones, clips);
+                let pieces = (subject.meshes.iter())
+                    .filter_map(|&mesh| models.piece(mesh, &held, skin.as_ref(), &images))
+                    .collect();
+                let mut portrait = Portrait::of(subject, pieces);
+                let drawn = portrait.step(sight, &places);
+                // The node may go in this frame. Its picture stays until the new one is whole.
+                commands.entity(node).try_insert(portrait);
+                drawn
+            }
         };
-        let mut picture = image(size.x, size.y, pixels);
-        picture.sampler = ImageSampler::linear();
-        // The picture before goes with the last that names it. The node may go in this frame.
-        let picture = ImageNode::new(images.add(picture));
-        commands.entity(node).try_insert((picture, now));
+        if let Some(picture) = drawn {
+            // The picture before goes with the last that names it.
+            let picture = ImageNode::new(images.add(picture));
+            commands.entity(node).try_insert(picture);
+        }
     }
 }
 
-/// The pixels of the picture of a node of `size`, those of the window; `None` for one not shown.
+/// The pixels of the picture of a place of `size`, those of the window; `None` for one not shown.
 fn size_of(size: Vec2) -> Option<UVec2> {
     if size.min_element() < 1.0 {
         return None;
@@ -219,20 +305,23 @@ impl Models<'_, '_> {
     }
 
     /// The mesh of `entity` in its place, with its colours. `None` for one this side does not hold.
-    fn piece<'a>(
-        &'a self,
+    fn piece(
+        &self,
         entity: Entity,
         held: &Held<'_>,
-        skin: Option<Skin<'a>>,
-        images: &'a Assets<Image>,
-    ) -> Option<Piece<'a>> {
+        skin: Option<&Arc<Skin>>,
+        images: &Assets<Image>,
+    ) -> Option<Piece> {
         let (mesh, skinned, body, part) = self.drawn.get(entity).ok()?;
         let (base, paint) = match (body, part) {
-            (Some(body), _) => (&self.skins.get(&body.0)?.base, Paint::Skin(skin?)),
+            (Some(body), _) => (
+                &self.skins.get(&body.0)?.base,
+                Paint::Skin(Arc::clone(skin?)),
+            ),
             (None, Some(part)) => {
                 let base = &self.lit.get(&part.0)?.base;
                 let texture = match &base.base_color_texture {
-                    Some(texture) => Some(images.get(texture)?),
+                    Some(texture) => Some(Arc::new(images.get(texture)?.clone())),
                     None => None,
                 };
                 let paint = Paint::Texture {
@@ -267,11 +356,15 @@ impl Models<'_, '_> {
     }
 }
 
-/// `pieces` in a picture of `size`, as large as it holds them whichever way they are turned, `turn` away from
+/// The `rows` of the picture of `pieces`, as large as it holds them whichever way they are turned, `turn` away from
 /// facing the one who looks. Models face -Z.
-fn draw(pieces: &[Piece<'_>], turn: f32, size: UVec2, look: &ShadingLook) -> Vec<u8> {
-    let (width, height) = (size.x as usize, size.y as usize);
-    let mut canvas = Canvas::new(width, height);
+fn draw(pieces: &[Piece], sight: &Sight, rows: Range<usize>) -> Vec<u8> {
+    let &Sight {
+        turn,
+        size,
+        ref shading,
+    } = sight;
+    let mut canvas = Canvas::band(size.x as usize, rows);
     let corners = || {
         let triangles = pieces.iter().flat_map(|piece| &piece.triangles);
         triangles.flatten().map(|(at, _)| *at)
@@ -300,7 +393,7 @@ fn draw(pieces: &[Piece<'_>], turn: f32, size: UVec2, look: &ShadingLook) -> Vec
         seen: above * round,
         lit: round,
     };
-    paint_all(&mut canvas, pieces, view, on_canvas, look);
+    paint_all(&mut canvas, pieces, view, on_canvas, shading);
     canvas.pixels()
 }
 

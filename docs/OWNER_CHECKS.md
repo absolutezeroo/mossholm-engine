@@ -734,7 +734,8 @@ lie down and get up: no leg jumps to the other side half way. A crow, a gull, a 
     leaves nothing.
     **Your character in the inventory** (`docs/specs/ui-figures.md`): on the left, with its face, its hair, its clothes and its parts, the same
     as in third person, even while you play in first person. A drag turns it with the pointer, without a jerk. The recipes take its place and give it back.
-    Is it too small, too smooth beside the pixels of the slots, turned the right way when it opens?
+    Is it too small, turned the right way when it opens? Since 2027-01-01 it has the pixels of the screen: its edges and those of its
+    skin's pixels are sharp, in a small window and in the largest. Turned fast, does it follow the pointer, and does the game stay smooth?
     **What just happened**: a world deleted is told at the bottom right for four seconds, with the pack's own textures, and a click goes
     through it. In game, look whether that corner suits it, beside the subtitles.
     **The landscape behind the menus** (`fit: Cover`): it fills the window at 4:3, 16:9 and 32:9, never

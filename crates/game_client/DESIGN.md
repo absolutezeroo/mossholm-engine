@@ -705,7 +705,8 @@ this client's player in it, on the CPU (`character/raster.rs`, which draws the b
 
 - The meshes, the joints and the colours are those of the model in the world (`SkinData::texel` is the shader's mirror); the overlays its look hides are left out, what it holds too.
 - The pose is not that model's: in first person it is bent for its player's eyes. `animation::Standing` holds the bones as the first moment of the standing clip does.
-- `Painted` says what the picture shows; it is drawn again only when that differs. A node of no size (its panel is hidden) loses its picture.
+- `Portrait` says what the picture shows (`Subject`, `Sight`); it is drawn again only when that differs. A node of no size (its panel is hidden) loses its picture.
+- The picture has the pixels of its place in the window and is read without smoothing. Tasks draw it, a band of rows each (`Canvas::band`), from the triangles and the colours copied once for a look (`Piece`, `Skin`); the one before stays meanwhile, and a drag has one drawn at a time.
 
 Tests: `src/character/portrait/tests.rs`, `src/screens/figure/tests.rs`.
 
