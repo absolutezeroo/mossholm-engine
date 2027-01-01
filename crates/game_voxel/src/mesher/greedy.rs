@@ -385,6 +385,10 @@ impl Slices {
 
     /// Finds the visible faces of direction `axes`, keys them and merges them into quads
     /// appended to `mesh`, slice by slice in order.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "what one direction is meshed from, called from one place"
+    )]
     fn mesh_direction(
         &mut self,
         axes: &FaceAxes,
@@ -439,6 +443,10 @@ impl Slices {
     }
 
     /// Keys the visible faces of the slice of padded cells `bit` along the normal.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "what one slice is keyed from, called from one place"
+    )]
     fn fill(
         &mut self,
         axes: &FaceAxes,

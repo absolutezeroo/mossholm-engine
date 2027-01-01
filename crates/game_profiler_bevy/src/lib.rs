@@ -12,6 +12,8 @@
 //! wrapper, generic over what runs before and after. All else a schedule asks of a system (its
 //! name, what it reads, its sets) goes through to the one inside, so the order does not change.
 
+#![warn(clippy::too_many_arguments)]
+
 use std::any::TypeId;
 
 use bevy::ecs::schedule::{ApplyDeferred, Schedules, SystemWithAccess};

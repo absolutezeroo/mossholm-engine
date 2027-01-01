@@ -84,6 +84,10 @@ impl fmt::Display for ContentHash {
 /// `Vec<(String, u8, [u8; 3])>` (a varint length, then per block a varint length and the
 /// name's bytes, the flags byte and the three colour bytes; arrays have no length), written
 /// here directly so hashing cannot fail; a test checks them against postcard.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each part of the content, in the order of the hash"
+)]
 pub fn content_hash(
     registry: &BlockRegistry,
     items: &ItemRegistry,
@@ -101,6 +105,10 @@ pub fn content_hash(
 
 /// The bytes [`content_hash`] hashes: the version byte, then the definitions (the registry
 /// snapshot's payload, and the content cache's files).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each part of the content, in the order of the hash"
+)]
 pub fn encode_preimage(
     registry: &BlockRegistry,
     items: &ItemRegistry,

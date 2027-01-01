@@ -202,7 +202,8 @@ semicolon_if_nothing_returned = "warn"
 undocumented_unsafe_blocks = "warn"
 # Module layout: `foo.rs` + `foo/bar.rs` (Rust 2018 style), never `foo/mod.rs`.
 mod_module_files = "warn"
-# Usual noise from Bevy systems.
+# Usual noise from Bevy systems. The crates that have few or none turn `too_many_arguments` on again at
+# the top of their `lib.rs`. `type_complexity` would mostly name tables of tests and rows of SQL there.
 type_complexity = "allow"
 too_many_arguments = "allow"
 

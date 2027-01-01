@@ -4,6 +4,8 @@
 //! unseeded RNG, `HashMap` iteration, transcendental float functions
 //! (see `crates/game_sim/clippy.toml`). Long test modules live in `foo/tests.rs`.
 
+#![warn(clippy::too_many_arguments)]
+
 mod ambiguity;
 mod appearance;
 mod day;

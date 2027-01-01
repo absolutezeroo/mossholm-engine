@@ -7,6 +7,8 @@
 //! runs what a tick's budget holds. It holds what each pack keeps, and hands the server what
 //! changed of it.
 
+#![warn(clippy::too_many_arguments)]
+
 mod account;
 mod bindings;
 mod block_box;

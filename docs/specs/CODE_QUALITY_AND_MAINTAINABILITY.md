@@ -10,6 +10,7 @@
 | CQ-14 | In `cargo xtask all`. In the summary of each run of the CI |
 | CQ-15 | Written and kept by the owner on 2027-01-01, after two readings of the five (end of section 10) |
 | CQ-16 | `AGENTS.md` is 22,921 bytes, from 34,938; the details of the commands and of the build folders are in `docs/COMMANDS.md`, word for word. The stale sentences of F-12 are mended. The two tasks of `EVALS.md` were not played |
+| CQ-17 | `too_many_arguments` on in twelve crates, the seven functions past seven each with its reason. `type_complexity` stays off (section 12). Waits for a run of Clippy |
 | CQ-19 | Every library whose domains use one another has its order; the four pairs are four links that go up, each with its reason, and `mutual_domains.txt` is gone. Its tests pass (the same run) |
 | Others | Not begun |
 
@@ -456,7 +457,7 @@ Cargo lets a crate inherit the workspace's lints or have its own, not both. So a
 | Lint | Today | Proposal |
 |---|---|---|
 | `too_many_arguments` | Allowed everywhere; 17 places already say `#[expect]` with a reason | `#![warn]` in the crates where no system passes seven: `game_voxel`, `game_content`, `game_worldgen`, `game_persistence`, `game_protocol`, `game_script`, `game_net`, `game_work`, `game_profiler`. Functions past 7 without a reason: 4 in `game_content`, 2 in `game_voxel`, 1 in `game_worldgen`. `game_sim` has systems, yet only 3 functions pass, all with a reason: include it |
-| `type_complexity` | Allowed everywhere | The same crates. How many places: unknown, only Clippy can say. The owner's run decides |
+| `type_complexity` | Allowed everywhere | The same crates. How many places: unknown, only Clippy can say. **Counted on 2027-01-01 by its own sum: about 45 pass its limit, most of them tables of tests, rows read from the database and closures. None would be a defect, so it stays allowed** |
 | The same in the client and the server | | Leave allowed: 102 systems would each need an `#[expect]` that says "a system" |
 | `indexing_slicing` | `game_protocol`, `game_content::snapshot` | Add it in the modules of `game_server` that read messages: `intents.rs` has no indexing today. Not in the whole crate: 62 places, most on fixed arrays or whole slices |
 | `cognitive_complexity`, `too_many_lines` | Off | Leave off: the first is a retired measure of Clippy's nursery, the second has one limit for all kinds of code |

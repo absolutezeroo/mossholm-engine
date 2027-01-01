@@ -88,7 +88,7 @@ Rules:
 - **Warning**: a `clippy.toml` in a crate (for example `crates/game_sim/clippy.toml`) **replaces** the root one instead of extending it. Copy the root keys.
 - `unsafe_code = "forbid"` cannot be overridden with `#[allow]`. For the exception, see INV-07 in `docs/INVARIANTS.md` (dedicated crate, ADR).
 - To disable a lint locally: `#[expect(clippy::xxx, reason = "why")]`, as close as possible to the code concerned, never at crate level without an ADR.
-- Common Bevy warnings already allowed: `type_complexity`, `too_many_arguments`.
+- Common Bevy warnings already allowed: `type_complexity`, `too_many_arguments`. The crates with few or no systems (all but the client, the server, the bots and `game`) turn `too_many_arguments` on again at the top of their `lib.rs`: past seven, give the reason in an `#[expect]`, and group parameters in a struct only when they are one thing.
 
 ## 5. Types: fail at compile time rather than at run time
 
