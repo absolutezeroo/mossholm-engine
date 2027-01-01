@@ -50,7 +50,8 @@ the lists the server draws from, by the same `When::unmet`.
   `game_server` (`gauges/tests/lasting/swings.rs`) plays the same files by both.
 - [x] **V2, what one died of** (`game_server/src/gauges/past.rs`). The server keeps the last harms of each player, and the screen `death` lists them: at most
   5 lines, the last first, harms of one kind added up, how long ago, and the protections that had just ended. A gauge the
-  player may not see is not sent. Buttons: **Respawn** and **Main menu**. In the look the pack has today; a new protocol
+  player may not see is not sent. Buttons: **Respawn** and the way out (**Main menu** in the engine's look, **Save and quit to
+  title** or **Disconnect** in the game pack's). In the look the pack has today; a new protocol
   version, since `Died` carries them.
 - [x] **P2, a first sign for each danger** (`game_client/src/particles/pool.rs`). 20 warnings of 100 particles in a pool that
   is nearly full: the first four took the 410 places kept for warnings, the sixteen others showed nothing. So a third of

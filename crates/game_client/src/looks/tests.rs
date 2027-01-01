@@ -6,6 +6,7 @@ use bevy::ecs::system::RunSystemOnce;
 use bevy::ecs::world::CommandQueue;
 use game_content::gauges::{GaugeBounds, GaugeTable};
 use game_content::screens::{Direction, SCREEN_TEXT_SIZE, ScreenDefs};
+use game_protocol::MAX_DEATH_LINES;
 use game_sim::GaugeNames;
 
 use super::*;
@@ -20,6 +21,19 @@ struct Shown;
 
 /// A sentence as long as what these menus are told.
 const WORDS: &str = "The server closed the connection: this world was made with other packs";
+
+/// What led to a death, in as many lines as the server sends.
+fn harms() -> Vec<Item> {
+    let line = |at: usize| Item {
+        values: vec![
+            ("name", format!("Poison of the marsh {at}")),
+            ("took", "-12.5".to_owned()),
+            ("ago", "27 s ago".to_owned()),
+        ],
+        ..Item::default()
+    };
+    (0..MAX_DEATH_LINES).map(line).collect()
+}
 
 fn show(app: &mut App, name: &'static str) {
     app.world_mut()
@@ -38,6 +52,9 @@ fn show(app: &mut App, name: &'static str) {
                     holds: &|condition| condition == "local",
                     act: &|_, _, _| true,
                     value: &|_| Some(WORDS.to_owned()),
+                    items: &|list| {
+                        if list == "harms" { harms() } else { Vec::new() }
+                    },
                     status: Some(Status {
                         words: WORDS.to_owned(),
                         mark: &|_| {},
@@ -80,6 +97,10 @@ fn the_menus_that_ask_one_thing_stand_in_every_window() {
                     .map(|(entity, text)| (entity, text.0.clone()))
                     .collect();
                 assert!(!words.is_empty(), "{case}");
+                if name == "death" {
+                    let lines = words.iter().filter(|(_, text)| text == "-12.5").count();
+                    assert_eq!(lines, MAX_DEATH_LINES, "{case}: what led to the death");
+                }
                 for (entity, text) in words {
                     let place = bounds(&app, entity);
                     assert!(
