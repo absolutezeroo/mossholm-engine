@@ -5,6 +5,8 @@ All is measured on the surface (`anatomy.py`), where two texels are neighbours w
 faces they are on, never on the picture, where the faces lie far from one another."""
 import numpy as np
 
+from rules import Fault
+
 MOST_COLOURS = 76     # in one coat; the animals drawn before this library had 75 to 140
 MOST_LONE = 0.10
 MOST_CUT = 3.0        # how many times as often the coat changes over the edge of a box as inside a face
@@ -66,15 +68,15 @@ def faults(surface):
     """What is wrong with the coat of an animal, in words; empty when nothing is."""
     m, found = measures(surface), []
     if m["colours"] > MOST_COLOURS:
-        found.append(f"{m['colours']} colours, {MOST_COLOURS} at most")
+        found.append(Fault("excessive_palette", f"{m['colours']} colours, {MOST_COLOURS} at most", m["colours"]))
     if m["lone"] > MOST_LONE:
-        found.append(f"{100 * m['lone']:.0f} % of the coat is lone texels: noise, not locks")
+        found.append(Fault("isolated_pixels", f"{100 * m['lone']:.0f} % of the coat is lone texels: noise, not locks", m["lone"]))
     if m["cut"] > MOST_CUT:
-        found.append(f"its markings stop at the edges of its boxes, {m['cut']:.1f} times as often as elsewhere: a marking goes over an edge")
+        found.append(Fault("marking_cut", f"its markings stop at the edges of its boxes, {m['cut']:.1f} times as often as elsewhere: a marking goes over an edge", m["cut"]))
     if m["combed"] > MOST_COMBED:
-        found.append(f"its marks run {m['combed']:.1f} times longer down than across: bark, not hair")
+        found.append(Fault("combed", f"its marks run {m['combed']:.1f} times longer down than across: bark, not hair", m["combed"]))
     if m["lit"] < LEAST_LIT:
-        found.append(f"its back is {m['lit']:.1f} tones lighter than its belly: flat")
+        found.append(Fault("flat_light", f"its back is {m['lit']:.1f} tones lighter than its belly: flat", LEAST_LIT - m["lit"]))
     if m["askew"] > MOST_ASKEW:
-        found.append(f"its two sides are {m['askew']:.1f} tones apart: the light comes from above, never from one side")
+        found.append(Fault("lopsided_light", f"its two sides are {m['askew']:.1f} tones apart: the light comes from above, never from one side", m["askew"]))
     return found

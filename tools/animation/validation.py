@@ -1,7 +1,13 @@
 """What is measured of a clip, on the model as the game draws it: read back from the `.glb`, so that a fault of the solver shows too.
 
 The feet are looked at where they are in the world: in the model, and as far on as the body went."""
+import os
+import sys
+
 import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pixel_art"))
+from rules import Fault  # noqa: E402
 
 SAMPLES = 96
 DEEPEST = 0.01       # blocks into the ground: a sixth of a unit, which no eye sees
@@ -63,12 +69,14 @@ def measures(model, clip, stride=None, every=None, free=()):
                     # The first moment and the last are those of a foot that comes or goes.
                     part = world[a + 1:b][:, (0, 2)]
                     slides = max(slides, float(np.abs(part - part.mean(axis=0)).max()))
+    below = {}
     everything = vertices(model)
     for p in places[:: 4]:
         for joint, points in everything:
-            low = float((points @ p[joint].T)[:, 1].min())
+            low, part = float((points @ p[joint].T)[:, 1].min()), model.nodes[joint]["name"]
+            below[part] = max(below.get(part, 0.0), -low)
             if low < lowest - 1e-6:
-                lowest, what = low, model.nodes[joint]["name"]
+                lowest, what = low, part
     spins = {}
     for (node, path), (times, values) in model.clips[clip][1].items():
         if path != "rotation" or len(times) < 3:
@@ -79,7 +87,7 @@ def measures(model, clip, stride=None, every=None, free=()):
         out.setdefault("ends", 0.0)
         out["ends"] = max(out["ends"], float(np.degrees(2 * np.arccos(min(1.0, abs(q[0] @ q[-1]))))))
     worst = max(spins, key=spins.get) if spins else ""
-    out.update({"deep": -lowest, "what": what, "slides": slides, "seconds": long, "spin": spins.get(worst, 0.0), "spins": worst, "contacts": contacts, "paths": paths,
+    out.update({"deep": -lowest, "what": what, "below": below, "slides": slides, "seconds": long, "spin": spins.get(worst, 0.0), "spins": worst, "contacts": contacts, "paths": paths,
                 "air": float(np.mean([not any(d[k] for d in contacts.values()) for k in range(n)])) if contacts else 0.0})
     return out
 
@@ -118,20 +126,23 @@ def vertices(model):
 def faults(name, m, stride=None, runs=False, long=10.0, gait=None, digs=False):
     """What is wrong with a clip, in words; empty when nothing is. `long`: of its legs, in units."""
     found = []
-    if m["deep"] > (DEEPEST if stride else ACTS) and not digs and name not in ALOFT:
-        found.append(f"{name}: goes {m['deep']:.3f} blocks into the ground (`{m['what']}`)")
+    if not digs and name not in ALOFT:
+        # Each part by itself: one that may go there hides no other.
+        for part, deep in m.get("below", {m["what"]: m["deep"]}).items():
+            if deep > (DEEPEST if stride else ACTS):
+                found.append(Fault("into_the_ground", f"{name}: goes {deep:.3f} blocks into the ground (`{part}`)", deep, part))
     if m["slides"] > SLIDES and name not in ALOFT:
-        found.append(f"{name}: a foot slides {m['slides']:.3f} blocks while it is down")
+        found.append(Fault("foot_slides", f"{name}: a foot slides {m['slides']:.3f} blocks while it is down", m["slides"]))
     if m.get("ends", 0.0) > ENDS:
-        found.append(f"{name}: its end is {m['ends']:.1f} degrees from its beginning")
+        found.append(Fault("loop_jumps", f"{name}: its end is {m['ends']:.1f} degrees from its beginning", m["ends"]))
     if not stride and name not in ALOFT and m["spin"] > RAKES.get(name, SNAPS):
-        found.append(f"{name}: `{m['spins']}` snaps, {m['spin']:.0f} degrees a second")
+        found.append(Fault("joint_snaps", f"{name}: `{m['spins']}` snaps, {m['spin']:.0f} degrees a second", m["spin"], m["spins"]))
     if stride:
         most = FASTEST[runs] * (long / 10) ** -0.5
         if 1 / m["seconds"] > most:
-            found.append(f"{name}: {1 / m['seconds']:.1f} strides a second at its own speed, {most:.1f} at most for legs of that length")
+            found.append(Fault("hurried_legs", f"{name}: {1 / m['seconds']:.1f} strides a second at its own speed, {most:.1f} at most for legs of that length", 1 / m["seconds"]))
         if gait == "walk" and m["air"] > 0:
-            found.append(f"{name}: at times no foot is down, in a walk")
+            found.append(Fault("walks_on_air", f"{name}: at times no foot is down, in a walk", m["air"]))
         if m["spin"] * m["seconds"] > TURNS:
-            found.append(f"{name}: `{m['spins']}` jumps, {m['spin']:.0f} degrees a second")
+            found.append(Fault("joint_snaps", f"{name}: `{m['spins']}` jumps, {m['spin']:.0f} degrees a second", m["spin"], m["spins"]))
     return found

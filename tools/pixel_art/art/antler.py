@@ -2,6 +2,7 @@
 import items
 from art.bow import FULL, HALF, REST, TONES, pulled, rest
 from picture import ITEMS, Picture, among
+from rules import Excuse
 
 # a: the edge away from the light; b: the lit one; c, d, f: shade, plain, light; t, u: the worn points.
 HORN = dict(a="#35271b", b="#6b5238", c="#7a6044", d="#97795a", f="#b99c76", t="#f0e5cb", u="#b8a581")
@@ -70,15 +71,14 @@ _HALF = horned(((14, 2), (20, 1)), END_PULLED, (26, 6))
 _FULL = horned(((14, 2), (20, 3)), END_PULLED, (25, 8))
 
 
-def _bow(name, draw):
-    # Horn, leather, wood, iron and feathers at once: a few tones of each are more than an item has.
-    return Picture(f"{ITEMS}{name}.png", draw, beside=_BOWS, excused=("21 colours",))
+def _bow(name, draw, excused=(Excuse("excessive_palette", "horn, leather, string and an arrow: four matters", most=21),)):
+    return Picture(f"{ITEMS}{name}.png", draw, beside=_BOWS, excused=excused)
 
 
 _BOWS = among("bow", "arrow", "feather", "wooden_sword", "iron_sword")
 PICTURES = {
     "antler": Picture(ITEMS + "antler.png", antler, beside=among("feather", "leather", "stick", "egg", "raw_iron")),
-    "antler_bow": _bow("antler_bow", lambda: rest(**_REST)),
+    "antler_bow": _bow("antler_bow", lambda: rest(**_REST), excused=()),
     "antler_bow_pulled_1": _bow("antler_bow_pulled_1", pulled(REST, 3, (26, 6), (2, 1) * 4, 18, **_REST)),
     "antler_bow_pulled_2": _bow("antler_bow_pulled_2", pulled(HALF, 4, (26, 9), (2,) * 6, 21, **_HALF)),
     "antler_bow_pulled_3": _bow("antler_bow_pulled_3", pulled(FULL, 5, (25, 11), (4,) * 3, 23, **_FULL)),

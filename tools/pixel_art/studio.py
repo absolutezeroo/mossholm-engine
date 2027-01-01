@@ -2,9 +2,12 @@
 
     python tools/pixel_art/studio.py list
     python tools/pixel_art/studio.py sheet NAME...        draws, measures, writes target/pixel_art/NAME.png to look at
-    python tools/pixel_art/studio.py sheet --file PNG [--top PNG] --kind block|item     the same of any picture
+    python tools/pixel_art/studio.py sheet --file PNG [--top PNG] --kind item|block|face|plant     the same of any picture
+    python tools/pixel_art/studio.py rounds NAME          what was drawn of it one after the other, side by side
     python tools/pixel_art/studio.py install NAME --seen CODE --notes "what was seen, what was mended"
-    python tools/pixel_art/studio.py check                what is in the packs is what the scripts draw, and was seen
+    python tools/pixel_art/studio.py check                what is in the packs is what the scripts draw, was seen, and is clean
+    python tools/pixel_art/studio.py report [--pack] [--json FILE]     the state of each picture; `--pack`: of each texture of the pack
+    python tools/pixel_art/studio.py rules                what is measured, how grave it is, and why
 
 A picture is a function of a module of `art/`, listed in its `PICTURES`: name -> Picture. The code is on the sheet and
 nowhere else. `reviews.json` keeps what was seen in each picture."""
@@ -13,6 +16,7 @@ import hashlib
 import importlib
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 from PIL import Image
@@ -20,12 +24,20 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from preview import code, sheet  # noqa: E402
-from validation import faults  # noqa: E402
+import block_sheet  # noqa: E402
+import matters  # noqa: E402
+import reviews as kept_reviews  # noqa: E402
+from alike import families  # noqa: E402
+from catalogue import PACK, uses  # noqa: E402
+from preview import code, compared, frame, sheet  # noqa: E402
+from rules import RULES, VERSION, judge  # noqa: E402
+from validation import faults, warnings  # noqa: E402
 
 REPO = HERE.parents[1]
 OUT = REPO / "target/pixel_art"
 REVIEWS = HERE / "reviews.json"
+ROUNDS = kept_reviews.Rounds(OUT / "rounds")
+KINDS = ("item", "block", "face", "plant")
 
 
 def pictures():
@@ -50,88 +62,183 @@ def digest(image):
 
 
 def reviews():
-    return json.loads(REVIEWS.read_text(encoding="utf-8")) if REVIEWS.exists() else {}
+    return kept_reviews.load(REVIEWS)
 
 
-def write_sheet(name, image, kind, **more):
+def shown(name, kind):
+    return block_sheet.shown(name) if kind in ("block", "face") else ""
+
+
+def measured(name, image, kind):
+    return faults(image, kind, name) + (warnings(image, name) if kind == "block" else [])
+
+
+def write_sheet(name, image, kind, before=None, beside=(), top=None, excused=()):
     OUT.mkdir(parents=True, exist_ok=True)
-    notes = faults(image, kind)
+    blocks, warns, idle = judge(measured(name, image, kind), excused)
     path = OUT / f"{name}.png"
-    sheet(name, image, kind, notes, **more).save(path)
-    print(f"{path}\n  " + ("\n  ".join(notes) or "no fault measured"))
+    if kind in ("block", "face"):
+        block_sheet.sheet(name, image, kind, blocks + warns, before, [Path(p).stem for p in beside], top).save(path)
+    else:
+        near = [(Path(p).stem, Image.open(REPO / p).convert("RGBA")) for p in beside]
+        sheet(name, image, kind, blocks + warns, before, near).save(path)
+    print(path)
+    for fault in blocks + warns:
+        print(f"  {fault.gravity} {fault.rule}: {fault}")
+    for excuse in idle:
+        print(f"  `{excuse.rule}` is excused and nothing is measured of it: take the excuse away")
+    if not blocks + warns + idle:
+        print("  no fault measured")
 
 
 def draw_sheets(names):
     for name in names:
-        picture = chosen(name)
-        held = REPO / picture.path if picture.path else None
-        write_sheet(name, picture.draw(), picture.kind,
-                    before=Image.open(held).convert("RGBA") if held and held.exists() else None,
-                    neighbours=[(Path(p).stem, Image.open(REPO / p).convert("RGBA")) for p in picture.beside],
-                    top=picture.top() if picture.top else None)
+        picture, held = chosen(name), None
+        image = picture.draw()
+        ROUNDS.add(name, image, digest(image))
+        if picture.path and (path := REPO / picture.path).exists():
+            held = Image.open(path).convert("RGBA")
+            held = None if digest(held) == digest(image) else held
+        write_sheet(name, image, picture.kind, held, picture.beside, picture.top() if picture.top else None, picture.excused)
 
 
-def install(name, seen, notes):
+def draw_rounds(name):
+    picture = chosen(name)
+    drawn = [(path.stem.split("-")[0], Image.open(path).convert("RGBA")) for path in ROUNDS.all(name)]
+    if picture.path and (REPO / picture.path).exists():
+        drawn.insert(0, ("in the pack", Image.open(REPO / picture.path).convert("RGBA")))
+    if not drawn:
+        raise SystemExit(f"{name}: no sheet of it was drawn here yet")
+    path = OUT / f"{name}_rounds.png"
+    compared(name, [(text, frame(image)) for text, image in drawn[:1] + drawn[1:][-7:]], picture.kind == "block").save(path)
+    print(path)
+
+
+def install(name, seen, notes, once=None):
     picture = chosen(name)
     if not picture.path:
         raise SystemExit(f"{name} is a study: it goes in no pack")
-    image = picture.draw()
-    if seen != code(image, name):
+    image, kept = picture.draw(), reviews()
+    if seen != code(image, name, shown(name, picture.kind)):
         raise SystemExit(f"{name}: this is not the code of its sheet. Draw the sheet again, look at it, read its code.")
     if len(notes.split()) < 5:
         raise SystemExit("say what you saw on the sheet, and what you mended since the first one")
-    wrong = [f for f in faults(image, picture.kind) if not any(f.startswith(k) for k in picture.excused)]
-    if wrong:
-        raise SystemExit(f"{name} is not clean:\n  " + "\n  ".join(wrong))
+    blocks, warns, idle = judge(measured(name, image, picture.kind), picture.excused)
+    if blocks:
+        raise SystemExit(f"{name} is not clean:\n  " + "\n  ".join(f"{fault.rule}: {fault}" for fault in blocks))
+    if idle:
+        raise SystemExit(f"{name}: nothing is measured any more of {', '.join(excuse.rule for excuse in idle)}: take the excuse away")
+    if silent := [fault.rule for fault in warns if fault.rule not in notes]:
+        raise SystemExit(f"{name}: the notes answer each warning by its name, mended or meant: {', '.join(silent)}")
+    rounds = len(ROUNDS.since(name, kept.get(name, {}).get("picture")))
+    if name not in kept and rounds < 2 and not once:
+        raise SystemExit(f"{name}: a new picture is drawn twice at least. If the first was right, say why: --once \"...\"")
     path = REPO / picture.path
     path.parent.mkdir(parents=True, exist_ok=True)
     image.save(path, optimize=True)
-    kept = reviews()
-    kept[name] = {"picture": digest(image), "notes": notes}
-    REVIEWS.write_text(json.dumps(kept, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+    kept[name] = {"picture": digest(image), "notes": notes, "rules": VERSION, "rounds": rounds, **({"once": once} if once else {})}
+    kept_reviews.keep(REVIEWS, kept)
     print(f"{picture.path} written")
 
 
+def state(name, picture, kept):
+    """(where a picture of ours is on its way, what stops it there): worked out, never written down."""
+    image = picture.draw()
+    drawn, blocks_warns_idle = digest(image), judge(measured(name, image, picture.kind), picture.excused)
+    told = [*(f"{fault.rule}: {fault}" for fault in blocks_warns_idle[0]),
+            *(f"`{excuse.rule}` is excused and nothing is measured of it: take the excuse away" for excuse in blocks_warns_idle[2])]
+    if not picture.path:
+        return "study", [], image
+    if told:
+        return "technical_failed", told, image
+    seen, path = kept.get(name, {}).get("picture"), REPO / picture.path
+    if seen != drawn:
+        return ("review_required" if seen else "draft"), ["what the script draws now was not looked at"], image
+    if not path.exists() or digest(Image.open(path)) != drawn:
+        return "regression_detected", [f"{picture.path} is not what the script draws"], image
+    return "installed", [], image
+
+
 def check():
-    wrong, kept = [], reviews()
-    for name, picture in pictures().items():
-        if not picture.path:
-            continue
-        drawn, path = digest(picture.draw()), REPO / picture.path
-        if kept.get(name, {}).get("picture") != drawn:
-            wrong.append(f"{name}: what the script draws now was not looked at")
-        if not path.exists() or digest(Image.open(path)) != drawn:
-            wrong.append(f"{name}: {picture.path} is not what the script draws")
-    print("\n".join(wrong) or "every picture is what its script draws, and was looked at")
+    kept = reviews()
+    all_ = pictures()
+    wrong = [f"{name}: {text}" for name, picture in all_.items() for text in state(name, picture, kept)[1]]
+    wrong += [f"{name}: seen once, and drawn by no script any more" for name in kept if name not in all_]
+    print("\n".join(wrong) or "every picture is what its script draws, was looked at, and has no fault that is measured")
     return 1 if wrong else 0
+
+
+def said(name, kind, image, **more):
+    found = measured(name, image, kind)
+    known = matters.matter(name) if kind != "item" else None
+    return {"name": name, "kind": kind, **({"matter": known[0]} if known else {}), "size": list(image.size), "sha256": digest(image),
+            "colours": len(image.convert("RGBA").getcolors(image.width * image.height)), "measures": {k: round(v, 4) for k, v in matters.measures(frame(image)).items()},
+            "faults": [fault.said() for fault in found], **more}
+
+
+def report(pack, file):
+    """Each picture of ours and its state, or each block texture the pack holds, whoever drew it."""
+    kept, out = reviews(), []
+    ours = {picture.path: name for name, picture in pictures().items() if picture.path}
+    if pack:
+        for path in sorted((REPO / PACK / "assets/textures/blocks").glob("*.png")):
+            image = Image.open(path).convert("RGBA")
+            kind = (matters.matter(path.stem) or ("", "face"))[1]
+            out.append(said(path.stem, kind, frame(image), path=str(path.relative_to(REPO)), blocks=[look.block for look in uses(path.stem)],
+                            script=ours.get(str(path.relative_to(REPO)))))
+        for group in families():
+            print(f"{len(group)} of one drawing: {' '.join(group)}")
+        print(f"worn by no block file: {' '.join(one['name'] for one in out if not one['blocks'])}")
+    else:
+        for name, picture in pictures().items():
+            where, why, image = state(name, picture, kept)
+            out.append(said(name, picture.kind, image, state=where, why=why, path=picture.path, script=picture.draw.__module__,
+                            excused=[vars(excuse) for excuse in picture.excused], review=kept.get(name)))
+        print("\n".join(f"{one['state']:20} {one['name']}" + "".join(f"\n{'':20}   {text}" for text in one["why"]) for one in out))
+    told = Counter((fault["gravity"], fault["rule"]) for one in out for fault in one["faults"])
+    print("\n".join(f"{many:4} {gravity:6} {rule}" for (gravity, rule), many in sorted(told.items())))
+    if file:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(json.dumps({"rules": VERSION, "pictures": out}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(file)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("list")
-    commands.add_parser("check")
+    for alone in ("list", "check", "rules"):
+        commands.add_parser(alone)
     one = commands.add_parser("sheet")
     one.add_argument("names", nargs="*")
     one.add_argument("--file", type=Path)
     one.add_argument("--top", type=Path)
-    one.add_argument("--kind", choices=("item", "block"))
+    one.add_argument("--kind", choices=KINDS)
+    commands.add_parser("rounds").add_argument("name")
+    one = commands.add_parser("report")
+    one.add_argument("--pack", action="store_true")
+    one.add_argument("--json", type=Path)
     one = commands.add_parser("install")
     one.add_argument("name")
     one.add_argument("--seen", required=True)
     one.add_argument("--notes", required=True)
+    one.add_argument("--once", help="why the first drawing of a new picture was right")
     asked = parser.parse_args()
     if asked.command == "list":
         print("\n".join(f"{name:24} {p.kind:6} {p.path or '(a study)'}" for name, p in pictures().items()))
+    elif asked.command == "rules":
+        print("\n".join(f"{rule.gravity:6} {name:22} {', '.join(rule.of)}: {rule.why}" for name, rule in RULES.items()))
     elif asked.command == "check":
         sys.exit(check())
+    elif asked.command == "report":
+        report(asked.pack, asked.json)
+    elif asked.command == "rounds":
+        draw_rounds(asked.name)
     elif asked.command == "install":
-        install(asked.name, asked.seen, asked.notes)
+        install(asked.name, asked.seen, asked.notes, asked.once)
     elif asked.file:
         if not asked.kind:
             parser.error("--file needs --kind")
-        write_sheet(asked.file.stem, Image.open(asked.file).convert("RGBA"), asked.kind,
-                    top=Image.open(asked.top).convert("RGBA") if asked.top else None)
+        write_sheet(asked.file.stem, Image.open(asked.file).convert("RGBA"), asked.kind, top=Image.open(asked.top).convert("RGBA") if asked.top else None)
     elif asked.names:
         draw_sheets(asked.names)
     else:

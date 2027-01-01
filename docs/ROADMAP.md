@@ -561,6 +561,10 @@ any other step; once it is done it says so here, and leaves that page.
 | MS-37 | Ambiences, particles and skies name biomes one by one: the client reads them, and it does not know the groups biomes are in (`tags` of `worldgen.ron`, which stays on the server). Their tags would travel in the content snapshot (protocol). Until then a pack that adds a biome writes it in each of these files. Biomes of the caves have no `tags` at all: creatures and loot of the caves name them one by one (`world/spawns/salamander.ron`), and the caves of another pack have none of them | Open |
 | MS-38 | What a creature does by itself now and then (`fidgets` of its look, `character/animation/fidgets.rs`) has no sound nor particle, no script hears of one nor asks for it, and two players see it at different times: only the client knows. A shake of the head that is heard needs `sounds` there as acts have; one that all see is an act of a deed already | Open |
 
+## The art pipeline
+
+How pictures, coats and motions are made, measured and looked at; its steps ART-01 to ART-12, their state and what the owner is asked: `docs/specs/art-pipeline.md`.
+
 ## Later (measured need first)
 
 8-byte vertices (P6 step 2), shadow cascade

@@ -12,12 +12,15 @@ pixel was computed, and nobody had looked at the result.
 
 1. Draw it in a module of `tools/pixel_art/art/` and list it in its `PICTURES`, with 4 or 5 neighbours (`beside`).
 2. `python tools/pixel_art/studio.py sheet NAME`, then **open `target/pixel_art/NAME.png` with Read**.
-   - A block: 512 x 512, the 8 x 8 mosaic, the cube. An item: 512 x 512, its silhouette, without colour, in a slot
-     beside its neighbours.
+   - A block: the 8 x 8 mosaic turned and tinted as its block wears it, a small place (floor, wall, ceiling, corners, steps) with its
+     neighbours, the same wall at 8 to 64 blocks, what is of its matter in the pack. Python draws it, not the game: say so.
+     An item: 512 x 512, its silhouette, without colour, in a slot beside its neighbours.
 3. Write down what is wrong, at least one thing on the first sheet. Nothing measured means clean, not beautiful.
-4. Mend the script and go back to 2. Two rounds at the least; none of the first drawings was good enough so far.
+   Write what you see ("three cracks make a diagonal on the mosaic"), never "clean and good". Never make up a fault either.
+4. Mend the script and go back to 2. Two rounds at the least for a new picture (`--once "why"` for the rare first one that is right);
+   `studio.py rounds NAME` shows them side by side: is the last one better?
 5. `studio.py install NAME --seen CODE --notes "..."`: the code is drawn on the sheet only, and changes with any pixel.
-   The notes say what you saw and mended. Never read the code another way than by opening the sheet.
+   The notes say what you saw and mended, and answer each warning by its name. Never read the code another way than by opening the sheet.
 6. `studio.py check`, then show the owner a before and after: the last word is theirs.
 
 ## What to ask of the sheet
@@ -97,10 +100,19 @@ of the place where it grows. So borders fall in locks by themselves:
   A dark patch on a dark coat is camouflage: take it off. A dark belly climbs on the flank.
 - **Look at the young and at the coats** after any change: a coat must name every colour that would clash.
 
+## What is measured
+
+`studio.py rules` lists the rules: what *blocks* keeps a picture out, what *warns* is answered in the notes. A warning sets a face against those of its matter
+(`matters.py`, known by the name of the texture): it may be right. What is meant is an `Excuse` of the `Picture`: one rule, why, and how far (`most`).
+`studio.py report --pack` measures every block texture of the pack, and names those that are one drawing in other tones: the eight planks are one today. A new matter
+differs by its drawing first, by its colour after. `kind`: `block` goes on from block to block, `face` has a frame or a drawing (a machine, a log's end), `plant` has an outline.
+How the tools are made, what is missing and how to add a rule: `docs/specs/art-pipeline.md`.
+
 ## The library
 
 `palette` (ramps, `coat` for animals), `items` (grids, rods, lines), `wood`, `metal`, `stone`, `crystal`, `organic`, `clusters` and
-`validation` (faults measured), `tiling` (a face that wraps, mosaic, seam), `preview` (the sheet), `studio` (the command).
+`validation` (faults measured), `rules` (their names), `matters` (what each matter measures), `alike` (one drawing in other tones), `catalogue` (what the packs do with a
+texture), `tiling` (a face that wraps, mosaic, seam), `preview` and `block_sheet` (the sheets), `voxels` (blocks drawn with the game's numbers), `studio` (the command).
 `art/studies.py` holds one face of each block material to start from. A draft made by code may propose an outline; what
 is kept is the grid, gone over by hand. A fault meant in one picture goes in its `excused`, with the reason beside it.
 Any picture can be looked at: `studio.py sheet --file PNG --kind block --top PNG`.

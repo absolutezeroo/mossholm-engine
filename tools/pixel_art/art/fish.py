@@ -4,6 +4,7 @@ The back is dark and the belly pale, as on living fish; the gill is one line, th
 strokes close in tone to the flank. Cooked, the same drawing is browned and marked by the grill."""
 import items
 from picture import ITEMS, Picture, among
+from rules import Excuse
 
 EYE = "#0e1014"
 
@@ -141,8 +142,7 @@ def cooked(name):
 
 _RAW = among("beef", "mutton", "chicken", "apple", "milk_bucket")
 _COOKED = among("cooked_beef", "cooked_mutton", "cooked_chicken", "bread", "apple")
-# The back of a fish is darker than its belly, whatever the light.
-_DARK_BACK = ("the outline is not darker away from the light",)
+_DARK_BACK = (Excuse("broken_outline", "the back of a fish is darker than its belly, whatever the light"),)
 PICTURES = {name: Picture(f"{ITEMS}{name}.png", raw(name), beside=_RAW, excused=_DARK_BACK) for name in RAW} | {
     f"cooked_{name}": Picture(f"{ITEMS}cooked_{name}.png", cooked(name), beside=_COOKED, excused=_DARK_BACK)
     for name in COOKED}

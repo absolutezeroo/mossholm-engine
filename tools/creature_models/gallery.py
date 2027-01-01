@@ -9,7 +9,6 @@ The sheets go to `target/creature_models/`, the code is on them alone. `reviews.
 it is drawn: `creatures.py`, `covering.py`, and the materials of `tools/pixel_art/`."""
 import argparse
 import hashlib
-import json
 import os
 import sys
 import tempfile
@@ -25,16 +24,24 @@ import creature_preview as preview  # noqa: E402
 import creature_validation as validation  # noqa: E402
 import looks  # noqa: E402
 import play  # noqa: E402
+import reviews as kept_reviews  # noqa: E402
+from rules import VERSION, Excuse, judge  # noqa: E402
 from animation import preview as staged  # noqa: E402
 
 REVIEWS = os.path.join(HERE, "reviews.json")
 WORKERS = 6
-# What a fault says and is right of this animal, and why.
+# What is measured and is right of this animal: which rule, why, and how far.
 EXCUSED = {
-    "elder": {"colours": "moss, bark, mushrooms and a hide: four materials"},
-    "pack_donkey": {"colours": "its load is of six materials"},
-    "sardine": {"lone": "so small that a scale is one texel"},
+    "elder": (Excuse("excessive_palette", "moss, bark, mushrooms and a hide: four materials", most=84),),
+    "pack_donkey": (Excuse("excessive_palette", "its load is of six materials", most=91),),
+    "sardine": (Excuse("isolated_pixels", "so small that a scale is one texel", most=0.17),),
 }
+
+
+def told(faults, excuses):
+    """What is left to mend, an excuse that nothing needs any more among it."""
+    blocks, warns, idle = judge(faults, excuses)
+    return blocks + warns + [f"`{excuse.rule}` is excused ({excuse.why}) and nothing is measured of it: take the excuse away" for excuse in idle]
 
 
 def named():
@@ -45,7 +52,7 @@ def drawn(name):
     """The animal built: its models, its pictures, its faults, the digest of the pictures, and how it moves."""
     beast = named()[name]
     glbs, skins, _, surface = C.build(beast)
-    wrong = [f for f in validation.faults(surface) if not any(word in f for word in EXCUSED.get(name, {}))]
+    wrong = told(validation.faults(surface), EXCUSED.get(name, ()))
     digest = hashlib.sha256(repr(sorted(skins)).encode())
     for coat in sorted(skins):
         digest.update(skins[coat].tobytes())
@@ -120,15 +127,11 @@ def sheet(names):
 
 
 def reviews():
-    if not os.path.exists(REVIEWS):
-        return {}
-    with open(REVIEWS, encoding="utf-8") as file:
-        return json.load(file)
+    return kept_reviews.load(REVIEWS)
 
 
 def keep(kept):
-    with open(REVIEWS, "w", encoding="utf-8") as file:
-        file.write(json.dumps(kept, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+    kept_reviews.keep(REVIEWS, kept)
 
 
 def motion(glb):
@@ -159,7 +162,7 @@ def install(names, seen, notes):
         if said := look(beasts[name], beasts):
             with open(said[0], "w", encoding="utf-8") as file:
                 file.write(said[2])
-        kept[name] = {**kept[name], "picture": digest, "notes": notes}
+        kept[name] = {**kept[name], "picture": digest, "notes": notes, "rules": VERSION}
     keep(kept)
     print(f"{len(names)} written: {' '.join(names)}")
 

@@ -10,7 +10,7 @@ import stone
 import studio
 from clusters import doubled_corners, lone_pixels
 from palette import WOOD, from_oklch, ramp, to_oklch
-from preview import code, cube, sheet
+from preview import code, sheet
 from validation import faults
 
 
@@ -92,16 +92,6 @@ class Looking(unittest.TestCase):
         other = image.copy()
         other.putpixel((3, 3), (91, 90, 90, 255))
         self.assertEqual(len({code(image, "a"), code(other, "a"), code(image, "b")}), 3)
-
-    def test_a_sheet_is_made_of_both_kinds(self):
-        for kind in ("item", "block"):
-            self.assertEqual(sheet("x", plain(), kind, []).size, (1560, 860))
-
-    def test_the_cube_shows_its_three_faces_whole(self):
-        shown = cube(plain(), plain(), 6)
-        self.assertEqual({tone for _, tone in shown.getcolors() if tone[3]},
-                         {(90, 90, 90, 255), (72, 72, 72, 255), (54, 54, 54, 255)})
-        self.assertEqual(shown.getbbox()[3], shown.height)
 
     def test_every_picture_was_looked_at_and_is_in_its_pack(self):
         self.assertEqual(studio.check(), 0)

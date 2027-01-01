@@ -2,6 +2,7 @@
 import items
 from palette import WOOD
 from picture import Picture, among
+from rules import Excuse
 
 WORN = "content/examples_worn/assets/textures/items/"
 HIDE = dict(zip("abcdefg", ("#2e1609", "#54290f", "#7a411d", "#985628", "#b56e37", "#d08b50", "#eab07a")))
@@ -237,10 +238,9 @@ def empty(draw):
 
 
 SLOTS = "content/examples_worn/assets/textures/gui/"
-# A shape of one grey, seen through: the rules of an item are not its own.
-_FLAT = ("pixels half transparent", "the outline")
-# Leather, brass, wood and feathers at once.
-_MANY = ("18 colours",)
+_SHADOW = "the shape of an empty slot: one grey, seen through"
+_FLAT = tuple(Excuse(rule, _SHADOW) for rule in ("incorrect_transparency", "broken_outline", "no_volume"))
+_MANY = (Excuse("excessive_palette", "leather, brass, wood and feathers at once", most=18),)
 _BESIDE = among("leather", "feather", "bread", "bow", "hay")
 PICTURES = {draw.__name__: Picture(f"{WORN}{draw.__name__}.png", draw, beside=_BESIDE, excused=_MANY if draw is quiver else ())
             for draw in (quiver, satchel, straw_hat, gloves, wings, sky_feather)} | {

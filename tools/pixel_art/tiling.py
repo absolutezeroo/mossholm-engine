@@ -19,7 +19,11 @@ def lightness(image):
         if pixel not in known:
             known[pixel] = to_oklch("#%02x%02x%02x" % pixel[:3])[0]
         return known[pixel]
-    return [[of(image.getpixel((x, y))) for x in range(image.width)] for y in range(image.height)]
+    rows = [[image.getpixel((x, y)) for x in range(image.width)] for y in range(image.height)]
+    seen = [of(pixel) for row in rows for pixel in row if len(pixel) < 4 or pixel[3]]
+    # A hole has no tone of its own: it is neither a dark stain nor a pale one.
+    hole = sum(seen) / max(len(seen), 1)
+    return [[of(pixel) if len(pixel) < 4 or pixel[3] else hole for pixel in row] for row in rows]
 
 
 def seam(image):

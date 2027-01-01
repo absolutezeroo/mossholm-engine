@@ -1,706 +1,710 @@
 {
-  "arctic_fox": {
-    "motion": {
-      "digest": "68f139f2055d0c1fca0aae89f5b8ce82e785fa9c707a47663d033a3d2b868fb7",
-      "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "dac606d76edd5b7fe758cab594036a566d220142f06544b19ae91198aedea96c"
-  },
-  "arctic_fox_cub": {
-    "motion": {
-      "digest": "d544e7a04ae25844e56874a52a2a3186d7de4425ffac0084a33b3949f6429181",
-      "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "685fc01dc9994caccb718a65d09098be9454ea5e35f58bd283ad0ab050566c67"
-  },
-  "badger": {
-    "motion": {
-      "digest": "6f91e57b3fb7f7c37d8c66066677406d1ec44b908e2f8c28b08516aa6b630036",
-      "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "033e2c490486645f5507ad9306e6ff2d731d203b11fbe97920c2666996b6c3dd"
-  },
-  "badger_cub": {
-    "motion": {
-      "digest": "f7ea2b6c101256f8fddc7dc63ccde816a54e0c27d6b1443042794707d13b5ef7",
-      "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "8e680ac9bf380b5f1136eb5752ffcf62cfa765c6fe95fdb84e49c78a92c14348"
-  },
-  "bat": {
-    "motion": {
-      "digest": "8c1824573a2d54ecc022caa680b0220f75eeacb35b0e49c89dd3025f5b33fa80",
-      "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "429e74c6a8840d7c18ad2a29630cdc4e01939fac560ca7a9dae6e497054f40d1"
-  },
-  "bear": {
-    "motion": {
-      "digest": "1452728a8926d6b3f4e05371dce7c5eb12ad87b18790e1f50077131c1f471cfd",
-      "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "e2b8456698857e7432fef747f0d63219554b9268aeb66b21833f1fea1074fab1"
-  },
-  "bear_cub": {
-    "motion": {
-      "digest": "a2d051a36570dad1f44445363d89a2025ea0cd1a216f3ccdb8e042c0a6d09864",
-      "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "5a54761580b4d399a30e454a009f0d49eaa108ff28f63f693d47f5e8b8604e59"
-  },
-  "beaver": {
-    "motion": {
-      "digest": "664e077b1c863ce40b43734a05adaf9bdf1dcd257ac688450bdfc8725501574d",
-      "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "8ac58b1ea60fb12d01326d6c1dfd76a33207fc6eea57c1d4071a87bd2c82681d"
-  },
-  "bee": {
-    "motion": {
-      "digest": "a64d0b5a1a80a82dea5c6e2cb14ad7a5d6115d405a180e3f3221cb59f5e113b7",
-      "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "ab2468020a00a46c95df1d16b32218bcb8e23347180be5ef2b5ced776928eb1d"
-  },
-  "boar": {
-    "motion": {
-      "digest": "833dfd55871ef8f21e11b47fe8987626f89cf8107ee6c40d5e83873d21deb11f",
-      "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "57bde7c9b6e68e8b71173e7e7979f0219af6224555bf281b1e2003b7b3c0f48d"
-  },
-  "boarlet": {
-    "motion": {
-      "digest": "dc7b487989ce33f1e1d9aa40efcda5da6f38f8b15bbe80a36cc7da87effcfcca",
-      "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "88f7895c10285b812f879ab675aa7ce776e51aded6bcb985bc1814796072e7d5"
-  },
-  "bramblehound": {
-    "motion": {
-      "digest": "1e7e1721e074d5d6c9f3feabaaa2c20142fb9850520802064866009b0ed281c9",
-      "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "e73b1ffd95dbc3d97fe182312d50ab394d1ae81252740d63df31c3e8603d593e"
-  },
-  "bull": {
-    "motion": {
-      "digest": "d06846b5987b8c3d3befc89d6f5982b15921a4ce205f08b762c2d896c3b19740",
-      "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "99b68a3736365332eb24580083b220a0fc3495eecf1da261aa8ac8abea80efa0"
-  },
-  "calf": {
-    "motion": {
-      "digest": "91f469fc9e1af0e469afcc3e55605fd14576cb5197070b1c7496a85625a7adb3",
-      "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "fc346b47435872c373be3e7a00c40b416c4328ca66bdf3ad13439f18d9123382"
-  },
-  "cave_fish": {
-    "motion": {
-      "digest": "1097cb283843db9a3e18082eba7119c9d89fdffc72c446afd5a57a8eb985dea0",
-      "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "eec20aea09a5ab3507592d7bf7c76c3cba48b71b88a9aa8265ab10e9500dd170"
-  },
-  "chick": {
-    "motion": {
-      "digest": "8024e4fa94e7bf9cd49126ba5991880d72ab400fff9a395ad07b9557247561fa",
-      "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "acd81d24b362232eb5dbc71017a904af4ae0a41ffd5cdc9f0e059f770289fa27"
-  },
-  "cow": {
-    "motion": {
-      "digest": "f1cd1dfff31eca8bdb3be0b4e77b3a065de7463445253f48d1e7dab028624bf2",
-      "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "795bc9393050454daee99f072e5b099bd6c0ff3e27a68d6a58b474867535b115"
-  },
-  "crab": {
-    "motion": {
-      "digest": "ed6170a4256f97e4e87a75cadacc7e1892d6ca8ae8a0ae9b4b95ae6b4aa9efce",
-      "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "e4a3dbde0f0fd2ffa9c4d1c775d9eb6e6027d2eea6157c0669e29ff6582640c5"
-  },
-  "crow": {
-    "motion": {
-      "digest": "6d6e5390f219a094bd24fb21e90a1704eaaf6bf761b6b26511a205c3c072b367",
-      "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "256ef6ea5acab5f0d55d2bc2cf16580e9d86c4b5bc27209a306a6821e4adfb57"
-  },
-  "doe": {
-    "motion": {
-      "digest": "d89c2ceb6d3c2533d545bd1bc2392865ea527bf2b5cb90e39a2c92e5a098fb60",
-      "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "ea04a28cc20d25155fd1a8a51778b9c190d6939c88ca938ad017822d48e8669c"
-  },
-  "donkey": {
-    "motion": {
-      "digest": "c6b3af8239a205a2cd61757bfdd8388c5fe1e3975b5dd755b8bc1e9200a5ac94",
-      "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "961c2cb5922f513b8145fcb1a9907f460d8c044b898a44d3fc01aa92439da692"
-  },
-  "donkey_foal": {
-    "motion": {
-      "digest": "3dccaadea677bd589866de3678dc0b49dc60485081c51b251c63ce7aa53fc36b",
-      "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "0da12592e72692ee473a06070cc36a4d2d342d349424bd60fca300b9256d274e"
-  },
-  "duck": {
-    "motion": {
-      "digest": "1bf66421d4a5e613e1f35d9025a4c138c875984628765618f0ab874812c01a06",
-      "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "e09b223e253ed359e3dcc112269ba431ad99f34bcd725b9cb183498bf37b1f9f"
-  },
-  "eagle": {
-    "motion": {
-      "digest": "0e8ade911befaad93045dce4f4f1258da906229ba200155aa79b3ff79385ab30",
-      "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "5e4e2801554ebe61dffa02c86c2db2d8aae4b12bd206d73d04a54868bd25d8ba"
-  },
-  "elder": {
-    "motion": {
-      "digest": "4887e646ad17758e1e9e81b6a7c98fd71e22fcac748e1c4d0bf757243762b36d",
-      "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "ef0b6fb2f831d811b0c35dd7f2757f1b31884e0e3644126fc9f7dd2741c9b4f8"
-  },
-  "fawn": {
-    "motion": {
-      "digest": "6939e026d001a1b6a0c9ca38006e13313f59c147a84a3afe1600d99de77fc768",
-      "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "b6b004e5d9a3163264b53167fd0193382ac6018fc5319013caae24273997a185"
-  },
-  "foal": {
-    "motion": {
-      "digest": "d947d51713326acc626c80315d005bd82a3db577444321ab2e7bfa4ab1d011af",
-      "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "19868687bb05a444042e489462ae4709544f350c7f288dfeae7476c190ddb351"
-  },
-  "fox": {
-    "motion": {
-      "digest": "2e91f5b6f8814afffcfd7dfa8a80ae74889c951d38566ea0266e5a1743c200b5",
-      "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "433546b84e8bc58eb031d9e9d6af46ab988bc5f1a0f4951fea6cc2e1e0592960"
-  },
-  "fox_cub": {
-    "motion": {
-      "digest": "a11a6a5b68a9e0042ad2d65c51f4f82c82011b77754b9cd912bec6668abc7815",
-      "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "a5f8ec85ddc37909f9eff735484d4fc5af5d65a5b2d3cc234ec1f77898aea4cf"
-  },
-  "frog": {
-    "motion": {
-      "digest": "840ea61d3cd5a731ccbedad85dbac7abbd49b4f017c597c2fa039d37d8b70833",
-      "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "0836a212bcc461957bfc06345ef64f1875256a8a590215dfc552b9817a73ae7c"
-  },
-  "goat": {
-    "motion": {
-      "digest": "16bdd5f2f5e9e272960645f3db7f13f644fd9b416d11a59f91ecc61a066625f1",
-      "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "f86a90e770ff187a2b4ed37091cdaa31210338c22037650486e313f719552423"
-  },
-  "gull": {
-    "motion": {
-      "digest": "3ffed270f77c6b0a9b2e77591428eca5c565a0ba790ac362fba31d80362f6bc0",
-      "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "d8613556270f48248a3f960e1651e8884bb1e99208ad6ea73bcdfa11634eb710"
-  },
-  "hedgehog": {
-    "motion": {
-      "digest": "64ec8d01c170e0b2e730e822fa79bf43919aab1ff787c99414b5742ab7b0f59c",
-      "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "1bd6c50c0b92650d6cb196a81181f18727a1c3da543b7975450fd4038fa193ad"
-  },
-  "hen": {
-    "motion": {
-      "digest": "e2f94b963cfeb2771902973f0220e1ebf05bf7cb75fbe091c639d14b7fc8ca3e",
-      "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "b7924dea0dc35a39edfe7e8cf6345cdf37d477cad31a5f4e22bf7e26b4607d37"
-  },
-  "heron": {
-    "motion": {
-      "digest": "ccceb23f96c6d9d5ad89b557ef5311b82efb54a3928aae803d18a3f9c52413af",
-      "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "6aa9538412b4b6365afb632ffd4e6a1dd54f32bc4e5ac3b7aae5b91316f536f9"
-  },
-  "horse": {
-    "motion": {
-      "digest": "66c620150caf8b3399d913ad6cece3c565dca00db21d373a5f46c9fa81ee307e",
-      "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "3daed7961664dfca5576239848c354a84e0b3b926a0598b5b2d97e6e5d56e956"
-  },
-  "ibex": {
-    "motion": {
-      "digest": "1c36825fc076d3a0e362fd68cf6c0d8c2eac9c3831c8098ad0bc6a8672f008f7",
-      "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "d946f6028d4afadd32fbe8c900b4075c3b2c07568c448548e444423e4f1c2550"
-  },
-  "ibex_doe": {
-    "motion": {
-      "digest": "7118505a7fe1666dee5be3081f70184af9ae08680b644c875e001f8196fe235a",
-      "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "411bf626b3966dd9e24b9c4da4732f696d146ff29a75b2ffe73d4ce5c854fc36"
-  },
-  "ibex_kid": {
-    "motion": {
-      "digest": "392cf53583bbb884a3cc649cbcc9a2bc72de0c04acc00de54a7ea697b7ddd004",
-      "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "ab85c94eb1b7d92fbc9f349d1d161c8ff55c94d3dde742fe660503705e6284de"
-  },
-  "jellyfish": {
-    "motion": {
-      "digest": "e4ae79401ccce987bc613ebe7a9313e7181c0f1b5097a29064e6899cc62c00eb",
-      "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "137c03f68750a99f2df72433e23ccec66fb7ebd74c8f2a4f745bd7fd51de1f33"
-  },
-  "kid": {
-    "motion": {
-      "digest": "9084a1b0304fd537229aff417ca06056cc2b4b9fd954e6d6e39e0b61ebcde5c3",
-      "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "9dc031f31d46b5c3225d75b923b2fdeaf488fd8d702c88ca50011357c59a7bd8"
-  },
-  "kit": {
-    "motion": {
-      "digest": "f90b2b7d70131cdd1a33df438699fa1a0c9b9be021e8cd64c8b72d579dad7a5d",
-      "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "3085d8f794ee354d7aad1b49bf11d6aa2193dea58fa912b00f85a88940f40aa0"
-  },
-  "lamb": {
-    "motion": {
-      "digest": "14418d9e3ad49a70015e52e598f99a5df060a22f1ccc888742a9aa341c04e235",
-      "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "55c6e3b0194e90059403e1b6cba84d45d9fd1091f42bd3c97f45d633795dc6c5"
-  },
-  "lynx": {
-    "motion": {
-      "digest": "c6fc7a117d824c676d95bdcb59fb273eb30fadd55a4695f4e8227827b327f641",
-      "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "96c0cd19feb2facf55a9f7fcf583e51c2a2f32ea1d983aa5446deefc585df0f9"
-  },
-  "lynx_kitten": {
-    "motion": {
-      "digest": "34d2d460420bf53f2dbf16fb713be14c4a9481f80d4218203b86f44fffe9b1e3",
-      "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "f114f140b687067d43258054393e9f82fc047ef0966ce954b6059ad7fdc8f5c5"
-  },
-  "marmot": {
-    "motion": {
-      "digest": "2254d845220cacb26b06a2f9e61ed038f057b2bf2f72a728196037a3bb5638ab",
-      "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "60523d17c41fe150e28d397d555d9636937d1c434c3c09835a0d1df604820ac3"
-  },
-  "marmot_pup": {
-    "motion": {
-      "digest": "3fc64bd115112e9ebe5c1a6194ce7e970bb703253e3acac6395e3a890d4171ad",
-      "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "a905f0fd4627be84707075d45e818ab212bf701d3bb27701b12b0d87ff6e66b0"
-  },
-  "moose": {
-    "motion": {
-      "digest": "74a8f5e90c3e8323cc94dd932ddb33d89000f71e752c29fb17beaf564109b7b7",
-      "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "5b348921a9bfc041d5e5f4d3ecb9678f98758cccfe3b9dcdd12697492a938da2"
-  },
-  "moose_calf": {
-    "motion": {
-      "digest": "6a6823688271f6904b6fea6255b32f869296d1886cd7f84bd1bca450d641f77d",
-      "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "85c853be0bec7f92751a99faf7c97304a3a9bc8c2d7dad266299da2b637c98ac"
-  },
-  "moose_cow": {
-    "motion": {
-      "digest": "90b4a0fbc06835179433bdaeaeab49866848e3d49785eec9cb5a3f481a0c3306",
-      "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "ca230d22919c87feee7357d78ff8d6dd2c4a0a652a0a316b3370c58313a0443c"
-  },
-  "mouse": {
-    "motion": {
-      "digest": "5a0b95dabff0b210b76aba5f1c960ec31b700b18eb8b98ffe8619a9116bcb99b",
-      "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "62af7839b754e67db4ed6fe6e029acab60b676f7d521bf9e99106f381b6fedd9"
-  },
-  "otter": {
-    "motion": {
-      "digest": "751259522290c2f31e384c051dfe4ae293fa7e09d5b4b1ac3e9a8cfc724a1519",
-      "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "54a5b5c301ab5d5014be275cc9ae971f23da31f74f8b9a5ca72419ec5ab8a540"
-  },
-  "owl": {
-    "motion": {
-      "digest": "93ea856ae903b83cdc36d76ff6dfa8d3c475385ada7d63ffcfb74514f44469db",
-      "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "63ed2507f9b1d9bcae2b8e8988cf455a9139210cbd05538b6122a33a4d0fc5fa"
-  },
-  "pack_donkey": {
-    "motion": {
-      "digest": "3ca1ae15514621c590d69d6eff445bc43c860d594d0853f2fa4a348ba296636d",
-      "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "6b50e9d7b2a006b4e5ca85c8e11148f238f66fc9ef7761c499292cf911a5311e"
-  },
-  "pig": {
-    "motion": {
-      "digest": "64dadc64a42cb34483d27126e9ba100cd50880a1b23638cb80b140cba0e3f259",
-      "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "97623f4e4d5bde06fb90d3b1bb47f113bcdd568b8c24b7278afb62299759da88"
-  },
-  "piglet": {
-    "motion": {
-      "digest": "0f6ef53b2db3ab9a8c128ae7a0d54ea468240313a4dff27a18b335d89175ce03",
-      "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "b8cd534528388de494180865c53da886d8c78c1868119389f3dc0e3320ca2541"
-  },
-  "polar_bear": {
-    "motion": {
-      "digest": "e2fafe714ee33961e1126b33f3c2a8ab00f229ead6b931bd7a43967b40ae2742",
-      "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "0225750eba0de25ce9730f3965ce025eb5210863c2bd52f911e7d1cd2751b183"
-  },
-  "polar_cub": {
-    "motion": {
-      "digest": "dc43049d20c7c4633badcf6a2b90b08effabc60fe97440f435b1f250e11583fa",
-      "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "173828b0f4288a4a65efdacf331c454392e27a6d184d8ccf1e13181275ad9a57"
-  },
-  "rabbit": {
-    "motion": {
-      "digest": "86884118ce1be096b607c6748586a49f37c344692778f2ebd6ce549ab98cff6f",
-      "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "96bc3fe78b49d2b062e5e9bd1c7770cd740c7f24cffc830327751dd9939f34ff"
-  },
-  "raccoon": {
-    "motion": {
-      "digest": "8ccaa4ea0e4ae35b6a61c6c4d7fa7bdb02f16c5e8b248dad9317c74d53cb56eb",
-      "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "48dab8c812cfef7649cd1c32d8720950ee89dec66d7747277259e11685d75867"
-  },
-  "raccoon_kit": {
-    "motion": {
-      "digest": "63410e2ddfed422303964ce19afde7f43a511d678dc4963b35e550e2f2507a7d",
-      "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "4e3458510221961e5f16f34e441a9ec5460584ee31779a8603c9af7a8947bcb5"
-  },
-  "ram": {
-    "motion": {
-      "digest": "97e8ee3ed86be75b062b2c53a2d3cb1bca97a98e192efdc39f914a7a0d574d4a",
-      "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "e5c248ccd7490a56d6d45ee25ddc5313a8d20ba355085e631a31480008d61bcd"
-  },
-  "ram_shorn": {
-    "motion": {
-      "digest": "e3e344b954623c7964c6c31e264b8a22124df1078905f1a9d82fc124d04bddd4",
-      "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "8a251bee18b16f1ba67a2a3d464e13109be4f4471d824acf1c2a4e22ecd1644b"
-  },
-  "rat": {
-    "motion": {
-      "digest": "6c731285365013aa7bdf75085dc734573c519902fd9c7f16b28e9ce0990f7e85",
-      "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "c86adc9c62d0a8b97584378fba08ebd1b78382901e7c08d1aff8986c63fe4961"
-  },
-  "reindeer": {
-    "motion": {
-      "digest": "994f45c03af19086679de6877d4634f381fab27d3056e9b778a479dde8b5e1f6",
-      "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "7b2bfb95d8ecd77a45c4eb1e1895231d2ef33dd85a67f8036701b03bce010473"
-  },
-  "reindeer_calf": {
-    "motion": {
-      "digest": "03eea2dbe725a291be89a8d95e4b97014a5fe99583d25aa7438a2826f4acd7e2",
-      "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "704683a2ffd621134ca74d80dbb0fc48c404930b9942ac28917bf802196b991a"
-  },
-  "roe": {
-    "motion": {
-      "digest": "b9b90ea31d931cf196558581f5e3124878d48a16a9b8d277ea2b56f411c05f6b",
-      "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "c8830cf03ae2113ef112a020f18aea219e6d1e97fa310d9401161da382b015fa"
-  },
-  "roe_fawn": {
-    "motion": {
-      "digest": "3b7f34e77e46879839ffaf98c801173494f1ff16af2bda86a1e0225bb68036aa",
-      "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "85cb32e785f1f1e755f3ec5190fbd6e56b234af17a1232dd45df106a6c639651"
-  },
-  "roebuck": {
-    "motion": {
-      "digest": "b813151b79b38ebbb5b987e823629e5eda1ed8cb0eab83bcb214ad9614ba2ba2",
-      "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "f059ed227a653fd8d61fcac4270aa0cf16e21d1e814a500316a4c19f789efe6b"
-  },
-  "rooster": {
-    "motion": {
-      "digest": "540f390d7f8b30f4c2b1e019bd251a4c83439abc203576603438c80d07c8f187",
-      "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "928473847edd6195ccb0c4d6e234bb4e77f0640d6cd5a6605581a3a6931be143"
-  },
-  "salamander": {
-    "motion": {
-      "digest": "52dd23f007468328537c7494e4a2a22391e159dfcaf2f519f48fa447b3abd928",
-      "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "0083da886d5aa16e338c433cfd76325243fc82a79751d95de17e4f09dc6ae49e"
-  },
-  "salmon": {
-    "motion": {
-      "digest": "7232f5fc57b9f0fdb000800f9f4922b8daa6b27c1ec755227ab071f7713517aa",
-      "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "6a6ff8ada9c3a440debbef79aa94e280e4cf11c6315a1154570eb3b7b181c406"
-  },
-  "sardine": {
-    "motion": {
-      "digest": "0425b1832d73aa676c7feb817617dbf8360ba4a57e6329e2f474266dc55c6eae",
-      "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "4869cc49abc0f99de0a7548b89b0c6c18a99199c542c19277d8b10e278e68a44"
-  },
-  "sea_turtle": {
-    "motion": {
-      "digest": "38a170a8c685a82d35ea3774792fa75cacae078ea3ce71c52f97c48aca5134ed",
-      "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "27817e601d657d2c566b0e3ee8afb003344ce62b1354fa8bcfb9255fbe2c81b5"
-  },
-  "seal": {
-    "motion": {
-      "digest": "fd720f0977b27b3b93da7e596d7c23c2e8eb95c719ea33c039a1fb18eb4d0f8f",
-      "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "3feb157c0ee3ce897853a90e144491f996ac946f917fc774b852e55b9d75baa3"
-  },
-  "sheep": {
-    "motion": {
-      "digest": "91a4c27b981f6bf9f9554c45eeb73ad6bd66f34bb0d26fce3280116d983a0e76",
-      "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "ad7bf4c6549f54c748e584c19286d8970e4ba5f583ef9ee3b2d2db5d647a6d2a"
-  },
-  "sheep_shorn": {
-    "motion": {
-      "digest": "7f31703c2d7a9d15d69a3568990a98094fbf76276f86af3178d804e0e8a1bb5e",
-      "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "6b0eef1177226be29ba61d44bd2f1f0f67c5bb2f11ea42ad558e89b95f0fce62"
-  },
-  "snowy_owl": {
-    "motion": {
-      "digest": "125dc885cd45df8c8213b66101161216fa9e58d2626d639eda6b0e6c5550c73d",
-      "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "288353045ee110bd19ca56677ed8a4da2d582182c2277ef7428b2a2eff16b05f"
-  },
-  "songbird": {
-    "motion": {
-      "digest": "eac42f50e4fe7a558544f4b20cb6db3e3d0b5e131919c5ca2e827347f97e1a60",
-      "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "5873bcc7e1ff84f08f7b341aff0c673fcb6416431c1a3edd4ae98ac237281408"
-  },
-  "spider": {
-    "motion": {
-      "digest": "d94863749915eeb5e4b2c4a3887fc98c56bb2d4509d56a2c061f35da66a92623",
-      "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "97e8611bbc04b18956c2de04fd4a314983d8652a9fd4abdfe55cd84f145191b1"
-  },
-  "squirrel": {
-    "motion": {
-      "digest": "0585b539a969d44901b5d00e56f6d144b35f74e3d13219ec9748e3fc66295291",
-      "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "e0d001ce7c638afd8c7ab899b8fd419a85a5b03a92896d22531be4e19e4c18bf"
-  },
-  "stag": {
-    "motion": {
-      "digest": "20adec91abc6389453bb244ea26f698c04ffce755b9f778a538dc69f688faefd",
-      "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "895e676a2eb6e33483dad1336d02e0f411d3c04786fd539d21d4e149387c531f"
-  },
-  "stonehide": {
-    "motion": {
-      "digest": "f40ed9b925e0e424f7a35ced59d9a5655d15a8328dc6b9ecd72bde02f1163906",
-      "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "6c66f7b0e15dd4f32cc24f94f4f28f56ea12e0e5ba102237d2a3e3fa2b8dda8c"
-  },
-  "thornback": {
-    "motion": {
-      "digest": "cd8cba64bc89a3d0504ece0eeeea3ae7468af65dba20a14de95ccc4e3ee8eeef",
-      "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "b4eded87a516b59d76b23db5591c448c34729dd6a077032c91697453f59ef37b"
-  },
-  "trout": {
-    "motion": {
-      "digest": "21f7104c707757b4ef606dbd1aaefee9f097e69dd8dccb47a7a0170383637f26",
-      "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "0e182c1a2df6a251ea6ebfc6bfbd37c5d1679677a0dc76ba2556601a95ac762d"
-  },
-  "wolf": {
-    "motion": {
-      "digest": "2029f98b64e42c80ef6d91f63afcd0a26e1bd2c3d304d134a135d417c23ccce9",
-      "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "339addddc0cc5c96c88d73f63dc51d91a38198af8c0f0cff98e75b1e585cdad8"
-  },
-  "wolf_pup": {
-    "motion": {
-      "digest": "323d03afce7a24d926dace9f5c85871634b7066b9fb62524a6c1ab6673c143a9",
-      "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "78cc3fa6eee7373d882b2cd9e1e20ea964e32ce1bc9213461118a3a1a2f07abb"
-  },
-  "woodpecker": {
-    "motion": {
-      "digest": "de9d686e0b994e47080eda66138d985cd0c4f8093fbc20860a3f149f6757ad01",
-      "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
-    },
-    "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
-    "picture": "2177473b5bdd67037a1d0d68f7e88b8d99d7458b00a86cdd2de2cf8918e43a99"
+  "format": 2,
+  "pictures": {
+    "arctic_fox": {
+      "motion": {
+        "digest": "68f139f2055d0c1fca0aae89f5b8ce82e785fa9c707a47663d033a3d2b868fb7",
+        "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "dac606d76edd5b7fe758cab594036a566d220142f06544b19ae91198aedea96c"
+    },
+    "arctic_fox_cub": {
+      "motion": {
+        "digest": "d544e7a04ae25844e56874a52a2a3186d7de4425ffac0084a33b3949f6429181",
+        "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "685fc01dc9994caccb718a65d09098be9454ea5e35f58bd283ad0ab050566c67"
+    },
+    "badger": {
+      "motion": {
+        "digest": "6f91e57b3fb7f7c37d8c66066677406d1ec44b908e2f8c28b08516aa6b630036",
+        "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "033e2c490486645f5507ad9306e6ff2d731d203b11fbe97920c2666996b6c3dd"
+    },
+    "badger_cub": {
+      "motion": {
+        "digest": "f7ea2b6c101256f8fddc7dc63ccde816a54e0c27d6b1443042794707d13b5ef7",
+        "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "8e680ac9bf380b5f1136eb5752ffcf62cfa765c6fe95fdb84e49c78a92c14348"
+    },
+    "bat": {
+      "motion": {
+        "digest": "8c1824573a2d54ecc022caa680b0220f75eeacb35b0e49c89dd3025f5b33fa80",
+        "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "429e74c6a8840d7c18ad2a29630cdc4e01939fac560ca7a9dae6e497054f40d1"
+    },
+    "bear": {
+      "motion": {
+        "digest": "1452728a8926d6b3f4e05371dce7c5eb12ad87b18790e1f50077131c1f471cfd",
+        "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "e2b8456698857e7432fef747f0d63219554b9268aeb66b21833f1fea1074fab1"
+    },
+    "bear_cub": {
+      "motion": {
+        "digest": "a2d051a36570dad1f44445363d89a2025ea0cd1a216f3ccdb8e042c0a6d09864",
+        "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "5a54761580b4d399a30e454a009f0d49eaa108ff28f63f693d47f5e8b8604e59"
+    },
+    "beaver": {
+      "motion": {
+        "digest": "664e077b1c863ce40b43734a05adaf9bdf1dcd257ac688450bdfc8725501574d",
+        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "8ac58b1ea60fb12d01326d6c1dfd76a33207fc6eea57c1d4071a87bd2c82681d"
+    },
+    "bee": {
+      "motion": {
+        "digest": "a64d0b5a1a80a82dea5c6e2cb14ad7a5d6115d405a180e3f3221cb59f5e113b7",
+        "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "ab2468020a00a46c95df1d16b32218bcb8e23347180be5ef2b5ced776928eb1d"
+    },
+    "boar": {
+      "motion": {
+        "digest": "833dfd55871ef8f21e11b47fe8987626f89cf8107ee6c40d5e83873d21deb11f",
+        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "57bde7c9b6e68e8b71173e7e7979f0219af6224555bf281b1e2003b7b3c0f48d"
+    },
+    "boarlet": {
+      "motion": {
+        "digest": "dc7b487989ce33f1e1d9aa40efcda5da6f38f8b15bbe80a36cc7da87effcfcca",
+        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "88f7895c10285b812f879ab675aa7ce776e51aded6bcb985bc1814796072e7d5"
+    },
+    "bramblehound": {
+      "motion": {
+        "digest": "1e7e1721e074d5d6c9f3feabaaa2c20142fb9850520802064866009b0ed281c9",
+        "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "e73b1ffd95dbc3d97fe182312d50ab394d1ae81252740d63df31c3e8603d593e"
+    },
+    "bull": {
+      "motion": {
+        "digest": "d06846b5987b8c3d3befc89d6f5982b15921a4ce205f08b762c2d896c3b19740",
+        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "99b68a3736365332eb24580083b220a0fc3495eecf1da261aa8ac8abea80efa0"
+    },
+    "calf": {
+      "motion": {
+        "digest": "91f469fc9e1af0e469afcc3e55605fd14576cb5197070b1c7496a85625a7adb3",
+        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "fc346b47435872c373be3e7a00c40b416c4328ca66bdf3ad13439f18d9123382"
+    },
+    "cave_fish": {
+      "motion": {
+        "digest": "1097cb283843db9a3e18082eba7119c9d89fdffc72c446afd5a57a8eb985dea0",
+        "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "eec20aea09a5ab3507592d7bf7c76c3cba48b71b88a9aa8265ab10e9500dd170"
+    },
+    "chick": {
+      "motion": {
+        "digest": "8024e4fa94e7bf9cd49126ba5991880d72ab400fff9a395ad07b9557247561fa",
+        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "acd81d24b362232eb5dbc71017a904af4ae0a41ffd5cdc9f0e059f770289fa27"
+    },
+    "cow": {
+      "motion": {
+        "digest": "f1cd1dfff31eca8bdb3be0b4e77b3a065de7463445253f48d1e7dab028624bf2",
+        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "795bc9393050454daee99f072e5b099bd6c0ff3e27a68d6a58b474867535b115"
+    },
+    "crab": {
+      "motion": {
+        "digest": "ed6170a4256f97e4e87a75cadacc7e1892d6ca8ae8a0ae9b4b95ae6b4aa9efce",
+        "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "e4a3dbde0f0fd2ffa9c4d1c775d9eb6e6027d2eea6157c0669e29ff6582640c5"
+    },
+    "crow": {
+      "motion": {
+        "digest": "6d6e5390f219a094bd24fb21e90a1704eaaf6bf761b6b26511a205c3c072b367",
+        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "256ef6ea5acab5f0d55d2bc2cf16580e9d86c4b5bc27209a306a6821e4adfb57"
+    },
+    "doe": {
+      "motion": {
+        "digest": "d89c2ceb6d3c2533d545bd1bc2392865ea527bf2b5cb90e39a2c92e5a098fb60",
+        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "ea04a28cc20d25155fd1a8a51778b9c190d6939c88ca938ad017822d48e8669c"
+    },
+    "donkey": {
+      "motion": {
+        "digest": "c6b3af8239a205a2cd61757bfdd8388c5fe1e3975b5dd755b8bc1e9200a5ac94",
+        "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "961c2cb5922f513b8145fcb1a9907f460d8c044b898a44d3fc01aa92439da692"
+    },
+    "donkey_foal": {
+      "motion": {
+        "digest": "3dccaadea677bd589866de3678dc0b49dc60485081c51b251c63ce7aa53fc36b",
+        "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "0da12592e72692ee473a06070cc36a4d2d342d349424bd60fca300b9256d274e"
+    },
+    "duck": {
+      "motion": {
+        "digest": "1bf66421d4a5e613e1f35d9025a4c138c875984628765618f0ab874812c01a06",
+        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "e09b223e253ed359e3dcc112269ba431ad99f34bcd725b9cb183498bf37b1f9f"
+    },
+    "eagle": {
+      "motion": {
+        "digest": "0e8ade911befaad93045dce4f4f1258da906229ba200155aa79b3ff79385ab30",
+        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "5e4e2801554ebe61dffa02c86c2db2d8aae4b12bd206d73d04a54868bd25d8ba"
+    },
+    "elder": {
+      "motion": {
+        "digest": "989b8b10a64c7043b728596da493fb9d1aecf04de48e0a9cf7dac868e2c95bac",
+        "notes": "Its body file gave it another pace (2.1 and 2.9), so its stride was made again: a heavy walk, a canter that lifts the front then the back, all feet hold, its head stays level under the antlers."
+      },
+      "notes": "The coat is as it was: moss on the back, scars on the flank, pale tips on the antlers; only its strides changed, with the speed of its body.",
+      "picture": "ef0b6fb2f831d811b0c35dd7f2757f1b31884e0e3644126fc9f7dd2741c9b4f8",
+      "rules": 2
+    },
+    "fawn": {
+      "motion": {
+        "digest": "6939e026d001a1b6a0c9ca38006e13313f59c147a84a3afe1600d99de77fc768",
+        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "b6b004e5d9a3163264b53167fd0193382ac6018fc5319013caae24273997a185"
+    },
+    "foal": {
+      "motion": {
+        "digest": "d947d51713326acc626c80315d005bd82a3db577444321ab2e7bfa4ab1d011af",
+        "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "19868687bb05a444042e489462ae4709544f350c7f288dfeae7476c190ddb351"
+    },
+    "fox": {
+      "motion": {
+        "digest": "2e91f5b6f8814afffcfd7dfa8a80ae74889c951d38566ea0266e5a1743c200b5",
+        "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "433546b84e8bc58eb031d9e9d6af46ab988bc5f1a0f4951fea6cc2e1e0592960"
+    },
+    "fox_cub": {
+      "motion": {
+        "digest": "a11a6a5b68a9e0042ad2d65c51f4f82c82011b77754b9cd912bec6668abc7815",
+        "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "a5f8ec85ddc37909f9eff735484d4fc5af5d65a5b2d3cc234ec1f77898aea4cf"
+    },
+    "frog": {
+      "motion": {
+        "digest": "840ea61d3cd5a731ccbedad85dbac7abbd49b4f017c597c2fa039d37d8b70833",
+        "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "0836a212bcc461957bfc06345ef64f1875256a8a590215dfc552b9817a73ae7c"
+    },
+    "goat": {
+      "motion": {
+        "digest": "16bdd5f2f5e9e272960645f3db7f13f644fd9b416d11a59f91ecc61a066625f1",
+        "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "f86a90e770ff187a2b4ed37091cdaa31210338c22037650486e313f719552423"
+    },
+    "gull": {
+      "motion": {
+        "digest": "3ffed270f77c6b0a9b2e77591428eca5c565a0ba790ac362fba31d80362f6bc0",
+        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "d8613556270f48248a3f960e1651e8884bb1e99208ad6ea73bcdfa11634eb710"
+    },
+    "hedgehog": {
+      "motion": {
+        "digest": "64ec8d01c170e0b2e730e822fa79bf43919aab1ff787c99414b5742ab7b0f59c",
+        "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "1bd6c50c0b92650d6cb196a81181f18727a1c3da543b7975450fd4038fa193ad"
+    },
+    "hen": {
+      "motion": {
+        "digest": "e2f94b963cfeb2771902973f0220e1ebf05bf7cb75fbe091c639d14b7fc8ca3e",
+        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "b7924dea0dc35a39edfe7e8cf6345cdf37d477cad31a5f4e22bf7e26b4607d37"
+    },
+    "heron": {
+      "motion": {
+        "digest": "ccceb23f96c6d9d5ad89b557ef5311b82efb54a3928aae803d18a3f9c52413af",
+        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "6aa9538412b4b6365afb632ffd4e6a1dd54f32bc4e5ac3b7aae5b91316f536f9"
+    },
+    "horse": {
+      "motion": {
+        "digest": "66c620150caf8b3399d913ad6cece3c565dca00db21d373a5f46c9fa81ee307e",
+        "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "3daed7961664dfca5576239848c354a84e0b3b926a0598b5b2d97e6e5d56e956"
+    },
+    "ibex": {
+      "motion": {
+        "digest": "1c36825fc076d3a0e362fd68cf6c0d8c2eac9c3831c8098ad0bc6a8672f008f7",
+        "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "d946f6028d4afadd32fbe8c900b4075c3b2c07568c448548e444423e4f1c2550"
+    },
+    "ibex_doe": {
+      "motion": {
+        "digest": "7118505a7fe1666dee5be3081f70184af9ae08680b644c875e001f8196fe235a",
+        "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "411bf626b3966dd9e24b9c4da4732f696d146ff29a75b2ffe73d4ce5c854fc36"
+    },
+    "ibex_kid": {
+      "motion": {
+        "digest": "392cf53583bbb884a3cc649cbcc9a2bc72de0c04acc00de54a7ea697b7ddd004",
+        "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "ab85c94eb1b7d92fbc9f349d1d161c8ff55c94d3dde742fe660503705e6284de"
+    },
+    "jellyfish": {
+      "motion": {
+        "digest": "e4ae79401ccce987bc613ebe7a9313e7181c0f1b5097a29064e6899cc62c00eb",
+        "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "137c03f68750a99f2df72433e23ccec66fb7ebd74c8f2a4f745bd7fd51de1f33"
+    },
+    "kid": {
+      "motion": {
+        "digest": "9084a1b0304fd537229aff417ca06056cc2b4b9fd954e6d6e39e0b61ebcde5c3",
+        "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "9dc031f31d46b5c3225d75b923b2fdeaf488fd8d702c88ca50011357c59a7bd8"
+    },
+    "kit": {
+      "motion": {
+        "digest": "f90b2b7d70131cdd1a33df438699fa1a0c9b9be021e8cd64c8b72d579dad7a5d",
+        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "3085d8f794ee354d7aad1b49bf11d6aa2193dea58fa912b00f85a88940f40aa0"
+    },
+    "lamb": {
+      "motion": {
+        "digest": "14418d9e3ad49a70015e52e598f99a5df060a22f1ccc888742a9aa341c04e235",
+        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "55c6e3b0194e90059403e1b6cba84d45d9fd1091f42bd3c97f45d633795dc6c5"
+    },
+    "lynx": {
+      "motion": {
+        "digest": "c6fc7a117d824c676d95bdcb59fb273eb30fadd55a4695f4e8227827b327f641",
+        "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "96c0cd19feb2facf55a9f7fcf583e51c2a2f32ea1d983aa5446deefc585df0f9"
+    },
+    "lynx_kitten": {
+      "motion": {
+        "digest": "34d2d460420bf53f2dbf16fb713be14c4a9481f80d4218203b86f44fffe9b1e3",
+        "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "f114f140b687067d43258054393e9f82fc047ef0966ce954b6059ad7fdc8f5c5"
+    },
+    "marmot": {
+      "motion": {
+        "digest": "2254d845220cacb26b06a2f9e61ed038f057b2bf2f72a728196037a3bb5638ab",
+        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "60523d17c41fe150e28d397d555d9636937d1c434c3c09835a0d1df604820ac3"
+    },
+    "marmot_pup": {
+      "motion": {
+        "digest": "3fc64bd115112e9ebe5c1a6194ce7e970bb703253e3acac6395e3a890d4171ad",
+        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "a905f0fd4627be84707075d45e818ab212bf701d3bb27701b12b0d87ff6e66b0"
+    },
+    "moose": {
+      "motion": {
+        "digest": "74a8f5e90c3e8323cc94dd932ddb33d89000f71e752c29fb17beaf564109b7b7",
+        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "5b348921a9bfc041d5e5f4d3ecb9678f98758cccfe3b9dcdd12697492a938da2"
+    },
+    "moose_calf": {
+      "motion": {
+        "digest": "6a6823688271f6904b6fea6255b32f869296d1886cd7f84bd1bca450d641f77d",
+        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "85c853be0bec7f92751a99faf7c97304a3a9bc8c2d7dad266299da2b637c98ac"
+    },
+    "moose_cow": {
+      "motion": {
+        "digest": "90b4a0fbc06835179433bdaeaeab49866848e3d49785eec9cb5a3f481a0c3306",
+        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "ca230d22919c87feee7357d78ff8d6dd2c4a0a652a0a316b3370c58313a0443c"
+    },
+    "mouse": {
+      "motion": {
+        "digest": "5a0b95dabff0b210b76aba5f1c960ec31b700b18eb8b98ffe8619a9116bcb99b",
+        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "62af7839b754e67db4ed6fe6e029acab60b676f7d521bf9e99106f381b6fedd9"
+    },
+    "otter": {
+      "motion": {
+        "digest": "751259522290c2f31e384c051dfe4ae293fa7e09d5b4b1ac3e9a8cfc724a1519",
+        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "54a5b5c301ab5d5014be275cc9ae971f23da31f74f8b9a5ca72419ec5ab8a540"
+    },
+    "owl": {
+      "motion": {
+        "digest": "93ea856ae903b83cdc36d76ff6dfa8d3c475385ada7d63ffcfb74514f44469db",
+        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "63ed2507f9b1d9bcae2b8e8988cf455a9139210cbd05538b6122a33a4d0fc5fa"
+    },
+    "pack_donkey": {
+      "motion": {
+        "digest": "3ca1ae15514621c590d69d6eff445bc43c860d594d0853f2fa4a348ba296636d",
+        "notes": "Weight goes from leg to leg, the feet hold. Kids bound, the horse trots by diagonals then gallops. The beard of the goat and the ibex goes in the grass as they eat, kept: it is right."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "6b50e9d7b2a006b4e5ca85c8e11148f238f66fc9ef7761c499292cf911a5311e"
+    },
+    "pig": {
+      "motion": {
+        "digest": "64dadc64a42cb34483d27126e9ba100cd50880a1b23638cb80b140cba0e3f259",
+        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "97623f4e4d5bde06fb90d3b1bb47f113bcdd568b8c24b7278afb62299759da88"
+    },
+    "piglet": {
+      "motion": {
+        "digest": "0f6ef53b2db3ab9a8c128ae7a0d54ea468240313a4dff27a18b335d89175ce03",
+        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "b8cd534528388de494180865c53da886d8c78c1868119389f3dc0e3320ca2541"
+    },
+    "polar_bear": {
+      "motion": {
+        "digest": "e2fafe714ee33961e1126b33f3c2a8ab00f229ead6b931bd7a43967b40ae2742",
+        "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "0225750eba0de25ce9730f3965ce025eb5210863c2bd52f911e7d1cd2751b183"
+    },
+    "polar_cub": {
+      "motion": {
+        "digest": "dc43049d20c7c4633badcf6a2b90b08effabc60fe97440f435b1f250e11583fa",
+        "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "173828b0f4288a4a65efdacf331c454392e27a6d184d8ccf1e13181275ad9a57"
+    },
+    "rabbit": {
+      "motion": {
+        "digest": "86884118ce1be096b607c6748586a49f37c344692778f2ebd6ce549ab98cff6f",
+        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "96bc3fe78b49d2b062e5e9bd1c7770cd740c7f24cffc830327751dd9939f34ff"
+    },
+    "raccoon": {
+      "motion": {
+        "digest": "8ccaa4ea0e4ae35b6a61c6c4d7fa7bdb02f16c5e8b248dad9317c74d53cb56eb",
+        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "48dab8c812cfef7649cd1c32d8720950ee89dec66d7747277259e11685d75867"
+    },
+    "raccoon_kit": {
+      "motion": {
+        "digest": "63410e2ddfed422303964ce19afde7f43a511d678dc4963b35e550e2f2507a7d",
+        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "4e3458510221961e5f16f34e441a9ec5460584ee31779a8603c9af7a8947bcb5"
+    },
+    "ram": {
+      "motion": {
+        "digest": "97e8ee3ed86be75b062b2c53a2d3cb1bca97a98e192efdc39f914a7a0d574d4a",
+        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "e5c248ccd7490a56d6d45ee25ddc5313a8d20ba355085e631a31480008d61bcd"
+    },
+    "ram_shorn": {
+      "motion": {
+        "digest": "e3e344b954623c7964c6c31e264b8a22124df1078905f1a9d82fc124d04bddd4",
+        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "8a251bee18b16f1ba67a2a3d464e13109be4f4471d824acf1c2a4e22ecd1644b"
+    },
+    "rat": {
+      "motion": {
+        "digest": "6c731285365013aa7bdf75085dc734573c519902fd9c7f16b28e9ce0990f7e85",
+        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "c86adc9c62d0a8b97584378fba08ebd1b78382901e7c08d1aff8986c63fe4961"
+    },
+    "reindeer": {
+      "motion": {
+        "digest": "994f45c03af19086679de6877d4634f381fab27d3056e9b778a479dde8b5e1f6",
+        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "7b2bfb95d8ecd77a45c4eb1e1895231d2ef33dd85a67f8036701b03bce010473"
+    },
+    "reindeer_calf": {
+      "motion": {
+        "digest": "03eea2dbe725a291be89a8d95e4b97014a5fe99583d25aa7438a2826f4acd7e2",
+        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "704683a2ffd621134ca74d80dbb0fc48c404930b9942ac28917bf802196b991a"
+    },
+    "roe": {
+      "motion": {
+        "digest": "b9b90ea31d931cf196558581f5e3124878d48a16a9b8d277ea2b56f411c05f6b",
+        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "c8830cf03ae2113ef112a020f18aea219e6d1e97fa310d9401161da382b015fa"
+    },
+    "roe_fawn": {
+      "motion": {
+        "digest": "3b7f34e77e46879839ffaf98c801173494f1ff16af2bda86a1e0225bb68036aa",
+        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "85cb32e785f1f1e755f3ec5190fbd6e56b234af17a1232dd45df106a6c639651"
+    },
+    "roebuck": {
+      "motion": {
+        "digest": "b813151b79b38ebbb5b987e823629e5eda1ed8cb0eab83bcb214ad9614ba2ba2",
+        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "f059ed227a653fd8d61fcac4270aa0cf16e21d1e814a500316a4c19f789efe6b"
+    },
+    "rooster": {
+      "motion": {
+        "digest": "540f390d7f8b30f4c2b1e019bd251a4c83439abc203576603438c80d07c8f187",
+        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "928473847edd6195ccb0c4d6e234bb4e77f0640d6cd5a6605581a3a6931be143"
+    },
+    "salamander": {
+      "motion": {
+        "digest": "52dd23f007468328537c7494e4a2a22391e159dfcaf2f519f48fa447b3abd928",
+        "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "0083da886d5aa16e338c433cfd76325243fc82a79751d95de17e4f09dc6ae49e"
+    },
+    "salmon": {
+      "motion": {
+        "digest": "7232f5fc57b9f0fdb000800f9f4922b8daa6b27c1ec755227ab071f7713517aa",
+        "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "6a6ff8ada9c3a440debbef79aa94e280e4cf11c6315a1154570eb3b7b181c406"
+    },
+    "sardine": {
+      "motion": {
+        "digest": "0425b1832d73aa676c7feb817617dbf8360ba4a57e6329e2f474266dc55c6eae",
+        "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "4869cc49abc0f99de0a7548b89b0c6c18a99199c542c19277d8b10e278e68a44"
+    },
+    "sea_turtle": {
+      "motion": {
+        "digest": "38a170a8c685a82d35ea3774792fa75cacae078ea3ce71c52f97c48aca5134ed",
+        "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "27817e601d657d2c566b0e3ee8afb003344ce62b1354fa8bcfb9255fbe2c81b5"
+    },
+    "seal": {
+      "motion": {
+        "digest": "fd720f0977b27b3b93da7e596d7c23c2e8eb95c719ea33c039a1fb18eb4d0f8f",
+        "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "3feb157c0ee3ce897853a90e144491f996ac946f917fc774b852e55b9d75baa3"
+    },
+    "sheep": {
+      "motion": {
+        "digest": "91a4c27b981f6bf9f9554c45eeb73ad6bd66f34bb0d26fce3280116d983a0e76",
+        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "ad7bf4c6549f54c748e584c19286d8970e4ba5f583ef9ee3b2d2db5d647a6d2a"
+    },
+    "sheep_shorn": {
+      "motion": {
+        "digest": "7f31703c2d7a9d15d69a3568990a98094fbf76276f86af3178d804e0e8a1bb5e",
+        "notes": "The first cow crouched at every step: one lowering for the whole cycle; its legs now carry it moment by moment. Young rocked 30 degrees, calmed. Heavy walk, the hips go side to side; the sheep takes short quick steps; thick legs of the pigs glide at the hip."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "6b0eef1177226be29ba61d44bd2f1f0f67c5bb2f11ea42ad558e89b95f0fce62"
+    },
+    "snowy_owl": {
+      "motion": {
+        "digest": "125dc885cd45df8c8213b66101161216fa9e58d2626d639eda6b0e6c5550c73d",
+        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "288353045ee110bd19ca56677ed8a4da2d582182c2277ef7428b2a2eff16b05f"
+    },
+    "songbird": {
+      "motion": {
+        "digest": "eac42f50e4fe7a558544f4b20cb6db3e3d0b5e131919c5ca2e827347f97e1a60",
+        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "5873bcc7e1ff84f08f7b341aff0c673fcb6416431c1a3edd4ae98ac237281408"
+    },
+    "spider": {
+      "motion": {
+        "digest": "d94863749915eeb5e4b2c4a3887fc98c56bb2d4509d56a2c061f35da66a92623",
+        "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "97e8611bbc04b18956c2de04fd4a314983d8652a9fd4abdfe55cd84f145191b1"
+    },
+    "squirrel": {
+      "motion": {
+        "digest": "0585b539a969d44901b5d00e56f6d144b35f74e3d13219ec9748e3fc66295291",
+        "notes": "The hind legs of the rabbit push together and pass the front ones, then a flight. Mouse and rat: thick short legs glide at the hip rather than stretch. Otter low, its back waves."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "e0d001ce7c638afd8c7ab899b8fd419a85a5b03a92896d22531be4e19e4c18bf"
+    },
+    "stag": {
+      "motion": {
+        "digest": "20adec91abc6389453bb244ea26f698c04ffce755b9f778a538dc69f688faefd",
+        "notes": "Long light strides, bounds with all feet off the ground; the moose stays slow and high. Sleeping heads pointed to the sky, now level along the body."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "895e676a2eb6e33483dad1336d02e0f411d3c04786fd539d21d4e149387c531f"
+    },
+    "stonehide": {
+      "motion": {
+        "digest": "f40ed9b925e0e424f7a35ced59d9a5655d15a8328dc6b9ecd72bde02f1163906",
+        "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "6c66f7b0e15dd4f32cc24f94f4f28f56ea12e0e5ba102237d2a3e3fa2b8dda8c"
+    },
+    "thornback": {
+      "motion": {
+        "digest": "cd8cba64bc89a3d0504ece0eeeea3ae7468af65dba20a14de95ccc4e3ee8eeef",
+        "notes": "Flat heavy feet, a low sway of the shoulders. The stonehide's head stuck up as it lay, lowered. Legs hidden under the fur of badger and hedgehog take short steps."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "b4eded87a516b59d76b23db5591c448c34729dd6a077032c91697453f59ef37b"
+    },
+    "trout": {
+      "motion": {
+        "digest": "21f7104c707757b4ef606dbd1aaefee9f097e69dd8dccb47a7a0170383637f26",
+        "notes": "The frog slid, it now leaps with its hind legs. Crab, spider, turtle and seal keep their older clips, lifted out of the ground: their feet have no sole, so how far they slide is not measured. Swimmers and flyers unchanged but for the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "0e182c1a2df6a251ea6ebfc6bfbd37c5d1679677a0dc76ba2556601a95ac762d"
+    },
+    "wolf": {
+      "motion": {
+        "digest": "2029f98b64e42c80ef6d91f63afcd0a26e1bd2c3d304d134a135d417c23ccce9",
+        "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "339addddc0cc5c96c88d73f63dc51d91a38198af8c0f0cff98e75b1e585cdad8"
+    },
+    "wolf_pup": {
+      "motion": {
+        "digest": "323d03afce7a24d926dace9f5c85871634b7066b9fb62524a6c1ab6673c143a9",
+        "notes": "The first wolf crouched as it trotted though all was measured right; its body is now carried by its legs. Diagonal trot, gallop with a back that folds and opens. Pups rocked too much, calmed."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "78cc3fa6eee7373d882b2cd9e1e20ea964e32ce1bc9213461118a3a1a2f07abb"
+    },
+    "woodpecker": {
+      "motion": {
+        "digest": "de9d686e0b994e47080eda66138d985cd0c4f8093fbc20860a3f149f6757ad01",
+        "notes": "The hen's head holds still in the world, then goes ahead at each step. Small birds hop, the heron steps slowly and high. Wings stay at the sides on the ground."
+      },
+      "notes": "The coat is as it was, seen from the front and from behind beside the one of the pack: only the eyelids are new, shut in the head, and none shows while the eyes are open. Its clips were looked at on the motion sheet.",
+      "picture": "2177473b5bdd67037a1d0d68f7e88b8d99d7458b00a86cdd2de2cf8918e43a99"
+    }
   }
 }

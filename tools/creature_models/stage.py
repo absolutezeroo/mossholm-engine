@@ -22,12 +22,13 @@ import creature_preview  # noqa: E402
 import gallery  # noqa: E402
 import play  # noqa: E402
 import render as R  # noqa: E402
+from rules import Excuse  # noqa: E402
 from animation import preview, skeleton  # noqa: E402
 
 # A foot that scrapes the ground slides on it, and it is right.
 SCRAPES = {"paw": ("front_r",), "maul": ("front_r", "front_l"), "stomp": ("front_r", "front_l"), "rear": ("front_r", "front_l"), "scratch": ("leg_r", "leg_l")}
-# What is measured and is right of this animal, and why.
-EXCUSED = {name: {"beard": "it goes in the grass as the animal eats"} for name in ("goat", "ibex")}
+# What is measured and is right of this animal: which rule, why, how far, of which part.
+EXCUSED = {name: (Excuse("into_the_ground", "the beard goes in the grass as the animal eats", most=0.1, at="beard"),) for name in ("goat", "ibex")}
 # These never come to the ground: what is under them is water or air.
 FLOATS = {"bat", "bee", "salmon", "trout", "sardine", "cave_fish", "jellyfish"}
 
@@ -49,8 +50,8 @@ def built(name):
             model.clips[clip] = long, {**rest, **tracks}
     legs = skeleton.Rig(beast).legs
     numbers, wrong = preview.measured(model, beast.moves.strides, beast.moves.gaits, legs[0].long if legs else 10.0, SCRAPES)
-    excused = [*EXCUSED.get(name, {}), *(("into the ground", "slides") if name in FLOATS else ())]
-    return beast, model, numbers, [f for f in wrong if not any(word in f for word in excused)], seen
+    wrong = [f for f in wrong if not (name in FLOATS and f.rule in ("into_the_ground", "foot_slides"))]
+    return beast, model, numbers, gallery.told(wrong, EXCUSED.get(name, ())), seen
 
 
 def shown(job):
