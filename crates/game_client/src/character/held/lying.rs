@@ -17,7 +17,7 @@ use game_voxel::{ItemTypeId, SUB_BLOCK_UNITS};
 use super::super::light::ItemInWorld;
 use super::moments::Moments;
 use super::shape::PICTURE_MIDDLE;
-use super::{Drawn, ItemLooks, Workshop, place, put};
+use super::{Drawn, ItemLooks, Stage, Workshop, place, put};
 use crate::flying::Flights;
 use crate::lying::{Lying, LyingDid, LyingSettings};
 
@@ -299,13 +299,16 @@ pub(super) fn draw_lying(
         if made == IN_A_FRAME {
             continue;
         }
-        let built = drawn.items.entry((one.kind, None)).or_insert_with(|| {
-            let built = workshop.build(one.kind, None);
-            if built.is_none() {
-                debug!("{:?} has no look: nothing is drawn of it", one.kind);
-            }
-            built
-        });
+        let built = drawn
+            .items
+            .entry((one.kind, Stage::Plain))
+            .or_insert_with(|| {
+                let built = workshop.build(one.kind, Stage::Plain);
+                if built.is_none() {
+                    debug!("{:?} has no look: nothing is drawn of it", one.kind);
+                }
+                built
+            });
         let Some((look, _)) = built.clone() else {
             continue;
         };

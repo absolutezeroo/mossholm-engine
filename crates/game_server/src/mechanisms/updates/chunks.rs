@@ -78,6 +78,7 @@ impl BlockUpdates {
             reservoirs,
             touch: _,
             statuses: _,
+            improvements: _,
             consumed: _,
             held: _,
             holders: _,

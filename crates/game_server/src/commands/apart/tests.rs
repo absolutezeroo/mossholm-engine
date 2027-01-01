@@ -61,7 +61,7 @@ fn stack(slot: u16, name: &str, quantity: u16, data: Option<&StackData>) -> Stor
         quantity: NonZeroU16::new(quantity).unwrap(),
         slot,
         wear: 0,
-        data: data.map(|data| data.clone().into_bytes()),
+        data: data.map(|data| data.clone().into_bytes().as_ref().into()),
         inside: Vec::new(),
     }
 }

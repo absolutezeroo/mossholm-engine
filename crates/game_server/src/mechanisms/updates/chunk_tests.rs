@@ -116,6 +116,7 @@ fn every_rule_goes_where_it_is_read() {
         reservoirs,
         touch: _,
         statuses: _,
+        improvements: _,
         consumed: _,
         held: _,
         holders: _,

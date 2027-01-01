@@ -19,7 +19,6 @@ use std::hash::BuildHasher as _;
 use std::num::NonZeroU16;
 
 use bevy::prelude::*;
-use game_content::items::ItemType;
 use game_persistence::{ItemOp, ItemOwner, Stack as SavedStack};
 use game_protocol::LyingEnd;
 use game_sim::{

@@ -275,7 +275,7 @@ pub(crate) fn given_by(
         .map(|(_, held)| held)
         .filter(serves);
     let mut gives = Vec::new();
-    for held in in_hand {
+    if let Some(held) = in_hand {
         gives.extend_from_slice(given.held(&held.name));
         // What is made to be worn gives what it carries where it is worn alone.
         if worn.is_none_or(|worn| worn.0.worn_in(&held.name).is_none()) {
