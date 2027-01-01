@@ -279,7 +279,7 @@ impl ResponseRules {
             let rules: Vec<Rule> = responses
                 .rules
                 .iter()
-                .map(|rule| Rule::new(rule, own, &names, &mut words, &mut draws))
+                .map(|rule| Rule::new(rule, block, &names, &mut words, &mut draws))
                 .collect();
             let mut first = vec![true; responses.turns.len()];
             for &id in own {
@@ -549,10 +549,10 @@ impl ResponseRules {
 }
 
 impl Rule {
-    /// `rule` for a type whose states are `own`; `draws`: those of its type's rules before it.
+    /// `rule` for the type `own`; `draws`: those of its type's rules before it.
     fn new(
         rule: &game_content::blocks::ResponseRule,
-        own: &[BlockId],
+        own: BlockType,
         names: &Names<'_>,
         words: &mut Vec<String>,
         draws: &mut u32,
@@ -578,19 +578,15 @@ impl Rule {
             })
         });
         let on = on.collect();
-        // The state of its type with this index; a state it lacks stays as it is.
-        let by_index: BTreeMap<usize, BlockId> = own
-            .iter()
-            .rev()
-            .filter_map(|&id| Some((usize::from(registry.state_index(id)?), id)))
-            .collect();
         let becomes = match &rule.change {
             ResponseChange::Stays => Vec::new(),
             ResponseChange::State(next) => (0..next.len())
                 .zip(next)
-                .map(|(state, next)| {
-                    let known = by_index.get(next).or_else(|| by_index.get(&state));
-                    known.copied().unwrap_or(BlockId::AIR)
+                .map(|(state, &next)| {
+                    // A state it lacks stays as it is.
+                    (registry.state_at(own, next))
+                        .or_else(|| registry.state_at(own, state))
+                        .unwrap_or(BlockId::AIR)
                 })
                 .collect(),
             ResponseChange::Into { block, keeps } => {
@@ -604,7 +600,7 @@ impl Rule {
                 };
                 (0..rule.states.len())
                     .map(|state| {
-                        let own = by_index.get(&state).copied().unwrap_or(BlockId::AIR);
+                        let own = registry.state_at(own, state).unwrap_or(BlockId::AIR);
                         into(own).unwrap_or(own)
                     })
                     .collect()

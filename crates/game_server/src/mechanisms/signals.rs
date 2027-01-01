@@ -248,24 +248,14 @@ impl SignalRules {
             let Some(block) = registry.type_of(name) else {
                 continue;
             };
-            let own: Vec<BlockId> = registry
+            let own = registry
                 .ids()
-                .filter(|&id| registry.block_type(id) == Some(block))
-                .collect();
-            // By state index: an id of its own for each, in whichever order the world has them.
-            let mut states = vec![None; own.len()];
-            for &id in &own {
-                let index = registry.state_index(id).map(usize::from);
-                if let Some(slot) = index.and_then(|index| states.get_mut(index)) {
-                    // The first is the one written: another is what a world has of an older content.
-                    slot.get_or_insert(id);
-                }
-            }
+                .filter(|&id| registry.block_type(id) == Some(block));
             for id in own {
                 let Some(state) = registry.state_index(id).map(usize::from) else {
                     continue;
                 };
-                let Some(part) = Part::new(rule, state, &states, registry, id) else {
+                let Some(part) = Part::new(rule, state, (registry, block), id) else {
                     continue;
                 };
                 if let Some(carrier) = &part.carries {
@@ -904,16 +894,15 @@ impl Answer {
 }
 
 impl Part {
-    /// What the state `state` of `rule`'s type does, `id` on the world, whose states are `states`.
+    /// What the state `state` of `rule`'s type, `own` on the world's `registry`, does: the block `id`.
     fn new(
         rule: &SignalRule,
         state: usize,
-        states: &[Option<BlockId>],
-        registry: &BlockRegistry,
+        (registry, own): (&BlockRegistry, BlockType),
         id: BlockId,
     ) -> Option<Self> {
         let turn = rule.turns.get(state).copied()?;
-        let id_of = |state: usize| states.get(state).copied().flatten();
+        let id_of = |state| registry.state_at(own, state);
         let mut gives = [0; 6];
         let mut through = [0; 6];
         for given in &rule.gives {
@@ -985,8 +974,7 @@ impl Part {
                 shows,
             })
         });
-        let own = registry.block_type(id);
-        let cells = own.and_then(|own| registry.type_multi_cell(own));
+        let cells = registry.type_multi_cell(own);
         let cells = cells.map_or(1, |own| own.cells.iter().collect::<BTreeSet<_>>().len());
         Some(Self {
             cells,

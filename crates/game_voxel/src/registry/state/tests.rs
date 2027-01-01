@@ -174,6 +174,45 @@ fn a_typed_registry_knows_each_states_type_value_and_neighbours() {
     );
 }
 
+/// Each state of a type is found by its number, whatever the order of the ids. In a world made with an older content,
+/// where two ids name one state, it is the smallest: the one that is written.
+#[test]
+fn a_state_is_found_by_its_number() {
+    let registry = furnace_registry();
+    let furnace = registry.type_of("mossholm:furnace").unwrap();
+    for (index, key) in keys(&furnace_type()).iter().enumerate() {
+        assert_eq!(registry.state_at(furnace, index), registry.id_of(key));
+    }
+    assert_eq!(registry.state_at(furnace, 8), None);
+
+    let lamp = BlockTypeDef {
+        name: "mossholm:lamp".to_owned(),
+        properties: vec![property("lit", &["false", "true"])],
+        default: vec![0],
+        ..air_type()
+    };
+    let row = |block, index| {
+        Some(RowState {
+            block: BlockType(block),
+            index,
+        })
+    };
+    let registry = BlockRegistry::with_states(
+        vec![
+            air(),
+            block("mossholm:old_lamp"),
+            block("mossholm:lamp[lit=false]"),
+            block("mossholm:lamp[lit=true]"),
+        ],
+        vec![air_type(), lamp],
+        vec![row(0, 0), row(1, 1), row(1, 0), row(1, 1)],
+    )
+    .unwrap();
+    assert_eq!(registry.state_at(BlockType(1), 0), Some(BlockId(2)));
+    assert_eq!(registry.state_at(BlockType(1), 1), Some(BlockId(1)));
+    assert_eq!(registry.canonical(BlockId(3)), BlockId(1));
+}
+
 /// An untyped registry (`new`) has no types: every query answers nothing, as before B1.
 #[test]
 fn an_untyped_registry_has_no_states() {
@@ -181,6 +220,7 @@ fn an_untyped_registry_has_no_states() {
     let stone = registry.id_of("mossholm:stone").unwrap();
     assert_eq!(registry.block_type(stone), None);
     assert_eq!(registry.type_count(), 0);
+    assert_eq!(registry.state_at(BlockType(0), 0), None);
     assert_eq!(registry.canonical(stone), stone);
 }
 
