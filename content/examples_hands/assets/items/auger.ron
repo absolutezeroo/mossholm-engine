@@ -1,5 +1,5 @@
 // What `examples_hands:auger` looks like in the hand, and once it is improved. Its pictures are ours
-// (tools/item_pictures/hands.py).
+// (tools/pixel_art/art/auger.py).
 (
     picture: "assets/textures/items/auger.png",
     improved: "assets/textures/items/auger_improved.png",

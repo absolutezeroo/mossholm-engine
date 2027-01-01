@@ -807,6 +807,8 @@ A strike that `throws` is an attack that stops at its `reach` once nothing is be
 Blocks: the steps `breaks` and `opens` find what stands against the body (`Around::against`) and wait for an answer, as `eat_item` does (`Act::Asks`). `wake_creatures`, once the edits of a frame are done, gives the answers
 and takes what is asked (`CreatureWorks`); `settle_edits` of the next frame does it before the mechanisms (`edit/frame/creatures.rs`), 32 creatures a frame, so what falls or goes for it does in that frame.
 
+Others: the step `brings` notes who is to come (`src/creatures/brings.rs`); once all have thought, as for births, eight callers a tick are answered, and each of those comes to a place around it that no player sees, or else on the first that fits, and only pass.
+
 Who struck one whose file says `back` is noted in `struck_by`, and answered by the next `land_blows`, where both are then (`strike_back`): a player with the blows that strike players, so by the danger of the world and the
 places that spare; another creature at once, with no answer to the answer. `statuses` of a file are asked at each thought (`Mind::has`), once a second at the least, and given or renewed by `end_due_statuses`; the content holds
 their `lasts_s` to 2 seconds. The light where others are is looked for when a test asks (`lit_others`), for those it looks at alone, through `Lights` as any.

@@ -367,7 +367,7 @@ CONSUMED = [(None, EATEN), *((name, SIPPED) for name in DRUNK)]
 CONSUME_CLIPS = {"eat", "drink"}
 # What is drawn, likewise.
 DRAWN = [(None, 'clip: "aim", first_person: "aim_fp", fade_ms: 120'),
-         ("bow", 'clip: "pull_bow", first_person: "pull_bow_fp", fade_ms: 120')]
+         *((bow, 'clip: "pull_bow", first_person: "pull_bow_fp", fade_ms: 120') for bow in ("bow", "antler_bow"))]
 DRAW_CLIPS = {"pull_bow", "aim"}
 BLOW_CLIPS = {clip for clip, _ in BLOWS.values()}
 FIRST_PERSON = {"break_fp", "place_fp", "hold_fp", "eat_fp", "drink_fp", *(f"{clip}_fp" for clip in BLOW_CLIPS | DRAW_CLIPS)}

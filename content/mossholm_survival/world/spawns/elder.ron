@@ -1,0 +1,16 @@
+// One alone, in the darkest of the woods, and hours of walking between two of them. It is of the land, as the bears are: killed, another comes there only after days.
+// What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "elder",
+    with_land: (one_in: 160, group: (1, 1)),
+    // One comes in the place of each that died, in time.
+    over_time: (every_s: 1200, most_near: 1, near: 128),
+    population: (most: 1, back_s: 21600, from_beside_s: 21600, region: 1024),
+    where: (
+        biomes: [
+            "core:dark_forest",
+            "core:taiga",
+        ],
+        on: ["#pasture"],
+    ),
+)

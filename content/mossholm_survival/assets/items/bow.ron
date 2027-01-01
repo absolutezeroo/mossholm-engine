@@ -1,5 +1,5 @@
 // What the item `mossholm_survival:bow` looks like in the hand (ADR 0023). Its pictures are ours
-// (tools/item_pictures/bow.py): it is held by its middle, upright, and pulled as it gathers its power.
+// (tools/pixel_art/art/bow.py): it is held by its middle, upright, and pulled as it gathers its power.
 (
     picture: "assets/textures/items/bow.png",
     drawn: [

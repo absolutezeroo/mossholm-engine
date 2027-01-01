@@ -1,0 +1,78 @@
+{
+  "antler": {
+    "notes": "Five tines with worn pale points, a rose at the root, light along the beam; the old one was thin and flat.",
+    "picture": "e532a7d9cbeb4fed75941140ff309e234cbbcc546417e733f842cfb56e707970"
+  },
+  "antler_bow": {
+    "notes": "The bow of wood in horn. The grip had turned white, two tones sharing one letter: leather again, and worn pale ends.",
+    "picture": "2686d8450d2658d326538bc4b4608c71ace0275fd6f76f9ad8b5418eacaf9403"
+  },
+  "antler_bow_pulled_1": {
+    "notes": "The bow of wood in horn. The grip had turned white, two tones sharing one letter: leather again, and worn pale ends.",
+    "picture": "d9868098b4df35054f55a98de058d141a8e52edcfbae65adc9f470fa6415812a"
+  },
+  "antler_bow_pulled_2": {
+    "notes": "The bow of wood in horn. The grip had turned white, two tones sharing one letter: leather again, and worn pale ends.",
+    "picture": "fc0720fc12394b3abbedb0bab982c0bb4d29a3964d1d6a84ae816edfc056a4b2"
+  },
+  "antler_bow_pulled_3": {
+    "notes": "The bow of wood in horn. The grip had turned white, two tones sharing one letter: leather again, and worn pale ends.",
+    "picture": "c37e95f8059f0a65eb165b7a5745cf1394621032f627e25dfc1409f7daa7fe7d"
+  },
+  "arrow": {
+    "notes": "The lit edge of the shaft was too dark beside the other handles: one tone paler.",
+    "picture": "32a9b509497124ae87d0ed34380d9290d69e85427bcf9ebe5223cf99e66a8073"
+  },
+  "auger": {
+    "notes": "The bar was cut by the edge and the thread was loose bits: whole bar, two turns that slant round the shaft.",
+    "picture": "0198e367bfe3887e1873c63cbc2857f379fb72e1210466985ea67595b0963cf8"
+  },
+  "auger_improved": {
+    "notes": "The same drawing in two brighter ramps; told from the plain one at slot size.",
+    "picture": "a9e1f7d42a5d00bdd4335629ae189198949886affd7f7ae157f8212dd255e132"
+  },
+  "bow": {
+    "notes": "Limbs were too thick and the string too pale beside Faithful's bow: three pixels across, light in broken touches, dark string.",
+    "picture": "be96e4474dfccaeb86f961b6730aed5e870fe5e2edd22da10e1fa7694b51f7e4"
+  },
+  "bow_pulled_1": {
+    "notes": "Limbs were too thick and the string too pale beside Faithful's bow: three pixels across, light in broken touches, dark string. The string goes by runs of 2 and 1.",
+    "picture": "e66048645966066bc9c7150f5427e2475e69c2af6561c6847739435861001274"
+  },
+  "bow_pulled_2": {
+    "notes": "Limbs were too thick and the string too pale beside Faithful's bow: three pixels across, light in broken touches, dark string. Runs of 2.",
+    "picture": "0a2fc81e54c3bf68f0bfe37c9a7d880775b99575fae244d15052e032339db129"
+  },
+  "bow_pulled_3": {
+    "notes": "Limbs were too thick and the string too pale beside Faithful's bow: three pixels across, light in broken touches, dark string. Runs of 4.",
+    "picture": "f545bbdaa6b976e8ce4b204fdccb0ee51b0baaf913d32be5aefb272a5c394573"
+  },
+  "cooked_salmon": {
+    "notes": "One mark of the grill ran out over the fins: shorter. Same drawing, browned.",
+    "picture": "523901ec3ff4450b9c81870f4a6130b20413c465ac5c473bb005eaa5114a5919"
+  },
+  "cooked_sardine": {
+    "notes": "Marks shortened to stay in the body; told from the two others by size and a greyer brown.",
+    "picture": "39868aecc861eb459764d6fea3c7b484bdb4e101d67a4827e748b60eef69a4fa"
+  },
+  "cooked_trout": {
+    "notes": "Marks of the grill ran out below the belly: moved and shorter. Golden brown.",
+    "picture": "b328c14b000156c5bfc1321347c069418aca48e95382a081e0df5c7eaa44320c"
+  },
+  "salmon": {
+    "notes": "Was noise of 133 colours. Dark back, pale belly, short scales; fins were flat: an edge and rays.",
+    "picture": "e3beddeb87374cfd52bfa74b278a8d914c227ab6a2a8a48fb13c568b803b6d05"
+  },
+  "sardine": {
+    "notes": "Slender, a row of dots along its side; the tail got its fork and rays.",
+    "picture": "8c8c5a5a88efbddab95e534c476233eecaf8dd507ae7ea4ab338c9f183f8dafb"
+  },
+  "trout": {
+    "notes": "The tail was a flat lump: a straight edge and rays. Spots laid by hand, one pink band.",
+    "picture": "92f418b0a796f06c4b2ecce520031c44148104799782746d93bf0295e1c0d495"
+  },
+  "wooden_hammer": {
+    "notes": "Head drawn again three times (a stump, then no grooves). The handle now has the very tones of the other tools' handles.",
+    "picture": "474d63666106a62cfe8712ab1525d820538fc09f9651e2db9e29fd8e2cde0ead"
+  }
+}

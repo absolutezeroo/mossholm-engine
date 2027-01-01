@@ -277,6 +277,8 @@ fn live(
         creatures.look_now(kinds, land, DEFAULT_CREATURE_WAY_PLACES as usize);
         // There is no player to be struck.
         creatures.land_blows(kinds, land, harms, |_| false);
+        // Their statuses are not played.
+        creatures.renews.clear();
         // What they do to blocks is done, and the field stays as it is.
         let mut works = Vec::new();
         creatures.take_works(&mut works);

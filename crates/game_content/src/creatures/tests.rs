@@ -834,6 +834,26 @@ fn each_rule_of_a_file_is_told() {
         ),
         (
             "a.ron",
+            does(r#"brings(creature: "ghost", most: 2)"#),
+            "no pack has the creature `mymod:ghost`",
+        ),
+        (
+            "a.ron",
+            does(r#"brings(creature: "a", count: (0, 2), most: 2)"#),
+            "count` is (0, 2), expected 1 to 8",
+        ),
+        (
+            "a.ron",
+            does(r#"brings(creature: "a", most: 17)"#),
+            "most` is 17, expected 1 to 16",
+        ),
+        (
+            "a.ron",
+            does(r#"brings(creature: "a", most: 2, away: 40)"#),
+            "away` is 40, expected 2 to 32",
+        ),
+        (
+            "a.ron",
             when("knows(who: player, lit: (9, 2))"),
             "a light from 9 to 2",
         ),
@@ -1620,7 +1640,14 @@ fn the_shipped_creatures_come_from_the_land() {
         let comes = creatures.spawns().any(|(_, spawn)| {
             spawn.creature == name || spawn.with.iter().any(|beside| beside.creature == name)
         });
-        assert!(comes, "{name}");
+        // Or another has it come.
+        let called = creatures.iter().any(|(_, other)| {
+            let steps = (other.does.iter()).flat_map(|deed| deed.then.iter().chain([&deed.step]));
+            steps
+                .into_iter()
+                .any(|step| matches!(step, Step::Brings { creature, .. } if *creature == name))
+        });
+        assert!(comes || called, "{name}");
     }
     let land = load_worldgen(SHIPPED_WORLDGEN, &loaded.registry).unwrap();
     assert_eq!(unknown_biomes(&creatures, &[&land]), []);
