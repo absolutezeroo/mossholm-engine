@@ -35,7 +35,8 @@ constexpr size_t MAX_LINE = 1024;
 constexpr size_t MAX_VALUE = 16 * 1024;
 constexpr int MAX_DEPTH = 16;
 
-constexpr int HOOKS = MOSSHOLM_SCRIPT_API_TYPES_HOOK_EMOTES_ASKED + 1;
+// The last event of the contract is named here: one added after it has to take its place, or `on` refuses it.
+constexpr int HOOKS = MOSSHOLM_SCRIPT_API_TYPES_HOOK_PROJECTILES_MET + 1;
 
 // The VM, and the sandboxed thread the script runs on.
 lua_State* vm = nullptr;
@@ -184,6 +185,8 @@ int on(lua_State* L) {
     if (!loading)
         luaL_error(L, "handlers are registered as the script loads");
     luaL_checktype(L, 1, LUA_TFUNCTION);
+    if (hook < 0 || hook >= HOOKS)
+        luaL_error(L, "the runtime has no room for this event: `HOOKS` in its source");
     if (handlers[hook].size() >= MAX_HANDLERS)
         luaL_error(L, "too many handlers for one event");
     handlers[hook].push_back(lua_ref(L, 1));
