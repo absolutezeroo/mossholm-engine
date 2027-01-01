@@ -31,4 +31,16 @@ def moss():
     return organic.clumps(("#45521f", "#465c29", "#566626", "#53702f", "#6a7a2e", "#7c912f"), seed=3).image()
 
 
-PICTURES = {f"study_{draw.__name__}": Picture(None, draw, kind="block") for draw in (strata, cobbles, crystals, moss)}
+PLATES = [(4, 4, 0), (15, 2, 1), (26, 6, 0), (10, 13, 1), (21, 14, 0), (1, 20, 1), (13, 25, 0), (25, 24, 1)]
+OPEN = [(2, 7)]
+MINOR = [((17, 0), ((1, 1), (0, 1), (1, 1), (1, 0))), ((5, 12), ((1, 0), (1, 1), (1, 0), (1, 1), (1, 0))), ((28, 23), ((-1, 1), (0, 1), (-1, 1), (-1, 0))),
+         ((12, 27), ((1, 0), (1, -1), (1, 0))), ((30, 15), ((1, 0), (1, 1), (1, 0)))]
+PITS = [(20, 12, ("oo.", "..o")), (24, 15, ("oo",)), (19, 16, ("o",)), (2, 22, ("oo",)), (6, 3, ("oo",)), (3, 6, ("o",)), (9, 22, ("oo",))]
+
+
+def volcanic_rock():
+    """Known by its broad plates, dark and a little warm, that broke apart as they cooled, and by the holes that gas left in some."""
+    return stone.plates(("#1d1a1c", "#2b2729", "#373234", "#433e3f", "#4f494a", "#5c5655", "#6b6462"), PLATES, OPEN, MINOR, PITS, flows=58, seed=11).image()
+
+
+PICTURES = {f"study_{draw.__name__}": Picture(None, draw, kind="block") for draw in (strata, cobbles, crystals, moss, volcanic_rock)}

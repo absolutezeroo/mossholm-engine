@@ -59,6 +59,7 @@ item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
   close to the flank, fins of another tone with rays. Cooked is the same drawing in browns, with marks of the grill.
 - **Raw stone** (`stone.strata`): 4 tones, level strokes of 3 to 9 pixels. **Cobbles** (`stone.cobbles`): the shade runs
   into the joint (a joint drawn as a line makes marbles), shoulders, pits two pixels long; never a chequer.
+  **Broken rock, lava** (`stone.plates`): plates a tone apart, next to no open crack (one all round each plate makes a pavement), strokes that break their edges.
 - **Crystal block** (`crystal.bed`): points seen from above, large ones then small ones, four facets and two pale ridges.
 - **Moss, litter** (`organic.clumps`): no bare ground, 2 to 6 pixels a clump, tones that alternate a warm and a cold hue.
 - **Planks, logs**: strokes along the grain, twice as long as high; a joint is broken and has a pale line under it.

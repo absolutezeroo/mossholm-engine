@@ -61,6 +61,10 @@ State: *written* (the code is there), *tested* (its tests pass), *seen* (its pic
 
 In order of what the eye gains for what it costs: ART-07 (after its choice), 09 with 08, 06, 10, 12. ART-02 to 05 came first because the others stand on them.
 
+The whole way was tried on 2027-01-01 with the sentence at the top of this page: `study_volcanic_rock` (`art/studies.py`), four rounds. The first had no fault measured and was a comic's
+pavement, black all round each plate; the second a rock, with a dark lump counted from block to block; the third a grid that showed at 32 blocks; the fourth holds as a wall, with a
+faint level line from near. It is a study, in no pack, not seen in the game.
+
 ## For the owner to choose
 
 1. **Faithful's textures.** Keep them for good, or replace them one matter at a time by ours? Proposed: replace, beginning with what shows most that it is borrowed or repeated: the

@@ -69,6 +69,7 @@ class Materials(unittest.TestCase):
         grey = ramp("#808080", 3, 3, 0.05)
         for made in (lambda: stone.strata(grey[:4], 9), lambda: organic.clumps(grey[:6], 9),
                      lambda: stone.cobbles(grey[:6], [(8, 8, 8, 7, 10), (24, 8, 8, 7, -10), (0, 24, 8, 7, 5), (16, 24, 8, 8, 0)]),
+                     lambda: stone.plates(grey, [(6, 6, 0), (22, 8, 1), (12, 24, 1), (28, 25, 0)], [(0, 1)], pits=[(30, 31, ("oo",))], flows=20),
                      lambda: crystal.bed(grey, [(0, 0, 9, 9, 9, 9), (16, 16, 9, 9, 9, 9), (31, 31, 4, 4, 4, 4, 2)])):
             self.assertEqual(made().cells, made().cells)
             self.assertFalse([fault for fault in faults(made().image(), "block") if "seam" in fault])

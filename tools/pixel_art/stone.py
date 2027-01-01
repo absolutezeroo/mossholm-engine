@@ -50,3 +50,58 @@ def cobbles(tones, stones, seed=1):
             lit = 4.5 - 1.5 * dx - 2.0 * dy - 2.3 * far ** 2.4
             tile.put(x, y, max(0, round(lit + rough * (far < 1.05))))
     return tile
+
+
+def plates(tones, seeds, open_=(), minor=(), pits=(), flows=0, seed=1):
+    """Rock that broke as it cooled. Large plates, quiet in the middle; where two meet, a step from a tone to another, as if one
+    lay a little lower; and few cracks that are open, dark, which narrow and die out. An open crack all round each plate makes a
+    pavement. `seeds`: the (x, y, lift) of each plate, `lift` a tone more or less. `open_`: the pairs of plates the cracks are
+    between. `minor`: a thin crack within a plate, its start and the steps it takes. `pits`: what gas left, (x, y, rows), each row
+    a text of `o` (hole) and `.`; gathered in a plate and absent from others. `flows`: how many short
+    strokes, a tone off, run over the plates as the lava did, two or three together: they break the edge of a plate that would be
+    counted from block to block. `tones`: seven, the crack the darkest."""
+    tile = Tile(tones)
+    of = {}
+    for x in range(32):
+        for y in range(32):
+            far = []
+            for k, (sx, sy, _) in enumerate(seeds):
+                dx, dy = tile.near(x, y, sx, sy)
+                # Wider than high, and never straight.
+                bent = 1.7 * math.sin(2 * math.pi * (y + 5 * k) / 16) + 1.1 * math.sin(2 * math.pi * (x + 3 * k) / 10.67)
+                far.append((math.hypot((dx + bent) * 0.75, (dy + 0.5 * bent) * 1.2), k))
+            far.sort()
+            of[x, y] = far[0][1], far[1][1], far[1][0] - far[0][0]
+    pairs = {frozenset(pair) for pair in open_}
+    for (x, y), (k, other, far) in of.items():
+        tone = 3 + seeds[k][2]
+        under, over = of[(x, (y - 1) % 32)][0] != k, of[(x, (y + 1) % 32)][0] != k
+        left, right = of[((x - 1) % 32, y)][0] != k, of[((x + 1) % 32, y)][0] != k
+        if frozenset((k, other)) in pairs and far < 1.5:
+            # Wide in its middle, one pixel at its ends.
+            tone = 0 if far < 0.7 else 1
+        elif under or left:
+            tone += 1
+        elif over or right:
+            tone -= 1
+        tile.put(x, y, tone)
+    rng = random.Random(seed)
+    for _ in range(flows):
+        x, y, way, long = rng.randrange(32), rng.randrange(32), rng.choice((-1, 1)), rng.randint(3, 6)
+        for row in range(rng.randint(1, 2)):
+            for i in range(long - 2 * row):
+                px, py = x + i + row, y + row - (i * 2 // long) * (row == 0)
+                if tile.get(px, py) > 1:
+                    tile.put(px, py, max(2, min(5, tile.get(px, py) + way)))
+    for (x, y), steps in minor:
+        for dx, dy in ((0, 0), *steps):
+            x, y = x + dx, y + dy
+            tile.put(x, y, tile.get(x, y) - 2)
+    for x, y, rows in pits:
+        for j, row in enumerate(rows):
+            for i, letter in enumerate(row):
+                if letter == "o":
+                    tile.put(x + i, y + j, 1)
+                    if j + 1 == len(rows) or rows[j + 1][i:i + 1] != "o":
+                        tile.put(x + i, y + j + 1, tile.get(x + i, y + j + 1) + 1)
+    return tile
