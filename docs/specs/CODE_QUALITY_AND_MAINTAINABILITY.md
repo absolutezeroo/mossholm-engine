@@ -6,11 +6,11 @@
 |---|---|
 | CQ-11 | The three failures mended, to be confirmed by a run; the rivers of the heights are told below. `tools/ci/errors.py` marks what the run before had already |
 | CQ-12 | (a) in `AGENTS.md`. (b) and (c) in `ci.yml`, applied by the owner |
-| CQ-13 | Written: `quality/week.rs`, the depth of blocks, the three levels. Its tests wait for a run |
+| CQ-13 | Done: `quality/week.rs`, the depth of blocks, the three levels. Its tests pass (run of 2027-01-01, 17:18) |
 | CQ-14 | In `cargo xtask all`. In the summary of each run of the CI |
 | CQ-15 | Written and kept by the owner on 2027-01-01, after two readings of the five (end of section 10) |
 | CQ-16 | `AGENTS.md` is 22,921 bytes, from 34,938; the details of the commands and of the build folders are in `docs/COMMANDS.md`, word for word. The stale sentences of F-12 are mended. The two tasks of `EVALS.md` were not played |
-| CQ-19 | Every library whose domains use one another has its order; the four pairs are four links that go up, each with its reason, and `mutual_domains.txt` is gone. Its tests wait for a run |
+| CQ-19 | Every library whose domains use one another has its order; the four pairs are four links that go up, each with its reason, and `mutual_domains.txt` is gone. Its tests pass (the same run) |
 | Others | Not begun |
 
 **The rivers of the heights.** `rivers_of_the_heights_stand_still` asked that more than half of the twelve most raised reaches stand
