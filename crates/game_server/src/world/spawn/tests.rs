@@ -253,3 +253,67 @@ fn spawn_never_stands_in_a_cave_entrance() {
         assert_eq!(feet.y, generator.column(feet.x, feet.z).height + 1);
     }
 }
+
+/// Whatever the seed, a new world begins where one can walk away from, with a tree in sight.
+#[test]
+#[ignore = "long: ten worlds"]
+fn ten_worlds_begin_on_land_one_can_walk() {
+    /// How far one walks from the start, and looks for a tree, in blocks.
+    const WALK: i32 = 32;
+    const SIGHT: i32 = 64;
+    let registry = game_content::test_support::shipped_registry();
+    let settings = game_content::worldgen::load_worldgen(
+        include_str!("../../../../../content/mossholm_survival/world/worldgen.ron"),
+        &registry,
+    )
+    .unwrap();
+    let fluids = game_content::test_support::shipped_fluids();
+    for seed in 1..=10 {
+        let generator = WorldGenerator::with_fluids(seed, &settings, &registry, &fluids).unwrap();
+        let feet = spawn_feet(&generator).block();
+        assert!(feet.y > settings.sea_level, "seed {seed}: {feet:?}");
+        // The ground of a column, `None` under a fluid.
+        let dry = |x: i32, z: i32| {
+            let ground = generator.column(x, z).height;
+            let wet = generator
+                .fluid_level(x, z)
+                .is_some_and(|level| level > ground);
+            (!wet).then_some(ground)
+        };
+        assert_eq!(
+            dry(feet.x, feet.z),
+            Some(feet.y - 1),
+            "seed {seed}: {feet:?}"
+        );
+        let mut reached = BTreeSet::from([(feet.x, feet.z)]);
+        let mut waiting = vec![(feet.x, feet.z, feet.y - 1)];
+        while let Some((x, z, ground)) = waiting.pop() {
+            for (x, z) in [(x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1)] {
+                let near = (x - feet.x).abs() <= WALK && (z - feet.z).abs() <= WALK;
+                if let Some(next) = dry(x, z).filter(|next| near && (next - ground).abs() <= 1)
+                    && reached.insert((x, z))
+                {
+                    waiting.push((x, z, next));
+                }
+            }
+        }
+        assert!(
+            reached.len() >= 400,
+            "seed {seed}: {} columns to walk on from {feet:?}",
+            reached.len()
+        );
+        let home = BlockPos::new(feet.x, 0, feet.z).chunk();
+        let chunks = SIGHT / game_voxel::CHUNK_SIZE;
+        let tree = (-chunks..=chunks)
+            .flat_map(|dz| (-chunks..=chunks).map(move |dx| (home.x + dx, home.z + dz)))
+            .any(|(cx, cz)| {
+                let tops = generator.feature_tops(cx, cz);
+                let origin = ChunkPos::new(cx, 0, cz).block(game_voxel::LocalPos::default());
+                (0..).zip(tops.iter()).any(|(at, &top)| {
+                    let (x, z) = (origin.x + at % 32, origin.z + at / 32);
+                    top >= generator.column(x, z).height + 4
+                })
+            });
+        assert!(tree, "seed {seed}: no tree around {feet:?}");
+    }
+}
