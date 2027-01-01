@@ -60,6 +60,7 @@ Contents of `worldgen.ron`. Shortened example (the shipped file has every field)
 | `biomes` | list of [BiomeSettings](#biomesettings) | refused | Nearest climate box wins; inside several, the smallest, then the first in this list. |
 | `surface` | list of [SurfaceRule](#surfacerule) | allowed | What covers a column before its biome and the shore are asked; left out, nothing. |
 | `courses` | [CourseSettings](#coursesettings) | allowed | Where fluid runs down to the sea; left out, no course. |
+| `course_relief` | list of [ShapeChange](#shapechange) | allowed | What changes the `shape` once the courses are found, by fields that may read them (`course(distance)`): a valley, a bank. Applied as the packs' changes of the shape are, in no order but its own, before a course digs its bed; where the courses go does not depend on it. At most 64. |
 | `features` | [FeatureSettings](#featuresettings) | allowed | Features (ADR 0015 amendment of 2026-12-20); left out, none. |
 | `caves` | [CaveSettings](#cavesettings) | allowed | Caves (ADR 0015 caves amendment, `docs/specs/caves.md`); left out, none: chunks are the terrain alone, as before caves existed. |
 | `veins` | list of [VeinSettings](#veinsettings) | allowed | Lodes of blocks laid in the rock (`docs/specs/veins.md`), in this order; left out, none: the rock is the `default_block` alone. |
@@ -493,6 +494,40 @@ A kind of pool that courses spring from, right upstream of where they begin.
 | `lobe_radius` | `(…)` of number, number | allowed | The smallest and the largest radius of a lobe, 0.05 to 1 of the pool's. |
 | `lobe_depth` | number | `0.7` | How deep a lobe is, 0 to 1 of the middle; one block at least. |
 | `core` | number | `0.6` | The radius of its middle, 0.05 to 1 of its own: small, and its lobes are arms. |
+
+## ShapeChange
+
+One change a pack makes to the terrain's shape (a fragment's `shape`), by a field of its own
+or of a pack it knows. Every pack's changes to a slot are applied together: all `scale` first,
+then `add`, `raise` and `lower`, each kind in the fields' name order, so the packs' load order
+never changes a world.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `slot` | [ShapeName](#shapename) | refused | The part of the shape it changes. |
+| `how` | [ShapeOperation](#shapeoperation) | refused | What it does with the field: `add`, `scale`, `raise` or `lower`. |
+| `by` | text | refused | The field it is changed by. |
+| `mask` | text | allowed | The field saying where: nowhere at 0 or less, wholly at 1 or more, everywhere when left out. In between, a `raise` climbs from the slot's lowest value to `by` (a `lower` comes down from its highest), so it shows only once past the ground: a slope, never a step. |
+
+## ShapeName
+
+A slot of the shape a pack may change.
+
+| Written | What it is |
+|---|---|
+| `height` |  |
+| `amplitude` |  |
+
+## ShapeOperation
+
+What a change does to its slot.
+
+| Written | What it is |
+|---|---|
+| `scale` | Multiplied. |
+| `add` | Added, in blocks. |
+| `raise` | At least this. |
+| `lower` | At most this. |
 
 ## FeatureSettings
 

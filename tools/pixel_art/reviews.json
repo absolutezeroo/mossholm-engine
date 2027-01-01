@@ -119,6 +119,13 @@
       "rounds": 2,
       "rules": 3
     },
+    "blue_ice": {
+      "notes": "Seen large, laid 8 by 8, in a small place, beside Faithful's. Mended: all were two or three times as contrasted as Faithful's; packed ice was a paved floor, mud coffee beans, blue ice pebbles; the crack of ice made a grid of sparks, blue ice a white comma counted on each block; ice had lost its clearness. directional_bias, meant: drifts of snow, strokes of clay and folds of mud lie level; to be looked at on a large wall in the game. Clay is less even than Faithful's once laid again, the owner prefers it.",
+      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they love it",
+      "picture": "846588cbaa09f3980cdf1d350fd3f99a3590fe47227ce875ff08d6104bc15e0d",
+      "rounds": 1,
+      "rules": 3
+    },
     "bouncer": {
       "notes": "Was two flat tones and a grey bar: a round light, a seam that bends with the ball.",
       "picture": "235800355b0816a107c569e2ce1eb96ad556b6f9102fdfd9ac82bd4e76a923b4"
@@ -226,6 +233,13 @@
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
       "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
       "picture": "ab90f1fa7cfb9ac8d09f622a646cc141c2936d1d1c81bdc068aeb60629f7525b",
+      "rounds": 1,
+      "rules": 3
+    },
+    "clay": {
+      "notes": "Seen large, laid 8 by 8, in a small place, beside Faithful's. Mended: all were two or three times as contrasted as Faithful's; packed ice was a paved floor, mud coffee beans, blue ice pebbles; the crack of ice made a grid of sparks, blue ice a white comma counted on each block; ice had lost its clearness. directional_bias, meant: drifts of snow, strokes of clay and folds of mud lie level; to be looked at on a large wall in the game. Clay is less even than Faithful's once laid again, the owner prefers it.",
+      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they love it",
+      "picture": "9338d792b7581025a2d787cdd88958d274b517229d26e5b3134330926c7d36bd",
       "rounds": 1,
       "rules": 3
     },
@@ -561,6 +575,13 @@
       "rounds": 1,
       "rules": 3
     },
+    "ice": {
+      "notes": "Seen large, laid 8 by 8, in a small place, beside Faithful's. Mended: all were two or three times as contrasted as Faithful's; packed ice was a paved floor, mud coffee beans, blue ice pebbles; the crack of ice made a grid of sparks, blue ice a white comma counted on each block; ice had lost its clearness. directional_bias, meant: drifts of snow, strokes of clay and folds of mud lie level; to be looked at on a large wall in the game. Clay is less even than Faithful's once laid again, the owner prefers it.",
+      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they love it",
+      "picture": "347803052c099c188116442a9e64dd60f16584502ca549034aca1b3a566e1ff5",
+      "rounds": 1,
+      "rules": 3
+    },
     "iron_axe": {
       "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
       "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
@@ -680,6 +701,13 @@
       "rounds": 1,
       "rules": 3
     },
+    "mud": {
+      "notes": "Seen large, laid 8 by 8, in a small place, beside Faithful's. Mended: all were two or three times as contrasted as Faithful's; packed ice was a paved floor, mud coffee beans, blue ice pebbles; the crack of ice made a grid of sparks, blue ice a white comma counted on each block; ice had lost its clearness. directional_bias, meant: drifts of snow, strokes of clay and folds of mud lie level; to be looked at on a large wall in the game. Clay is less even than Faithful's once laid again, the owner prefers it.",
+      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they love it",
+      "picture": "c37f770c90affda04efd85488b438ac67f281352714eeb5243341a40ef536919",
+      "rounds": 1,
+      "rules": 3
+    },
     "mushroom_stew": {
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
       "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
@@ -718,6 +746,13 @@
     "pack_saddle": {
       "notes": "The wicker was a grid of bricks: slanted weave, a rim. The blanket bends, with its fringe.",
       "picture": "37418e750da792849a956663c1adfea65982248e6ff1f0478735dddf71ff174b"
+    },
+    "packed_ice": {
+      "notes": "Seen large, laid 8 by 8, in a small place, beside Faithful's. Mended: all were two or three times as contrasted as Faithful's; packed ice was a paved floor, mud coffee beans, blue ice pebbles; the crack of ice made a grid of sparks, blue ice a white comma counted on each block; ice had lost its clearness. directional_bias, meant: drifts of snow, strokes of clay and folds of mud lie level; to be looked at on a large wall in the game. Clay is less even than Faithful's once laid again, the owner prefers it.",
+      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they love it",
+      "picture": "905ddb01110c03b07fd620dbb75f8bf0c18f08ccc550f38c090ffe10cec8bef0",
+      "rounds": 1,
+      "rules": 3
     },
     "podzol_side": {
       "notes": "Our earth, pixel for pixel, under the first rows of the litter of its top. Mended: the litter hung as a straight band; it falls lower and unevenly, with its shade under it.",
@@ -885,6 +920,13 @@
     "snare_wand": {
       "notes": "Thread wound two ways in place of regular stripes, and one end that hangs, so that it is no ball.",
       "picture": "db82d9b54eb0cbc792eaf04b6ecafa25695068665a6834e19fe9ddbe8a02dcd8"
+    },
+    "snow": {
+      "notes": "Seen large, laid 8 by 8, in a small place, beside Faithful's. Mended: all were two or three times as contrasted as Faithful's; packed ice was a paved floor, mud coffee beans, blue ice pebbles; the crack of ice made a grid of sparks, blue ice a white comma counted on each block; ice had lost its clearness. directional_bias, meant: drifts of snow, strokes of clay and folds of mud lie level; to be looked at on a large wall in the game. Clay is less even than Faithful's once laid again, the owner prefers it.",
+      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they love it",
+      "picture": "350ac339c9ded1cbee5080eec40d07d6aeb17f8815ba9a12b1082fb85d212d6f",
+      "rounds": 1,
+      "rules": 3
     },
     "spruce_log_side": {
       "notes": "Four barks were one. Mended: the big black mark of the birch that was counted, crosses of the acacia that made a fence, furrows too red then too dark on the oak. Meant: directional_bias (bark stands along the trunk, or goes round it on birch and cherry), inconsistent_density and excessive_contrast (smooth bark with few dark pores), lost_at_distance (fine strings and scales; the trunk is known by its colour from afar).",

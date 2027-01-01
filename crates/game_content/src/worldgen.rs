@@ -68,6 +68,8 @@ pub use veins::{
 pub const MAX_BIOMES: usize = 256;
 /// At most this many local places ([`BiomePlace`]).
 pub const MAX_PLACES: usize = 32;
+/// At most this many changes of the shape beside the courses.
+pub const MAX_COURSE_RELIEF: usize = 64;
 /// At most this many tags on one biome.
 pub const MAX_BIOME_TAGS: usize = 16;
 /// The deepest a biome may lie under the sea, in blocks: the world's own height.
@@ -86,6 +88,7 @@ pub const MAX_FLOOR_LAYERS: i32 = 32;
 const _: () = assert!(
     MAX_BIOMES == 256
         && MAX_PLACES == 32
+        && MAX_COURSE_RELIEF == 64
         && MAX_BIOME_TAGS == 16
         && MAX_BIOME_DEPTH == 1024
         && MAX_OCTAVES == 16
@@ -172,6 +175,11 @@ pub struct WorldgenSettings {
     /// Where fluid runs down to the sea; left out, no course.
     #[serde(default)]
     pub courses: Option<CourseSettings>,
+    /// What changes the `shape` once the courses are found, by fields that may read them
+    /// (`course(distance)`): a valley, a bank. Applied as the packs' changes of the shape are, in no order
+    /// but its own, before a course digs its bed; where the courses go does not depend on it. At most 64.
+    #[serde(default)]
+    pub course_relief: Vec<ShapeChange>,
     /// Features (ADR 0015 amendment of 2026-12-20); left out, none.
     #[serde(default)]
     pub features: FeatureSettings,
@@ -192,6 +200,7 @@ impl WorldgenSettings {
         let fluid = KnownCourses {
             courses: self.courses.as_ref(),
             sea_level: self.sea_level,
+            relief: &self.course_relief,
         };
         FieldGraph::new(
             &self.fields,
@@ -253,7 +262,8 @@ impl WorldgenSettings {
         // Float rounding is monotone, so bounds computed as the values are hold for each.
         let bounds = |slot| graph.bounds(slot).unwrap_or_default();
         let slots = graph.slots();
-        let ((low, high), (_, amplitude)) = (bounds(slots.height), bounds(slots.amplitude));
+        let (low, high) = bounds(slots.land_height);
+        let (_, amplitude) = bounds(slots.land_amplitude);
         // Within the slots' ranges, so the casts are lossless; `floor` and `ceil` are exact.
         let reach = amplitude.ceil() as i32;
         let (lowest, highest) = (low.floor() as i32 - reach, high.floor() as i32 + reach);

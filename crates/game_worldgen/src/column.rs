@@ -217,9 +217,13 @@ impl ColumnSampler {
         let climate = [slots.temperature, slots.humidity, slots.erosion];
         let [t, h, e] = climate;
         Self {
-            land: Program::new(seed, graph, [t, h, e, slots.height, slots.amplitude]),
+            land: Program::new(
+                seed,
+                graph,
+                [t, h, e, slots.land_height, slots.land_amplitude],
+            ),
             climate: Program::new(seed, graph, climate),
-            height: Program::new(seed, graph, [slots.height]),
+            height: Program::new(seed, graph, [slots.land_height]),
             rules: SurfaceRules::new(seed, settings, graph),
             density: DensityNoise::new(seed, &overhang.noise, overhang.y_scale),
             biomes: Biomes::new(&settings.biomes, settings.sea.is_some()),
@@ -260,6 +264,11 @@ impl ColumnSampler {
         program.run_near(xs, zs, &by_value)
     }
 
+    /// The outputs of `land` in one block column.
+    fn land_at(&self, x: i32, z: i32) -> [f32; 5] {
+        self.read(&self.land, &[x], &[z]).map(|[value]| value)
+    }
+
     /// [`Self::read`] of one value in one block column.
     fn value(&self, program: &Program<1>, x: i32, z: i32) -> f32 {
         let [[value]] = self.read(program, &[x], &[z]);
@@ -293,7 +302,7 @@ impl ColumnSampler {
     /// Climate and density shape of the block column `(x, z)` (no 3D noise yet), where no course
     /// comes near ([`Self::courses_near`]).
     pub(crate) fn sample(&self, x: i32, z: i32) -> (Climate, Shape) {
-        shaped(self.land.at(x, z))
+        shaped(self.land_at(x, z))
     }
 
     /// The block column `(x, z)`, where no course comes near, exactly as [`Self::chunk_column`]
@@ -336,7 +345,7 @@ impl ColumnSampler {
     /// The climate and the top solid block of any block column `(x, z)`, in a course too, without
     /// its chunk column. Only the rocks and banks that hold a course's fluid are left out.
     pub(crate) fn climate_and_top(&self, x: i32, z: i32) -> (Climate, i32) {
-        let mut own = self.land.at(x, z);
+        let mut own = self.land_at(x, z);
         if let Some(local) = NearestCourses::new(self, 0.0).around(x, z) {
             let carved = local.land(x, z, own[HEIGHT], 0.0);
             own[HEIGHT] = carved.height;
@@ -373,7 +382,7 @@ impl ColumnSampler {
             // Saturating: the fields read any column, far outside the world too.
             let xs = [x.saturating_sub(1), x.saturating_add(1), x, x];
             let zs = [z, z, z.saturating_sub(1), z.saturating_add(1)];
-            let [mut beside] = self.height.run(&xs, &zs);
+            let [mut beside] = self.read(&self.height, &xs, &zs);
             carve(courses, &xs, &zs, &mut beside);
             rise(beside)
         });
@@ -467,7 +476,7 @@ impl ColumnSampler {
         zs: &[i32; N],
         shown: f32,
     ) -> [ColumnEstimate; N] {
-        let land = self.land.run(xs, zs);
+        let land = self.read(&self.land, xs, zs);
         let regions = self.regions(&climates(&land), xs, zs);
         let mut near = NearestCourses::new(self, shown);
         std::array::from_fn(|i| {
@@ -496,7 +505,7 @@ impl ColumnSampler {
     fn margin(&self, x0: i32, z0: i32, courses: Option<&Local<'_>>) -> Margin {
         let along = |from: i32| -> [i32; ROW] { std::array::from_fn(|i| from + i as i32) };
         let side = |xs: [i32; ROW], zs: [i32; ROW]| {
-            let [mut heights] = self.height.run(&xs, &zs);
+            let [mut heights] = self.read(&self.height, &xs, &zs);
             carve(courses, &xs, &zs, &mut heights);
             heights
         };
@@ -578,7 +587,7 @@ impl ColumnSampler {
         // From the 2D height, as an estimate gives them: before what holds a course is written.
         let mut biomes = Vec::with_capacity(COLUMNS);
         for z in z0..z0 + CHUNK_SIZE {
-            let mut land = self.land.run(&xs, &[z; ROW]);
+            let mut land = self.read(&self.land, &xs, &[z; ROW]);
             let regions = self.regions(&climates(&land), &xs, &[z; ROW]);
             if let Some(local) = &local {
                 for (i, &x) in xs.iter().enumerate() {

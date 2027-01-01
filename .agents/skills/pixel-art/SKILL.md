@@ -84,6 +84,8 @@ item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
   the earth of its side, its own pixels, uneven, with a shade under it (`soil.hung`); **litter** leaves no bare ground. **Grass** is blades one before the
   other, dark at the foot, strokes of two pixels at least, tones close (its tint is the biome's); **sand** is grain, its ridges hardly seen; **gravel** is pebbles of three greys
   close to one another. Draw sixty seeds, keep the evenest by what is left of it once blurred, then choose by eye among three.
+- **Snow, clay, mud, ice** (`art/cold.py`): they cover whole lands, so they are calm: tones half as far apart as those of a rock, long soft marks, no joints (packed ice was
+  a paved floor), no light one counts. What is seen through keeps its alpha: look at that of the picture it takes the place of.
 - **What shines or moves** (`ore.Gleam`, `Picture.meta`): a strip of frames and its `.mossmeta`, the first frame as it is at rest. Metal shines now and then: a light that
   goes over it, a few sparks, seconds of rest, `start: scattered`. Look at the frames on the sheet, then at `studio.py film NAME...`. Drawn so, it takes the light of the
   place; a `_glow` shines in the dark too, and would tell of an ore from afar.
