@@ -6,7 +6,7 @@ use crate::blocks::{LoadedPacks, PackSource, load_packs};
 use crate::pack_rules::{PackRules, Settled, settle};
 use crate::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST};
 
-const MANIFEST: &str = r#"(id: "mymod", name: "m", version: "0.1.0", api_version: 1, depends: [(id: "mossholm", version: "^0.1")])"#;
+const MANIFEST: &str = r#"(id: "mymod", version: "0.1.0", api_version: 1, depends: [(id: "mossholm", version: "^0.1")])"#;
 const KEEN: &str = r##"(
     on: ["#mymod:blades"], levels: 5, excludes: ["mymod:blunt"],
     changes: [strike(first: 1, each: 0.5), gives("mymod:quick")],
