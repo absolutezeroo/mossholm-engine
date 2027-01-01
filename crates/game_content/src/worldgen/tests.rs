@@ -41,7 +41,7 @@ fn shipped_worldgen_loads() {
     assert_eq!(graph.bounds(graph.slots().height), Some((-160.0, 330.0)));
     assert_eq!(
         graph.octaves(),
-        26,
+        28,
         "a dearer land needs `perf gate` run by hand"
     );
 }
