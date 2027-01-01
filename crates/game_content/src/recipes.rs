@@ -121,7 +121,8 @@ pub struct IngredientFile {
     pub mends: u16,
     /// The improvement put on what is given, with all that is kept of it: `(with: "mymod:keen")` for one level more
     /// than it has, `(with: "mymod:keen", level: 2)` for that level where it has less. For one that `keeps_data`. What
-    /// it cannot be on, or not that high, or not beside what is there, is not made.
+    /// it cannot be on, or not that high, or not beside what is there, is not made: another recipe that the same things fit
+    /// is then made instead.
     #[serde(default)]
     pub improves: Option<ImprovesFile>,
 }

@@ -45,7 +45,9 @@ Chosen: **1**.
 4. **Told**: the content hash and the snapshot carry each name, its `levels`, `on` and `excludes`, so that both sides say alike what a recipe makes. The
    improvements of a stack go with the label of its mark (`UiToClient::Label`). The others are told only that what is in a hand, lies, flies or is worn is improved (amended on 2027-01-01, protocol 84: of a hand alone until then).
 5. **How it is had**: a recipe's `improves`, on the ingredient that `keeps_data`; `items.improve` of a script; `/improve`, a cheat. All ask
-   `ImprovementTable::raised`, which alone says why not.
+   `ImprovementTable::raised`, which alone says why not. A recipe that it refuses gives way to another that the same things fit, in a grid
+   and in a block that works alone; where there is none, the grid shows what it would make, veiled, with the reason (amended on 2027-01-01:
+   until then it showed nothing).
 6. **What a block gives more** is asked of the entries of its `drops` that say `improved: true`, and refused with `itself`: a block that gives itself would be
    copied by being placed and broken.
 

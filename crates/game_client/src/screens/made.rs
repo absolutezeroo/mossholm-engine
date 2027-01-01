@@ -6,8 +6,10 @@ use bevy::picking::events::PointerClick;
 use bevy::picking::hover::Hovered;
 use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
+use game_content::improvements::NotImproved;
 use game_content::items::{ItemRegistry, ItemType};
-use game_content::recipes::{Grid, Laid, RecipeTable};
+use game_content::lang::Span;
+use game_content::recipes::{Fit, Grid, Laid, Recipe, RecipeTable};
 use game_content::screens::SlotGroup;
 use game_protocol::{
     BoundedList, Container, FIRST_GRID_SLOT, Improved, Label, RecipeStop, SlotAction, SlotRef,
@@ -16,6 +18,7 @@ use game_protocol::{
 use game_sim::{Items, Recipes};
 use game_voxel::ItemTypeId;
 
+use super::book::veil;
 use super::slots::{
     ItemIcons, Shown, SlotContent, WantedIcons, draw_stack, inventory_slot, left, wipe,
 };
@@ -23,15 +26,54 @@ use super::view::{SlotNode, SlotStyle};
 use super::{ScreenRoot, pick::Picked};
 use crate::net::inventory::{InventoryMirror, RecipeMade, ScreenRequest};
 use crate::texts::Texts;
+use crate::ui::look::colour;
 use crate::ui::theme::UiTheme;
 
 /// The node of a look's `Made` element.
 #[derive(Component, Debug)]
 pub(super) struct MadeNode;
 
-/// What the open screen's grid makes now.
+/// What the open screen's grid makes now, or would if what lies in it let it: never both.
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) struct MadeNow(pub(super) Option<Made>);
+pub(super) struct MadeNow {
+    pub(super) made: Option<Made>,
+    pub(super) refused: Option<Refused>,
+}
+
+/// What a grid would make, were it not for what the thing it is made of carries: shown with the reason, never asked for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct Refused {
+    /// It, without the improvement.
+    pub(super) would: Made,
+    /// The improvement the recipe would put on it, by number.
+    improvement: u16,
+    why: NotImproved,
+}
+
+impl Refused {
+    /// The line that says why.
+    pub(super) fn words(&self, items: &ItemRegistry, texts: &Texts) -> Vec<Span> {
+        let improvement = items.improvements().get(self.improvement);
+        let name = improvement.map_or_else(String::new, |one| texts.name("improvement", &one.name));
+        let key = match self.why {
+            NotImproved::AlreadyThere => "mossholm.recipes.not_improved.already",
+            NotImproved::Excluded => "mossholm.recipes.not_improved.excluded",
+            NotImproved::TooMany => "mossholm.recipes.not_improved.too_many",
+            // No recipe that a pack may write comes to these.
+            NotImproved::Unknown | NotImproved::NotForIt | NotImproved::NoSuchLevel => {
+                "mossholm.recipes.not_improved.never"
+            }
+        };
+        texts.rich(key, &[name])
+    }
+}
+
+impl MadeNow {
+    /// What its place shows: what is made, or what would be.
+    pub(super) fn shown(&self) -> Option<Made> {
+        self.made.or(self.refused.map(|refused| refused.would))
+    }
+}
 
 /// What the server last said of a recipe asked for: told while the pointer stays on what was clicked.
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq, Debug)]
@@ -122,14 +164,14 @@ pub(super) fn laid(mirror: &InventoryMirror, place: usize) -> Option<&WireStack>
     mirror.at(slot_of(place)?)
 }
 
-/// What `grid` makes of what `mirror` holds in it, without what is `picked` up from it. Nothing when the recipe improves
-/// what does not let it: the server would refuse it.
+/// What `grid` makes of what `mirror` holds in it, without what is `picked` up from it. A recipe that improves what does
+/// not let it is made by no server: another that fits goes before it, and where none does it is told with the reason.
 fn made(
     grid: &SlotGroup,
     (mirror, picked): (&InventoryMirror, &Picked),
     recipes: &RecipeTable,
     items: &ItemRegistry,
-) -> Option<Made> {
+) -> MadeNow {
     let laid = |place| picked.leaves(mirror, slot_of(place)?);
     let places: Vec<Option<Laid>> = (0..usize::from(grid.count))
         .map(|place| {
@@ -147,36 +189,56 @@ fn made(
         columns: usize::from(grid.columns),
         places: &places,
     };
-    let (number, fit) = recipes.made_in(&recipes.kinds_of(grid), laid_there)?;
-    let recipe = recipes.get(number)?;
-    let &(item, count) = recipe.gives.first()?;
-    let kept = fit.taken.iter().find_map(|&(place, wanted)| {
-        let wanted = (recipe.ingredients.get(wanted)).filter(|wanted| wanted.keeps_data)?;
+    let improves = |recipe: &Recipe, fit: &Fit| {
+        let Some((place, wanted)) = recipe.handed_on(fit) else {
+            return Ok(None);
+        };
+        let label = laid(place).and_then(|stack| mirror.label(stack.mark));
+        let (known, others) = improved_by(label);
+        recipe.improves(wanted, (&known, others), items.improvements())
+    };
+    let may = |recipe: &Recipe, fit: &Fit| improves(recipe, fit).is_ok();
+    let Some((number, fit)) = recipes.made_in(&recipes.kinds_of(grid), laid_there, may) else {
+        return MadeNow::default();
+    };
+    let Some((recipe, &(item, count))) =
+        (recipes.get(number)).and_then(|recipe| Some((recipe, recipe.gives.first()?)))
+    else {
+        return MadeNow::default();
+    };
+    let handed = recipe.handed_on(&fit);
+    let kept = handed.and_then(|(place, wanted)| {
         let stack = laid(place)?;
         let uses = items.get(stack.kind).and_then(ItemType::uses);
-        Some((wanted, stack.mark, wanted.hands_on(stack.wear, uses)))
+        Some((stack.mark, wanted.hands_on(stack.wear, uses)))
     });
-    let mark = kept.map_or(0, |(_, mark, _)| mark);
-    let improves = match kept.and_then(|(wanted, ..)| wanted.improves) {
-        Some((number, level)) => {
-            let (known, others) = improved_by(mirror.label(mark));
-            let has = (known.as_slice(), others);
-            let level = (items.improvements()).raised(item, has, (number, level));
-            Some((number, level.ok()?))
-        }
-        None => None,
-    };
-    Some(Made {
+    let would = Made {
         recipe: number,
         times: fit.times,
         item,
         count,
-        wear: kept.map_or(0, |(.., wear)| {
+        wear: kept.map_or(0, |(_, wear)| {
             items.get(item).map_or(0, |kind| kind.made_with(wear))
         }),
-        mark,
-        improves,
-    })
+        mark: kept.map_or(0, |(mark, _)| mark),
+        improves: None,
+    };
+    match improves(recipe, &fit) {
+        Ok(improves) => MadeNow {
+            made: Some(Made { improves, ..would }),
+            refused: None,
+        },
+        Err(why) => MadeNow {
+            made: None,
+            refused: (handed.and_then(|(_, wanted)| wanted.improves)).map(|(improvement, _)| {
+                Refused {
+                    would,
+                    improvement,
+                    why,
+                }
+            }),
+        },
+    }
 }
 
 /// Works out what the grid makes, when what the player holds or the screen changes.
@@ -194,7 +256,7 @@ pub(super) fn follow(
         .and_then(|screen| screen.screen.definition.grid());
     let (Some(grid), Some(mirror), Some(recipes), Some(items)) = (grid, mirror, recipes, items)
     else {
-        now.set_if_neq(MadeNow(None));
+        now.set_if_neq(MadeNow::default());
         return;
     };
     let opened = screen.as_ref().is_some_and(DetectChanges::is_changed);
@@ -202,13 +264,13 @@ pub(super) fn follow(
         return;
     }
     let makes = made(grid, (&mirror, &picked), &recipes.0, &items.0);
-    if let Some(makes) = makes {
-        wanted.add(makes.item);
+    if let Some(shown) = makes.shown() {
+        wanted.add(shown.item);
     }
-    now.set_if_neq(MadeNow(makes));
+    now.set_if_neq(makes);
 }
 
-/// Draws what is made in each `Made` element, as a slot draws its stack.
+/// Draws what is made in each `Made` element, as a slot draws its stack; under a veil, what would be and is refused.
 pub(super) fn draw(
     screens: Query<'_, '_, &ScreenRoot>,
     nodes: Query<'_, '_, (Entity, Ref<'_, MadeNode>, &SlotStyle, Option<&Children>)>,
@@ -228,7 +290,7 @@ pub(super) fn draw(
             continue;
         }
         wipe(children, &drawn, &mut commands);
-        let Some(made) = now.0 else {
+        let Some(made) = now.shown() else {
             continue;
         };
         let item = items.as_ref().and_then(|items| items.get(made.item));
@@ -243,6 +305,10 @@ pub(super) fn draw(
         };
         commands.entity(entity).with_children(|node| {
             draw_stack(node, &shown, style, screen.scale, &theme);
+            if now.refused.is_some() {
+                let color = colour(style.refused_color.as_deref(), theme.backdrop);
+                node.spawn((SlotContent, veil(color)));
+            }
         });
     }
 }
@@ -259,7 +325,7 @@ pub(super) fn click(
         return;
     }
     click.propagate(false);
-    let (Some(made), PointerButton::Primary) = (now.0, click.button) else {
+    let (Some(made), PointerButton::Primary) = (now.made, click.button) else {
         return;
     };
     // The screen's own modifier, as for its slots.
@@ -296,7 +362,7 @@ pub(super) fn drag(
     }
     let over = slots.iter().find(|(_, hovered)| hovered.get());
     let to = over.and_then(|(node, _)| inventory_slot(screen, node, &mirror));
-    if let (Some(made), Some(to)) = (now.0, to) {
+    if let (Some(made), Some(to)) = (now.made, to) {
         requests.write(ScreenRequest::Slot(SlotAction::Craft {
             recipe: made.recipe,
             times: 1,

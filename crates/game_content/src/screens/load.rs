@@ -1705,6 +1705,7 @@ impl<'a> LookCheck<'a> {
             &slot.count_color,
             &slot.wear_color,
             &slot.cooldown_color,
+            &slot.refused_color,
             &slot.tip_color,
             &slot.tip_background,
             &slot.tip_line_color,

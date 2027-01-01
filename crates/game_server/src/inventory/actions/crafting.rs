@@ -304,6 +304,25 @@ impl Bench<'_> {
         laid(held, self.input.clone(), self.items).ok()
     }
 
+    /// The slot of the place `place` of its input.
+    fn slot_of(&self, place: usize) -> Option<u16> {
+        let slot = self.input.start.checked_add(u16::try_from(place).ok()?)?;
+        self.input.contains(&slot).then_some(slot)
+    }
+
+    /// Whether the very stack that `recipe` hands on, in the input of what it `held`, lets it: what it carries may be
+    /// improved no more.
+    pub(in crate::inventory) fn may_hand_on(
+        &self,
+        held: &Inventory,
+        (recipe, fit): (&Recipe, &Fit),
+    ) -> bool {
+        recipe.handed_on(fit).is_none_or(|(place, wanted)| {
+            let stack = self.slot_of(place).and_then(|slot| held.get(slot));
+            stack.is_some_and(|stack| handed_on(self.items, (recipe, wanted), stack).is_ok())
+        })
+    }
+
     /// `recipe` made once of what `held` has in the input, all or nothing. Of the things it gives, those that are
     /// `drawn`.
     pub(in crate::inventory) fn make(
@@ -314,10 +333,7 @@ impl Bench<'_> {
         new_id: NewId<'_>,
     ) -> Result<Done, Rejected> {
         let mut making = self.making(held);
-        let slot_of = |place: usize| {
-            let slot = self.input.start.checked_add(u16::try_from(place).ok()?)?;
-            self.input.contains(&slot).then_some(slot)
-        };
+        let slot_of = |place| self.slot_of(place);
         let (mut kept, left) = making.takes(self.items, (recipe, fit, 1), slot_of, &mut *new_id)?;
         for (item, count) in left {
             let kind = self.items.get(item).ok_or(Rejected::Invalid)?;

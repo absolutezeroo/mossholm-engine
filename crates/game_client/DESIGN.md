@@ -661,7 +661,9 @@ open screen's grid makes of the player's slots past `FIRST_GRID_SLOT` (`RecipeTa
 into `MadeNow`. The look's `Made` node draws it as a slot draws its stack; its picture is asked for in `WantedIcons`,
 since nobody holds it. A click asks for it once, with Shift as many times as can be, dragged to a slot it goes there
 (`SlotAction::Craft`). Nothing moves before the server says so, and its answer (`Answer`: how many, why not more) stands
-under the name while the pointer stays there. Tests: `src/screens/made/tests.rs`.
+under the name while the pointer stays there. A recipe that improves what can be improved no more gives way to another
+that fits; where none does, `MadeNow::refused` holds what it would be: drawn under a veil (`refused_color`), its reason the
+first line of the tooltip, asked for by no click. Tests: `src/screens/made/tests.rs`.
 
 **The recipe book** (`src/screens/book.rs`): `Book` holds the recipes the open grid makes and has room for, their tabs
 (by `group`) and those listed. `follow` fills it when the screen opens and lists again when the tab or the search

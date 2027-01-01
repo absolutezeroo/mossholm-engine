@@ -266,7 +266,7 @@ Later: a group `from: Block` that is a grid too, so that what is laid there stay
 | A tool that `wears` and is at its last use | it serves, then breaks |
 | A stack with data | taken, since the player laid it there; `keeps_data` on an ingredient hands its data and its wear to the result, one at a time |
 | A full holder | refused: nothing destroys a stack that holds stacks |
-| Several recipes fit | the one with a shape first, then the one that accepts the fewest items, then by name |
+| Several recipes fit | one that may be made of the very stacks there first (an improvement may be refused), then the one with a shape, then the one that accepts the fewest items, then by name |
 | Quick move from the inventory | never into the grid, as today between hotbar and storage |
 | Sort, quick stack | never touch the grid |
 | Double click, delay | each request is judged on what the grid holds then |

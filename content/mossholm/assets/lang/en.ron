@@ -25,6 +25,12 @@
         "mossholm.recipes.stop.changed": "The grid no longer holds what it takes",
         "mossholm.recipes.stop.refused": "Something here forbids it",
         "mossholm.recipes.stop.not_now": "Not possible right now: try again",
+        // Why the grid does not make what it shows veiled: what the thing in it carries does not let the improvement
+        // {0} be put on it.
+        "mossholm.recipes.not_improved.already": "<warning>It has this already, as high as this goes: {0}</>",
+        "mossholm.recipes.not_improved.excluded": "<warning>It has an improvement that excludes this one: {0}</>",
+        "mossholm.recipes.not_improved.too_many": "<warning>It carries as many improvements as one may</>",
+        "mossholm.recipes.not_improved.never": "<warning>It cannot have this improvement: {0}</>",
         // What is said of an item under the pointer: the uses it has left of all it had, what mends it and the part of
         // its uses that gives back, and how long before it is used again.
         "mossholm.tip.improved": "<bonus>{0}</>",

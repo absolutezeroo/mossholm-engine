@@ -1091,6 +1091,8 @@ all blocks together; a block cut short is `behind` and goes on at the next tick 
 - A change by a hand or a script counts from now: with what it holds since, nothing was done before.
 - `Bench` (`actions/crafting.rs`) makes, burns and judges room on a copy, by the code of the grids. Fuel is lit only for
   a recipe whose whole result, whatever its chance, has room.
+- Of the recipes that what lies there fits, one that it lets be made goes first (`Bench::may_hand_on`): a thing that its
+  recipe can improve no more is made into what another makes of it. With no other, it stays, and the block waits.
 - Without item ids it waits a second with its work done; while the saves refuse, nothing moves.
 - The record of one that stops goes only once its block shows it: a server stopped between the two finds it again.
 - `Turn::show` asks the edits, through `EditHolds::turned`, for the state that shows whether it works, until the cell has

@@ -543,6 +543,7 @@ then the client's own. Lengths are in the look's pixels, colours `RRGGBB` or `RR
 | `wear_edge` | [Direction](#direction) | allowed | The side of the slot the bar runs along. |
 | `cooldown_color` | text | allowed | The veil over an item that its player must wait to use again, which goes away with the time left. All transparent (`00000000`), there is none. |
 | `cooldown_edge` | [Direction](#direction) | allowed | The side of the slot the veil goes down to. |
+| `refused_color` | text | allowed | The veil over what a grid would make (`Made`) when what lies in it does not let it be made: the tooltip says why. All transparent (`00000000`), there is none. |
 | `tip_size` | whole number, 0 to 65535 | allowed | The height of the item's name, shown while the pointer is on the slot. |
 | `tip_color` | text | allowed | The colour of that name. |
 | `tip_background` | text | allowed | The colour behind that name. |

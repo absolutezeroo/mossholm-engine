@@ -111,7 +111,8 @@ What is written here was read in the two references and in the code on 2026-12-3
   thrown, statuses to who holds or wears it and to who is struck. Mining, reach and the pace of blows are the status's. In the code: 16 on one stack, 95
   percent of the uses spared, ten times more of what a block or a creature gives and 8 more thrown, for all a stack carries together; 45 degrees between two thrown;
   a level never goes down by improving; the uses that consuming or a recipe takes are not spared.
-- **Other packs**: put their own on the items of another, by name or by tag; join a `group`; have a recipe improve any item (`improves`). Nothing
+- **Other packs**: put their own on the items of another, by name or by tag; join a `group`; have a recipe improve any item (`improves`), or
+  one that takes the same things and is made once that can be no more. Nothing
   changes an improvement of another pack, and what the `drops` of a block or the table of a creature do not say is `improved` comes out no more.
 - **Scripts**: read with `items.improvements` and `containers.improvements`, asked with `items.improve` and `containers.improve`, made with what the
   same handler takes for it, or not at all. A craft that improves is read with `recipes.get` (what improves it, to which level), asked before with
@@ -121,15 +122,17 @@ What is written here was read in the two references and in the code on 2026-12-3
   `improvements.fitting`, `improvements.levels` and `improvements.excludes`.
 - **Shown**: its name is `<pack>.improvement.<name>` of the language files; its line on a tooltip is where `tip_facts` says (`Improvements`); the picture
   `improved` of an item's look, in slots, in hands, on the ground and in the air, and `worn_improved` on the body of who wears it. The others are told
-  that it is improved, never by what.
+  that it is improved, never by what. In a grid whose recipe can improve the thing no more, what it would make is veiled (`refused_color` of the
+  look of a slot) and its tooltip says why, in the engine's words (`mossholm.recipes.not_improved.*`). A block that works alone says nothing on its
+  screen of what it waits for.
 - **Kept**: by name, among the stack's data: one whose pack is gone stays, does nothing and is told as such; one whose `levels` were lowered
-  counts as the highest there is. A renamed one is another.
+  counts as the highest there is. A renamed one is followed (`former_names`).
 - **Server**: `stack_data_bytes` bounds what scripts and `/improve` put there, not what a recipe does (16 names at most); `/improve` is a cheat.
 - **Example**: `content/examples_hands/rules/improvements/honed.ron`, `content/examples_hands/crafting/recipes/honed_sword.ron`,
   `content/examples_hands/scripts/lasting.luau`, `content/examples_hands/tests/lasting.ron`,
   `content/examples_hands/scripts/fortune.luau`, `content/examples_hands/tests/fortune.ron`,
   `content/examples_worn/rules/improvements/plated.ron`, `content/examples_worn/assets/items/gloves.ron`
-- **Holes**: `MS-07`, `MS-29`
+- **Holes**: `MS-07`
 
 ### What is worn
 

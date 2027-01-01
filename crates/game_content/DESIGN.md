@@ -256,8 +256,11 @@ what a server sent (`problem`, the one list of a recipe's rules).
 
 `fits` is the one rule of what lies in a grid, for the client's display and the server's making: a shape anywhere in
 the grid, mirrored unless it says no; or each thing in a place of its own, in any order (places given out again when an
-item two ingredients accept took the only one of a third). `made_in` picks one of several: a shape first, then the one
-that accepts the fewest items, then the first by name. `grids` says which kinds a screen's grid is and which recipes
+item two ingredients accept took the only one of a third). `made_in` picks one of several: one that may be
+made of the very stacks there first, then a shape, then the one that accepts the fewest items, then the first by name. Who
+asks says whether it may, for `Laid` does not hold what stacks carry: each side reads what the handed on one
+(`Recipe::handed_on`) is improved by, and `Recipe::improves` judges. Where none may be, the one that would be is given
+back, for its reason to be told. `grids` says which kinds a screen's grid is and which recipes
 no grid makes.
 
 **Mending**: each entry of an item's `durability.mends` is added to its pack's files as the recipe `<item>_mended`, then
@@ -275,7 +278,8 @@ Tests: `src/recipes/tests.rs` (each error of a file, shapes, orders, mending, an
 
 `rivals` (`src/recipes/rivals.rs`) finds every two recipes of one kind of place that some grid fits both, mirrors and
 tags included, and gives that grid: which is made there, and whether the other ever is. The content report lists them
-among its warnings; a game is not told, an exception to a recipe on a tag being a thing packs do on purpose.
+among its warnings; a game is not told, an exception to a recipe on a tag being a thing packs do on purpose. One that
+improves never hides another for good: of what it can improve no more, the other is made.
 
 ### Blocks that work
 

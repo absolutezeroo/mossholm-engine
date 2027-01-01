@@ -5,8 +5,9 @@ use std::num::NonZeroU16;
 use std::sync::{Arc, LazyLock};
 
 use game_content::blocks::{LoadedPacks, PackSource, load_packs};
+use game_content::improvements::{ImprovementSource, read_improvements};
 use game_content::pack::parse_manifest;
-use game_content::pack_rules::load_item_tags;
+use game_content::pack_rules::{load_item_tags, settle_improvements};
 use game_content::recipes::{RecipeSource, load_recipes};
 use game_content::screens::{SlotHolder, SlotRules};
 use game_content::slot_rules::load_slot_rules;
@@ -24,7 +25,7 @@ const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,
     depends: [(id: "mossholm", version: "^0.1")])"#;
 
 /// Two seconds to make a bar of an ore, while a coal burns for four.
-const RECIPES: [(&str, &str); 3] = [
+const RECIPES: [(&str, &str); 5] = [
     (
         "bar.ron",
         r#"(at: ["m:oven"], takes: [(item: "m:ore")], takes_s: 2, gives: [(item: "m:bar")])"#,
@@ -38,11 +39,22 @@ const RECIPES: [(&str, &str); 3] = [
         "plate.ron",
         r#"(at: ["m:press"], takes: [(item: "m:bar")], gives: [(item: "m:plate")])"#,
     ),
+    // Both of the same blade: the first by name is made of one that may be keener.
+    (
+        "keener.ron",
+        r#"(at: ["m:press"], takes: [(item: "m:blade", keeps_data: true, improves: (with: "m:keen"))],
+            gives: [(item: "m:blade")])"#,
+    ),
+    (
+        "melted.ron",
+        r#"(at: ["m:press"], takes: [(item: "m:blade")], gives: [(item: "m:plate")])"#,
+    ),
 ];
 const MAKES: u64 = 60;
 const BURNS: u64 = 120;
 
-const ITEMS: [(&str, &str); 9] = [
+const ITEMS: [(&str, &str); 10] = [
+    ("blade.ron", "(stack: (max: 1))"),
     ("ore.ron", "()"),
     ("sand.ron", "()"),
     ("bar.ron", "(stack: (max: 4))"),
@@ -126,9 +138,16 @@ static CONTENT: LazyLock<Content> = LazyLock::new(|| {
         ],
         ..engine
     };
-    let loaded = load_packs(&[engine, pack]).unwrap();
+    let mut loaded = load_packs(&[engine, pack]).unwrap();
     let manifest = parse_manifest(MANIFEST).unwrap();
     let tags = load_item_tags::<&str>(&[], &loaded).unwrap();
+    let improvements = ImprovementSource {
+        dir: "content/m",
+        manifest: &manifest,
+        files: &[("keen.ron", r#"(on: ["m:blade"], levels: 2)"#)],
+    };
+    loaded.rules.improvements = read_improvements(&[improvements]).unwrap();
+    settle_improvements(&mut loaded, &tags).unwrap();
     let source = RecipeSource {
         dir: "content/m",
         manifest: &manifest,
@@ -640,6 +659,28 @@ fn a_press_works_without_fire_and_shows_it() {
     shop.goes(1);
     shop.check(press, &[(OUT, "plate", 1)]);
     assert_eq!(shop.turned(), [(press, lit, idle)]);
+}
+
+/// A thing that its recipe can improve no more goes to another recipe that takes it, rather than stay there for ever.
+#[test]
+fn what_is_improved_no_more_is_made_into_something_else() {
+    let mut shop = Shop::new("m:press", 1);
+    let press = cell(0);
+    shop.puts(press, &[(IN, "blade", 1)]);
+    for level in [1, 2] {
+        shop.goes(1 + MAKES);
+        shop.check(press, &[(OUT, "blade", 1)]);
+        // Back where it came from.
+        let mut containers = shop.app.world_mut().resource_mut::<Containers>();
+        let inventory = containers.get_mut(press).unwrap();
+        let blade = inventory.stacks.remove(&OUT).unwrap();
+        let carried = crate::inventory::kept(blade.data.as_ref());
+        assert_eq!(carried, [("m:keen", level)]);
+        inventory.stacks.insert(IN, blade);
+        inventory.revision += 1;
+    }
+    shop.goes(1 + MAKES);
+    shop.check(press, &[(OUT, "plate", 1)]);
 }
 
 /// Its block gone, nothing is left of its work.

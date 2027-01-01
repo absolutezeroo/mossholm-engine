@@ -180,6 +180,8 @@ pub(super) fn name_hovered(
         }) {
             shown(&texts, texts.name("slot", place), None)
         } else {
+            // Why what the grid would make is not.
+            let mut why_not = None;
             let (kind, wear, label) = if let Some(node) = node {
                 let mirror = mirror.as_ref()?;
                 let stack = mirror.at(inventory_slot(screen, node, mirror)?)?;
@@ -190,7 +192,8 @@ pub(super) fn name_hovered(
                 // The grid may be empty since, or make another thing.
                 (item, 0, None)
             } else {
-                let made = made.0?;
+                why_not = (made.refused).map(|refused| refused.words(items, &texts));
+                let made = made.shown()?;
                 let label = mirror.as_ref().and_then(|mirror| made.label(mirror));
                 (made.item, made.wear, label)
             };
@@ -202,7 +205,8 @@ pub(super) fn name_hovered(
             let own = words.0.get(&kind);
             // Without the text, its key is read: whoever wrote the file sees what is missing.
             let text = own.and_then(|own| Some(texts.rich(own.words.as_ref()?, &[])));
-            let mut lines = text.map_or_else(Vec::new, lines_of);
+            let mut lines: Vec<_> = why_not.into_iter().collect();
+            lines.extend(text.map_or_else(Vec::new, lines_of));
             let known = Known {
                 texts: &texts,
                 items,

@@ -265,7 +265,7 @@ fn made(recipes: &RecipeTable, rows: &[&str]) -> Option<(String, u16)> {
         places: &places,
     };
     let hand = recipes.kind("m:hand").unwrap();
-    let (number, fit) = recipes.made_in(&[hand], grid)?;
+    let (number, fit) = recipes.made_in(&[hand], grid, |_, _| true)?;
     let filled = places.iter().filter(|place| place.is_some()).count();
     assert_eq!(fit.taken.len(), filled);
     Some((recipes.get(number)?.name.clone(), fit.times))
@@ -532,11 +532,53 @@ fn the_recipes_named_are_looked_at_alone() {
         columns: 1,
         places: &places,
     };
-    let made = |numbers: &[u16]| recipes.made_among(numbers, grid).map(|(number, _)| number);
+    let made = |numbers: &[u16]| {
+        let made = recipes.made_among(numbers, grid, |_, _| true);
+        made.map(|(number, _)| number)
+    };
     assert_eq!(made(&[0, 1]), Some(0));
     assert_eq!(made(&[1]), Some(1));
     assert_eq!(made(&[]), None);
     assert_eq!(made(&[7]), None);
+}
+
+/// What may be made goes before what may not, whatever its shape; where none may be, the one that would be is told.
+#[test]
+fn the_recipe_that_may_be_made_goes_first() {
+    let shaped = hand(r#"pattern: ["A"], keys: { "A": (item: "m:a") }, gives: [(item: "m:e")]"#);
+    let loose = hand(r#"takes: [(item: "m:a")], gives: [(item: "m:c")]"#);
+    let recipes = load(&[("loose.ron", &loose), ("shaped.ron", &shaped)]).unwrap();
+    let number = |name| {
+        let named = (recipes.recipes().iter()).position(|recipe| recipe.name == name);
+        u16::try_from(named.unwrap()).unwrap()
+    };
+    let (loose, shaped) = (number("m:loose"), number("m:shaped"));
+    let places = [Some(Laid {
+        item: content().items.id_of("m:a").unwrap(),
+        count: 1,
+        uses: None,
+        worn: false,
+    })];
+    let grid = Grid {
+        columns: 1,
+        places: &places,
+    };
+    for (refused, expected) in [
+        (&[][..], shaped),
+        (&["m:shaped"], loose),
+        (&["m:loose"], shaped),
+        (&["m:loose", "m:shaped"], shaped),
+    ] {
+        let may = |recipe: &Recipe, _: &Fit| !refused.contains(&recipe.name.as_str());
+        let here = recipes.made_in(&recipes.recipes()[0].at, grid, may);
+        assert_eq!(
+            here.map(|(number, _)| number),
+            Some(expected),
+            "{refused:?}"
+        );
+        let among = recipes.made_among(&[loose, shaped], grid, may);
+        assert_eq!(among.map(|(number, _)| number), Some(expected));
+    }
 }
 
 /// A recipe is made nowhere when no grid is one of its places, or none is large enough.
@@ -610,7 +652,9 @@ fn the_shipped_recipes_load_and_are_made() {
             columns,
             places: &places,
         };
-        let made = recipes.made_in(&recipe.at, grid).map(|(number, _)| number);
+        let made = recipes
+            .made_in(&recipe.at, grid, |_, _| true)
+            .map(|(number, _)| number);
         assert_eq!(made, Some(number), "{}", recipe.name);
     }
 }
@@ -658,6 +702,45 @@ fn recipes_that_one_grid_fits_are_told() {
         notes(&[("left.ron", left), ("loose.ron", loose)]),
         ["the grid [m:a m:b / m:a -] fits two recipes: `m:left` is made, `m:loose` is not"]
     );
+}
+
+/// One that improves hides no other for good: of what it can improve no more, the other is made.
+#[test]
+fn a_recipe_that_improves_never_hides_another() {
+    let files = [("keen.ron", r#"(on: ["mossholm_survival:stone_sword"])"#)];
+    let items = crate::test_support::improving(shipped(), &files).items;
+    let sword = items.id_of("mossholm_survival:stone_sword").unwrap();
+    let of = |name: &str, keeps_data, improves| Recipe {
+        name: name.to_owned(),
+        at: vec![0],
+        ingredients: vec![Ingredient {
+            items: vec![sword],
+            count: 1,
+            wears: 0,
+            leaves: None,
+            keeps_data,
+            mends: 0,
+            improves,
+        }],
+        shape: None,
+        gives: vec![(sword, 1)],
+        group: None,
+        takes_ms: None,
+        chances: Vec::new(),
+    };
+    let kind = RecipeKind {
+        name: "t:here".to_owned(),
+        icon: None,
+    };
+    for (improves, never) in [(None, true), (Some((0, None)), false)] {
+        let both = vec![of("t:first", true, improves), of("t:second", false, None)];
+        let recipes = RecipeTable::new(vec![kind.clone()], both, &items).unwrap();
+        let rivals = recipes.rivals(&items);
+        let told: Vec<_> = (rivals.iter())
+            .map(|rivals| (rivals.made, rivals.lost, rivals.never))
+            .collect();
+        assert_eq!(told, [(0, 1, never)]);
+    }
 }
 
 #[test]
