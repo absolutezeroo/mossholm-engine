@@ -200,7 +200,7 @@ fn the_cost_and_the_size_are_capped() {
         .collect::<Vec<_>>()
         .join(", ");
     let many = refused("{}", &format!("max([{constants}])"));
-    assert!(many.contains("at most 128 nodes"), "{many}");
+    assert!(many.contains("at most 256 nodes"), "{many}");
 }
 
 /// Depth counts through names: a chain of fields cannot recurse past the cap.

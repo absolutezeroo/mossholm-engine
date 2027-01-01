@@ -60,7 +60,7 @@ fn each_node_computes_what_it_says() {
     );
 }
 
-/// A land of more operations than the small register file holds gives the same values.
+/// A land of more operations than a register file holds runs on the next, with the same values.
 #[test]
 fn many_operations_compute_as_few_do() {
     let list = |count: i32| {
@@ -72,6 +72,7 @@ fn many_operations_compute_as_few_do() {
     // x × (1 + 2 + ... + count), on 2 × count + 3 registers.
     assert_eq!(value(&list(5), 3, 0), 45.0);
     assert_eq!(value(&list(40), 3, 0), 2460.0);
+    assert_eq!(value(&list(120), 3, 0), 21_780.0);
 }
 
 /// A biome's field: 1 in its box, 0 past the fade, in proportion between; its bounds hold.
