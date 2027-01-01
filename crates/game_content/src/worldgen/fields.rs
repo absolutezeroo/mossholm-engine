@@ -29,7 +29,7 @@ pub use shape::{
 };
 
 /// At most this many nodes once names are resolved and equal nodes merged.
-pub const MAX_FIELD_NODES: usize = 128;
+pub const MAX_FIELD_NODES: usize = 256;
 /// At most this many noise octaves over the distinct noises of the fields the slots read: they
 /// are nearly all the cost of a block column.
 pub const MAX_FIELD_OCTAVES: u32 = 48;
@@ -46,7 +46,7 @@ pub const FIELD_COORDINATE_LIMIT: i32 = 2 * WORLD_HALF_EXTENT;
 pub(super) const MAX_SPLINE_POINTS: usize = 64;
 // The messages below spell these out.
 const _: () = assert!(
-    MAX_FIELD_NODES == 128
+    MAX_FIELD_NODES == 256
         && MAX_FIELD_OCTAVES == 48
         && MAX_FIELD_DEPTH == 32
         && MAX_SPLINE_POINTS == 64

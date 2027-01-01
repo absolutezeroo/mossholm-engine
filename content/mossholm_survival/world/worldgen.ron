@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 23,
+    version: 24,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -89,6 +89,70 @@
         ),
         // Patches of ground, a house or a garden wide.
         "mossholm_survival:ground_patches": noise(salt: Some("mossholm_survival:ground_patches"), period: 24.0, octaves: 2),
+        // Above 0 in the middle of some of them, about a tenth of the ground.
+        "mossholm_survival:bare_patches": sum([field("mossholm_survival:ground_patches"), const(-0.45)]),
+        // The relief of a region of the lowlands. Those are points of climate, and `biome` alone goes well over their
+        // borders; its difference with the nearest of the neighbours is 0 on the border itself: the relief
+        // ends where the region does, with no step in the land.
+        "mossholm_survival:desert_heart": spline(
+            of: sum([
+                biome(name: "core:desert", fade: 1.0),
+                product([const(-1.0), max([
+                    biome(name: "core:savanna", fade: 1.0),
+                    biome(name: "core:plains", fade: 1.0),
+                    biome(name: "core:jungle", fade: 1.0),
+                    biome(name: "core:mountains", fade: 1.0),
+                    biome(name: "mossholm_survival:foothills", fade: 1.0),
+                ])]),
+            ]),
+            points: [(x: 0.0, y: 0.0), (x: 0.1, y: 1.0)],
+        ),
+        "mossholm_survival:savanna_heart": spline(
+            of: sum([
+                biome(name: "core:savanna", fade: 1.0),
+                product([const(-1.0), max([
+                    biome(name: "core:desert", fade: 1.0),
+                    biome(name: "core:plains", fade: 1.0),
+                    biome(name: "core:jungle", fade: 1.0),
+                    biome(name: "core:birch_forest", fade: 1.0),
+                    biome(name: "core:cherry_grove", fade: 1.0),
+                    biome(name: "core:mountains", fade: 1.0),
+                    biome(name: "mossholm_survival:foothills", fade: 1.0),
+                ])]),
+            ]),
+            points: [(x: 0.0, y: 0.0), (x: 0.1, y: 1.0)],
+        ),
+        // 0 along the coasts: no dune stands in the sea.
+        "mossholm_survival:inland": spline(
+            of: field("mossholm_survival:continentalness"),
+            points: [(x: 0.0, y: 0.0), (x: 0.08, y: 1.0)],
+        ),
+        // Dunes, side by side, long and winding.
+        "mossholm_survival:sand_waves": product([
+            field("mossholm_survival:desert_heart"),
+            field("mossholm_survival:inland"),
+            spline(
+                of: noise(
+                    salt: Some("mossholm_survival:sand_waves"),
+                    period: 72.0,
+                    octaves: 1,
+                    warp: Some((
+                        x: product([x, const(-0.55)]),
+                        z: product([const(18.0), field("mossholm_survival:detail")]),
+                    )),
+                ),
+                points: [(x: -0.2, y: 0.0), (x: 0.5, y: 7.0), (x: 0.8, y: 9.0)],
+            ),
+        ]),
+        // Tablelands of the savanna, in two steps.
+        "mossholm_survival:terraces": product([
+            field("mossholm_survival:savanna_heart"),
+            field("mossholm_survival:inland"),
+            spline(
+                of: noise(salt: Some("mossholm_survival:terraces"), period: 260.0, octaves: 1),
+                points: [(x: 0.05, y: 0.0), (x: 0.12, y: 9.0), (x: 0.4, y: 10.0), (x: 0.47, y: 19.0)],
+            ),
+        ]),
         // Blocks added to a column's height before the snow line is asked: it lies at 115 in a temperate land, 75
         // in a cold one and 155 in a hot one, and its edge wavers.
         "mossholm_survival:snow_offset": sum([
@@ -418,6 +482,31 @@
             where: Some("mossholm_survival:ground_patches"),
             top: "mossholm_survival:snow_block",
         ),
+        // Bare patches, each land its own. Over the beaches, which keep their sand.
+        (
+            name: "mossholm_survival:coarse_ground",
+            priority: 1,
+            biomes: ["core:forest", "core:savanna", "mossholm_survival:foothills"],
+            height: Some((3, 511)),
+            where: Some("mossholm_survival:bare_patches"),
+            top: "mossholm_survival:coarse_dirt",
+        ),
+        (
+            name: "mossholm_survival:birch_gravel",
+            priority: 1,
+            biomes: ["core:birch_forest"],
+            height: Some((30, 511)),
+            where: Some("mossholm_survival:bare_patches"),
+            top: "mossholm_survival:gravel",
+        ),
+        (
+            name: "mossholm_survival:needle_floor",
+            priority: 1,
+            biomes: ["core:dark_forest"],
+            height: Some((3, 511)),
+            where: Some("mossholm_survival:bare_patches"),
+            top: "mossholm_survival:podzol",
+        ),
         // The bottom of the rifts and of the volcanoes: magma in patches.
         (
             name: "mossholm_survival:sea_embers",
@@ -488,6 +577,8 @@
                 field("mossholm_survival:sea_relief"),
                 field("mossholm_survival:uplift"),
                 product([const(130.0), field("mossholm_survival:ranges")]),
+                field("mossholm_survival:sand_waves"),
+                field("mossholm_survival:terraces"),
             ]),
             range: (-160, 330),
         ),
@@ -519,6 +610,7 @@
             climate: (temperature: 0.05, humidity: -0.3, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
+            layers: [(block: "mossholm_survival:dirt", thick: 5)],
         ),
         (
             // Moved hotter at forests stage F4: the savanna lies between it and the plains.
@@ -527,6 +619,7 @@
             climate: (temperature: 0.65, humidity: -0.45, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:sand",
             filler: "mossholm_survival:sand",
+            layers: [(block: "mossholm_survival:sand", thick: 6)],
         ),
         (
             // The rough uplands' temperate and humid part (a box inside the mountains' box,
@@ -634,6 +727,7 @@
             climate: (temperature: 0.4, humidity: 0.4, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
+            layers: [(block: "mossholm_survival:dirt", thick: 4), (block: "mossholm_survival:mud", thick: 2)],
             // Its coasts are mud down to 6 under the sea, where the mangroves root.
             shore: Some((block: "mossholm_survival:mud", depth: 6)),
         ),
@@ -1382,6 +1476,24 @@
                 cover: Some((block: "mossholm_survival:horn_coral_block", around: 8, radius: 1, height: 0, skip: 0.45)),
             ),
             (
+                // Boulders, on the same growth as the mounds of coral.
+                name: "mossholm_survival:boulder",
+                programs: "mossholm_survival:coral_mound",
+                stem: "mossholm_survival:stone",
+                taper: 1,
+                limb_radius: 7,
+                cover: Some((block: "mossholm_survival:stone", around: 8, radius: 2, height: 1, skip: 0.3)),
+            ),
+            (
+                // In the shade of the woods.
+                name: "mossholm_survival:mossy_boulder",
+                programs: "mossholm_survival:coral_mound",
+                stem: "mossholm_survival:stone",
+                taper: 1,
+                limb_radius: 7,
+                cover: Some((block: "mossholm_survival:mossy_cobblestone", around: 8, radius: 2, height: 1, skip: 0.3)),
+            ),
+            (
                 // Icebergs: a cone over the sea on a keel under it, blue ice at heart.
                 name: "mossholm_survival:iceberg",
                 programs: "mossholm_survival:iceberg",
@@ -1464,7 +1576,7 @@
                 chance: 0.6,
                 groves: None,
                 max_slope: 2,
-                ground: ["mossholm_survival:grass_block"],
+                ground: ["mossholm_survival:grass_block", "mossholm_survival:podzol"],
                 kinds: [(kind: "mossholm_survival:dark_oak", weight: 1)],
                 dither: 6,
             ),
@@ -1477,7 +1589,7 @@
                 chance: 0.25,
                 groves: None,
                 max_slope: 2,
-                ground: ["mossholm_survival:grass_block"],
+                ground: ["mossholm_survival:grass_block", "mossholm_survival:podzol"],
                 kinds: [(kind: "mossholm_survival:oak", weight: 70), (kind: "mossholm_survival:birch", weight: 30)],
                 dither: 6,
             ),
@@ -1632,6 +1744,30 @@
                 ground: ["mossholm_survival:grass_block"],
                 kinds: [(kind: "mossholm_survival:cherry", weight: 1)],
                 dither: 6,
+            ),
+            (
+                // Boulders all over the heights.
+                biome: "#mossholm_survival:heights",
+                salt: "mossholm_survival:boulders",
+                cell: 16,
+                spread: 5,
+                chance: 0.12,
+                groves: None,
+                max_slope: 6,
+                ground: ["mossholm_survival:grass_block", "mossholm_survival:podzol", "mossholm_survival:stone", "mossholm_survival:snow_block", "mossholm_survival:coarse_dirt"],
+                kinds: [(kind: "mossholm_survival:boulder", weight: 1)],
+            ),
+            (
+                // And a few in every wood.
+                biome: "#mossholm_survival:wood",
+                salt: "mossholm_survival:wood_boulders",
+                cell: 16,
+                spread: 5,
+                chance: 0.03,
+                groves: None,
+                max_slope: 3,
+                ground: ["mossholm_survival:grass_block", "mossholm_survival:podzol"],
+                kinds: [(kind: "mossholm_survival:mossy_boulder", weight: 1)],
             ),
             (
                 // Reefs: colonies of coral crowded where a noise rises, deep enough to stay under
@@ -1829,7 +1965,7 @@
                 // Under the trees, where bluebells make carpets.
                 salt: "mossholm_survival:wood_flowers",
                 biomes: ["core:forest", "core:birch_forest", "core:dark_forest"],
-                ground: ["mossholm_survival:grass_block"],
+                ground: ["mossholm_survival:grass_block", "mossholm_survival:podzol"],
                 chance: 0.3,
                 groves: Some((noise: (salt: "mossholm_survival:wood_beds", period: 40.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: 0.15, high: 0.6)),
                 stacks: [

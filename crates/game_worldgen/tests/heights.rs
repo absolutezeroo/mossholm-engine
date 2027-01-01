@@ -23,14 +23,20 @@ struct World {
     generator: WorldGenerator,
 }
 
-#[expect(clippy::unwrap_used, reason = "test helper: the shipped pack loads")]
 fn world() -> World {
+    world_with(|_| ())
+}
+
+/// The shipped world, `change` having moved its settings first.
+#[expect(clippy::unwrap_used, reason = "test helper: the shipped pack loads")]
+fn world_with(change: impl FnOnce(&mut WorldgenSettings)) -> World {
     let registry = game_content::test_support::shipped_registry();
-    let settings = game_content::worldgen::load_worldgen(
+    let mut settings = game_content::worldgen::load_worldgen(
         include_str!("../../../content/mossholm_survival/world/worldgen.ron"),
         &registry,
     )
     .unwrap();
+    change(&mut settings);
     let fluids = game_content::test_support::shipped_fluids();
     let generator = WorldGenerator::with_fluids(SEED, &settings, &registry, &fluids).unwrap();
     World {
@@ -40,15 +46,26 @@ fn world() -> World {
     }
 }
 
+/// The block columns of the map, row by row.
+fn map() -> impl Iterator<Item = (i32, i32)> {
+    let line = || (-EDGE..=EDGE).step_by(STEP as usize);
+    line().flat_map(move |z| line().map(move |x| (x, z)))
+}
+
 impl World {
     /// Each column of the map, row by row; `None` under the sea.
     fn land(&self) -> Vec<Option<ColumnEstimate>> {
-        let line = || (-EDGE..=EDGE).step_by(STEP as usize);
-        line()
-            .flat_map(|z| line().map(move |x| (x, z)))
+        map()
             .map(|(x, z)| self.generator.estimate(x, z))
             .map(|at| (at.surface > self.settings.sea_level).then_some(at))
             .collect()
+    }
+
+    #[expect(clippy::unwrap_used, reason = "test helper: the field is the pack's")]
+    fn field(&self, name: &str) -> FieldSampler {
+        let name = format!("mossholm_survival:{name}");
+        let sampler = FieldSampler::new(SEED, &self.settings, &name);
+        sampler.unwrap().unwrap()
     }
 
     fn biome(&self, at: &ColumnEstimate) -> &BiomeSettings {
@@ -140,9 +157,7 @@ fn rivers_of_the_heights_stand_still() {
     let highest = most(&|reach| reach.from.level);
     let falling = most(&|reach| reach.from.level - reach.to.level);
     let level = |parts: i32| parts.div_euclid(LEVEL_PARTS);
-    let uplift = FieldSampler::new(SEED, &world.settings, "mossholm_survival:uplift")
-        .unwrap()
-        .unwrap();
+    let uplift = world.field("uplift");
     let raised = |reach: &&Reach| uplift.at(reach.from.x, reach.from.z) > 20.0;
     let raised = highest.iter().filter(raised).count();
     assert!(raised > REACHES / 2, "{raised} on the raised land");
@@ -167,5 +182,109 @@ fn rivers_of_the_heights_stand_still() {
             }
         }
         assert!(wet > 500, "{place}: {wet} cells of fluid");
+    }
+}
+
+/// The dunes and the terraces are their region's: nothing of them is far outside it, and where it ends they are
+/// hardly there, on either side.
+#[test]
+fn a_regions_relief_ends_at_its_border() {
+    let world = world();
+    let land = world.land();
+    let all = land.iter().flatten().count();
+    for (region, heart, relief) in [
+        ("core:desert", "desert_heart", "sand_waves"),
+        ("core:savanna", "savanna_heart", "terraces"),
+    ] {
+        let (heart, relief) = (world.field(heart), world.field(relief));
+        let inside = |x: i32, z: i32| {
+            let at = world.generator.estimate(x, z);
+            (at.surface > world.settings.sea_level).then(|| world.biome(&at).name == region)
+        };
+        let (mut outside, mut highest) = (0, 0.0_f32);
+        let (mut borders, mut steps) = (0, Vec::new());
+        for (x, z) in map() {
+            let Some(here) = inside(x, z) else {
+                continue;
+            };
+            outside += usize::from(!here && heart.at(x, z) > 0.05);
+            highest = highest.max(relief.at(x, z));
+            // To the next column of the map: halved until the border is between two blocks.
+            if borders == 200 || inside(x + STEP, z).is_none_or(|there| there == here) {
+                continue;
+            }
+            let (mut near, mut far) = (x, x + STEP);
+            while far - near > 1 {
+                let middle = near + (far - near) / 2;
+                if inside(middle, z) == Some(here) {
+                    near = middle;
+                } else {
+                    far = middle;
+                }
+            }
+            borders += 1;
+            let (one, other) = (relief.at(near, z), relief.at(far, z));
+            if one.max(other) > 3.0 {
+                steps.push((near, z, one, other));
+            }
+        }
+        assert!(borders >= 50, "{region}: {borders} borders");
+        assert!(highest > 6.0, "{region}: {highest} blocks at most");
+        assert!(outside * 100 < all, "{region}: {outside} of {all}");
+        assert!(steps.is_empty(), "{region}: {steps:?}");
+    }
+}
+
+/// The bare patches of a wood take few of its trees.
+#[test]
+fn trees_keep_their_ground() {
+    /// Chunk columns looked at in each wood.
+    const PLACES: usize = 12;
+    let patched = world();
+    let plain = world_with(|settings| {
+        let patches = [
+            "mossholm_survival:birch_gravel",
+            "mossholm_survival:needle_floor",
+        ];
+        let rules = &mut settings.surface;
+        let before = rules.len();
+        rules.retain(|rule| !patches.contains(&rule.name.as_str()));
+        assert_eq!(rules.len() + patches.len(), before);
+    });
+    for (wood, patch) in [
+        ("core:birch_forest", "gravel"),
+        ("core:dark_forest", "podzol"),
+    ] {
+        let places: Vec<(i32, i32)> = map()
+            .filter(|&(x, z)| {
+                let at = patched.generator.estimate(x, z);
+                patched.biome(&at).name == wood && at.surface > 35
+            })
+            .collect();
+        assert!(places.len() >= PLACES, "{wood}: {} places", places.len());
+        // The trunks that stand on the ground, and the patches.
+        let count = |world: &World| {
+            let (mut trunks, mut patches) = (0, 0);
+            for &(x, z) in places.iter().step_by(places.len() / PLACES).take(PLACES) {
+                let mut cells = Cells::of(&world.generator, &world.registry);
+                let origin = BlockPos::new(x, 0, z).chunk().block(LocalPos::default());
+                for (dx, dz) in (0..32).flat_map(|dz| (0..32).map(move |dx| (dx, dz))) {
+                    let (x, z) = (origin.x + dx, origin.z + dz);
+                    let ground = BlockPos::new(x, world.generator.column(x, z).height, z);
+                    let mut name = |up| {
+                        let at = BlockPos::new(ground.x, ground.y + up, ground.z);
+                        let block = cells.at_rest(at, wood).0;
+                        world.registry.name(block).unwrap_or_default()
+                    };
+                    trunks += usize::from(name(1).contains("_branch"));
+                    patches += usize::from(name(0).ends_with(patch));
+                }
+            }
+            (trunks, patches)
+        };
+        let ((trunks, patches), (all, _)) = (count(&patched), count(&plain));
+        assert!(all > 50, "{wood}: {all} trees");
+        assert!(trunks * 10 >= all * 9, "{wood}: {trunks} of {all} trees");
+        assert!(patches > 100, "{wood}: {patches} blocks of {patch}");
     }
 }

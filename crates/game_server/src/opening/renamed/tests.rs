@@ -87,7 +87,7 @@ fn a_world_has_the_names_of_today_once_it_is_opened() {
             name: name.to_owned(),
         });
         if let Some(data) = data {
-            let data = Some(data.into_bytes());
+            let data = Some(Box::from(&*data.into_bytes()));
             items.push(ItemOp::SetData { from: stack, data });
         }
     }
