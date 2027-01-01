@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use semver::{Version, VersionReq};
 use serde::{Deserialize, Serialize};
 
+use crate::renamed::{FormerNames, MAX_FORMER_NAMES, NameKind};
 use crate::{ContentError, ParseError, parse_ron_with};
 
 /// Id of the engine pack, the game's name (`core` before; ADR 0039). It defines
@@ -51,6 +52,11 @@ pub struct PackManifest {
     /// resolve to it. Never the pack's own id.
     #[serde(default)]
     pub former_ids: Vec<String>,
+    /// The names that what this pack brings had before, so that the worlds there are keep it (a stack in a container, a creature
+    /// in a field) under the name it has today. What its `former_ids` changed needs no line here, nor
+    /// the item that a block makes: that block's `aliases` say it.
+    #[serde(default)]
+    pub former_names: FormerNames,
     /// Whether this pack is a game (ADR 0039 amendment): the pack a world is made with, whose
     /// `worldgen.ron` generates it. Never the engine's own name for a game: data says it.
     #[serde(default)]
@@ -171,6 +177,7 @@ impl PackManifest {
                 errors.push(ContentError::InvalidPackId(former.clone()));
             }
         }
+        self.check_former_names(errors);
         if let Some(title) = &self.title
             && (!(1..=MAX_TITLE).contains(&title.chars().count())
                 || title.chars().any(char::is_control))
@@ -212,6 +219,33 @@ impl PackManifest {
         }
         if self.on_death.is_some() && !self.game {
             errors.push(ContentError::OnDeath(self.id.clone()));
+        }
+    }
+
+    /// That its former names are names, and not too many: what they are names of is judged with all the packs.
+    fn check_former_names(&self, errors: &mut Vec<ContentError>) {
+        let refused = |kind: NameKind, former: &str, message: String| ContentError::FormerName {
+            pack: self.id.clone(),
+            field: kind.field(),
+            former: former.to_owned(),
+            message,
+        };
+        let mut left = MAX_FORMER_NAMES;
+        for kind in NameKind::ALL {
+            let names = self.former_names.of(kind);
+            for (former, today) in names.iter().take(left) {
+                for name in [former, today] {
+                    if !is_valid_pack_id(name) && !game_voxel::registry::is_valid_name(name) {
+                        errors.push(refused(kind, former, format!("`{name}` is no name")));
+                    }
+                }
+            }
+            let Some(rest) = left.checked_sub(names.len()) else {
+                let message = format!("more than {MAX_FORMER_NAMES} former names in one pack");
+                errors.push(refused(kind, "...", message));
+                return;
+            };
+            left = rest;
         }
     }
 }

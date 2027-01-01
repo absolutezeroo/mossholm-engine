@@ -29,6 +29,7 @@ use std::path::{Path, PathBuf};
 use bevy::log::{info, warn};
 use game_content::config::{ConfigError, ConfigErrors, ConfigOrigin, Sourced};
 use game_content::pack::OnDeath;
+use game_content::renamed::NameKind;
 use game_content::{
     blocks::{FormerIds, PackChoice, ServerRules},
     worldgen::WorldgenSettings,
@@ -139,6 +140,8 @@ pub struct WorldContent {
     pub skies: game_content::skies::PackSkies,
     /// ADR 0086.
     pub gauges: game_content::gauges::PackGauges,
+    /// The names that were others, which a world is rid of as it opens.
+    pub renames: game_content::renamed::Renames,
 }
 
 /// The game pack's `worldgen.ron`, as read by `load_content`: what a new world snapshots, and
@@ -169,6 +172,21 @@ pub struct PackWorldgen {
     /// generates with; the merge's error when they do not merge (a new world is then refused,
     /// an existing one never reads them: review of F7b).
     pub merged: Result<WorldgenSettings, String>,
+}
+
+impl PackWorldgen {
+    /// The name today of the mode that a `world.ron` names `mode`: the file is never written again.
+    pub(super) fn mode_today(&self, mode: &str) -> String {
+        let today = self.content.renames.today(NameKind::Mode, mode);
+        // One that no pack has is told under the id its pack has today.
+        self.packs.former.renamed(today)
+    }
+
+    /// `land`, that of a world, its biomes in the groups they are in today: one made before a pack put them
+    /// there keeps its own file for good.
+    fn biomes_today(&self, land: &WorldgenSettings) -> WorldgenSettings {
+        land.with_tags_of(self.merged.as_ref().unwrap_or(&self.settings))
+    }
 }
 
 /// One `world/worldgen/<name>.ron` fragment of a pack, as read: kept verbatim in
@@ -217,6 +235,8 @@ pub struct OpenedWorld {
     pub meta: WorldMeta,
     /// The settings it generates with: its snapshot, parsed (equal to the pack's, checked).
     pub worldgen: WorldgenSettings,
+    /// Those, for what names biomes from outside the land ([`crate::LoadedWorld::biomes_today`]).
+    pub biomes_today: WorldgenSettings,
     /// `world.ron` was written by this start.
     pub created: bool,
     /// Moved into the `opening::WorldCloser` by `opening::open_world_database`, which holds
@@ -511,7 +531,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
             let meta = WorldMeta {
                 game_pack: request.pack.pack.clone(),
                 packs: request.pack.packs.add_ons.clone(),
-                mode: (meta.mode.as_deref()).map(|mode| request.pack.packs.former.renamed(mode)),
+                mode: (meta.mode.as_deref()).map(|mode| request.pack.mode_today(mode)),
                 // As the player calls it now.
                 name: super::label::read(&dir).unwrap_or(meta.name),
                 ..meta
@@ -519,6 +539,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
             Ok(OpenedWorld {
                 dir,
                 meta,
+                biomes_today: request.pack.biomes_today(&worldgen),
                 worldgen,
                 created: false,
                 lock,
@@ -564,6 +585,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
             Ok(OpenedWorld {
                 dir,
                 meta,
+                biomes_today: request.pack.biomes_today(&worldgen),
                 worldgen,
                 created: true,
                 lock,

@@ -8,6 +8,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use game_content::items::ItemRegistry;
+use game_content::renamed::{NameKind, Renames};
 use game_persistence::{DbError, ItemOwner, WorldProbe, latest_schema_version};
 
 use super::{WorldCheckError, hold_lock};
@@ -96,8 +97,13 @@ impl StackCheck {
 }
 
 /// The stacks of the world in folder `dir` that are past what `items` let one be. Never writes; a world never started has
-/// none. An item that `items` has no more is left out: its stacks are kept whatever they are.
-pub fn check_stacks(dir: &Path, items: &ItemRegistry) -> Result<StackCheck, WorldCheckError> {
+/// none. An item is known by the name that `renames` gives it, as once the world is opened; one that `items` has no more is
+/// left out: its stacks are kept whatever they are.
+pub fn check_stacks(
+    dir: &Path,
+    items: &ItemRegistry,
+    renames: &Renames,
+) -> Result<StackCheck, WorldCheckError> {
     let lock = hold_lock(dir)?;
     let path = dir.join(DATABASE_FILE);
     let db_error = |source| WorldCheckError::Database {
@@ -114,14 +120,22 @@ pub fn check_stacks(dir: &Path, items: &ItemRegistry) -> Result<StackCheck, Worl
             items: Vec::new(),
         });
     }
-    let check = read(&mut probe, items).map_err(db_error)?;
+    let check = read(&mut probe, items, renames).map_err(db_error)?;
     probe.close().map_err(db_error)?;
     drop(lock);
     Ok(check)
 }
 
-fn read(probe: &mut WorldProbe, items: &ItemRegistry) -> Result<StackCheck, DbError> {
-    let named = |name: &str| items.id_of(name).and_then(|id| items.get(id));
+fn read(
+    probe: &mut WorldProbe,
+    items: &ItemRegistry,
+    renames: &Renames,
+) -> Result<StackCheck, DbError> {
+    let today = |name: &str| renames.today(NameKind::Item, name).to_owned();
+    let named = |name: &str| {
+        let id = items.id_of(renames.today(NameKind::Item, name))?;
+        items.get(id)
+    };
     let mut found = Vec::new();
     for largest in probe.largest_stacks()? {
         let Some(item) = named(&largest.item) else {
@@ -167,8 +181,8 @@ fn read(probe: &mut WorldProbe, items: &ItemRegistry) -> Result<StackCheck, DbEr
         }
         if holders_total > 0 {
             found.push(ItemOverflow {
-                item: largest.item,
-                inside: largest.inside,
+                item: today(&largest.item),
+                inside: largest.inside.as_deref().map(today),
                 most,
                 holders,
                 holders_total,
@@ -224,6 +238,11 @@ mod tests {
 
     /// `a:dust` that stacks to `most`, and `a:bag` that holds stacks of `inside`.
     fn packs(most: u16, inside: u16) -> ItemRegistry {
+        packs_named(["bag.ron", "dust.ron"], most, inside)
+    }
+
+    /// The same, of these files.
+    fn packs_named([bag_file, dust_file]: [&str; 2], most: u16, inside: u16) -> ItemRegistry {
         let engine = PackSource {
             dir: ENGINE_DIR,
             manifest: ENGINE_MANIFEST,
@@ -244,7 +263,7 @@ mod tests {
         };
         let dust = format!("(stack: (max: {most}))");
         let bag = format!("(holds: (slots: 9, per_slot: {inside}))");
-        let files = [("bag.ron", bag.as_str()), ("dust.ron", dust.as_str())];
+        let files = [(bag_file, bag.as_str()), (dust_file, dust.as_str())];
         let pack = PackSource {
             dir: "content/a",
             manifest: r#"(id: "a", version: "0.1.0", api_version: 1,
@@ -256,6 +275,30 @@ mod tests {
         };
         let loaded: LoadedPacks = load_packs(&[engine, pack]).unwrap();
         loaded.items
+    }
+
+    /// The packs call them otherwise since: their stacks are judged as they will be once the world is opened.
+    #[test]
+    fn a_renamed_item_is_held_to_its_limit_of_today() {
+        let worlds = TempDir::new("check", "stacks-renamed");
+        world(&worlds, &[(1, 33, None)]);
+        let items = packs_named(["bag_of_old.ron", "grit.ron"], 16, 50);
+        assert_eq!(needs(&worlds, &items), [], "nobody's");
+        let names = [("a:bag", "a:bag_of_old"), ("a:dust", "a:grit")];
+        let names = names.map(|(was, is)| (NameKind::Item, was.to_owned(), is.to_owned()));
+        let renames = names.into_iter().collect();
+        let check = check_stacks(&worlds.0.join("default"), &items, &renames).unwrap();
+        let found = check.items.iter().map(|one| {
+            let inside = one.inside.as_deref();
+            (one.item.as_str(), inside, one.most, one.more)
+        });
+        assert_eq!(
+            found.collect::<Vec<_>>(),
+            [
+                ("a:grit", None, 16, 2),
+                ("a:grit", Some("a:bag_of_old"), 50, 3)
+            ]
+        );
     }
 
     /// A chest with `a:dust` by `stacks` of (slot, count, data), and a bag in it with one of 200.
@@ -298,7 +341,7 @@ mod tests {
     }
 
     fn needs(worlds: &TempDir, items: &ItemRegistry) -> Vec<(Option<String>, u16, u64)> {
-        let check = check_stacks(&worlds.0.join("default"), items).unwrap();
+        let check = check_stacks(&worlds.0.join("default"), items, &Renames::default()).unwrap();
         (check.items.into_iter())
             .map(|one| (one.inside, one.most, one.more))
             .collect()
@@ -316,7 +359,12 @@ mod tests {
         assert_eq!(needs(&worlds, &packs(64, 50)), [(bag, 50, 3)]);
         assert_eq!(database_bytes(&worlds), before, "nothing written");
 
-        let check = check_stacks(&worlds.0.join("default"), &packs(16, 50)).unwrap();
+        let check = check_stacks(
+            &worlds.0.join("default"),
+            &packs(16, 50),
+            &Renames::default(),
+        )
+        .unwrap();
         let text = check.to_text();
         for said in [
             "a:dust, now 16 a stack: 2 more slots for 1 holders",

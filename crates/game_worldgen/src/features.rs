@@ -137,8 +137,9 @@ struct Part {
 
 /// A placement, resolved.
 struct Placement {
-    biome: Biome,
-    /// Whether that is a biome of the sea.
+    /// By biome index: whether it grows there.
+    biomes: Box<[bool]>,
+    /// Whether those are biomes of the sea.
     under: bool,
     salt: u64,
     cell: i32,
@@ -306,10 +307,9 @@ impl Features {
             .placements
             .iter()
             .map(|p| {
-                let biome = biomes
+                let first = biomes
                     .iter()
-                    .position(|b| b.name == p.biome)
-                    .and_then(|i| u8::try_from(i).ok())
+                    .position(|b| b.is_named(&p.biome))
                     .ok_or_else(|| unknown("biome", &p.biome))?;
                 let kinds = p
                     .kinds
@@ -321,8 +321,8 @@ impl Features {
                     })
                     .collect::<Result<Box<[_]>, _>>()?;
                 Ok(Placement {
-                    biome: Biome(biome),
-                    under: under.get(usize::from(biome)) == Some(&true),
+                    biomes: biomes.iter().map(|b| b.is_named(&p.biome)).collect(),
+                    under: under.get(first) == Some(&true),
                     salt: hash::salt(&p.salt),
                     cell: p.cell,
                     spread: p.spread,

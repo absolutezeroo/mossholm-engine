@@ -35,6 +35,61 @@ pub struct Rewrite {
     pub meta: Vec<MetaChange>,
 }
 
+/// What a world keeps by the name a pack gives it.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum KeptName {
+    /// A block, as the fluid that another keeps.
+    Fluid,
+    /// An item type: of stacks, of what blocks are to leave still, of what a player waits for.
+    Item,
+    /// A kind of creature.
+    Creature,
+    /// What gave some land its creatures.
+    Spawn,
+    Gauge,
+    Status,
+    Mode,
+    /// A set of slots of a player.
+    Inventory,
+    /// How dangerous the world is.
+    Danger,
+}
+
+/// What was named `from` is named `to`.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Rename {
+    pub kind: KeptName,
+    pub from: String,
+    pub to: String,
+}
+
+/// Which stack carries some data, by what the database knows it by.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub enum CarriedBy {
+    Stack(i64),
+    /// One that a block is to leave still.
+    Owed {
+        chunk: i64,
+        place: i64,
+    },
+}
+
+/// What a stack carries.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Carried {
+    pub by: CarriedBy,
+    pub data: Vec<u8>,
+}
+
+/// Names written otherwise in the whole world, outside the game's history (ADR 0023, at start-up, before anything is
+/// read): each name, then what some stacks carry, in one transaction. No name is both a former one and one of today.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Renaming {
+    pub names: Vec<Rename>,
+    /// Of stacks that [`Request::Carrying`] found.
+    pub carried: Vec<Carried>,
+}
+
 /// One page of [`Request::ChunkKeys`]: the rows read, those that are chunk keys and those that
 /// are not (a damaged row: counted by the caller, never a reason to stop the walk), and the
 /// stored value of the last row read, where the next page starts (`None`: the page was empty).
@@ -85,6 +140,11 @@ pub enum Request {
     /// Refused while the journal is halted; a failure writes nothing (and halts nothing: it is
     /// no tick).
     Rewrite(Rewrite),
+    /// Reads what each stack carries that has one of these bytes in it (start-up): [`Outcome::Carrying`].
+    Carrying(Vec<Vec<u8>>),
+    /// Writes a [`Renaming`] in one transaction: [`Outcome::Renamed`] with how many rows changed. Refused while the
+    /// journal is halted; a failure writes nothing.
+    Rename(Renaming),
     /// The world is opened at `at` of its clock: every chunk with cells time changes
     /// ([`crate::TimedRecord`]) that the last run left loaded, stopped or killed, is out of the loaded
     /// world since then. At start-up, before anything is loaded. [`Outcome::ReleasedTimed`].
@@ -117,6 +177,10 @@ pub enum Outcome {
     ChunkKeys(ChunkKeyPage),
     /// The checkpoints of a [`Request::Rewrite`], each at the exact revision saved.
     Rewritten(Vec<SavedChunk>),
+    /// Each stack once.
+    Carrying(Vec<Carried>),
+    /// How many rows were written or taken out.
+    Renamed(u64),
     ReleasedTimed,
     /// The first id of the block [`Request::ReserveItemIds`] reserved.
     ItemIds(ItemId),
@@ -140,6 +204,8 @@ impl Outcome {
             Self::TickCommitted(_) => "TickCommitted",
             Self::ChunkKeys(_) => "ChunkKeys",
             Self::Rewritten(_) => "Rewritten",
+            Self::Carrying(_) => "Carrying",
+            Self::Renamed(_) => "Renamed",
             Self::ReleasedTimed => "ReleasedTimed",
             Self::ItemIds(_) => "ItemIds",
             Self::LyingChunks(_) => "LyingChunks",

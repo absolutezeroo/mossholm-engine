@@ -233,7 +233,7 @@ impl WorldGenerator {
                 courses.around(at.0, at.1),
                 estimate.course.then_some(estimate.level),
             );
-            let ground = self.layers(&column).0;
+            let ground = self.ground(&column).top;
             let top = match fluid {
                 Some(fluid) => strewn
                     .and_then(|features| features.on_the_sea(self.seed, at, &column, self))

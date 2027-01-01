@@ -23,6 +23,7 @@ mod density;
 mod far;
 mod features;
 mod fields;
+mod ground;
 mod hash;
 mod noise;
 mod overview;
@@ -52,6 +53,7 @@ use column::{COLUMNS, ColumnCache, ColumnData, ColumnSampler};
 use features::{Anchor, FeatureView, Features, Surface};
 use game_content::ContentError;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, WORLD_MIN_Y};
+use ground::{Cover, Ground};
 use sea::{Beside, Fluid, Sea, Seal};
 use veins::Veins;
 
@@ -105,8 +107,11 @@ pub struct WorldGenerator {
     sea_level: i32,
     /// Surface layers: a solid block right under air is the top block, the next
     /// `surface_depth - 1` solid blocks under it are filler. Applies under every air gap, so
-    /// the ground under an overhang gets its layers too. 1 to 32 (validated).
+    /// the ground under an overhang gets its layers too. 1 to 32 (validated). Where a biome or a rule
+    /// has `layers` of its own, those say how deep they go ([`Ground`]).
     surface_depth: i32,
+    /// The deepest of them all, 1 to 32 (validated): a block with as many solid blocks above it is rock.
+    deepest_layers: i32,
     /// Biome names, indexed by `Biome`.
     biome_names: Box<[String]>,
     /// Features; `None` when the settings place none: chunks are then exactly the
@@ -150,9 +155,8 @@ struct Blocks {
     floor: Option<Floor>,
     /// Surface layers, indexed by `Biome`.
     biomes: Box<[Layers]>,
-    /// Top and filler of each surface rule, in the order they are asked ([`Column::rule`]);
-    /// `None` keeps the filler of the column's biome or shore.
-    rules: Box<[(BlockId, Option<BlockId>)]>,
+    /// What each surface rule covers its columns with, in the order they are asked ([`Column::rule`]).
+    rules: Box<[Cover]>,
 }
 
 /// The world floor, resolved from `FloorSettings`.
@@ -320,38 +324,50 @@ impl WorldGenerator {
             Some(b) if column.height <= b.top && column.height <= b.top_at(self.seed, x, z) => {
                 b.block
             }
-            _ => self.layers(column).0,
+            _ => self.ground(column).top,
         }
     }
 
-    /// Top and filler blocks of a column: those of the surface rule covering it, else the shore
-    /// block up to one above its level (the biome's own, or the settings'), else its biome's.
-    fn layers(&self, column: &Column) -> (BlockId, BlockId) {
-        let (top, filler) = self.biome_layers(column);
+    /// The blocks of a column down to the rock: those of the surface rule covering it, else the shore
+    /// block up to one above its level (the biome's own, or the settings'), else its biome's. A rule
+    /// that says nothing of what is under its top keeps what was there.
+    fn ground(&self, column: &Column) -> Ground<'_> {
+        let own = self.biome_ground(column);
         let rule = column
             .rule
             .and_then(|rule| self.blocks.rules.get(usize::from(rule)));
-        match rule {
-            Some(&(top, own)) => (top, own.unwrap_or(filler)),
-            None => (top, filler),
+        let Some(Cover {
+            top,
+            filler,
+            layers,
+        }) = rule
+        else {
+            return own;
+        };
+        match (Ground::layered(*top, layers), filler) {
+            (Some(layered), _) => layered,
+            (None, Some(filler)) => Ground::filled(*top, *filler, self.surface_depth),
+            (None, None) => own.under(*top),
         }
     }
 
-    /// [`Self::layers`] without the surface rules.
-    fn biome_layers(&self, column: &Column) -> (BlockId, BlockId) {
+    /// [`Self::ground`] without the surface rules.
+    fn biome_ground(&self, column: &Column) -> Ground<'_> {
         let b = &self.blocks;
+        let filled = |top, filler| Ground::filled(top, filler, self.surface_depth);
         match b.biomes.get(usize::from(column.biome.0)) {
             Some(layers) if layers.under || column.height > column.level.saturating_add(1) => {
-                (layers.top, layers.filler)
+                Ground::layered(layers.top, &layers.layers)
+                    .unwrap_or_else(|| filled(layers.top, layers.filler))
             }
             Some(layers) => {
                 let own = layers
                     .shore
                     .filter(|&(_, depth)| column.height >= column.level.saturating_sub(depth));
                 let shore = own.map_or(b.shore_block, |(block, _)| block);
-                (shore, shore)
+                filled(shore, shore)
             }
-            None => (b.shore_block, b.shore_block),
+            None => filled(b.shore_block, b.shore_block),
         }
     }
 }

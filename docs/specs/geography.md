@@ -1,7 +1,8 @@
 # Geography: overall design
 
-**Status: written 2027-01-01, waiting for the owner's approval. No code.** The owner chose the approach (2) and the seven
-deliveries the same day. Each delivery gets its own detailed plan, and its ADRs, when its turn comes.
+**Status: approved by the owner on 2027-01-01. No code yet.** The owner chose the approach (2) and the seven deliveries the same
+day. Each delivery gets its own detailed plan, and its ADRs, when its turn comes: delivery 1 is
+[`geography-1-climate-and-mountains.md`](geography-1-climate-and-mountains.md).
 
 Evidence was read in the code and in the shipped settings (`worldgen.ron` version 22, generator version 3). Nothing was
 compiled or measured for this page: a number is marked *budget* (`perf/budgets.json`), *earlier measure* or *to measure*.
@@ -109,14 +110,16 @@ The pack's `temperature` and `humidity` become sums that read the general relief
 the sea, drier far inland. `continentalness` stands for the distance to the sea. A dry land also feeds fewer rivers: the
 courses' `supply` exists, unused by the pack, and can read the humidity.
 
-- **Cost**: what asks only for a biome (each candidate tree) evaluates 6 octaves today, 11 with the general relief.
+- **Cost**: what asks only for a biome (each candidate tree) evaluates 6 octaves today, 14 with the general relief and its ranges.
   `worldgen-surface-cold` is over its budget already (1.5 ms, debt accepted at 2.7). To measure first. If it rises by more
   than a tenth, the candidates of one chunk column are evaluated in one batch, as columns are.
 - **No latitude**: the pack could write one with `z`, but the far climates would be an hour's walk from the start.
 
 ### 2. Relief by region (delivery 1, no engine work at first)
 
-`biome(name, fade)` gives a weight from 1 inside a region to 0 at a distance: relief multiplied by it has no seam. Regions
+`biome(name, fade)` gives a weight from 1 inside a region to 0 at a distance: relief multiplied by it has no seam. Most
+regions are points of climate, whose weight alone goes well over their borders; its difference with the largest weight among the
+neighbours is 0 exactly on the border. Regions
 **share** a few noises (ridges, terraces, hummocks) and draw them differently with splines, since every noise is paid in every
 column, in the whole world: the cap is 48 octaves and the pack uses 23.
 
@@ -125,18 +128,20 @@ Only if the measure asks for it.
 
 ### 3. Soil of its own (delivery 1)
 
-A biome has one `filler`, and `surface_depth` is 4 everywhere. It gains `soil`: a short list of blocks with their thickness,
+A biome has one `filler`, and `surface_depth` is 4 everywhere. It gains `layers`: a short list of blocks with their thickness,
 32 blocks in all at most. It gives deep fertile soil, peat, thin soil on rock, and the ice of a glacier. The early exits use
-the deepest soil of the settings instead of `surface_depth`. A surface rule gains the same list.
+the deepest layers of the settings instead of `surface_depth`. A surface rule gains the same list.
 
 ### 4. Groups of biomes (delivery 1)
 
-A biome says its `tags`, as blocks, items and creatures do. Every list that names biomes takes `"#ns:cold"`: placements,
-scatters, veins, surface rules, spawns, loot, ambiences, skies. Without it, twenty biomes more means editing each of fifty
+A biome says its `tags`, as blocks, items and creatures do. Every list of the server that names biomes takes `"#ns:cold"`: placements,
+scatters, veins, surface rules, spawns, loot. Ambiences, particles and skies are the client's: their tags would travel in the
+content snapshot, later. Without tags, twenty biomes more means editing each of fifty
 spawn files, and a pack's biome stays empty of the game's animals. Tags are copied into a world with its land. In a world
 made before them, spawns, skies, loot and sounds take the tags that the packs give today to the biomes of the same name; the
-land itself never does. The game pack may also split its own land in several
-files of `world/worldgen/`, which only other packs do today: one file a region.
+land itself never does. The game pack could already cut its own land
+in several files of `world/worldgen/`, one a region. It does not: what such a file adds counts as written by a pack, so another
+pack could no longer replace it, and comparing with an older land would merge new files into it. Both to mend before doing it.
 
 ### 5. What water is near (delivery 2)
 
@@ -171,7 +176,7 @@ A third table of biomes, beside those of the land and of the sea. A local place 
     where: "ns:flood_plain_mask",   // a field: there where it is above 0
     priority: 2,
     tags: ["ns:wet", "ns:fertile"],
-    soil: [(block: "ns:silt", thick: 6)],
+    layers: [(block: "ns:silt", thick: 6)],
 )
 ```
 
@@ -279,7 +284,7 @@ of each biome, which touch which, the cost, and the places to look at in game. T
   which exists), higher peaks.
 - **Existing biomes**: dunes in the desert, plateaus in the savanna, a ground of its own for each forest, boulders on
   slopes (the icebergs' and corals' mechanism, with rock).
-- **Engine**: `soil`, tags of biomes, land of the game pack in several files.
+- **Engine**: `layers`, tags of biomes.
 - **Reasons to go**: alpine flowers and herbs, ibex and marmots, snow, the first bare rock with ore in it.
 - **Done when** no cold region is at the bottom of a hot one in the "which touch which" table, each region differs from its
   neighbours by two things seen from afar (colour, outline, trees), and the spawn of ten seeds is on dry, walkable land.
@@ -353,6 +358,7 @@ takes another producer. Replacing a field by a computed one then changes the pac
 | Erosion | Valleys and ridges cut by water, true watersheds | A faster start, or a file in the world's folder | Between general relief and climate: gives the height that the rest reads | 5 to 20 s by ADR 0016's estimate: too long at each start, so it must be stored |
 | Geological provinces from plates | Ranges, volcanoes and rocks that agree | Delivery 3 | A producer that the provinces' two fields read | 2 to 4 MB, one sweep |
 | Network of arms | Deltas that divide and join, braided rivers | Delivery 2 | `courses.mouths` | Small; more bends in the index |
+| A start that changes with the seed | Worlds that do not all begin in the same wood: every noise is 0 at the origin, whatever the seed | Nothing | The search of the spawn, or an offset of the noises for new worlds | Small; the offset is a new generator version |
 | Named places, a player's map | "The valley of ..." | Deliveries 2 and 5 | Reads the finished world; the client is told the names alone | Protocol |
 
 **The only one that changes the order of things is erosion**: it gives a new general relief, so every world changes, and a

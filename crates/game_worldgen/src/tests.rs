@@ -50,6 +50,33 @@ pub(crate) fn registry() -> BlockRegistry {
     BlockRegistry::new(defs).unwrap()
 }
 
+impl WorldGenerator {
+    /// The top block of a column and the one right under it.
+    pub(crate) fn layers(&self, column: &Column) -> (BlockId, BlockId) {
+        let ground = self.ground(column);
+        (ground.top, ground.filler)
+    }
+}
+
+/// The frozen settings, their first biome over layers as deep as they may be: two blocks of sand, then
+/// dirt.
+fn with_deep_layers() -> WorldGenerator {
+    let mut settings = settings();
+    settings.biomes[0].layers = stack(&[("sand", 2), ("dirt", 29)]);
+    assert_eq!(settings.deepest_layers(), 32);
+    WorldGenerator::new(42, &settings, &registry()).unwrap()
+}
+
+fn stack(layers: &[(&str, i32)]) -> Vec<game_content::worldgen::GroundLayer> {
+    layers
+        .iter()
+        .map(|&(block, thick)| game_content::worldgen::GroundLayer {
+            block: format!("mossholm_survival:{block}"),
+            thick,
+        })
+        .collect()
+}
+
 /// The biome-only path gives the biome and climate of the full sample, bit for bit: what
 /// lets a feature candidate skip the land's height.
 #[test]
@@ -67,7 +94,16 @@ fn a_biome_read_alone_is_the_columns() {
 /// full fill gives, across whole chunk columns (mountains, plains, sea floor).
 #[test]
 fn early_exits_agree_with_the_full_fill() {
-    let generator = generator();
+    exits_agree(&generator());
+}
+
+/// Layers deeper than the settings' `surface_depth` hold those exits back as far as they go.
+#[test]
+fn early_exits_agree_with_deep_layers() {
+    exits_agree(&with_deep_layers());
+}
+
+fn exits_agree(generator: &WorldGenerator) {
     let (mut exits, mut mixed) = (0, 0);
     for (cx, cz) in [(0, 0), (3, -9), (-4, 1), (-2, 4), (2, -2)] {
         let columns = generator.column_data(ChunkPos::new(cx, 0, cz));
@@ -212,4 +248,135 @@ fn layers_follow_the_air_above_each_block() {
             assert_eq!(chunk.get(local), expected, "{p:?}");
         }
     }
+}
+
+/// The layers of a biome lie under its top block, one after the other and under every air gap as the filler does,
+/// with the rock after it; the other biomes and the shore keep their own.
+#[test]
+fn the_layers_of_a_biome_lie_under_its_top() {
+    let generator = with_deep_layers();
+    let id = |name: &str| {
+        let name = format!("mossholm_survival:{name}");
+        registry().id_of(&name).unwrap()
+    };
+    let (sand, dirt) = (id("sand"), id("dirt"));
+    // Around the surface of a few places well inside the biome, then those of the test above.
+    let inside = (0..2_000)
+        .map(|i| generator.estimate(i * 37 - 30_000, i * -53 + 40_000))
+        .zip(0..)
+        .filter(|(at, _)| at.biome == Biome(0) && at.surface > generator.sea_level + 8)
+        .map(|(at, i): (_, i32)| BlockPos::new(i * 37 - 30_000, at.surface, i * -53 + 40_000))
+        .map(|at| at.split().0)
+        .take(3);
+    let others = [ChunkPos::new(-31, 0, 7), ChunkPos::new(3, 1, -9)];
+    let (mut layers, mut elsewhere) = ([0; 4], 0);
+    for pos in inside.chain(others) {
+        let columns = generator.column_data(pos);
+        let chunk = generator.generate_chunk(pos);
+        for local in LocalPos::all() {
+            let i = local.index() % COLUMNS;
+            let p = pos.block(local);
+            let solid = |y| columns.is_solid(i, p.x, y, p.z);
+            if !solid(p.y) {
+                continue;
+            }
+            let column = &columns.columns[i];
+            let (top, filler) = generator.layers(column);
+            let own = column.biome == Biome(0) && column.height > column.level + 1;
+            let deepest = if own { 32 } else { generator.surface_depth };
+            let expected = match (1..=deepest).find(|&d| !solid(p.y + d)) {
+                Some(1) => top,
+                Some(2..=3) if own => sand,
+                Some(_) if own => dirt,
+                Some(_) => filler,
+                None => generator.blocks.default_block,
+            };
+            assert_eq!(chunk.get(local), expected, "{p:?}");
+            if own {
+                layers[[top, sand, dirt]
+                    .iter()
+                    .position(|&block| block == expected)
+                    .unwrap_or(3)] += 1;
+            } else {
+                elsewhere += 1;
+            }
+        }
+    }
+    assert!(
+        layers[..3].iter().all(|&blocks| blocks > 0) && elsewhere > 0,
+        "{layers:?} {elsewhere}"
+    );
+}
+
+/// What lies under a column, in order of who is asked: a surface rule's own, else the shore's, else the biome's
+/// layers.
+#[test]
+fn a_rule_then_the_shore_come_before_the_layers_of_a_biome() {
+    let mut settings = settings();
+    settings.biomes[0].layers = stack(&[("sand", 2), ("stone", 3), ("dirt", 1)]);
+    // Each takes one height, in the order of their names.
+    let rule = |name: &str, filler: Option<&str>, layers: &[(&str, i32)]| {
+        game_content::worldgen::SurfaceRule {
+            name: format!("t:{name}"),
+            priority: 0,
+            biomes: Vec::new(),
+            height: None,
+            offset: None,
+            slope: None,
+            course: None,
+            mask: None,
+            top: "mossholm_survival:bedrock".to_owned(),
+            filler: filler.map(|block| format!("mossholm_survival:{block}")),
+            layers: stack(layers),
+        }
+    };
+    settings.surface = vec![
+        rule("a", None, &[]),
+        rule("b", Some("dirt"), &[]),
+        rule("c", None, &[("dirt", 1), ("sand", 8)]),
+    ];
+    assert_eq!(settings.deepest_layers(), 10);
+    let registry = registry();
+    let generator = WorldGenerator::new(42, &settings, &registry).unwrap();
+    let (sea, filled) = (generator.sea_level, settings.surface_depth);
+    let under = |height: i32, rule: Option<u8>| -> Vec<String> {
+        let ground = generator.ground(&Column {
+            height,
+            biome: Biome(0),
+            climate: generator.estimate(0, 0).climate,
+            rule,
+            level: sea,
+            course: false,
+        });
+        let blocks = (1..=40).map_while(|depth| ground.at(depth));
+        let names: Vec<String> = blocks
+            .map(|block| {
+                let name = registry.name(block).unwrap_or_default();
+                name.trim_start_matches("mossholm_survival:").to_owned()
+            })
+            .collect();
+        assert_eq!(names.len(), ground.depth as usize);
+        names
+    };
+    let expected = |top: &str, layers: &[(&str, i32)]| -> Vec<String> {
+        let blocks = layers
+            .iter()
+            .flat_map(|&(block, thick)| (0..thick).map(move |_| block));
+        std::iter::once(top)
+            .chain(blocks)
+            .map(str::to_owned)
+            .collect()
+    };
+    let own = [("sand", 2), ("stone", 3), ("dirt", 1)];
+    assert_eq!(under(sea + 2, None), expected("grass_block", &own));
+    assert_eq!(
+        under(sea + 1, None),
+        expected("sand", &[("sand", filled - 1)])
+    );
+    assert_eq!(under(sea + 2, Some(0)), expected("bedrock", &own));
+    let filler = [("dirt", filled - 1)];
+    assert_eq!(under(sea + 2, Some(1)), expected("bedrock", &filler));
+    let layered = [("dirt", 1), ("sand", 8)];
+    assert_eq!(under(sea + 2, Some(2)), expected("bedrock", &layered));
+    assert_eq!(under(sea - 9, Some(2)), expected("bedrock", &layered));
 }

@@ -223,6 +223,193 @@ fn a_biome_box_is_bounded() {
     );
 }
 
+/// Whatever lists biomes takes a tag, and refuses one that none has.
+#[test]
+fn a_list_of_biomes_takes_a_tag() {
+    let mut s = core();
+    s.biomes[0].tags = vec!["ns:open".into()];
+    s.surface[1].biomes = vec!["#ns:open".into()];
+    s.veins[0].biomes = vec!["#ns:open".into()];
+    s.features.scatters[5].biomes = vec!["#ns:open".into()];
+    s.features.placements[0].biome = "#ns:open".into();
+    assert_eq!(validate_worldgen(&s, &registry()), []);
+    s.biomes[0].tags.clear();
+    let errors = validate_worldgen(&s, &registry());
+    for at in [
+        "surface[1].biomes[0]",
+        "veins[0].biomes[0]",
+        "features.scatters[5].biomes[0]",
+        "features.placements[0].biome",
+    ] {
+        let unknown = ContentError::UnknownName {
+            at: at.into(),
+            kind: "biome",
+            name: "#ns:open".into(),
+        };
+        assert!(errors.contains(&unknown), "{at}: {errors:?}");
+    }
+    assert_eq!(errors.len(), 4, "{errors:?}");
+}
+
+#[test]
+fn the_tags_of_a_biome_are_bounded() {
+    let errors = |tags: Vec<String>| {
+        let mut s = core();
+        s.biomes[0].tags = tags;
+        validate_worldgen(&s, &registry())
+    };
+    let sixteen: Vec<String> = (0..16).map(|i| format!("ns:t{i}")).collect();
+    assert_eq!(errors(sixteen.clone()), []);
+    assert_eq!(
+        errors([sixteen, vec!["ns:more".to_owned()]].concat()),
+        [ContentError::OutOfRange {
+            at: "biomes[0].tags".into(),
+            expected: "at most 16 tags",
+        }]
+    );
+    // Its `#` is for the lists.
+    assert_eq!(
+        errors(vec!["#ns:open".to_owned()]),
+        [ContentError::InvalidId {
+            at: "biomes[0].tags[0]".into(),
+            name: "#ns:open".into(),
+        }]
+    );
+    assert_eq!(
+        errors(vec!["ns:open".to_owned(), "ns:open".to_owned()]),
+        [ContentError::DuplicateId {
+            at: "biomes[0].tags[1]".into(),
+            name: "ns:open".into(),
+        }]
+    );
+}
+
+/// A land made before its biomes had groups has those of today, and nothing else of today's.
+#[test]
+fn tags_of_today_change_nothing_else() {
+    let mut old = core();
+    old.biomes[0].tags = vec!["ns:open".into(), "ns:old".into()];
+    // One that today's land no longer has.
+    old.biomes[2].name = "ns:gone".into();
+    old.biomes[2].tags = vec!["ns:odd".into()];
+    let mut today = core();
+    today.sea_level += 1;
+    today.biomes[0].tags = vec!["ns:open".into(), "ns:new".into()];
+    today.biomes[1].tags = vec!["ns:new".into()];
+    today.biomes[1].filler = "mossholm_survival:sand".into();
+    today.biomes.swap(0, 1);
+    let mut expected = old.clone();
+    expected.biomes[0].tags.push("ns:new".into());
+    expected.biomes[1].tags = vec!["ns:new".into()];
+    assert_eq!(old.with_tags_of(&today), expected);
+}
+
+/// Layers are made of what the land is, and no deeper than the generator looks up for the air that decides
+/// a block.
+#[test]
+fn the_layers_of_the_ground_are_bounded() {
+    let layer = |block: &str, thick| GroundLayer {
+        block: format!("mossholm_survival:{block}"),
+        thick,
+    };
+    let of_biome = |layers: Vec<GroundLayer>| {
+        let mut s = core();
+        s.biomes[0].layers = layers;
+        validate_worldgen(&s, &registry())
+    };
+    let of_rule = |layers: Vec<GroundLayer>, filler: bool| {
+        let mut s = core();
+        s.surface[0].filler = filler.then(|| "mossholm_survival:dirt".to_owned());
+        s.surface[0].layers = layers;
+        validate_worldgen(&s, &registry())
+    };
+    let range = |at: &str, expected| ContentError::OutOfRange {
+        at: at.into(),
+        expected,
+    };
+    let deepest = vec![layer("dirt", 2), layer("stone", 29)];
+    assert_eq!(of_biome(deepest.clone()), []);
+    assert_eq!(of_rule(deepest.clone(), false), []);
+    assert_eq!(
+        of_rule(deepest, true),
+        [range("surface[0].layers", "one of `filler` and `layers`")]
+    );
+    for (layers, at, expected) in [
+        (
+            vec![layer("dirt", 2), layer("stone", 30)],
+            "layers",
+            "at most 31 blocks in all",
+        ),
+        (vec![layer("dirt", 0)], "layers[0].thick", "1 to 31"),
+        (
+            vec![layer("dirt", 1), layer("dirt", i32::MAX)],
+            "layers[1].thick",
+            "1 to 31",
+        ),
+        (vec![layer("dirt", 1); 9], "layers", "at most 8 layers"),
+    ] {
+        let biome = range(&format!("biomes[0].{at}"), expected);
+        assert_eq!(of_biome(layers.clone()), [biome]);
+        let rule = range(&format!("surface[0].{at}"), expected);
+        assert_eq!(of_rule(layers, false), [rule]);
+    }
+    assert_eq!(
+        of_biome(vec![layer("dirtt", 1), layer("glass", 1)]),
+        [
+            ContentError::UnknownBlock {
+                at: "biomes[0].layers[0].block".into(),
+                name: "mossholm_survival:dirtt".into(),
+            },
+            ContentError::NotGround {
+                at: "biomes[0].layers[1].block".into(),
+                name: "mossholm_survival:glass".into(),
+            },
+        ]
+    );
+}
+
+/// How far up the generator looks is set by the deepest layers of all.
+#[test]
+fn the_deepest_layers_are_found() {
+    let mut s = core();
+    for biome in &mut s.biomes {
+        biome.layers.clear();
+    }
+    for rule in &mut s.surface {
+        rule.layers.clear();
+    }
+    assert_eq!(s.deepest_layers(), s.surface_depth);
+    let layer = |thick| GroundLayer {
+        block: "mossholm_survival:dirt".to_owned(),
+        thick,
+    };
+    s.biomes[1].layers = vec![layer(1)];
+    assert_eq!(s.deepest_layers(), s.surface_depth);
+    s.biomes[1].layers = vec![layer(5), layer(6)];
+    assert_eq!(s.deepest_layers(), 12);
+    s.surface[0].layers = vec![layer(20)];
+    assert_eq!(s.deepest_layers(), 21);
+}
+
+/// What grows on land is anchored otherwise than what grows under the sea: one placement is
+/// one or the other.
+#[test]
+fn a_placement_by_tag_is_on_the_land_or_under_the_sea() {
+    let mut s = core();
+    let sea = s.biomes.iter().position(|b| b.depth.is_some()).unwrap();
+    for i in [0, sea] {
+        s.biomes[i].tags = vec!["ns:both".into()];
+    }
+    s.features.placements[0].biome = "#ns:both".into();
+    assert_eq!(
+        validate_worldgen(&s, &registry()),
+        [ContentError::OutOfRange {
+            at: "features.placements[0].biome".into(),
+            expected: "biomes all of the land, or all of the sea",
+        }]
+    );
+}
+
 /// A biome of the sea says how deep it lies; it has no shore, a field may not read it
 /// (the depth depends on the height, which reads the fields), and the land keeps one.
 #[test]

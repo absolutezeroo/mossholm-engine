@@ -164,6 +164,33 @@ fn tuning_the_pack_does_not_change_an_existing_world() {
     assert_eq!(new.worldgen, tuned.settings);
 }
 
+/// The groups that the packs of today put a world's biomes in are known beside its land, which keeps what it was
+/// made with.
+#[test]
+fn a_world_made_before_its_biomes_had_tags_knows_those_of_today() {
+    let temp = TempDir::new("world", "tags");
+    let (registry, pack) = shipped_content();
+    drop(open(&temp.0, &default_seed(1), &pack, &registry).unwrap());
+    let i = (pack
+        .settings
+        .biomes
+        .iter()
+        .position(|b| b.name == "core:mountains"))
+    .unwrap();
+    let mut tagged = pack_with(&registry, pack.text.clone());
+    let mut today = tagged.settings.clone();
+    today.biomes[i].tags = vec!["ns:high".to_owned()];
+    tagged.merged = Ok(today);
+    let world = open(&temp.0, &default_seed(1), &tagged, &registry).unwrap();
+    assert_eq!(world.worldgen, pack.settings);
+    assert!(world.biomes_today.biomes[i].is_named("#ns:high"));
+    drop(world);
+    // Packs whose lands do not merge open a world made before: the game's own land tells.
+    tagged.merged = Err("two packs say one thing".to_owned());
+    let world = open(&temp.0, &default_seed(1), &tagged, &registry).unwrap();
+    assert!(!world.biomes_today.biomes[i].is_named("#ns:high"));
+}
+
 /// The generator lays fluid at rest under the rule the world was made with: a pack that changes
 /// it changes how fluid flows, never the chunks still to come.
 #[test]
@@ -627,6 +654,48 @@ fn the_mode_players_start_in_is_chosen_once() {
     let gone = first.in_mode(Some("b:other".to_owned()));
     assert_eq!(gone.mode_among(&modes()), Some(0));
     assert_eq!(gone.mode_among(&ModeTable::default()), None);
+}
+
+/// The mode a world was made with is found under the name it has today, asked for or not, its file left as it was; so is one
+/// whose pack was renamed as well.
+#[test]
+fn a_world_keeps_its_mode_when_it_is_renamed() {
+    let temp = TempDir::new("world", "mode-renamed");
+    let (registry, mut pack) = shipped_content();
+    pack.content.modes = modes();
+    let open = |pack: &PackWorldgen, mode: Option<&str>| {
+        open_or_create(&WorldRequest {
+            worlds_dir: &temp.0,
+            name: NAME,
+            display_name: None,
+            existing_only: false,
+            seed: &default_seed(1),
+            allow_cheats: &Sourced::new(false, ConfigOrigin::Default),
+            on_death: &Sourced::new(None, ConfigOrigin::Default),
+            mode: &Sourced::new(mode.map(str::to_owned), ConfigOrigin::file("server.ron")),
+            pack,
+            registry: &registry,
+            now_utc: NOW.to_owned(),
+        })
+    };
+    drop(open(&pack, Some("a:free")).unwrap());
+    let written = fs::read_to_string(world_file(&temp.0)).unwrap();
+
+    for (today, short) in [("a:unbound", "unbound"), ("b:open", "open")] {
+        let named = vec![
+            ("a:plain".to_owned(), ModeRules::default()),
+            (today.to_owned(), ModeRules::default()),
+        ];
+        pack.content.modes = ModeTable::new(named, Some(0)).unwrap();
+        let renamed = [(NameKind::Mode, "a:free".to_owned(), today.to_owned())];
+        pack.content.renames = renamed.into_iter().collect();
+        for asked in [None, Some(short)] {
+            let meta = open(&pack, asked).unwrap().meta;
+            assert_eq!(meta.mode.as_deref(), Some(today));
+            assert_eq!(meta.mode_among(&pack.content.modes), Some(1));
+        }
+    }
+    assert_eq!(fs::read_to_string(world_file(&temp.0)).unwrap(), written);
 }
 
 /// ADR 0039: a world made before the engine/game split (`world.ron` format 1 or 2,

@@ -46,6 +46,16 @@ Loading content packs (`content/<pack>/pack.ron`, one `blocks/<name>.ron` per bl
 
 `src/pack_rules.rs`, `src/pack_rules/`. Harms, statuses, creatures, recipes, loot, scripts... may name what any pack brings, so they are judged once `load_packs` is done: `PackRules::read` names the folders (the caller reads them), `settle` loads them in the one order that works (each step reads what the steps before gave), fills `LoadedPacks::rules` and gives the rest (`Settled`), or says what was being loaded and what is wrong (`NotSettled`). `Settled::unknown_biomes` is apart, because the packs' lands are merged after. A check that needs the whole content is a step of `settle`, never a call beside it: the server and the content report would then differ. Test: `game_server` `startup::tests::what_a_pack_says_wrong_is_refused_in_the_order_it_is_read`.
 
+### Former names
+
+`src/renamed.rs`, `src/pack_rules/renamed.rs` (ADR 0023). `former_names` of `pack.ron` says what the pack's things were called, for
+each kind of thing that a world keeps by name (`NameKind`); `load_renames`, a step of `settle`, holds them against all that the packs
+have and adds what follows of itself: the names under each of the pack's `former_ids`, and for the item of a block the `aliases` of
+that block. What comes out (`Renames`) has no name of today among the former ones, so no order matters. The server rewrites the
+world with it once (`game_server` `opening/renamed.rs`); nothing else looks a former name up, but who reads a file that is never
+written again (`world.ron`) or a world that is not opened (`world-check`). A new thing that a world keeps by name is a `NameKind`
+more: the `match`es then ask for the rest. Tests `src/pack_rules/renamed/tests.rs`.
+
 ### Shipped packs and test support
 
 The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` (game pack, ADR 0039) are tested as is: they must always load. `test_support` (feature `test-support`, dev-dependencies only) reads them from the repository for the tests, benches and examples of every crate, each folder once per process: `ENGINE_DIR` and `ENGINE_MANIFEST` the engine pack (also the manifest of synthetic registries: `load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files)`, names `mossholm:x`), `ENGINE_BLOCK_FILES` (air), `GAME_PACK_ID`, `GAME_DIR`, `GAME_MANIFEST`, `GAME_BLOCK_FILES`, `GAME_APPEARANCE_FILES`, `GAME_ITEM_FILES`, `GAME_FAMILY_FILES`, `GAME_TEXTURE_FILES` and `GAME_TEXTURE_META_FILES` are the folders' files, so a block added to a pack changes no Rust file (audit 2, MODULARITE-05); `shipped()`, `shipped_registry()`, `shipped_with(game block files)` and `game_looks()` load them as the server does. Only test code names the game pack. Tests that pin ids (worldgen golden hashes) build their own registry, so adding a block never moves them.
@@ -395,6 +405,10 @@ alone reads it: neither hashed nor sent. An item no tab names is in the last one
 
 **Surface rules** (`src/worldgen/surface.rs`, ADR 0015 amendment of 2026-12-23, step M3): `surface` lists `SurfaceRule`s, asked before a column's biome and the shore: `name`, `priority` (-1000 to 1000), the conditions `biomes`, `height` (of the top block; `offset` names a field added to it first), `slope` (blocks per block), `course` (blocks from a course's edge, negative in its bed) and `where` (a field above 0), then `top` and an optional `filler`. A condition left out holds. `surface_order` is the one order, highest priority then name. At most 64 rules, 48 noise octaves in all behind their fields (each rule asks its own); a name of a biome, a field or a block that does not exist is refused at its path. A fragment adds rules or replaces one by name, as it does fields. The shipped pack writes one, its courses' beds. Tests `worldgen/surface/tests.rs`, `packs_add_surface_rules_and_replace_them_by_name`.
 
+### Layers of the ground
+
+**Layers** (`GroundLayer`, `validate::check_layers`): a biome or a surface rule may say what is under its top block, `layers: [(block: .., thick: ..)]`, from the top down, in place of its `filler` and of the file's `surface_depth`. At most 8 layers and 31 blocks, so that with the top one they hold in `MAX_SURFACE_DEPTH`, which is how far up the generator looks for the air that decides a block. A rule says `filler` or `layers`, not both; without either it keeps what the biome or the shore has. `WorldgenSettings::deepest_layers` is what the generator's early exits ask. Tests `the_layers_of_the_ground_are_bounded`, `the_deepest_layers_are_found`.
+
 ### Blocks of the land
 
 **Blocks of the land** (`check_ground`, audit A77): the default block, the shore's, the floor's, each biome's `top`, `filler` and own shore, and each surface rule's `top` and `filler` must be solid, full opaque cubes that need no support (`ContentError::NotGround`, naming the field and the block). The generator relies on it without reading the block: a column's sky stops at its highest ground, supports, light and sight take the land for full, and no cell asks what holds it. What a cave biome puts on its walls has its own rule (`caves/biomes.rs`), a feature's blocks need only exist. Tests `the_land_is_made_of_full_solid_cubes`, `a_rule_covers_the_land_with_full_solid_cubes`.
@@ -424,6 +438,10 @@ Each value and each key is written by one file (`Written::claim`, by path: `sea_
 **Biome boxes** (forests stage F7): a biome's `climate` may carry `spread: Some((temperature: .., humidity: .., erosion: ..))`, half widths 0 to 2 (`BiomeSpread`, an axis left out is 0), refused at `biomes[i].climate.spread` otherwise (test `a_biome_box_is_bounded`); the shipped packs uses none.
 
 **Biomes of the sea** (`docs/specs/worldgen.md` step R5): a biome's `depth: Some((min: .., max: ..))` (1 to `MAX_BIOME_DEPTH`, blocks of fluid over the ground) makes it a biome of the sea; without it, a biome of the land. At least one biome is of the land; a `biome` field may only read one of those, since a depth is computed from the height the fields give.
+
+### Groups of biomes
+
+**Tags of biomes** (`BiomeSettings::tags`, `is_named`): a biome says its groups, at most 16 names `ns:tag`, and a list of biomes takes `"#ns:tag"`. There is no file of a tag: one that no biome has is refused where it is used. `FieldNode::Biome` alone keeps to a name, since it is the weight of one box. A placement's biomes are all of the land or all of the sea, which are anchored otherwise. What names biomes from outside the land (`creatures::unknown_biomes`, `loot::unknown_biomes`) is checked against names and tags (`biomes_of`), and a world made before its biomes had tags is given those of today for it, never for what it generates (`WorldgenSettings::with_tags_of`, `game_server`'s `LoadedWorld::biomes_today`). Tests `worldgen/tests.rs`: `a_list_of_biomes_takes_a_tag`, `tags_of_today_change_nothing_else`.
 
 ### Features
 

@@ -14,6 +14,7 @@ use game_content::improvements::{
 };
 use game_content::items::ItemRegistry;
 use game_content::pack::ENGINE_PACK_ID;
+use game_content::renamed::{NameKind, Renames};
 use game_protocol::MAX_IMPROVED;
 use game_sim::{Items, status_ticks};
 use game_voxel::ItemTypeId;
@@ -243,6 +244,28 @@ pub(crate) fn without(data: Option<&StackData>, name: &str) -> Option<Option<Sta
     Some(written(data, &all))
 }
 
+/// The bytes that the improvement `name` begins with in what a stack carries; `None` for no name of a pack.
+pub(crate) fn improvement_bytes(name: &str) -> Option<Vec<u8>> {
+    let length = u8::try_from(name.len()).ok()?;
+    Some([&[length][..], name.as_bytes()].concat())
+}
+
+/// `data` with the names of today for the improvements that `renames` gives another; `None` when it has none of those. One
+/// it has under both names has the higher of its levels.
+pub(crate) fn improvements_renamed(data: &StackData, renames: &Renames) -> Option<StackData> {
+    let was = kept(Some(data));
+    let mut all: BTreeMap<&str, u8> = BTreeMap::new();
+    for &(name, level) in &was {
+        let has = all.entry(renames.today(NameKind::Improvement, name));
+        let has = has.or_default();
+        *has = level.max(*has);
+    }
+    if was.iter().all(|(name, _)| all.contains_key(name)) {
+        return None;
+    }
+    written(Some(data), &all)
+}
+
 /// What asks an improvement is told when it does not go on a stack.
 pub(crate) fn why_not(why: NotImproved) -> &'static str {
     match why {
@@ -258,12 +281,8 @@ pub(crate) fn why_not(why: NotImproved) -> &'static str {
 fn written(data: Option<&StackData>, all: &BTreeMap<&str, u8>) -> Option<StackData> {
     let mut bytes = Vec::new();
     for (name, &level) in all {
-        // A name of a pack is far under it.
-        let Ok(length) = u8::try_from(name.len()) else {
-            continue;
-        };
-        bytes.push(length);
-        bytes.extend_from_slice(name.as_bytes());
+        // A name of a pack is far under what a byte says.
+        bytes.extend(improvement_bytes(name).unwrap_or_default());
         bytes.push(level);
     }
     let value = (!bytes.is_empty()).then_some(bytes.as_slice());

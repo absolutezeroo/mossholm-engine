@@ -147,6 +147,7 @@ domain condition
 domain config
 domain describe
 domain named
+domain renamed
 domain pack
 domain program
 domain script_api

@@ -455,6 +455,7 @@ pub fn load_content(
             },
             skies: loaded.skies,
             gauges: loaded.gauges,
+            renames: settled.renames,
         },
         fragments,
         merged,
@@ -657,7 +658,7 @@ pub fn insert_world(
     insert_world_rules(app, world.rules());
     let LoadedWorld {
         meta,
-        worldgen,
+        biomes_today,
         registry,
         database,
         clock,
@@ -681,6 +682,7 @@ pub fn insert_world(
         dir: _,
         created: _,
         // In the generator, which `spawn` has.
+        worldgen: _,
         fluids: _,
     } = world;
     let WorldContent {
@@ -695,6 +697,8 @@ pub fn insert_world(
         screens,
         skies,
         gauges,
+        // The world has the names of today by now (`open_world_database`).
+        renames: _,
     } = content;
     let content_dir = &config.content_dir.value;
     crate::insert_world_registry(
@@ -709,8 +713,8 @@ pub fn insert_world(
     insert_content_rules(app, content_rules);
     app.insert_resource(EmoteRules(emotes));
     insert_creatures(app, &creatures);
-    insert_spawns(app, &creatures, &worldgen, meta.seed);
-    insert_loot(app, &loot, &worldgen);
+    insert_spawns(app, &creatures, &biomes_today, meta.seed);
+    insert_loot(app, &loot, &biomes_today);
     insert_scripts(app, &scripts, &mod_data);
     watch_scripts(app, content_dir, &packs);
     app.insert_resource(database)
@@ -919,6 +923,7 @@ pub fn start_netcode(app: &mut App, config: NetcodeConfig, transport: impl Bundl
 mod tests {
     use super::*;
     use game_content::config::{ConfigOrigin, Sourced};
+    use game_content::renamed::NameKind;
 
     const GAME: &str = game_content::test_support::GAME_PACK_ID;
     const ON_ENGINE: &str = r#"(id: "mossholm", version: "*")"#;
@@ -1269,6 +1274,30 @@ mod tests {
         assert_eq!(creative.more_reach, Some(2 * game_voxel::SUB_BLOCK_UNITS));
         creative.more_reach = Some(game_voxel::SUB_BLOCK_UNITS / 2);
         assert_eq!(was, is);
+    }
+
+    /// The same example says what one of its items and one of its improvements were called; the engine, that its blocks were of
+    /// another pack.
+    #[test]
+    fn what_the_packs_gave_up_is_known_under_its_name_of_today() {
+        let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        let (_, pack) = load_content(content, &choice(GAME, &["examples_hands"])).unwrap();
+        let renames = &pack.content.renames;
+        for (kind, was, is) in [
+            (
+                NameKind::Item,
+                "examples_hands:spear",
+                "examples_hands:javelin",
+            ),
+            (
+                NameKind::Improvement,
+                "examples_hands:sharpened",
+                "examples_hands:honed",
+            ),
+            (NameKind::Block, "core:air", "mossholm:air"),
+        ] {
+            assert_eq!(renames.today(kind, was), is);
+        }
     }
 
     /// What is only wrong beside the packs' other files is told with the files that changed the gauge: its own is not at

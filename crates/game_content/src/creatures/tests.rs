@@ -1652,3 +1652,28 @@ fn the_shipped_creatures_come_from_the_land() {
     let land = load_worldgen(SHIPPED_WORLDGEN, &loaded.registry).unwrap();
     assert_eq!(unknown_biomes(&creatures, &[&land]), []);
 }
+
+/// Where creatures come from may be a group of biomes; one that no biome is in is refused.
+#[test]
+fn creatures_come_from_a_group_of_biomes() {
+    let creatures = load_with(
+        &[("statue.ron", r#"(body: "hen")"#)],
+        &[(
+            "a.ron",
+            r##"(creature: "statue", with_land: (one_in: 5), where: (biomes: ["#ns:high"]))"##,
+        )],
+    )
+    .unwrap();
+    let mut land = load_worldgen(SHIPPED_WORLDGEN, &shipped().registry).unwrap();
+    let errors = unknown_biomes(&creatures, &[&land]);
+    let [error] = &errors[..] else {
+        panic!("{errors:?}");
+    };
+    let error = error.to_string();
+    assert!(
+        error.contains("biome `#ns:high`: the land has none of this name"),
+        "{error}"
+    );
+    land.biomes[3].tags = vec!["ns:high".to_owned()];
+    assert_eq!(unknown_biomes(&creatures, &[&land]), []);
+}

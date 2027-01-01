@@ -74,7 +74,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
   placeholders, never reuses an id and never rewrites a stored row; it refuses a table with a
   gap or without air at 0.
 - A rename or a removed value goes through `aliases`, `property_aliases`, `value_aliases` or the manifest's
-  `former_ids`; a removal without one is a risk for stored rows (`Change::is_risk`).
+  `former_ids`, one of anything else a world keeps by name through `former_names` (`src/renamed.rs`); a removal without one is a risk for stored rows (`Change::is_risk`).
 - A new value of a trait property is appended, so stored keys keep their meaning.
 - Trait property names are **reserved** (`RESERVED` in `src/blocks/components.rs`), even on a
   block without the trait.
@@ -136,6 +136,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Folder listing, pack sets, load order, test support | `src/listing.rs`, `src/blocks/packs.rs`, `src/test_support.rs` | Packs and loading |
 | What the server follows of the blocks and items (`ServerRules`), a field for each component it alone reads | `src/blocks/packs/rules.rs` | Components and shapes |
 | What is judged with all the packs read: the order, for the server and the content report | `src/pack_rules.rs` | Packs and loading, "What packs say together" |
+| Former names of all but blocks (ADR 0023) | `src/renamed.rs`, `src/pack_rules/renamed.rs` | Packs and loading, "Former names" |
 | Properties, aliases, world ids, missing content | `src/blocks/properties.rs`, `src/blocks/ids.rs`, `src/missing.rs` | Block properties, ids and missing content |
 | Components, shapes, support, connections | `src/blocks/components.rs`, `src/blocks/components/` (one file per kind), `src/blocks/shapes.rs`, `src/blocks/shapes/` | Components and shapes |
 | Block tags | `src/blocks/tags.rs` | Block tags |

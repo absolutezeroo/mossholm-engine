@@ -68,14 +68,15 @@ What is written here was read in the two references and in the code on 2026-12-3
   They mend with `items.mend` and `containers.mend`. What an item's file says is read with
   `items.kind`, `items.goes_on` and `items.shoots`.
 - **Shown**: models, tooltips and sounds of packs, a picture for each part of its power as it is drawn (`drawn` of its look); a slot shows the item's picture, else its model or its block turned as `icon` says; a script writes on a tooltip with `items.set_label`.
-- **Kept**: a stack without its pack stays, drawn as the unknown item. A renamed item is another one.
+- **Kept**: a stack without its pack stays, drawn as the unknown item. One whose item or improvement was renamed follows it
+  (`former_names` of `pack.ron`; the item of a block by that block's `aliases`).
   Two stacks are one if of one item, as worn, with the same data and nothing inside: a mod that keeps a number of its own on each
   keeps them apart. No script is asked. `/apart` says which of these it is, never whose data nor which.
 - **Server**: `inventory_slots`, `stack_data_bytes`, `slot_action_burst`; `/give` is a cheat. A `max` lowered by an update cuts nothing:
   `cargo xtask world-check` says who would need more slots.
 - **Example**: `content/examples/items`, `content/examples/scripts/ledger.luau`, `content/examples_hands`,
-  `content/examples_hands/item_changes/hardier_wood.ron`
-- **Holes**: `MS-10`
+  `content/examples_hands/item_changes/hardier_wood.ron`, the `former_names` of `content/examples_hands/pack.ron`
+- **Holes**: `MS-36`
 
 ### What flies
 
@@ -218,12 +219,12 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Scripts**: `gauges`, `statuses`, `harms`. Nobody is asked before a harm, by decision: a shield is a status that resists it, a safe
   place is an area (`areas.protect`), so that the rule holds when the script fails.
 - **Shown**: icons, colours, particles, sounds and the displays over the game, by packs.
-- **Kept**: a value without its gauge stays saved, unused.
+- **Kept**: a value without its gauge stays saved, unused; one whose gauge or status was renamed follows it (`former_names`).
 - **Server**: `creatures_strike_players`, `strike_rewind_ms`; a mode says who is `harmed` and `drained`; `/gauge`, `/harm` and `/status` are
   cheats.
 - **Example**: `content/examples/rules/statuses`, `content/examples_worn/rules/statuses`,
   `content/examples_creatures/rules/gauge_changes`, `content/examples_hands/rules/status_changes`
-- **Holes**: `MS-07`, `MS-10`, `MS-11`, `MS-18`
+- **Holes**: `MS-07`, `MS-11`, `MS-18`
 
 ### Modes
 
@@ -233,7 +234,8 @@ What is written here was read in the two references and in the code on 2026-12-3
   (`rules/mode_changes/`), but for `proposes_cheats`: the form that makes a world reads it before any pack is chosen.
 - **Scripts**: `modes`; `modes.rule` rather than a name, since other packs bring their own.
 - **Shown**: names by keys, the screen by the pack.
-- **Kept**: a player whose mode is gone is in the world's; the name stays saved.
+- **Kept**: a player whose mode is gone is in the world's; the name stays saved. A mode and a set of slots that were renamed are
+  followed (`former_names`), for the world too.
 - **Server**: the world's mode is chosen at its creation; `/mode` asks for a right.
 - **Example**: `content/examples_hands/rules/mode_changes`; no example has a mode of its own
 - **Holes**: `MS-11`
@@ -245,7 +247,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Other packs**: add dangers; make a spawn dangerous, or no more, by a file that `replaces` it. None changes another pack's danger.
 - **Scripts**: none reads it, hears that it changed or sets it (`MS-31`).
 - **Shown**: nothing; its name is the file's.
-- **Kept**: the world keeps the name; one that no pack has is as none chosen, until its pack is back.
+- **Kept**: the world keeps the name; one that no pack has is as none chosen, until its pack is back. A renamed one is followed
+  (`former_names`).
 - **Server**: `/danger` asks for a right and is no cheat; `creatures_strike_players` spares everybody whatever the danger. Not chosen at the creation of a world yet (`MS-31`).
 - **Example**: none yet: it comes with the first creature of an example that hunts players
 - **Holes**: `MS-31`
@@ -268,10 +271,11 @@ What is written here was read in the two references and in the code on 2026-12-3
   not told, nor changed by a script (`MS-21`); that it became another is, with `creatures.on_came`, and that it was born, but not of whom, and no script refuses a birth, nor reads or sets a trait (`MS-23`). That one eats what lies is heard of its deed,
   and not refused before (`MS-24`). How many live in a region is not told (`MS-26`); one that a script made counts there as any other when it dies, and one that becomes a kind that no file of the world's spawns names is not missed.
 - **Shown**: model, clips, sounds, coats and particles, by packs.
-- **Kept**: one without its pack sleeps in the save, and comes back with it.
+- **Kept**: one without its pack sleeps in the save, and comes back with it. One whose kind was renamed is of the kind of today, and
+  a renamed file of `world/spawns/` does not give the land its creatures again (`former_names`).
 - **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`, `creatures_change_blocks`; no setting turns off what the world does to them; `/creature`, `/creature_region` and `/why`; `cargo xtask creature-lab`.
 - **Example**: the game's own boss (`creatures/elder.ron`: phases by what it has left, others that it brings, its life shown by `scripts/elder.luau`), `content/examples_creatures` (`creature_changes/`: a deed, a trait, what throws, a status by the light, what digs up, what opens doors, what has others come), `content/examples/scripts/trophy.luau`, `content/examples/tests/trophy.ron`
-- **Holes**: `MS-10`, `MS-17`, `MS-21`, `MS-22`, `MS-23`, `MS-24`, `MS-25`, `MS-26`, `MS-32`, `MS-33`, `MS-34`, `MS-35`
+- **Holes**: `MS-17`, `MS-21`, `MS-22`, `MS-23`, `MS-24`, `MS-25`, `MS-26`, `MS-32`, `MS-33`, `MS-34`, `MS-35`
 
 ### Small life
 
@@ -314,15 +318,18 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### The land
 
 - **Files**: `worldgen`, `worldgen-fragments`
-- **Data**: fields, shape, biomes, surface, caves, courses, veins, what stands on it.
-- **Other packs**: a fragment adds, replaces and disables by name or by salt.
+- **Data**: fields, shape, biomes, surface, caves, courses, veins, what stands on it. A biome and a surface rule say what is under their
+  top block, one filler or `layers` (8 of them, 31 blocks in all).
+- **Other packs**: a fragment adds, replaces and disables by name or by salt. A biome says the groups it is in (`tags`), and whatever
+  lists biomes on the server takes `"#ns:tag"`: surface rules, veins, scatters, placements, where creatures come from, the `when` of what
+  is given. A biome of another pack so gets what was made for its kind. Ambiences, particles and skies name theirs one by one (`MS-37`).
 - **Scripts**: none, by decision: the land is a pure function of the seed, made outside of the tick (ADR 0015). A script changes a
   loaded chunk with `blocks.set`.
 - **Shown**: tints of the biomes, by packs.
-- **Kept**: a world keeps the settings it was made with.
+- **Kept**: a world keeps the settings it was made with; its biomes are in the groups of today for creatures and for what is given.
 - **Server**: `generation_threads`, `generation_tasks_per_tick`, `far_view_radius`; `cargo xtask world-report`.
 - **Example**: none: no example has a fragment
-- **Holes**: `MS-11`
+- **Holes**: `MS-11`, `MS-37`
 
 ### Screens and menus
 
@@ -373,13 +380,14 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### A pack and its scripts
 
 - **Files**: `pack`
-- **Data**: name, version, what it depends on, `former_ids`, `data_version`.
+- **Data**: name, version, what it depends on, `former_ids`, `former_names`, `data_version`.
 - **Other packs**: depend on it, read what it publishes, send it messages.
 - **Scripts**: `storage`, `timers`, `mods`, `server`
 - **Shown**: its name, in the list of packs of a new world.
 - **Kept**: its data stays in the save and comes back with it; `storage.on_upgrade` brings old data to the new version.
+  What it brings follows a pack whose id changes, not yet what its scripts keep (`MS-36`).
 - **Server**: a bound on each thing a script takes (`script_event_steps`, `script_storage_kib`...), on how often it may fail
   before it is stopped (`script_failures`), and on what a pack asks in a tick, past which it waits
   (`script_pack_commands_per_tick`); the list `packs`.
 - **Example**: `content/examples/scripts/visits.luau`, `content/examples_bank/scripts/bank.luau`, `content/examples_bank/tests/bank.ron`
-- **Holes**: none known
+- **Holes**: `MS-36`
