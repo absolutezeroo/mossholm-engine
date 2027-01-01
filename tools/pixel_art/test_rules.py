@@ -288,6 +288,20 @@ class Kept(unittest.TestCase):
             self.assertRaises(SystemExit, studio.install_all, names, code, "one two three four five six")
         self.assertEqual(held, [studio.digest(studio.held_by(studio.pictures()[name])) for name in names])
 
+    def test_items_are_seen_together_and_never_with_a_block(self):
+        import preview
+        image = studio.pictures()["bow"].draw()
+        one = preview.together([("bow", image, "item", [], None, [])] * 6, "AAAA")
+        self.assertGreater(one.height, preview.together([("bow", image, "item", [], image, [])] * 5, "AAAA").height)
+        self.assertRaises(SystemExit, studio.draw_together, ["bow", "oak_planks"])
+        self.assertRaises(SystemExit, studio.draw_together, ["oak_planks", "bow"])
+
+    def test_a_tool_has_one_shape_in_every_matter(self):
+        from art.tools import HEADS, SHAPES, tool
+        for shape in SHAPES:
+            drawn = {np.asarray(tool(shape, matter))[..., 3].tobytes() for matter in HEADS}
+            self.assertEqual(len(drawn), 1, shape)
+
     def test_a_state_is_worked_out(self):
         picture, name = studio.pictures()["bow"], "bow"
         kept = studio.reviews()

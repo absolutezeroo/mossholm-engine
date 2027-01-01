@@ -528,6 +528,10 @@ Earth: in a cut through a hill, does one count its clods? Coarse earth: two of i
 Is its side one with its top and with the earth under it?
 To go back: take the files of those names from the commit before "Draw earth, grass, sand and gravel" (coarse earth and podzol: before "Draw coarse earth and podzol").
 
+**The tools and the swords are ours** (`tools/pixel_art/art/tools.py`), and the wooden hammer took the paler wood of their heads; chosen by the owner in Python. Beside Faithful's:
+`target/pixel_art/tools_before_after.png`, where it was made. In the game: in the hand, in both views, is each held by its handle, the sword by its grip? In the bar, does one tell
+the axe from the hoe, wood from copper, iron from stone? To go back: revert "Draw the tools and the swords".
+
 **How the animals move** (`tools/animation/`, `tools/creature_models/stage.py`), their gaits made again and `fidgets` in the client; neither built nor seen in
 the game yet. Films are made by `python tools/creature_models/stage.py film wolf` (`target/creature_models/film_*.gif`, at their speed and at a quarter of it). In the game:
 walk beside a cow, a wolf, a horse, a hen: do their feet stay where they are put, large ones and small ones? Strike a stag, a rabbit, a boar: do they

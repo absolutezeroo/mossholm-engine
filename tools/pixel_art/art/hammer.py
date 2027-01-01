@@ -1,10 +1,10 @@
 """The wooden hammer: a round mallet on the same handle as the other tools, its lit end towards the light."""
 import items
 import wood
-from palette import WOOD
 from picture import ITEMS, Picture, among
 
-TONES = dict(zip("abcdefg", WOOD)) | {"h": "#b8924c"}
+# The pale wood of the heads of `tools.py`, which the handle lets come apart.
+TONES = dict(zip("abcdefgh", ("#2b1c0c", "#4a3218", "#64451f", "#7d5a30", "#8a6638", "#966f3f", "#ad8650", "#c9a56c")))
 
 # The end that faces us (rings of the cut), then the barrel; its two grooves bend with it, which makes it round.
 HEAD = """

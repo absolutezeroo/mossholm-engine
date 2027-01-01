@@ -3,7 +3,7 @@
     python tools/pixel_art/studio.py list
     python tools/pixel_art/studio.py sheet NAME...        draws, measures, writes target/pixel_art/NAME.png to look at
     python tools/pixel_art/studio.py sheet --file PNG [--top PNG] --kind item|block|face|plant     the same of any picture
-    python tools/pixel_art/studio.py together NAME...     blocks of one family on one sheet, with one code: their drawings compared
+    python tools/pixel_art/studio.py together NAME...     items, or blocks, of one family on one sheet, with one code: their drawings compared
     python tools/pixel_art/studio.py film NAME...         those that move, on a wall, each block at its own time (a .gif)
     python tools/pixel_art/studio.py rounds NAME          what was drawn of it one after the other, side by side
     python tools/pixel_art/studio.py install NAME... --seen CODE --notes "what was seen, what was mended"
@@ -33,6 +33,7 @@ import reviews as kept_reviews  # noqa: E402
 from alike import families  # noqa: E402
 from catalogue import PACK, uses  # noqa: E402
 from preview import code, compared, frame, sheet  # noqa: E402
+from preview import together as family  # noqa: E402
 from rules import RULES, VERSION, judge  # noqa: E402
 from validation import faults, warnings  # noqa: E402
 
@@ -121,15 +122,15 @@ def draw_together(names):
     all_ = []
     for name in names:
         picture = chosen(name)
-        if picture.kind not in ("block", "face"):
-            raise SystemExit(f"{name} is no block: `sheet` is its command")
+        if (picture.kind == "item") != (chosen(names[0]).kind == "item") or picture.kind == "plant":
+            raise SystemExit(f"{name} is not of the kind of {names[0]}: items go together, and blocks")
         image, before = picture.draw(), held_by(picture)
         ROUNDS.add(name, image, digest(image))
         blocks, warns, _ = judge(measured(name, image, picture.kind), picture.excused)
         all_.append((name, image, picture.kind, blocks + warns, None if before and digest(before) == digest(image) else before, [Path(p).stem for p in picture.beside][:2]))
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / f"{names[0]}_and_more.png"
-    block_sheet.together(all_, group_code([one[:3] for one in all_])).save(path)
+    (family if all_[0][2] == "item" else block_sheet.together)(all_, group_code([one[:3] for one in all_])).save(path)
     print(path)
     for name, _, _, told, *_ in all_:
         print(f"  {name}: " + ("; ".join(f"{fault.gravity} {fault.rule}: {fault}" for fault in told) or "no fault measured"))

@@ -86,6 +86,29 @@ def sheet(name, image, kind, notes, before=None, neighbours=(), shown=""):
     return out.convert("RGB")
 
 
+def together(all_, letters):
+    """Several items of one family, five a line: what the pack had, ours, its silhouette, without colour, and in a slot.
+    `all_`: (name, image, kind, what is measured, before or None, neighbours) each."""
+    wide, high = 396, 268
+    out = Image.new("RGBA", (16 + 5 * wide, 56 + -(-len(all_) // 5) * high), BACK)
+    pen = ImageDraw.Draw(out)
+    pen.text((16, 12), f"{len(all_)} items: what the pack had, then ours", fill="white", font=_font(20))
+    pen.text((620, 8), f"code {letters}", fill=(255, 214, 92), font=_font(26))
+    for k, (name, image, _, told, before, _) in enumerate(all_):
+        x, y, image = 16 + k % 5 * wide, 56 + k // 5 * high, frame(image)
+        pen.text((x, y), name, fill="white", font=_font(15))
+        for at, drawn in ((x, before), (x + 166, image)):
+            pen.rectangle((at, y + 22, at + 159, y + 181), fill=(139, 139, 139, 255))
+            if drawn is not None:
+                out.alpha_composite(enlarge(frame(drawn), 5), (at, y + 22))
+        for i, seen in enumerate((_flat(image, (255, 255, 255, 255)), _grey(image))):
+            out.alpha_composite(enlarge(seen, 2), (x + i * 70, y + 188))
+        out.alpha_composite(_slot(image, 1), (x + 150, y + 200))
+        out.alpha_composite(_slot(frame(before), 1) if before is not None else Image.new("RGBA", (1, 1)), (x + 192, y + 200))
+        pen.text((x + 236, y + 210), "; ".join(fault.rule for fault in told) or "no fault", fill=(244, 190, 90) if told else (150, 225, 150), font=_font(12))
+    return out.convert("RGB")
+
+
 def compared(name, drawn, mosaic=False):
     """The rounds of a picture side by side, `drawn` a list of (what it is, the picture): large, then as it is seen."""
     out = Image.new("RGBA", (16 + 272 * len(drawn), 610), BACK)
