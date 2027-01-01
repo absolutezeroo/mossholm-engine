@@ -559,7 +559,7 @@ impl WorldMeta {
         {
             let named = (self.mode.as_deref()).map(|mode| pack.mode_today(mode));
             let own = first_mode(named.as_deref(), self.allow_cheats, &pack.content.modes);
-            if own.is_none() || pack.content.modes.named(requested) != own {
+            if own.is_none() || pack.mode_asked(requested) != own {
                 mismatches.push(Mismatch::Mode {
                     world: (own.and_then(|own| pack.content.modes.get(own)))
                         .map(|(name, _)| name.to_owned()),

@@ -84,6 +84,10 @@ fn names<'a>(
         NameKind::Creature => creatures.iter().map(|(name, _)| name).collect(),
         NameKind::Spawn => creatures.spawns().map(|(name, _)| name).collect(),
         NameKind::Gauge => loaded.gauges.iter().map(|(name, _)| name).collect(),
+        NameKind::CreatureGauge => (creatures.iter())
+            .flat_map(|(_, creature)| creature.gauges.iter())
+            .map(|(name, _)| name)
+            .collect(),
         NameKind::Status => rules.statuses.iter().map(|(name, _)| name).collect(),
         NameKind::Mode => loaded.modes.iter().map(|(name, _)| name).collect(),
         NameKind::Inventory => (loaded.modes.iter())

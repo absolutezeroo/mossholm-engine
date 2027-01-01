@@ -19,6 +19,9 @@ pub(super) struct Piece<'t> {
     pub file: usize,
 }
 
+/// The number of the file that is changed.
+pub(super) const OWN_FILE: usize = 0;
+
 /// A value of a file.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) struct Node<'t> {
@@ -216,7 +219,7 @@ impl<'t> Node<'t> {
             }
             (Holds::List(old), Holds::List(new)) => {
                 let by = kind.named_by(path);
-                for value in new {
+                for (at, value) in new.iter().enumerate() {
                     let same = by.and_then(|by| {
                         let name = value.name(by)?;
                         old.iter().position(|there| there.name(by) == Some(name))
@@ -225,9 +228,21 @@ impl<'t> Node<'t> {
                         there.lay(value, path, kind);
                         continue;
                     }
-                    // A text that is there already is there once.
-                    let is_text = matches!(value.holds, Holds::Value);
-                    if !(is_text && old.iter().any(|there| there.text() == value.text())) {
+                    let text = value.text();
+                    let is_there = if matches!(value.holds, Holds::Value) {
+                        // A text is there once.
+                        old.iter().any(|there| there.text() == text)
+                    } else {
+                        // What two files of changes add alike is there as often as the one that says it the most
+                        // does, over what the thing has itself.
+                        let others = (old.iter()).filter(|there| {
+                            let file = there.from.file;
+                            file != OWN_FILE && file != value.from.file && there.text() == text
+                        });
+                        let said = (new.iter().take(at)).filter(|one| one.text() == text);
+                        said.count() < others.count()
+                    };
+                    if !is_there {
                         old.push(value.clone());
                     }
                 }

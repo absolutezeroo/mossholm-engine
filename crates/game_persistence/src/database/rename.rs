@@ -4,7 +4,7 @@
 //!
 //! What a history says (`item_events`) keeps the name of its day. A name nobody knows is left as it is.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
 
 use sqlx::{Sqlite, SqliteConnection, Transaction};
@@ -18,6 +18,8 @@ mod tests;
 
 /// The longest name that is looked at: longer than any a table takes.
 const MAX_NAME: i64 = 256;
+/// How many of the stacks that carry something are in memory at once.
+const PAGE: i64 = 1_024;
 
 /// A column that holds names: `?1` is the one it was, `?2` today's.
 struct Column {
@@ -30,7 +32,7 @@ struct Column {
     rename: &'static str,
 }
 
-const COLUMNS: [Column; 13] = [
+const COLUMNS: [Column; 14] = [
     Column {
         kind: KeptName::Fluid,
         names: "SELECT DISTINCT fluid FROM block_fluid WHERE length(CAST(fluid AS BLOB)) <= ?1",
@@ -93,6 +95,15 @@ const COLUMNS: [Column; 13] = [
         rename: "UPDATE player_gauge SET gauge = ?2 WHERE gauge = ?1",
     },
     Column {
+        kind: KeptName::CreatureGauge,
+        names: "SELECT DISTINCT gauge FROM creature_gauge WHERE length(CAST(gauge AS BLOB)) <= ?1",
+        beside: Some(
+            "DELETE FROM creature_gauge WHERE gauge = ?1 \
+             AND creature IN (SELECT creature FROM creature_gauge WHERE gauge = ?2)",
+        ),
+        rename: "UPDATE creature_gauge SET gauge = ?2 WHERE gauge = ?1",
+    },
+    Column {
         kind: KeptName::Status,
         names: "SELECT DISTINCT status FROM player_status WHERE length(CAST(status AS BLOB)) <= ?1",
         beside: Some(
@@ -149,33 +160,46 @@ const DANGER: Column = Column {
 
 impl Database {
     /// What stacks carry that has one of `all` in it, each once: of those a player, a container or the ground has, and of
-    /// those that blocks are to leave still.
+    /// those that blocks are to leave still. They are gone through once, however many are looked for.
     pub(crate) async fn carrying(&self, all: &[Vec<u8>]) -> Result<Vec<Carried>, DbError> {
+        let wanted = Wanted::new(all);
         let most = i64::try_from(MAX_STACK_DATA_LEN).unwrap_or(i64::MAX);
-        let mut found = BTreeMap::new();
-        for bytes in all.iter().filter(|bytes| !bytes.is_empty()) {
-            let stacks: Vec<(i64, Vec<u8>)> = sqlx::query_as(
+        let mut found = Vec::new();
+        let mut after = Some(i64::MIN);
+        while let Some(last) = after {
+            let page: Vec<(i64, Vec<u8>)> = sqlx::query_as(
                 "SELECT item_id, data FROM item \
-                 WHERE data IS NOT NULL AND length(data) <= ?2 AND instr(data, ?1) > 0",
+                 WHERE item_id > ?1 AND data IS NOT NULL AND length(data) <= ?2 \
+                 ORDER BY item_id LIMIT ?3",
             )
-            .bind(bytes.as_slice())
+            .bind(last)
             .bind(most)
+            .bind(PAGE)
             .fetch_all(&self.writer)
             .await?;
-            found.extend((stacks.into_iter()).map(|(item, data)| (CarriedBy::Stack(item), data)));
-            let owed: Vec<(i64, i64, Vec<u8>)> = sqlx::query_as(
-                "SELECT chunk, place, data FROM owed \
-                 WHERE data IS NOT NULL AND length(data) <= ?2 AND instr(data, ?1) > 0",
-            )
-            .bind(bytes.as_slice())
-            .bind(most)
-            .fetch_all(&self.writer)
-            .await?;
-            let owed = owed.into_iter();
-            found.extend(owed.map(|(chunk, place, data)| (CarriedBy::Owed { chunk, place }, data)));
+            after = page.last().map(|&(item, _)| item);
+            let page = (page.into_iter()).map(|(item, data)| (CarriedBy::Stack(item), data));
+            found.extend(wanted.among(page));
         }
-        let all = found.into_iter();
-        Ok(all.map(|(by, data)| Carried { by, data }).collect())
+        let mut after = Some((i64::MIN, i64::MIN));
+        while let Some((last_chunk, last_place)) = after {
+            let page: Vec<(i64, i64, Vec<u8>)> = sqlx::query_as(
+                "SELECT chunk, place, data FROM owed \
+                 WHERE (chunk, place) > (?1, ?2) AND data IS NOT NULL AND length(data) <= ?3 \
+                 ORDER BY chunk, place LIMIT ?4",
+            )
+            .bind(last_chunk)
+            .bind(last_place)
+            .bind(most)
+            .bind(PAGE)
+            .fetch_all(&self.writer)
+            .await?;
+            after = page.last().map(|&(chunk, place, _)| (chunk, place));
+            let page = (page.into_iter())
+                .map(|(chunk, place, data)| (CarriedBy::Owed { chunk, place }, data));
+            found.extend(wanted.among(page));
+        }
+        Ok(found)
     }
 
     /// Writes `renaming` in one `BEGIN IMMEDIATE` transaction: how many rows it changed. Refused while the journal is
@@ -196,6 +220,36 @@ impl Database {
                 Err(e)
             }
         }
+    }
+}
+
+/// Bytes that are looked for in what stacks carry.
+struct Wanted<'a> {
+    all: BTreeSet<&'a [u8]>,
+    /// The lengths they have: few, as names have, where the bytes may be thousands.
+    lengths: BTreeSet<usize>,
+}
+
+impl<'a> Wanted<'a> {
+    fn new(all: &'a [Vec<u8>]) -> Self {
+        let all: BTreeSet<&[u8]> = (all.iter().map(Vec::as_slice))
+            .filter(|bytes| !bytes.is_empty())
+            .collect();
+        let lengths = all.iter().map(|bytes| bytes.len()).collect();
+        Self { all, lengths }
+    }
+
+    fn is_in(&self, data: &[u8]) -> bool {
+        (self.lengths.iter())
+            .any(|&length| (data.windows(length)).any(|part| self.all.contains(part)))
+    }
+
+    /// Those of `stacks` that have one of them.
+    fn among(
+        &self,
+        stacks: impl Iterator<Item = (CarriedBy, Vec<u8>)>,
+    ) -> impl Iterator<Item = Carried> {
+        (stacks.filter(|(_, data)| self.is_in(data))).map(|(by, data)| Carried { by, data })
     }
 }
 

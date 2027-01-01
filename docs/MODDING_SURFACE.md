@@ -275,7 +275,8 @@ What is written here was read in the two references and in the code on 2026-12-3
   not told, nor changed by a script (`MS-21`); that it became another is, with `creatures.on_came`, and that it was born, but not of whom, and no script refuses a birth, nor reads or sets a trait (`MS-23`). That one eats what lies is heard of its deed,
   and not refused before (`MS-24`). How many live in a region is not told (`MS-26`); one that a script made counts there as any other when it dies, and one that becomes a kind that no file of the world's spawns names is not missed.
 - **Shown**: model, clips, sounds, coats and particles, by packs.
-- **Kept**: one without its pack sleeps in the save, and comes back with it. One whose kind was renamed is of the kind of today, and
+- **Kept**: one without its pack sleeps in the save, and comes back with it. One whose kind was renamed is of the kind of today, what it
+  has of a renamed gauge of its own stays (`creature_gauges`), and
   a renamed file of `world/spawns/` does not give the land its creatures again (`former_names`).
 - **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`, `creatures_change_blocks`; no setting turns off what the world does to them; `/creature`, `/creature_region` and `/why`; `cargo xtask creature-lab`.
 - **Example**: the game's own boss (`creatures/elder.ron`: phases by what it has left, others that it brings, its life shown by `scripts/elder.luau`), `content/examples_creatures` (`creature_changes/`: a deed, a trait, what throws, a status by the light, what digs up, what opens doors, what has others come), `content/examples/scripts/trophy.luau`, `content/examples/tests/trophy.ron`

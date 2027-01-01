@@ -44,6 +44,7 @@ fn renames(of_a: &str, of_b: &str) -> Result<Renames, String> {
             ("vein.ron", r#"(color: (1, 2, 3), aliases: ["a:gem"])"#),
         ],
         item_files: &[("gem.ron", "()"), ("ruby.ron", "()")],
+        body_files: &[("walker.ron", "()")],
         gauge_files: &[("warmth.ron", "(max: 20)")],
         mode_files: &[("calm.ron", r#"(inventory: "a:bag")"#)],
         ..engine
@@ -59,6 +60,11 @@ fn renames(of_a: &str, of_b: &str) -> Result<Renames, String> {
         let files: &[(&str, &str)] = match folder {
             "rules/improvements" => &[("keen.ron", r#"(on: ["a:gem"])"#)],
             "rules/statuses" => &[("slow.ron", "(lasts_s: 1)")],
+            "creatures" => &[(
+                "grazer.ron",
+                r#"(body: "walker", gauges: {"life": (max: 8, at_min: die)},
+                    does: [(name: "wait", do: stand(s: 3))])"#,
+            )],
             "rules/dangers" => &[("calm.ron", "(order: 0, first: true)")],
             _ => &[],
         };
@@ -90,7 +96,9 @@ fn a_pack_says_what_each_of_its_things_was_called() {
         r#"former_names: (
             items: {"stone": "ruby", "old_mod:gem": "a:gem"},
             improvements: {"sharp": "keen"},
+            creatures: {"cow": "grazer"},
             gauges: {"heat": "warmth"},
+            creature_gauges: {"health": "life"},
             statuses: {"slowed": "slow"},
             modes: {"quiet": "calm"},
             inventories: {"sack": "bag"},
@@ -103,7 +111,9 @@ fn a_pack_says_what_each_of_its_things_was_called() {
         (NameKind::Item, "a:stone", "a:ruby"),
         (NameKind::Item, "old_mod:gem", "a:gem"),
         (NameKind::Improvement, "a:sharp", "a:keen"),
+        (NameKind::Creature, "a:cow", "a:grazer"),
         (NameKind::Gauge, "a:heat", "a:warmth"),
+        (NameKind::CreatureGauge, "a:health", "a:life"),
         (NameKind::Status, "a:slowed", "a:slow"),
         (NameKind::Mode, "a:quiet", "a:calm"),
         (NameKind::Inventory, "a:sack", "a:bag"),
@@ -163,7 +173,9 @@ fn a_renamed_pack_takes_all_its_names_with_it() {
     }
     for (kind, was, is) in [
         (NameKind::Improvement, "z:keen", "a:keen"),
+        (NameKind::Creature, "z:grazer", "a:grazer"),
         (NameKind::Gauge, "z:warmth", "a:warmth"),
+        (NameKind::CreatureGauge, "z:life", "a:life"),
         (NameKind::Status, "z:slow", "a:slow"),
         (NameKind::Mode, "z:calm", "a:calm"),
         (NameKind::Inventory, "z:bag", "a:bag"),
@@ -198,6 +210,12 @@ fn a_name_that_cannot_be_followed_is_refused() {
         &items(r#""b:gem": "ruby""#),
         "",
         "something has this name still",
+    );
+    // A gauge of players is none of a creature.
+    refused(
+        r#"former_names: (creature_gauges: {"heat": "warmth"})"#,
+        "",
+        "this pack has no `a:warmth`",
     );
     // Two things had it.
     refused(

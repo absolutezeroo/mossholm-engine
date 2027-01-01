@@ -295,6 +295,16 @@ fn two_files_that_disagree_are_refused_unless_one_needs_the_other() {
         apart,
     );
     assert_eq!(made.unwrap().tags, ["game:soft", "a:one", "b:two"]);
+    // What both add alike is there as often as one of them says it, whichever does.
+    let blows = |one: &str, other: &str| {
+        let (one, other) = (format!("(blows: [{one}])"), format!("(blows: [{other}])"));
+        let blows = both(&one, &other, apart).unwrap().blows;
+        blows.iter().map(|blow| blow.speed).collect::<Vec<_>>()
+    };
+    assert_eq!(blows("(speed: 4)", "( speed: 4, )"), [1, 4]);
+    assert_eq!(blows("(speed: 1)", "(speed: 1)"), [1, 1]);
+    assert_eq!(blows("(speed: 4), (speed: 4)", "(speed: 4)"), [1, 4, 4]);
+    assert_eq!(blows("(speed: 4)", "(speed: 4), (speed: 4)"), [1, 4, 4]);
     // The one that needs the other has the last word.
     let made = both("(size: 5)", "(size: 6)", &["game", "a"]).unwrap();
     assert_eq!(made.size, 6);

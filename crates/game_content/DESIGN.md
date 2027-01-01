@@ -53,7 +53,7 @@ each kind of thing that a world keeps by name (`NameKind`); `load_renames`, a st
 have and adds what follows of itself: the names under each of the pack's `former_ids`, and for the item of a block the `aliases` of
 that block. What comes out (`Renames`) has no name of today among the former ones, so no order matters. The server rewrites the
 world with it once (`game_server` `opening/renamed.rs`); nothing else looks a former name up, but who reads a file that is never
-written again (`world.ron`) or a world that is not opened (`world-check`). A new thing that a world keeps by name is a `NameKind`
+written again (`world.ron`), the mode that `server.ron` asks for (`PackWorldgen::mode_asked`) or a world that is not opened (`world-check`). A new thing that a world keeps by name is a `NameKind`
 more: the `match`es then ask for the rest. Tests `src/pack_rules/renamed/tests.rs`.
 
 ### Shipped packs and test support

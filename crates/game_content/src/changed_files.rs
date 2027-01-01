@@ -20,7 +20,7 @@ mod node;
 #[cfg(test)]
 mod tests;
 
-use node::{Node, Woven};
+use node::{Node, OWN_FILE, Woven};
 
 /// The most files of changes of one kind a set of packs may have, all together.
 pub const MAX_CHANGE_FILES: usize = 256;
@@ -212,7 +212,7 @@ pub(crate) fn changed<'a, S: AsRef<str>>(
     // Those of each thing, by their places in `all`, in order.
     let mut of: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (pack, file, text) in files {
-        // Its own file is number 0.
+        // Its own file is `OWN_FILE`.
         match read(kind, pack, (&file, text), all.len() + 1) {
             Ok((whom, change)) => {
                 let (whom, mut wrong) = names(kind, pack, whom, own);
@@ -247,7 +247,7 @@ pub(crate) fn changed<'a, S: AsRef<str>>(
         let Some(own) = own.get(name) else {
             continue;
         };
-        let Ok(mut node) = Node::of_file(own.text, 0, kind) else {
+        let Ok(mut node) = Node::of_file(own.text, OWN_FILE, kind) else {
             // Whoever reads it says why; what is taken from it may have been there.
             for &at in places {
                 let gone = all.get(at).into_iter().flat_map(|one| &one.without);
