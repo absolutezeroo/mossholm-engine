@@ -2,6 +2,8 @@
 //! ([`super::portrait`]), an item that has a model ([`super::held`]). What each is and where it stands is the
 //! caller's to say ([`Piece`]); how it is seen, [`View`]'s.
 
+use std::sync::Arc;
+
 use bevy::math::Affine3A;
 use bevy::mesh::{MeshVertexAttribute, PrimitiveTopology, VertexAttributeValues};
 use bevy::prelude::*;
@@ -75,37 +77,51 @@ pub(super) fn triangles(
         .collect()
 }
 
-/// A look, and the data of its body shape.
-#[derive(Clone, Copy)]
-pub(super) struct Skin<'a> {
-    pub(super) data: &'a SkinData,
-    pub(super) row: &'a LookRow,
+/// A look laid flat: its layers and its ramps are read once for each texel, not for each point drawn.
+pub(super) struct Skin {
+    /// In texels.
+    layout: (u32, u32),
+    /// Row by row, in linear light; `None` where nothing covers it.
+    texels: Vec<Option<Vec4>>,
+}
+
+impl Skin {
+    /// `row`, a look of the body shape that `data` is of.
+    pub(super) fn of(data: &SkinData, row: &LookRow) -> Self {
+        let (width, height) = data.layout;
+        let places = (0..height).flat_map(|y| (0..width).map(move |x| (x, y)));
+        let texels = places.map(|(x, y)| {
+            let [r, g, b] = data.texel(row, x, y)?;
+            Some(LinearRgba::from(Srgba::rgb_u8(r, g, b)).to_vec4())
+        });
+        Self {
+            layout: (width.into(), height.into()),
+            texels: texels.collect(),
+        }
+    }
 }
 
 /// What gives the colours of a mesh.
-pub(super) enum Paint<'a> {
-    Skin(Skin<'a>),
+pub(super) enum Paint {
+    Skin(Arc<Skin>),
     Texture {
         /// In linear light, its opacity last.
         colour: Vec4,
-        texture: Option<&'a Image>,
+        texture: Option<Arc<Image>>,
         alpha: AlphaMode,
     },
 }
 
-impl Paint<'_> {
+impl Paint {
     /// What is there at `uv`, in linear light and its opacity; `None` where it is cut out.
     fn at(&self, uv: Vec2) -> Option<Vec4> {
         // The float casts stop at 0.
         let texel = |share: f32, side: u32| ((share * side as f32) as u32).min(side - 1);
         match self {
             Self::Skin(skin) => {
-                let (width, height) = skin.data.layout;
-                let across =
-                    |share: f32, side: u16| u16::try_from(texel(share, u32::from(side))).ok();
-                let (x, y) = (across(uv.x, width)?, across(uv.y, height)?);
-                let [r, g, b] = skin.data.texel(skin.row, x, y)?;
-                Some(LinearRgba::from(Srgba::rgb_u8(r, g, b)).to_vec4())
+                let (width, height) = skin.layout;
+                let place = texel(uv.y, height) * width + texel(uv.x, width);
+                *skin.texels.get(place as usize)?
             }
             Self::Texture {
                 colour,
@@ -143,11 +159,11 @@ impl Paint<'_> {
 }
 
 /// A mesh of a model, in its place in it.
-pub(super) struct Piece<'a> {
+pub(super) struct Piece {
     pub(super) triangles: Triangles,
     /// Which side of its faces is not drawn.
     pub(super) culled: Option<Face>,
-    pub(super) paint: Paint<'a>,
+    pub(super) paint: Paint,
 }
 
 /// How a model is turned for the one who looks, along -Z.
@@ -161,7 +177,7 @@ pub(super) struct View {
 /// Draws `pieces`, what is seen through last, each corner where `on_canvas` puts it.
 pub(super) fn paint_all(
     canvas: &mut Canvas,
-    pieces: &[Piece<'_>],
+    pieces: &[Piece],
     view: View,
     on_canvas: impl Fn(Vec3) -> Vec3,
     look: &ShadingLook,

@@ -1,8 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::asset::RenderAssetUsages;
+use bevy::image::{ImageFilterMode, ImageSampler};
 use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
 use bevy::render::render_resource::Face;
+use bevy::sprite::BorderRect;
 
 use super::super::looks::LookTable;
 use super::super::skin::{LookRow, SkinData};
@@ -30,7 +32,7 @@ fn side(low: Vec3, high: Vec3, towards: f32) -> [Vec3; 4] {
     }
 }
 
-fn painted(corners: [Vec3; 4], colour: LinearRgba, culled: Option<Face>) -> Piece<'static> {
+fn painted(corners: [Vec3; 4], colour: LinearRgba, culled: Option<Face>) -> Piece {
     let [a, b, c, d] = corners.map(|at| (at, Vec2::splat(0.5)));
     Piece {
         triangles: vec![[a, b, c], [a, c, d]],
@@ -44,7 +46,7 @@ fn painted(corners: [Vec3; 4], colour: LinearRgba, culled: Option<Face>) -> Piec
 }
 
 /// Someone whose face is red and whose back is blue: models face -Z.
-fn someone() -> Vec<Piece<'static>> {
+fn someone() -> Vec<Piece> {
     let (low, high) = (Vec3::new(-0.3, 0.0, -0.1), Vec3::new(0.3, 1.8, 0.1));
     vec![
         painted(side(low, high, -1.0), LinearRgba::RED, Some(Face::Back)),
@@ -52,8 +54,16 @@ fn someone() -> Vec<Piece<'static>> {
     ]
 }
 
-fn seen(pieces: &[Piece<'_>], turn: f32) -> Vec<[u8; 4]> {
-    let pixels = draw(pieces, turn, SIZE, &ShadingLook::default());
+fn sight(turn: f32) -> Sight {
+    Sight {
+        turn,
+        size: SIZE,
+        shading: ShadingLook::default(),
+    }
+}
+
+fn seen(pieces: &[Piece], turn: f32) -> Vec<[u8; 4]> {
+    let pixels = draw(pieces, &sight(turn), 0..SIZE.y as usize);
     assert_eq!(pixels.len(), (SIZE.x * SIZE.y * 4) as usize);
     pixels.as_chunks::<4>().0.to_vec()
 }
@@ -120,6 +130,27 @@ fn it_is_whole_whichever_way_it_is_turned() {
     assert!(most.unwrap() - least.unwrap() <= 4, "{heights:?}");
 }
 
+/// Drawn some rows at a time, it is the same picture: nothing is cut nor twice where two bands meet.
+#[test]
+fn its_bands_are_one_picture() {
+    let pieces = someone();
+    let whole = seen(&pieces, 0.5);
+    let height = SIZE.y as usize;
+    let bands: Vec<u8> = (0..height)
+        .step_by(7)
+        .flat_map(|top| draw(&pieces, &sight(0.5), top..(top + 7).min(height)))
+        .collect();
+    let bands = bands.as_chunks::<4>().0;
+    assert_eq!(bands.len(), whole.len());
+    for (at, (band, whole)) in bands.iter().zip(&whole).enumerate() {
+        // The colour of a pixel with nothing in it is that of those around it, which a band may not hold.
+        assert!(
+            band[3] == whole[3] && (band == whole || band[3] == 0),
+            "{at}"
+        );
+    }
+}
+
 #[test]
 fn nothing_to_draw_is_an_empty_picture() {
     assert!(seen(&[], 0.0).iter().all(|pixel| pixel[3] == 0));
@@ -128,10 +159,14 @@ fn nothing_to_draw_is_an_empty_picture() {
 /// A picture has the pixels of its place, but a very large one; a node not shown has none.
 #[test]
 fn a_picture_is_as_large_as_its_place() {
-    assert_eq!(size_of(Vec2::new(128.0, 240.0)), Some(UVec2::new(128, 240)));
+    // The place of the inventory in a window of 1920 by 1080, then in one of 3840 by 2160.
+    for (width, height) in [(368, 696), (828, 1566)] {
+        let size = UVec2::new(width, height);
+        assert_eq!(size_of(size.as_vec2()), Some(size));
+    }
     assert_eq!(
-        size_of(Vec2::new(640.0, 1280.0)),
-        Some(UVec2::new(160, 320))
+        size_of(Vec2::new(2160.0, 4320.0)),
+        Some(UVec2::new(1080, 2160))
     );
     assert_eq!(size_of(Vec2::ZERO), None);
     assert_eq!(size_of(Vec2::new(100.0, 0.0)), None);
@@ -272,41 +307,90 @@ fn picture(app: &App, node: Entity) -> Option<Handle<Image>> {
     (app.world().get::<ImageNode>(node)).map(|picture| picture.image.clone())
 }
 
+/// Frames go by until nothing is being drawn.
+fn settle(app: &mut App, node: Entity) {
+    for _ in 0..1000 {
+        app.update();
+        let portrait = app.world().get::<Portrait>(node);
+        if portrait.is_none_or(|portrait| portrait.drawing.is_none()) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("still being drawn");
+}
+
 /// It is drawn as its look has it, without the overlays that hides, and only again when something of it
 /// changed.
 #[test]
 fn it_is_drawn_when_it_changes() {
     let (mut app, node, body) = world();
-    app.update();
+    settle(&mut app, node);
     let first = picture(&app, node).expect("a picture");
     let image = app.world().resource::<Assets<Image>>().get(&first).unwrap();
     assert_eq!(image.size(), SIZE);
     let there = image.data.as_ref().unwrap().as_chunks::<4>().0;
     assert!(there.iter().any(|pixel| pixel[3] == 255));
-    assert_eq!(app.world().get::<Painted>(node).unwrap().meshes, [body]);
+    let portrait = app.world().get::<Portrait>(node).unwrap();
+    assert_eq!(portrait.subject.meshes, [body]);
 
-    app.update();
+    settle(&mut app, node);
     assert_eq!(
         picture(&app, node).as_ref(),
         Some(&first),
         "nothing changed"
     );
     app.world_mut().get_mut::<Figure>(node).unwrap().turn = 1.0;
-    app.update();
+    settle(&mut app, node);
     assert_ne!(picture(&app, node).as_ref(), Some(&first), "turned");
+}
+
+/// Turned again while it is drawn, it keeps a picture all along and ends as it was turned last.
+#[test]
+fn a_drag_ends_as_it_was_turned_last() {
+    let (mut app, node, _) = world();
+    settle(&mut app, node);
+    for step in 1_u8..=5 {
+        app.world_mut().get_mut::<Figure>(node).unwrap().turn = f32::from(step);
+        app.update();
+        assert!(picture(&app, node).is_some(), "{step}");
+    }
+    settle(&mut app, node);
+    let portrait = app.world().get::<Portrait>(node).unwrap();
+    assert_eq!(portrait.sight.map(|sight| sight.turn), Some(5.0));
+}
+
+/// A picture has the pixels of what its frame leaves of it, and shows each as it is.
+#[test]
+fn a_picture_is_not_stretched() {
+    let (mut app, node, _) = world();
+    let framed = ComputedNode {
+        border: BorderRect::all(3.0),
+        ..shown(SIZE)
+    };
+    app.world_mut().entity_mut(node).insert(framed);
+    settle(&mut app, node);
+    let picture = picture(&app, node).expect("a picture");
+    let image = app.world().resource::<Assets<Image>>().get(&picture);
+    let image = image.unwrap();
+    assert_eq!(image.size(), SIZE - UVec2::splat(6));
+    let ImageSampler::Descriptor(sampler) = &image.sampler else {
+        panic!("the sampler of the app's images may be a smooth one");
+    };
+    assert_eq!(sampler.mag_filter, ImageFilterMode::Nearest);
 }
 
 /// A picture is held only while it is seen: not in a panel that is closed, nor once the player is gone.
 #[test]
 fn no_picture_is_kept_of_what_is_not_shown() {
     let (mut app, node, _) = world();
-    app.update();
+    settle(&mut app, node);
     assert!(picture(&app, node).is_some());
     app.world_mut().entity_mut(node).insert(shown(UVec2::ZERO));
     app.update();
     assert!(picture(&app, node).is_none());
     app.world_mut().entity_mut(node).insert(shown(SIZE));
-    app.update();
+    settle(&mut app, node);
     assert!(picture(&app, node).is_some());
 
     let world = app.world_mut();

@@ -7,11 +7,11 @@
         layout: (width: Px(228), height: Px(18)),
         children: [
             (
-                kind: Image(texture: "gr_life_empty"),
+                kind: Image(texture: "lm_life_empty"),
                 layout: (at: (x: 0, y: 0), width: Px(198), height: Px(18)),
             ),
             (
-                kind: Image(texture: "gr_life", fill: (value: "life", toward: Right)),
+                kind: Image(texture: "lm_life", fill: (value: "life", toward: Right)),
                 layout: (at: (x: 0, y: 0), width: Px(198), height: Px(18)),
             ),
         ],

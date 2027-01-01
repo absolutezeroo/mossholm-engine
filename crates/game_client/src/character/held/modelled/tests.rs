@@ -6,7 +6,7 @@ use bevy::mesh::PrimitiveTopology;
 use super::*;
 
 /// A sheet in the plane of its head (+Y) and its edge (-Z), seen from both sides, of one colour.
-fn sheet(low: Vec2, high: Vec2, colour: LinearRgba) -> Piece<'static> {
+fn sheet(low: Vec2, high: Vec2, colour: LinearRgba) -> Piece {
     let at = |up: f32, back: f32| (Vec3::new(0.0, up, back), Vec2::splat(0.5));
     let [a, b, c, d] = [
         at(low.x, low.y),
