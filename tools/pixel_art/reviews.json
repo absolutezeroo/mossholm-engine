@@ -186,6 +186,13 @@
       "rounds": 0,
       "rules": 3
     },
+    "coarse_dirt": {
+      "notes": "Seen large, on a wall and beside earth, podzol, grass and stone. Mended: it was earth again with level lines under its clods: real hollows now, darker ground round them, larger stones; the hollows were black holes. excessive_contrast, meant: 0.11 where Faithful's has 0.10, its hollows are what tells it from earth. Two of its stones lie near one another and are seen again from block to block on a wall; the top turns at random.",
+      "once": "drawn three times and shown to the owner beside Faithful's before its first sheet, outside of the studio; the owner agreed to this one of two",
+      "picture": "14b8f2131374a0172604fcccea71d959169d8b35ec4ea8615f5e1ba3dfc0ff49",
+      "rounds": 1,
+      "rules": 3
+    },
     "cooked_salmon": {
       "notes": "One mark of the grill ran out over the fins: shorter. Same drawing, browned.",
       "picture": "523901ec3ff4450b9c81870f4a6130b20413c465ac5c473bb005eaa5114a5919"
@@ -403,6 +410,20 @@
     "pack_saddle": {
       "notes": "The wicker was a grid of bricks: slanted weave, a rim. The blanket bends, with its fringe.",
       "picture": "37418e750da792849a956663c1adfea65982248e6ff1f0478735dddf71ff174b"
+    },
+    "podzol_side": {
+      "notes": "Our earth, pixel for pixel, under the first rows of the litter of its top. Mended: the litter hung as a straight band; it falls lower and unevenly, with its shade under it.",
+      "once": "drawn three times and shown to the owner beside Faithful's before its first sheet, outside of the studio; the owner agreed to this one of two",
+      "picture": "10f9ea28fd2c9ac6693fed1add2c84ae37eadcf4a6e9bd693edaa9347a9b6205",
+      "rounds": 1,
+      "rules": 3
+    },
+    "podzol_top": {
+      "notes": "Seen large, tiled and beside its side. Mended: two thirds of it were bare ground with a few crumbs; leaves cover it now, needles and green are strewn evenly where those of Faithful's line up.",
+      "once": "drawn three times and shown to the owner beside Faithful's before its first sheet, outside of the studio; the owner agreed to this one of two",
+      "picture": "687122ef319d6be2e07bcf2298c49ffe503900b4a0d84ddebfdfbf086102115f",
+      "rounds": 1,
+      "rules": 3
     },
     "porter_bell": {
       "notes": "Was three flat bands: a curve, a light that follows it, a lip and a turned handle.",

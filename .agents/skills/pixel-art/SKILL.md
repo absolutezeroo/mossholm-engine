@@ -72,7 +72,8 @@ item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
   stars). Places differ in each rock, half of them mirrored (`~`). In a rock of its own hue a mineral gets tones of its own.
 - **The ground** (`soil.py`), seen more than all the rest: **earth** (`soil.strewn`) is a plain ground with marks drawn by hand on
   it: clods of 5 to 7 pixels lit at the upper left, flecks of shade of 2 to 4, crumbs, five pebbles, four browns. Six others were refused by the owner (reliefs, strokes, clods
-  like paving): show them any new one before it goes in. **Grass** is blades one before the
+  like paving): show them any new one before it goes in. **Coarse earth** adds hollows, darker ground round them and larger stones (`soil.hollowed`); a **covered top** hangs over
+  the earth of its side, its own pixels, uneven, with a shade under it (`soil.hung`); **litter** leaves no bare ground. **Grass** is blades one before the
   other, dark at the foot, strokes of two pixels at least, tones close (its tint is the biome's); **sand** is grain, its ridges hardly seen; **gravel** is pebbles of three greys
   close to one another. Draw sixty seeds, keep the evenest by what is left of it once blurred, then choose by eye among three.
 - **What shines or moves** (`ore.Gleam`, `Picture.meta`): a strip of frames and its `.mossmeta`, the first frame as it is at rest. Metal shines now and then: a light that

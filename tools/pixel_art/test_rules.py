@@ -146,7 +146,8 @@ class Alike(unittest.TestCase):
     def test_the_ground_keeps_the_colour_of_what_lies_beside_it(self):
         """The tint of the biomes was made for the grass that was there before."""
         from art.soils import PICTURES
-        for name, was in {"dirt": (132, 95, 66), "grass_block_top": (148, 148, 148), "sand": (219, 207, 163), "gravel": (131, 126, 125)}.items():
+        for name, was in {"dirt": (132, 95, 66), "coarse_dirt": (122, 87, 61), "podzol_top": (91, 63, 24), "podzol_side": (121, 87, 57),
+                          "grass_block_top": (148, 148, 148), "sand": (219, 207, 163), "gravel": (131, 126, 125)}.items():
             mean = np.asarray(PICTURES[name].draw())[..., :3].reshape(-1, 3).mean(axis=0)
             self.assertLess(np.abs(mean - was).max(), 6, name)
 
@@ -154,10 +155,16 @@ class Alike(unittest.TestCase):
         import soil
         tones = {"#": "#000000", ".": "#808080", "o": "#ffffff"}
         clods, none = (("oo", "oo", "##"),), ((("o",),), 0)
-        one, again = (np.asarray(soil.strewn(tones, clods, (((("##",),), 9),), none, 3)) for _ in range(2))
+        one, again = (np.asarray(soil.lettered(soil.strewn(clods, (((("##",),), 9),), none, 3), tones)) for _ in range(2))
         self.assertTrue((one == again).all())
-        bare = np.asarray(soil.strewn(tones, (("oo", "oo"),), (), none, 3))
+        bare = np.asarray(soil.lettered(soil.strewn((("oo", "oo"),), (), none, 3), tones))
         self.assertTrue((one[bare[..., 0] == 255][:, 0] == 255).all())
+
+    def test_the_side_of_podzol_is_its_top_then_earth(self):
+        from art.soils import PICTURES
+        side, top, earth = (np.asarray(PICTURES[name].draw()) for name in ("podzol_side", "podzol_top", "dirt"))
+        self.assertTrue((side[:5] == top[:5]).all())
+        self.assertTrue((side[12:] == earth[12:]).all())
 
     def test_a_gleam_touches_the_metal_alone_and_leaves_it_as_it_was(self):
         import film

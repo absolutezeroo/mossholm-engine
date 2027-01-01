@@ -1,6 +1,6 @@
-"""The ground: earth, grass, sand, gravel. Each has the mean colour of what it took the place of, for the tint of the biomes and what lies
-beside it were made for that. Earth is built as Faithful's is (a plain ground, small lit clods, short flecks of shade, a few pebbles), which the
-owner asked for after other manners were refused; its forms and their places are ours."""
+"""The ground: earth, coarse earth, the litter of a forest, grass, sand, gravel. Each has the mean colour of what it took the place of, for the
+tint of the biomes and what lies beside it were made for that. Earth is built as Faithful's is (a plain ground, small lit clods, short flecks of
+shade, a few pebbles), which the owner asked for after other manners were refused; its forms and their places are ours."""
 from PIL import Image
 
 import soil
@@ -24,8 +24,39 @@ CRUMBS = (("oo",), ("o", "o"), (".o", "o."), ("oO",), ("o",), ("oo", ".o"))
 PEBBLES = ((".Xx", "XxY", ".Y."), ("XX.", "xxY"), (".X.", "XxY", "xY."))
 
 
+# Coarse earth: that of above with hollows between its clods and larger stones.
+COARSE = EARTH | {"-": "#654630", "=": "#452e20", "x": "#6b6966", "X": "#8e8b86", "W": "#a19e98", "Y": "#47403a"}
+HOLLOWS = ((".##", "###", "##."), ("##.", ".##", ".##"), (".#", "##", "#."), ("#.", "##", ".#"), ("..#", ".##", "##."), (".##.", "####", ".#.."),
+           ("##", "##"), ("#..", "##.", ".##"))
+STONES = PEBBLES + ((".XWx", "XXxx", "xxYY", ".Y.."), (".WX.", "WXxx", "XxxY", ".YY."), ("XWx.", "xXxY", ".xYY"))
+
+# Litter: dead leaves "o" over older ones, lit "O" and shaded "#", needles "*" and a little green "g".
+LITTER = {".": "#513b1b", "#": "#452e19", "o": "#68461d", "O": "#8a5b25", "*": "#ab6a2a", "g": "#50501a"}
+LEAVES = (("..ooO", ".oooo", "oooo.", "#oo.."), ("oo...", "Oooo.", ".oooo", "..oo#"), ("oooO.", ".oooo", "..##."), (".oo.", "oooO", "oooo", ".o##"),
+          ("...oo", ".ooO.", "ooo..", "o#..."), ("oo..", ".ooo", "..Oo", "...o"))
+SMALL = (("oo.", ".oo"), (".oo", "oo."), ("ooo", ".o."), ("oo", "oo"), ("o.", "oo", ".o"), (".o", "oo", "o."), ("oooo",), ("..o", ".oo", "oo."))
+NEEDLES = (("..*", ".O*", "O.."), ("**..", ".*OO"), ("...*", "..*.", ".O..", "O..."), ("*O.", ".OO"), (".O**", "OO.."), ("O.", "O*", ".*"),
+           (".**", "O.."))
+GREEN = (("..g", ".gg", "gg."), ("gg..", ".ggg"), ("g..", "gg.", ".gg"), ("..gg", ".gg."), (".g", "gg", "g."))
+DIM = (("###.", ".###"), ("..##", ".##.", "##.."), ("##.", "###", ".#."), (".##", "##."), ("###", "###", ".##"), (".#", "##", "#."),
+       ("##..", ".##.", "..##"))
+
+
 def _dirt():
-    return soil.strewn(EARTH, CLODS, ((LIT, 12), (SHADE, 28), (CRUMBS, 10)), (PEBBLES, 5), 145)
+    return soil.lettered(soil.strewn(CLODS, ((LIT, 12), (SHADE, 28), (CRUMBS, 10)), (PEBBLES, 5), 145), EARTH)
+
+
+def _coarse_dirt(seed=27):
+    earth = soil.strewn(CLODS, ((HOLLOWS, 15), (LIT, 16), (CRUMBS, 8)), (STONES, 6), seed)
+    return soil.lettered(soil.hollowed(earth, "oOxXWY"), COARSE)
+
+
+def _podzol_top(seed=107):
+    return soil.lettered(soil.strewn(LEAVES, ((DIM, 24), (NEEDLES, 11), (GREEN, 9), (SMALL, 34)), ((), 0), seed, (5, 5)), LITTER)
+
+
+def _podzol_side():
+    return soil.hung(_dirt(), _podzol_top(), 11, LITTER["#"], EARTH["#"])
 
 
 def _grass(seed=2):
@@ -54,6 +85,9 @@ def _at(*names):
 
 PICTURES = {
     "dirt": Picture(f"{BLOCKS}dirt.png", _dirt, kind="block", beside=_at("grass_block_top", "stone")),
+    "coarse_dirt": Picture(f"{BLOCKS}coarse_dirt.png", _coarse_dirt, kind="block", beside=_at("dirt", "stone")),
+    "podzol_top": Picture(f"{BLOCKS}podzol_top.png", _podzol_top, kind="block", beside=_at("coarse_dirt", "grass_block_top")),
+    "podzol_side": Picture(f"{BLOCKS}podzol_side.png", _podzol_side, kind="face", beside=_at("dirt", "coarse_dirt")),
     "grass_block_top": Picture(f"{BLOCKS}grass_block_top.png", _grass, kind="block", beside=_at("dirt", "sand")),
     "grass_block_side_overlay": Picture(f"{BLOCKS}grass_block_side_overlay.png", _fringe, kind="face", beside=_at("dirt", "stone")),
     "sand": Picture(f"{BLOCKS}sand.png", _sand, kind="block", beside=_at("dirt", "gravel")),
