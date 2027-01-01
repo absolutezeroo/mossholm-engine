@@ -266,6 +266,9 @@ And by `tools/pixel_art/art/soils.py`:
 And by `tools/pixel_art/art/cold.py`:
 - `snow.png`, `clay.png`, `mud.png`, `ice.png`, `packed_ice.png`, `blue_ice.png`
 
+And by `tools/pixel_art/art/wetland.py`:
+- `peat.png`, `reeds.png`, `reeds_stem.png`
+
 ## Creatures
 
 Our own, no third-party shape, pixel or clip: `assets/models/creatures/`, written by

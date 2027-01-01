@@ -754,6 +754,12 @@
       "rounds": 1,
       "rules": 3
     },
+    "peat": {
+      "notes": "Read on the floor and the walls as dark, matted earth, darker than podzol and warmer than mud. The first round's pale roots were counted as a diagonal on the 8 x 8 mosaic: brought down two tones. directional_bias: meant, peat is laid down level and its roots lie as they sank.",
+      "picture": "60f5c858fce8734ae8d512b7a7fb83643d55565cea35c429e10adaff06fa11f8",
+      "rounds": 2,
+      "rules": 3
+    },
     "podzol_side": {
       "notes": "Our earth, pixel for pixel, under the first rows of the litter of its top. Mended: the litter hung as a straight band; it falls lower and unevenly, with its shade under it.",
       "once": "drawn three times and shown to the owner beside Faithful's before its first sheet, outside of the studio; the owner agreed to this one of two",
@@ -862,6 +868,18 @@
       "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one clearly better",
       "picture": "26654758a1185925709b309394268d5122dd9cb915002f56b364561d97291b4f",
       "rounds": 1,
+      "rules": 3
+    },
+    "reeds": {
+      "notes": "First round: plumes as a chequer, read as ears of corn, and 9 % of lone pixels; redrawn as threads that fall from the stalk, the upper over the lower. Leaves that joined two stalks made a ladder: shortened. Known in white by its plumes.",
+      "picture": "4e288e5bc5aab0d52fda3b333cf926dacfd4a3951c0e0c8a7d3745f158d525c3",
+      "rounds": 3,
+      "rules": 3
+    },
+    "reeds_stem": {
+      "notes": "First round read as bamboo on a trellis: stalks now sway by a pixel between the joins, leaves are long and end in the air. Second round had a leaf that touched no stalk: moved on to it. Stacked two and three high, the stalks go on into the top.",
+      "picture": "a6418500b8e20ecc1ed797359704c60ebbc3876f892d419663e2b6a4bc4e7de4",
+      "rounds": 4,
       "rules": 3
     },
     "ring": {

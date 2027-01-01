@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 KEPT = HERE / "ranges.json"
 # The first that fits the name wins. A matter goes on from block to block (`block`), or is a `face` or a `plant`.
 MATTERS = [
-    ("plant", "plant", r"coral(?!_block)|plants_|kelp|seagrass|sapling|flower|tulip|fern|grass$|vine|cobweb|torch|lever|redstone_dust|crop|stage\d|roots|sprout|mushroom$|ladder|rail|dead_bush|lily|dripleaf|bamboo_stalk|candle|_fan"),
+    ("plant", "plant", r"coral(?!_block)|plants_|reeds|kelp|seagrass|sapling|flower|tulip|fern|grass$|vine|cobweb|torch|lever|redstone_dust|crop|stage\d|roots|sprout|mushroom$|ladder|rail|dead_bush|lily|dripleaf|bamboo_stalk|candle|_fan"),
     ("drawn", "face", r"_front|_back|piston|barrel|door|furnace|crafting|table|bookshelf|comparator|repeater|observer|hopper|dropper|dispenser|conveyor|fan_|lamp|shelf|loom|smoker|anvil|cauldron|lantern|beacon|command|structure|jigsaw|glass|_glow|overlay|lectern|composter|campfire|bell|chest|amber_block|redstone_block|sandstone|log_top|stem_top|chiseled|melon|pumpkin|hay|cactus|tnt|sponge|glazed|spike|grate|bulb|portal|rod|cake|egg|froglight|target|lodestone|note|juke|spawner|vault|cut_"),
     ("ore", "block", r"_ore$"),
     ("planks", "block", r"planks"),
@@ -29,7 +29,7 @@ MATTERS = [
     ("crystal", "block", r"amethyst|crystal|prismarine|diamond_block|emerald_block|lapis_block|quartz_block"),
     ("metal", "block", r"(iron|gold|copper|netherite|coal)_block|raw_\w+_block"),
     ("ice", "block", r"ice|snow"),
-    ("soil", "block", r"dirt|mud|podzol|soul_s|clay|mycelium|farmland|path|terracotta"),
+    ("soil", "block", r"dirt|mud|podzol|soul_s|clay|mycelium|farmland|path|peat|terracotta"),
     ("grain", "block", r"sand|gravel|powder"),
     ("growth", "block", r"moss|grass_block|coral_block|sculk|wart|nylium|shroomlight|slime|honey|mushroom"),
     ("liquid", "face", r"water|lava|magma"),

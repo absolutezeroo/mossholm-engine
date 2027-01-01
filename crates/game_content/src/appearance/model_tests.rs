@@ -496,6 +496,8 @@ fn the_plants_of_the_land_are_models_of_sheets() {
     let resolved = load_appearances(&[game_looks()], &registry).unwrap();
     let looks = &resolved.blocks;
     for (name, sheets) in [
+        ("reeds", 2),
+        ("reeds_stem", 2),
         ("short_grass", 3),
         ("fern", 10),
         ("poppy", 16),
