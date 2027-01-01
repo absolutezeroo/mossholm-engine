@@ -754,6 +754,8 @@ fn the_relief_is_bounded_at_both_ends() {
     for (at, expected, set, bound, past) in table {
         let errors = |value: f32| {
             let mut s = core();
+            // A pool without a course may lie as high as the range says, and lift what is over the water with it.
+            s.courses.as_mut().unwrap().pools.clear();
             set(&mut s, value);
             validate_worldgen(&s, &registry)
         };

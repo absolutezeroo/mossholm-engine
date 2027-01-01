@@ -25,6 +25,8 @@ const WIDE: usize = POINTS + 2;
 pub(super) struct Basins {
     /// Of a tile, in blocks.
     side: i32,
+    /// How far from its shore a hollow still shapes the land.
+    blend: f32,
     /// By column and row of tiles.
     tiles: BTreeMap<(i32, i32), Tile>,
 }
@@ -33,6 +35,7 @@ impl Default for Basins {
     fn default() -> Self {
         Self {
             side: LEAST_SIDE,
+            blend: 0.0,
             tiles: BTreeMap::new(),
         }
     }
@@ -159,13 +162,18 @@ impl Basins {
                 felt.then_some((tile, own))
             })
             .collect();
-        Self { side, tiles }
+        Self { side, blend, tiles }
     }
 
     /// Block column `(x, z)`, `None` far from every hollow.
     pub(super) fn at(&self, (x, z): (i32, i32)) -> Option<Shore> {
         self.around((x, z), (x, z))
             .find_map(|tile| tile.beside(x, z))
+    }
+
+    /// Whether a hollow lies over block column `(x, z)` or shapes the land there.
+    pub(super) fn is_near(&self, at: (i32, i32)) -> bool {
+        self.at(at).is_some_and(|shore| shore.edge < self.blend)
     }
 
     /// The tiles of the block columns from `(x0, z0)` to `(x1, z1)`.

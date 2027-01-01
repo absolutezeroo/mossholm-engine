@@ -136,6 +136,11 @@ impl Courses {
         self.basins.at((x, z)).is_some_and(|shore| shore.edge < 0.0)
     }
 
+    /// Whether a hollow lies over block column `(x, z)` or shapes the land there.
+    fn near_hollow(&self, (x, z): (i32, i32)) -> bool {
+        self.basins.is_near((x, z))
+    }
+
     /// What the courses spring from, in the order of the reaches they feed.
     pub fn pools(&self) -> &[Pool] {
         &self.pools
