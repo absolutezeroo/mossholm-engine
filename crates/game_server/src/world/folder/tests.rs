@@ -164,6 +164,33 @@ fn tuning_the_pack_does_not_change_an_existing_world() {
     assert_eq!(new.worldgen, tuned.settings);
 }
 
+/// The groups that the packs of today put a world's biomes in are known beside its land, which keeps what it was
+/// made with.
+#[test]
+fn a_world_made_before_its_biomes_had_tags_knows_those_of_today() {
+    let temp = TempDir::new("world", "tags");
+    let (registry, pack) = shipped_content();
+    drop(open(&temp.0, &default_seed(1), &pack, &registry).unwrap());
+    let i = (pack
+        .settings
+        .biomes
+        .iter()
+        .position(|b| b.name == "core:mountains"))
+    .unwrap();
+    let mut tagged = pack_with(&registry, pack.text.clone());
+    let mut today = tagged.settings.clone();
+    today.biomes[i].tags = vec!["ns:high".to_owned()];
+    tagged.merged = Ok(today);
+    let world = open(&temp.0, &default_seed(1), &tagged, &registry).unwrap();
+    assert_eq!(world.worldgen, pack.settings);
+    assert!(world.biomes_today.biomes[i].is_named("#ns:high"));
+    drop(world);
+    // Packs whose lands do not merge open a world made before: the game's own land tells.
+    tagged.merged = Err("two packs say one thing".to_owned());
+    let world = open(&temp.0, &default_seed(1), &tagged, &registry).unwrap();
+    assert!(!world.biomes_today.biomes[i].is_named("#ns:high"));
+}
+
 /// The generator lays fluid at rest under the rule the world was made with: a pack that changes
 /// it changes how fluid flows, never the chunks still to come.
 #[test]

@@ -5,8 +5,10 @@ its front, its rear and its tail, each later than the one before.
 import math
 
 from beasts import COATS, FINE, Beast, across, bead, chance, eye, feathers, hair, plain, ragged, shell_grain, side, skin
+import scales
 from fliers import plumed, talons, toes
 from flight import still, wings
+from tufts import flat, mixed
 from wilds import INK, blobs, jagged, paws
 
 COATS.update({
@@ -37,7 +39,7 @@ def fish(name, ramps, size, coat, fins, head=None, sees=True, hook=0.0, grain=No
     to 1; `fins`: how high the one on its back and that of its tail are, and how deep the fork of that one is."""
     long, high, wide = size
     dorsal, tail, fork = fins
-    a = Beast(name, {**INK, **ramps}, grain or scales)
+    a = Beast(name, {**INK, **ramps}, grain or SCALES)
     c = 0.3 + 0.62 * high
     z = lambda share: share * long
     a.bone("body", "root", (0, c, z(-0.05))), a.bone("rear", "body", (0, c, z(0.10))), a.bone("tail", "rear", (0, c, z(0.32)))
@@ -98,12 +100,7 @@ def fish(name, ramps, size, coat, fins, head=None, sees=True, hook=0.0, grain=No
     return a
 
 
-def scales(t):
-    """Small and close: rows a texel high, each a half step aside."""
-    if t.box.name in ("fan", "crest", "keel") or t.box.name.startswith("paddle"):
-        return 0.0
-    a, b, s = across(t)
-    return (0.05 if (a + b) % 2 else -0.03) + 0.05 * (chance(a // 2, b, s) - 0.5)
+SCALES = mixed(("fan", "crest", "keel", "paddle"), flat, scales.fish)
 
 
 def salmon():
@@ -146,7 +143,7 @@ def cave_fish():
 
 # ------------------------------------------------------------------ jellyfish
 def jellyfish():
-    a = Beast("jellyfish", {"coat": "#d99ac4", "rim": "#a85c94", "pale": "#f3d3e4", "arm": "#eab6d4"}, lambda t: 0.05 * (chance(*across(t)) - 0.5))
+    a = Beast("jellyfish", {"coat": "#d99ac4", "rim": "#a85c94", "pale": "#f3d3e4", "arm": "#eab6d4"}, flat)
     a.bone("body", "root", (0, 12, 0))
 
     def cap(t):
@@ -196,7 +193,7 @@ def duck():
             return "chest", 0.58
         if t.z > 3.6 - ragged(t, 0.8):
             return "rump" if t.face != "up" else "tail", 0.6
-        return ("back" if t.face == "up" else "deep" if t.face == "down" else "coat"), 0.6
+        return ("back" if t.face == "up" else "coat"), 0.6
     a.box("trunk", "body", (-3, 3, 2.6, 7.6, -4.6, 5), coat, tilt=(4, 0, 0))
     a.box("keel", "body", (-2.2, 2.2, 1.9, 4.6, -3.8, 4), coat, tilt=(4, 0, 0))
     a.box("throat", "neck", (-1.4, 1.4, 6, 10.6, -5.6, -2.9), lambda t: ("ring", 0.68) if 7.2 < t.y < 8 else ("chest" if t.y < 7.2 else "cap", 0.6), tilt=(-8, 0, 0))
@@ -257,7 +254,7 @@ def frog():
         return ("glint", 0.9) if t.frow == 0 and t.ffront == 1 and side(t) else ("iris", 0.62) if t.face != "up" else ("coat", 0.62)
     a.pair("ball", "head", (1.2, 2.7, 4.6, 6.1, -4, -2.4), ball)
     a.box("pouch", "sac", (-1.2, 1.2, 1.7, 2.9, -5, -3), lambda t: ("belly", 0.68))
-    p = lambda t: (("deep" if chance(*across(t)) > 0.75 else "coat") if t.y > 0.8 else "belly", 0.56)
+    p = lambda t: (("deep" if blobs(t, 4, 2.2, 62) else "coat") if t.y > 0.8 else "belly", 0.56)
     a.leg("front", 2.2, -2.2, 2.6, 1.3, p, w=1, d=1)
     a.leg("hind", 2.6, 2.4, 2.2, 1.0, p, w=1, d=1, back=True)
     # Its thigh along its flank, and its long foot.

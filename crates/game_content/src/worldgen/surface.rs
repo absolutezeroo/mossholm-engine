@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 use game_voxel::{BlockRegistry, WORLD_MAX_Y, WORLD_MIN_Y};
 use serde::Deserialize;
 
-use super::BiomeSettings;
 use super::fields::{FieldGraph, MAX_FIELD_OCTAVES};
+use super::{BiomeSettings, GroundLayer};
 use crate::ContentError;
 use game_voxel::registry::is_valid_name;
 
@@ -25,7 +25,7 @@ pub struct SurfaceRule {
     /// -1000 to 1000; the highest rule that applies wins.
     #[serde(default)]
     pub priority: i32,
-    /// The biomes it covers, by name; every one when empty.
+    /// The biomes it covers, by name or by tag (`"#ns:tag"`); every one when empty.
     #[serde(default)]
     pub biomes: Vec<String>,
     /// Lowest and highest top block of the column.
@@ -51,6 +51,11 @@ pub struct SurfaceRule {
     /// The solid blocks under it; the ones the biome or the shore gives when left out.
     #[serde(default)]
     pub filler: Option<String>,
+    /// What lies under the top block, from the top down, in place of a `filler` and of its depth: after it comes
+    /// the file's `default_block`. At most 8 layers and 31 blocks. Left out with the filler: what the biome or
+    /// the shore has there.
+    #[serde(default)]
+    pub layers: Vec<GroundLayer>,
 }
 
 /// The rules in the order they are asked: the first that applies wins.
@@ -125,7 +130,7 @@ pub(super) fn validate(
             refuse("course", "two distances from -32 to 64, the lowest first");
         }
         for (j, name) in rule.biomes.iter().enumerate() {
-            if !biomes.iter().any(|biome| biome.name == *name) {
+            if !biomes.iter().any(|biome| biome.is_named(name)) {
                 errors.push(ContentError::UnknownName {
                     at: at(&format!("biomes[{j}]")),
                     kind: "biome",
@@ -160,6 +165,13 @@ pub(super) fn validate(
                     super::check_ground(errors, at(what), block, registry);
                 }
             }
+        }
+        super::check_layers(errors, &at("layers"), &rule.layers, registry);
+        if rule.filler.is_some() && !rule.layers.is_empty() {
+            errors.push(ContentError::OutOfRange {
+                at: at("layers"),
+                expected: "one of `filler` and `layers`",
+            });
         }
     }
     // Each rule asks its own fields: counted for each.

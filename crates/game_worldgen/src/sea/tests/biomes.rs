@@ -17,6 +17,7 @@ pub(super) fn with_sea_biomes() -> WorldgenSettings {
     let mut settings = without_sea_biomes();
     let sea = |name: &str, block: &str, min, max| BiomeSettings {
         name: name.to_owned(),
+        tags: Vec::new(),
         climate: BiomeClimate {
             temperature: 0.0,
             humidity: 0.0,
@@ -25,6 +26,7 @@ pub(super) fn with_sea_biomes() -> WorldgenSettings {
         },
         top: block.to_owned(),
         filler: block.to_owned(),
+        layers: Vec::new(),
         shore: None,
         depth: Some(Span { min, max }),
     };

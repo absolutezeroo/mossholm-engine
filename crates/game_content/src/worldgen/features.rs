@@ -193,7 +193,8 @@ pub struct Span {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FeaturePlacement {
-    /// A biome of the file's `biomes`, by name.
+    /// A biome of the file's `biomes`, by name, or all those of a tag (`"#ns:tag"`), which are then
+    /// all of the land or all of the sea.
     pub biome: String,
     /// Name hashed into the world seed for this grid's anchors and choices: renaming it moves
     /// every feature it places. Unique among every salt of the file.

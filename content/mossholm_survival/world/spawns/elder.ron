@@ -9,7 +9,7 @@
     where: (
         biomes: [
             "core:dark_forest",
-            "core:taiga",
+            "#mossholm_survival:conifers",
         ],
         on: ["#pasture"],
     ),

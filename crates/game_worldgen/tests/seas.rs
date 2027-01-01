@@ -6,10 +6,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use game_content::worldgen::WorldgenSettings;
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, Face, LocalPos, TILE_SAMPLES,
+    BlockId, BlockPos, BlockRegistry, LocalPos, TILE_SAMPLES,
     far::{TileKey, Under},
 };
-use game_worldgen::{FieldSampler, Generated, TilePath, WorldGenerator};
+use game_worldgen::{FieldSampler, TilePath, WorldGenerator};
+
+#[path = "support/still.rs"]
+mod still;
+
+use still::Cells;
 
 const SEED: u64 = 42;
 /// The map read, from one side of the world to the other, one block column every `STEP`.
@@ -71,28 +76,6 @@ impl World {
     }
 }
 
-/// Generated chunks, read cell by cell.
-struct Cells<'w> {
-    world: &'w World,
-    chunks: BTreeMap<ChunkPos, Generated>,
-}
-
-impl Cells<'_> {
-    fn at(&mut self, pos: BlockPos) -> (BlockId, BlockId) {
-        let (chunk, local) = pos.split();
-        let generator = &self.world.generator;
-        let generated = self
-            .chunks
-            .entry(chunk)
-            .or_insert_with(|| generator.generate(chunk));
-        let fluid = generated.fluids.as_ref();
-        (
-            generated.blocks.get(local),
-            fluid.map_or(BlockId::AIR, |fluids| fluids.get(local)),
-        )
-    }
-}
-
 /// Every sea of the pack is on the map, and in each: its own blocks, none without its support, no
 /// source beside a cell it would flow into.
 #[test]
@@ -122,10 +105,7 @@ fn every_sea_has_its_life_and_it_stands_still() {
     let places = world.places();
     assert_eq!(places.len(), expected.len(), "{:?}", places.keys());
     for (sea, blocks) in expected {
-        let mut cells = Cells {
-            world: &world,
-            chunks: BTreeMap::new(),
-        };
+        let mut cells = Cells::of(&world.generator, registry);
         let mut seen = BTreeSet::new();
         for &(x, z) in &places[&format!("mossholm_survival:{sea}")] {
             let ground = world.generator.column(x, z).height;
@@ -133,28 +113,7 @@ fn every_sea_has_its_life_and_it_stands_still() {
             for up in 0..=(1 - lowest.y) {
                 let pos = lowest.offset(0, up, 0);
                 for local in LocalPos::all() {
-                    let at = pos.block(local);
-                    let (block, fluid) = cells.at(at);
-                    if let Some(need) = registry.required_support(block) {
-                        let under = cells.at(need.face.neighbor(at)).0;
-                        assert!(
-                            registry.stands_on(block, under),
-                            "{sea} {at:?}: {} on {}",
-                            world.name(block),
-                            world.name(under)
-                        );
-                    }
-                    if fluid != BlockId::AIR {
-                        assert!(registry.fits_fluid(Cell::single(block), fluid), "{at:?}");
-                        for face in Face::ALL.into_iter().filter(|&face| face != Face::PosY) {
-                            let (beside, wet) = cells.at(face.neighbor(at));
-                            assert!(
-                                wet != BlockId::AIR
-                                    || !registry.fits_fluid(Cell::single(beside), fluid),
-                                "{sea} {at:?} flows across {face:?}"
-                            );
-                        }
-                    }
+                    let (block, _) = cells.at_rest(pos.block(local), sea);
                     seen.insert(world.name(block).to_owned());
                 }
             }

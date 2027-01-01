@@ -267,6 +267,10 @@ pub(crate) fn grove_generator() -> WorldGenerator {
             ("core:savanna", "grass_block"),
             ("core:jungle", "grass_block"),
             ("core:cherry_grove", "grass_block"),
+            ("mossholm_survival:snowy_peaks", "snow_block"),
+            ("mossholm_survival:alpine_forest", "podzol"),
+            ("mossholm_survival:alpine_meadow", "grass_block"),
+            ("mossholm_survival:foothills", "grass_block"),
         ]
         .map(|(biome, ground)| placement(biome, ground))
         .concat(),

@@ -23,6 +23,7 @@ fn rule(name: &str, change: impl FnOnce(&mut SurfaceRule)) -> SurfaceRule {
         mask: None,
         top: settings().biomes[1].top.clone(),
         filler: None,
+        layers: Vec::new(),
     };
     change(&mut rule);
     rule

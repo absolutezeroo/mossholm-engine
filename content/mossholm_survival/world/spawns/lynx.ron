@@ -13,7 +13,7 @@
             "core:dark_forest",
             "core:taiga",
             "core:snowy_taiga",
-            "core:mountains",
+            "#mossholm_survival:heights",
         ],
         on: ["#pasture", "#rock", "snow_block"],
     ),

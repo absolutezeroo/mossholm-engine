@@ -188,7 +188,7 @@ impl Checks<'_> {
             }
         }
         let place = &mut spawn.place;
-        place.biomes = self.names("where.biomes", std::mem::take(&mut place.biomes));
+        self.names_or_tags("where.biomes", &place.biomes);
         if !place.on.is_empty() {
             self.blocks_of("where.on", &mut place.on, known);
         }

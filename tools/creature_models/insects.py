@@ -19,8 +19,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "character_models")]
 import blocky  # noqa: E402
 from beasts import FINE, chance  # noqa: E402
-from creatures import OUT, SHEETS, corners, tone, turned, wave  # noqa: E402
+from creatures import OUT, SHEETS, corners, turned, wave  # noqa: E402
 from gltf import glb_bytes  # noqa: E402
+
+
+def tone(ramp, shade):
+    """The colour of a ramp at `shade`, 0 to 1, by thirds of the step between two of its colours."""
+    at = min(max(round(shade * 7 * 3) / 3, 0.0), 7.0)
+    low = min(int(at), 6)
+    return tuple(round(a + (b - a) * (at - low)) for a, b in zip(ramp[low], ramp[low + 1]))
 
 THIN = 0.04
 GLOWS = "gG"

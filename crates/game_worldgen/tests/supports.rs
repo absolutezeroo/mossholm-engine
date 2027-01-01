@@ -102,6 +102,10 @@ fn the_land_has_its_plants_and_they_stand() {
         "core:snowy_taiga",
         "core:savanna",
         "core:jungle",
+        "mossholm_survival:snowy_peaks",
+        "mossholm_survival:alpine_forest",
+        "mossholm_survival:alpine_meadow",
+        "mossholm_survival:foothills",
     ];
     // Over the world, one block column every 400.
     let mut places: BTreeMap<&str, Vec<(i32, i32)>> = BTreeMap::new();

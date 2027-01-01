@@ -9,8 +9,9 @@ use game_voxel::{
 
 use super::caves::{self, CaveSettings, cave_floor};
 use super::{
-    MAX_BIOME_DEPTH, MAX_BIOMES, MAX_FLOOR_LAYERS, MAX_OCTAVES, MAX_SURFACE_DEPTH, NoiseSettings,
-    WorldgenSettings, courses, features, fields, surface, veins,
+    GroundLayer, MAX_BIOME_DEPTH, MAX_BIOME_TAGS, MAX_BIOMES, MAX_FLOOR_LAYERS, MAX_GROUND_LAYERS,
+    MAX_OCTAVES, MAX_SURFACE_DEPTH, NoiseSettings, WorldgenSettings, courses, features, fields,
+    surface, veins,
 };
 use crate::ContentError;
 
@@ -193,6 +194,18 @@ pub fn validate_worldgen(
                 name: biome.name.clone(),
             });
         }
+        if biome.tags.len() > MAX_BIOME_TAGS {
+            out_of_range(&mut errors, at("tags"), "at most 16 tags");
+        }
+        let mut tags = BTreeSet::new();
+        for (j, tag) in biome.tags.iter().enumerate() {
+            let (at, name) = (at(&format!("tags[{j}]")), tag.clone());
+            if !is_valid_name(tag) {
+                errors.push(ContentError::InvalidId { at, name });
+            } else if !tags.insert(tag.as_str()) {
+                errors.push(ContentError::DuplicateId { at, name });
+            }
+        }
         let c = biome.climate;
         if ![c.temperature, c.humidity, c.erosion]
             .iter()
@@ -215,6 +228,7 @@ pub fn validate_worldgen(
         }
         check_ground(&mut errors, at("top"), &biome.top);
         check_ground(&mut errors, at("filler"), &biome.filler);
+        check_layers(&mut errors, &at("layers"), &biome.layers, registry);
         if let Some(shore) = &biome.shore {
             check_ground(&mut errors, at("shore.block"), &shore.block);
             if !(0..=64).contains(&shore.depth) {
@@ -296,6 +310,46 @@ pub(super) fn check_ground(
         errors.push(ContentError::NotGround {
             at,
             name: name.to_owned(),
+        });
+    }
+}
+
+/// The `layers` of the ground, at `at`: blocks the land is made of, no deeper in all than the generator looks
+/// above a block for the air that decides its layer.
+pub(super) fn check_layers(
+    errors: &mut Vec<ContentError>,
+    at: &str,
+    layers: &[GroundLayer],
+    registry: &BlockRegistry,
+) {
+    if layers.len() > MAX_GROUND_LAYERS {
+        errors.push(ContentError::OutOfRange {
+            at: at.to_owned(),
+            expected: "at most 8 layers",
+        });
+        return;
+    }
+    let mut all = 1_i32;
+    for (i, layer) in layers.iter().enumerate() {
+        let block = format!("{at}[{i}].block");
+        let before = errors.len();
+        check_block(errors, block.clone(), &layer.block, registry);
+        if errors.len() == before {
+            check_ground(errors, block, &layer.block, registry);
+        }
+        if (1..MAX_SURFACE_DEPTH).contains(&layer.thick) {
+            all += layer.thick;
+        } else {
+            errors.push(ContentError::OutOfRange {
+                at: format!("{at}[{i}].thick"),
+                expected: "1 to 31",
+            });
+        }
+    }
+    if all > MAX_SURFACE_DEPTH {
+        errors.push(ContentError::OutOfRange {
+            at: at.to_owned(),
+            expected: "at most 31 blocks in all",
         });
     }
 }

@@ -498,6 +498,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 and its bow, the three fish raw and cooked; the quill; and every item of the packs `examples*`. In the inventory beside the other tools, then in the hand, in first and third
 person: are they of the same family? Does the bow bend without a jump between its three pictures?
 
+**Coats of the animals drawn again** (`tools/creature_models/gallery.py`), all but the insects, and the monsters with them; never seen in the
+game yet. A bear, a wolf, a fox, a cow, a sheep, a pig, an eagle, by day, at dusk and by torchlight: is it hair, wool, feathers? Too quiet or too
+busy from ten blocks away? A herd of cows or horses in all its coats. Young ones beside their mothers.
+
 11zzt. **Tools, placements and stacks that say more** (`docs/specs/item-components.md`, C2), neither built nor tested yet: a world with the pack
     `examples_hands` and cheats, in survival. `/give examples_hands:auger`: it digs stone fast, then dirt fast too, though not as much.
     `/give examples_hands:stake 5`: a fence on grass or dirt costs two; on stone nothing happens, nor four blocks away, nor with one stake left. Throw some

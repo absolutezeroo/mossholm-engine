@@ -181,6 +181,12 @@ impl PackWorldgen {
         // One that no pack has is told under the id its pack has today.
         self.packs.former.renamed(today)
     }
+
+    /// `land`, that of a world, its biomes in the groups they are in today: one made before a pack put them
+    /// there keeps its own file for good.
+    fn biomes_today(&self, land: &WorldgenSettings) -> WorldgenSettings {
+        land.with_tags_of(self.merged.as_ref().unwrap_or(&self.settings))
+    }
 }
 
 /// One `world/worldgen/<name>.ron` fragment of a pack, as read: kept verbatim in
@@ -229,6 +235,8 @@ pub struct OpenedWorld {
     pub meta: WorldMeta,
     /// The settings it generates with: its snapshot, parsed (equal to the pack's, checked).
     pub worldgen: WorldgenSettings,
+    /// Those, for what names biomes from outside the land ([`crate::LoadedWorld::biomes_today`]).
+    pub biomes_today: WorldgenSettings,
     /// `world.ron` was written by this start.
     pub created: bool,
     /// Moved into the `opening::WorldCloser` by `opening::open_world_database`, which holds
@@ -531,6 +539,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
             Ok(OpenedWorld {
                 dir,
                 meta,
+                biomes_today: request.pack.biomes_today(&worldgen),
                 worldgen,
                 created: false,
                 lock,
@@ -576,6 +585,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
             Ok(OpenedWorld {
                 dir,
                 meta,
+                biomes_today: request.pack.biomes_today(&worldgen),
                 worldgen,
                 created: true,
                 lock,

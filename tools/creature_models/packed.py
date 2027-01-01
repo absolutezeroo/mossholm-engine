@@ -3,7 +3,8 @@ baskets of wicker with what they hold, a roll of canvas over its back, and a hal
 """
 import math
 
-from beasts import COATS, chance, across, side
+from beasts import COATS, chance, side
+from tufts import flat, mixed
 from wilds import donkey
 
 COATS["pack_donkey"] = COATS["donkey"]
@@ -17,7 +18,7 @@ def pack_donkey():
                "leather": "#6b4429"}
     hair = a.grain
     # Its load has no hair: its own weave says it all.
-    a.grain = lambda t: 0.05 * (chance(*across(t)) - 0.5) if t.box.name.startswith(LOAD) else hair(t)
+    a.grain = mixed(LOAD, flat, hair)
 
     def cloth(t):
         # Bands along its back, and a fringe where it ends.

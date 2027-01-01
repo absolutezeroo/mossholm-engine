@@ -203,12 +203,22 @@ pub(in crate::worldgen) fn validate_features(
     }
     for (i, placement) in features.placements.iter().enumerate() {
         let at = |what: &str| format!("features.placements[{i}].{what}");
-        if !biomes.iter().any(|biome| biome.name == placement.biome) {
-            errors.push(ContentError::UnknownName {
+        let mut named = biomes.iter().filter(|b| b.is_named(&placement.biome));
+        match named.next() {
+            None => errors.push(ContentError::UnknownName {
                 at: at("biome"),
                 kind: "biome",
                 name: placement.biome.clone(),
-            });
+            }),
+            Some(first) => {
+                if named.any(|b| b.depth.is_some() != first.depth.is_some()) {
+                    out_of_range(
+                        errors,
+                        at("biome"),
+                        "biomes all of the land, or all of the sea",
+                    );
+                }
+            }
         }
         if !GRID_CELLS.contains(&placement.cell) {
             out_of_range(errors, at("cell"), "4, 8, 16 or 32");
@@ -301,7 +311,7 @@ pub(in crate::worldgen) fn validate_features(
         let cells: i64 = features
             .placements
             .iter()
-            .filter(|p| p.biome == biome.name && GRID_CELLS.contains(&p.cell))
+            .filter(|p| biome.is_named(&p.biome) && GRID_CELLS.contains(&p.cell))
             .map(|p| {
                 let per_side = i64::from(32 / p.cell);
                 let worst = p

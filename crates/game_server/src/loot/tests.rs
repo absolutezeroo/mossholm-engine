@@ -544,6 +544,30 @@ fn an_entry_asks_for_a_biome() {
     assert_eq!(asked.get(), 0);
 }
 
+/// Places are named one by one or by a group, which those of the caves are in none of.
+#[test]
+fn places_are_found_by_tag() {
+    let mut land = land(&shipped());
+    for i in [2, 5] {
+        land.biomes[i].tags = vec!["ns:high".to_owned()];
+    }
+    let cave = land.caves.as_ref().unwrap().biomes[1].name.clone();
+    let places = |names: &[&str]| {
+        let names: Vec<String> = names.iter().map(|&name| name.to_owned()).collect();
+        Places::of(&names, &land)
+    };
+    let high = places(&["#ns:high"]);
+    assert_eq!(high.surface, BTreeSet::from([2, 5]));
+    assert_eq!(high.caves, BTreeSet::new());
+    let both = places(&[&land.biomes[0].name, &cave, "#ns:high"]);
+    assert_eq!(both.surface, BTreeSet::from([0, 2, 5]));
+    assert_eq!(both.caves, BTreeSet::from([1]));
+    // A group's name is no biome's, and a biome's no group's.
+    assert_eq!(places(&["ns:high"]), Places::default());
+    let hashed = format!("#{}", land.biomes[0].name);
+    assert_eq!(places(&[&hashed]), Places::default());
+}
+
 /// A rule names a table for the block; one that no pack has gives nothing.
 #[test]
 fn a_table_asked_for_replaces_what_the_block_says() {

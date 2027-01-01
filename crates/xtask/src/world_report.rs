@@ -9,7 +9,7 @@ use std::path::Path;
 use crate::content_report::absolute;
 use crate::{Result, cargo};
 
-pub const USAGE: &str = "world-report [--seeds 42,7] [--against worldgen.ron] [--content DIR] [--out DIR]\n  the whole world drawn from above and measured (seas, ponds, distance to the sea, heights, biomes, cost)\n  into DIR/report.md and one PNG a world (default target/world-report); --against puts another\n  settings file (an older version, a trial) beside the content's";
+pub const USAGE: &str = "world-report [--seeds 42,7] [--against worldgen.ron] [--with PACK] [--content DIR] [--out DIR]\n  the whole world drawn from above and measured (seas, ponds, distance to the sea, heights, biomes and which touch, cost)\n  into DIR/report.md and one PNG a world (default target/world-report); --against puts another\n  settings file (an older version, a trial) beside the content's;\n  --with, once for each, adds what a pack changes of the land";
 
 pub fn run(args: &[String]) -> Result<()> {
     let cwd = std::env::current_dir().map_err(|e| format!("current folder: {e}"))?;
@@ -45,6 +45,7 @@ fn example_args(args: &[String], cwd: &Path) -> Result<Vec<String>> {
             "--out" => out = value()?,
             "--against" => forwarded.extend(["--worldgen".to_owned(), absolute(&value()?, cwd)]),
             "--content" => forwarded.extend(["--content".to_owned(), absolute(&value()?, cwd)]),
+            "--with" => forwarded.extend(["--with".to_owned(), value()?]),
             _ => return Err(format!("world-report: unknown option `{flag}`\n{USAGE}")),
         }
     }
@@ -75,13 +76,24 @@ mod tests {
         );
         assert_eq!(
             example_args(
-                &strings(&["--against", "old.ron", "--seeds", "1", "--out", "r"]),
+                &strings(&[
+                    "--against",
+                    "old.ron",
+                    "--with",
+                    "marsh",
+                    "--seeds",
+                    "1",
+                    "--out",
+                    "r"
+                ]),
                 &cwd
             )
             .unwrap(),
             strings(&[
                 "--worldgen",
                 &at("old.ron"),
+                "--with",
+                "marsh",
                 "--seeds",
                 "1",
                 "--report",

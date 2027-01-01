@@ -18,7 +18,7 @@
 //! **What a chunk without any costs.** [`Veins::near`] is asked before a deep chunk is filled: most
 //! kinds are out by their heights or their regions, and a chunk no vein reaches stays uniform.
 
-use game_content::worldgen::{VeinHeights, VeinSettings, VeinShare};
+use game_content::worldgen::{BiomeSettings, VeinHeights, VeinSettings, VeinShare};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, LocalPos};
 
 use crate::column::{COLUMNS, Column, ColumnSampler};
@@ -249,7 +249,7 @@ impl Veins {
         seed: u64,
         veins: &[VeinSettings],
         default_block: BlockId,
-        biomes: &[String],
+        biomes: &[BiomeSettings],
         registry: &BlockRegistry,
     ) -> Result<Option<Self>, WorldGenError> {
         let kinds = veins
@@ -262,10 +262,11 @@ impl Veins {
                         .map(|name| block_id(registry, name))
                         .collect::<Result<_, _>>()?,
                 };
-                let named = |(i, name): (usize, &String)| {
+                let named = |(i, biome): (usize, &BiomeSettings)| {
                     // At most 256 biomes (validated), so the index fits.
-                    let biome = Biome(u8::try_from(i).unwrap_or(u8::MAX));
-                    vein.biomes.contains(name).then_some(biome)
+                    let number = Biome(u8::try_from(i).unwrap_or(u8::MAX));
+                    let under = vein.biomes.iter().any(|name| biome.is_named(name));
+                    under.then_some(number)
                 };
                 Ok(Kind {
                     block: block_id(registry, &vein.block)?,
