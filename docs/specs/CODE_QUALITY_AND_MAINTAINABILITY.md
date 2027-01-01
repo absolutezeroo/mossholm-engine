@@ -19,6 +19,7 @@
 | CQ-23 | Written: `edit/read_so_far.rs`, the place of a reader, which gives what is new and moves on in one call. The six readers use it; `poured` counts the last records and stays. Waits for a run. `bench-world` was not played: one look-up for another, no allocation |
 | CQ-24 | Written: `once_in_its_session` and `named_once` in `database/players.rs`. Each refusal had its test; one more holds the four messages. Waits for a run |
 | CQ-25 | Written: `type_connects` and `state_shapes` name what they read. `scope` and `problem` keep every component. Waits for a run |
+| CQ-27 | Read, then written (end of F-09). Eight of the nine pairs are one; `ItemSystem` stays whole. Waits for a run |
 | Others | Not begun |
 
 **The rivers of the heights.** `rivers_of_the_heights_stand_still` asked that more than half of the twelve most raised reaches stand
@@ -257,6 +258,13 @@ Priority: P0 a risk now, P1 prevents debt, P2 mends it, P3 optional. Level: sect
   operations come twice, for a player and for a container: `mend`/`mend_in`, `improve`/`improve_in`, `craft_for`/`craft_in`,
   `give`/`give_into`, `take`/`take_from`, `set_data`/`set_data_in`, `put_inside`/`put_inside_in`.
 - **Mend.** CQ-27, after a reading of its own: this one read its outline.
+- **The reading, 2027-01-02.** There are nine pairs: `take_slot` and `take_inside` too. Each container half has one caller outside the
+  tests, `scripts/items.rs`, in the arm beside its player half. Under both is one function already (`mend_by`, `betters_at`, `destroy`,
+  `write_data`, `inside::put`...). Eight differ only in whose slots they are: the owner, which slots are there, which are filled, what
+  they take. That is now `Slots`, made in one place from a player or a container (`Whose`). `moves::Holder` is not that: it is an end
+  of a move, and copies what it is given. `give` and `give_into` stay two: a player is given what fits, a container all or nothing.
+- **Not cut.** One owner for every change of a stack is INV-23, and the rest of the file is what happens to stacks. What is long and apart
+  has its file already (`actions`, `inside`, `moves`, `lying`). No second system.
 
 ### F-10 · Four checks of what is saved for a player · P2 · INFO
 

@@ -137,7 +137,7 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
                 let inventories = &*self.inventories;
                 (self.containers)
                     .with(cell(improve.at), self.world, changes, |in_, changes| {
-                        inventories.improve_in(changes, in_, slot, asked)
+                        inventories.improve(changes, in_, slot, asked)
                     })
                     .map_err(str::to_owned)
             }
@@ -151,7 +151,7 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
                 let inventories = &*self.inventories;
                 (self.containers)
                     .with(cell(mend.at), self.world, changes, |in_, changes| {
-                        inventories.mend_in(changes, in_, slot, mend.uses)
+                        inventories.mend(changes, in_, slot, mend.uses)
                     })
                     .map_err(str::to_owned)
             }
@@ -172,7 +172,7 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
                 let inventories = &*self.inventories;
                 (self.containers)
                     .with(cell(take.at), self.world, changes, |from, changes| {
-                        inventories.take_from(changes, from, kind, take.count)
+                        inventories.take(changes, from, kind, take.count)
                     })
                     .map_err(str::to_owned)
             }
@@ -181,7 +181,7 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
                 let inventories = &*self.inventories;
                 (self.containers)
                     .with(cell(take.at), self.world, changes, |from, changes| {
-                        inventories.take_slot_from(changes, from, slot, take.count)
+                        inventories.take_slot(changes, from, slot, take.count)
                     })
                     .map_err(str::to_owned)
             }
@@ -191,7 +191,7 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
                 (self.containers)
                     .with(cell(set.at), self.world, changes, |in_, changes| {
                         let kept = (pack, set.value.as_deref());
-                        inventories.set_data_in(changes, in_, slot, kept)
+                        inventories.set_data(changes, in_, slot, kept)
                     })
                     .map_err(str::to_owned)
             }
@@ -212,7 +212,7 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
                 (self.containers)
                     .with(cell(set.at), self.world, changes, |in_, changes| {
                         let kept = (name.as_str(), label.as_deref());
-                        inventories.set_data_in(changes, in_, slot, kept)
+                        inventories.set_data(changes, in_, slot, kept)
                     })
                     .map_err(str::to_owned)
             }
@@ -231,7 +231,7 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
                 let inventories = &mut *self.inventories;
                 (self.containers)
                     .with(cell(put.at), self.world, changes, |in_, changes| {
-                        inventories.put_inside_in(changes, in_, what)
+                        inventories.put_inside(changes, in_, what)
                     })
                     .map_err(str::to_owned)
             }
@@ -240,7 +240,7 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
                 let inventories = &mut *self.inventories;
                 (self.containers)
                     .with(cell(take.at), self.world, changes, |in_, changes| {
-                        inventories.take_inside_in(changes, in_, what)
+                        inventories.take_inside(changes, in_, what)
                     })
                     .map_err(str::to_owned)
             }
@@ -262,7 +262,7 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
                 let inventories = &mut *self.inventories;
                 (self.containers)
                     .with(cell(craft.at), self.world, changes, |in_, changes| {
-                        inventories.craft_in(changes, in_, what)
+                        inventories.craft_for(changes, in_, what)
                     })
                     .map_err(str::to_owned)
             }
