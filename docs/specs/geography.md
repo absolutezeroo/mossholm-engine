@@ -128,9 +128,9 @@ Only if the measure asks for it.
 
 ### 3. Soil of its own (delivery 1)
 
-A biome has one `filler`, and `surface_depth` is 4 everywhere. It gains `soil`: a short list of blocks with their thickness,
+A biome has one `filler`, and `surface_depth` is 4 everywhere. It gains `layers`: a short list of blocks with their thickness,
 32 blocks in all at most. It gives deep fertile soil, peat, thin soil on rock, and the ice of a glacier. The early exits use
-the deepest soil of the settings instead of `surface_depth`. A surface rule gains the same list.
+the deepest layers of the settings instead of `surface_depth`. A surface rule gains the same list.
 
 ### 4. Groups of biomes (delivery 1)
 
@@ -176,7 +176,7 @@ A third table of biomes, beside those of the land and of the sea. A local place 
     where: "ns:flood_plain_mask",   // a field: there where it is above 0
     priority: 2,
     tags: ["ns:wet", "ns:fertile"],
-    soil: [(block: "ns:silt", thick: 6)],
+    layers: [(block: "ns:silt", thick: 6)],
 )
 ```
 
@@ -284,7 +284,7 @@ of each biome, which touch which, the cost, and the places to look at in game. T
   which exists), higher peaks.
 - **Existing biomes**: dunes in the desert, plateaus in the savanna, a ground of its own for each forest, boulders on
   slopes (the icebergs' and corals' mechanism, with rock).
-- **Engine**: `soil`, tags of biomes.
+- **Engine**: `layers`, tags of biomes.
 - **Reasons to go**: alpine flowers and herbs, ibex and marmots, snow, the first bare rock with ore in it.
 - **Done when** no cold region is at the bottom of a hot one in the "which touch which" table, each region differs from its
   neighbours by two things seen from afar (colour, outline, trees), and the spawn of ten seeds is on dry, walkable land.

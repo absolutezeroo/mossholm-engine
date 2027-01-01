@@ -304,6 +304,93 @@ fn tags_of_today_change_nothing_else() {
     assert_eq!(old.with_tags_of(&today), expected);
 }
 
+/// Layers are made of what the land is, and no deeper than the generator looks up for the air that decides
+/// a block.
+#[test]
+fn the_layers_of_the_ground_are_bounded() {
+    let layer = |block: &str, thick| GroundLayer {
+        block: format!("mossholm_survival:{block}"),
+        thick,
+    };
+    let of_biome = |layers: Vec<GroundLayer>| {
+        let mut s = core();
+        s.biomes[0].layers = layers;
+        validate_worldgen(&s, &registry())
+    };
+    let of_rule = |layers: Vec<GroundLayer>, filler: bool| {
+        let mut s = core();
+        s.surface[0].filler = filler.then(|| "mossholm_survival:dirt".to_owned());
+        s.surface[0].layers = layers;
+        validate_worldgen(&s, &registry())
+    };
+    let range = |at: &str, expected| ContentError::OutOfRange {
+        at: at.into(),
+        expected,
+    };
+    let deepest = vec![layer("dirt", 2), layer("stone", 29)];
+    assert_eq!(of_biome(deepest.clone()), []);
+    assert_eq!(of_rule(deepest.clone(), false), []);
+    assert_eq!(
+        of_rule(deepest, true),
+        [range("surface[0].layers", "one of `filler` and `layers`")]
+    );
+    for (layers, at, expected) in [
+        (
+            vec![layer("dirt", 2), layer("stone", 30)],
+            "layers",
+            "at most 31 blocks in all",
+        ),
+        (vec![layer("dirt", 0)], "layers[0].thick", "1 to 31"),
+        (
+            vec![layer("dirt", 1), layer("dirt", i32::MAX)],
+            "layers[1].thick",
+            "1 to 31",
+        ),
+        (vec![layer("dirt", 1); 9], "layers", "at most 8 layers"),
+    ] {
+        let biome = range(&format!("biomes[0].{at}"), expected);
+        assert_eq!(of_biome(layers.clone()), [biome]);
+        let rule = range(&format!("surface[0].{at}"), expected);
+        assert_eq!(of_rule(layers, false), [rule]);
+    }
+    assert_eq!(
+        of_biome(vec![layer("dirtt", 1), layer("glass", 1)]),
+        [
+            ContentError::UnknownBlock {
+                at: "biomes[0].layers[0].block".into(),
+                name: "mossholm_survival:dirtt".into(),
+            },
+            ContentError::NotGround {
+                at: "biomes[0].layers[1].block".into(),
+                name: "mossholm_survival:glass".into(),
+            },
+        ]
+    );
+}
+
+/// How far up the generator looks is set by the deepest layers of all.
+#[test]
+fn the_deepest_layers_are_found() {
+    let mut s = core();
+    for biome in &mut s.biomes {
+        biome.layers.clear();
+    }
+    for rule in &mut s.surface {
+        rule.layers.clear();
+    }
+    assert_eq!(s.deepest_layers(), s.surface_depth);
+    let layer = |thick| GroundLayer {
+        block: "mossholm_survival:dirt".to_owned(),
+        thick,
+    };
+    s.biomes[1].layers = vec![layer(1)];
+    assert_eq!(s.deepest_layers(), s.surface_depth);
+    s.biomes[1].layers = vec![layer(5), layer(6)];
+    assert_eq!(s.deepest_layers(), 12);
+    s.surface[0].layers = vec![layer(20)];
+    assert_eq!(s.deepest_layers(), 21);
+}
+
 /// What grows on land is anchored otherwise than what grows under the sea: one placement is
 /// one or the other.
 #[test]

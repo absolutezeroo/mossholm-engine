@@ -207,6 +207,10 @@ Owner runs: `cargo nextest run --workspace --locked -E 'package(game_content) | 
 
 ### Task 3: a soil by biome
 
+> **As built**: `soil` is a word of the game (INV-16), so the engine says `layers` (`GroundLayer`, `MAX_GROUND_LAYERS`,
+> `deepest_layers`, `check_layers`; in the generator `src/ground.rs`). Where a task below writes `soil: [..]`, a pack writes
+> `layers: [..]`.
+
 **Files:** modify `crates/game_content/src/worldgen.rs`, `worldgen/validate.rs`, `worldgen/surface.rs`;
 `crates/game_worldgen/src/biome.rs`, `build.rs`, `lib.rs`, `chunk.rs`. Tests in `worldgen/tests.rs`, `surface/tests.rs` and
 `crates/game_worldgen/src/tests.rs`.

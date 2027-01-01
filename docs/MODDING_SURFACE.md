@@ -318,7 +318,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### The land
 
 - **Files**: `worldgen`, `worldgen-fragments`
-- **Data**: fields, shape, biomes, surface, caves, courses, veins, what stands on it.
+- **Data**: fields, shape, biomes, surface, caves, courses, veins, what stands on it. A biome and a surface rule say what is under their
+  top block, one filler or `layers` (8 of them, 31 blocks in all).
 - **Other packs**: a fragment adds, replaces and disables by name or by salt. A biome says the groups it is in (`tags`), and whatever
   lists biomes on the server takes `"#ns:tag"`: surface rules, veins, scatters, placements, where creatures come from, the `when` of what
   is given. A biome of another pack so gets what was made for its kind. Ambiences, particles and skies name theirs one by one (`MS-37`).
