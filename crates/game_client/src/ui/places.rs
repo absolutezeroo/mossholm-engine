@@ -76,7 +76,7 @@ pub(crate) struct LeftOut(pub usize);
 
 /// A display as it was last placed: nothing is done while all are the same.
 #[derive(Clone, Copy, PartialEq, Debug)]
-struct Seen {
+pub(crate) struct Seen {
     display: Entity,
     whole: Vec2,
     short: Option<Vec2>,
