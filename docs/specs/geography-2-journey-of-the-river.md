@@ -354,7 +354,9 @@ Where the code went otherwise than the tasks above, and why.
   Of the journeys of 4 km or more, 99 % and more cross 3 regions (90 and 87 before) and 19 and 24 % begin in the cold; 3 and 2 begin in a
   desert, where none was wanted. 19 and 14 rivers begin without a pool (0 and 1 before), on the heights, where none has room.
 - **Cost**: a cold chunk went from 2.5 to 4.05 ms. Each of the 1,800 places where a tree might stand around it asked the fields of the
-  marsh, of the flood plain and of the delta, for a tree of another region; the region is asked first since. To measure again.
+  marsh, of the flood plain and of the delta, for a tree of another region; the region is asked first since: 3.5 ms, on a machine some 16 % slower that time (the caves, untouched,
+  say so). A far tile said the rest, 1.35 to 2.2 ms with no tree at all: each place worked out again what the land had just been
+  given. They share its registers now (`Program::run_asking`). To measure again.
 - **The walk**: the owner's, to come.
 
 ## Before delivery 3
@@ -364,8 +366,8 @@ What a reading for upkeep found, in the order to do it, once the tests of this d
 1. **Pin the new water.** The frozen files hold no lone pool, mouth, meander, `course_relief` nor place, so nothing says when their land
    moves. A second frozen file with one of each, its own hash of the pass and two chunks of each kind; those there stay as they are.
    The new values are the owner's to accept (INV-15). First, for it protects all the rest.
-2. **A program that reads the fluid is never run without it.** `Program::run` gives it zeros, which say "in the water everywhere"; only
-   the validation prevents it. It says so itself (`debug_assert`), and one function runs it over a list of places.
+2. **One function runs a program over a list of places.** That one which reads the fluid is never run without it is done: `Program::run`
+   says so itself (`debug_assert`).
 3. **One `where`.** "There where a field is above 0" is written six times in the generator and three in the validation, and an unknown
    field does not mean the same in all. One `Mask`, one `check_field`: deliveries 3 and 5 add more of them.
 4. **What each kind of water does to the bounds of the land** goes beside the kinds (`CourseSettings`), taken apart field by field so that

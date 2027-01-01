@@ -1712,7 +1712,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - uses: `game_content`, `game_content::worldgen`, `courses`, `fields`
 - **`fields`** `crates/game_worldgen/src/fields.rs`: Evaluates a pack's fields (`game_content::worldgen::FieldGraph`): a flat list of operations, each writing its own register, run over a batch of block columns at a time so that choosing the operation costs once per batch.
   - uses: `game_content::worldgen::fields`, `game_content::worldgen::fields::graph`, `noise`, `spline`
-  - used by: `column`, `courses`, `courses::heads`, `courses::mouths`, `courses::strewn`, `field_sampler`, `places`, `surface`
+  - used by: `column`, `courses`, `courses::heads`, `courses::mouths`, `courses::strewn`, `field_sampler`, `surface`
 - **`ground`** `crates/game_worldgen/src/ground.rs`: What lies under a column's top block: one filler, as deep as the settings' `surface_depth`, or layers, each with its own block and thickness.
   - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_content::worldgen`, `game_content::worldgen::surface`, `(crate root)`
   - used by: `(crate root)`, `biome`, `build`
@@ -1724,7 +1724,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
 - **`overview`** `crates/game_worldgen/src/overview.rs`: A picture of the land from above, from the 2D noises alone: no chunk is generated, so a map of the whole world takes a moment.
   - uses: `game_voxel::spatial::coords`, `(crate root)`
 - **`places`** `crates/game_worldgen/src/places.rs`: Local places (`docs/specs/geography.md` mechanism 6): biomes that no climate chooses.
-  - uses: `game_content::worldgen`, `game_content::worldgen::fields::graph`, `biome`, `fields`
+  - uses: `game_content::worldgen`, `game_content::worldgen::fields::graph`, `biome`
   - used by: `column`
 - **`sea`** `crates/game_worldgen/src/sea.rs`: The sea (ADR 0047): with a `sea` in the settings, every cell of **terrain air** at or below `sea_level` holds a source of its fluid, in the chunk's fluid layer beside its blocks.
   - uses: `game_voxel::block_id`, `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::fluid`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::worldgen`, `(crate root)`, `column`, `courses`, `courses::settle`
