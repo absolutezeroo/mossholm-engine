@@ -284,6 +284,27 @@
       "rounds": 1,
       "rules": 3
     },
+    "cobblestone": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "9a299b3dd6f703405166e459d5db86a5bd9023377c1e2c9f1d5b7fbb4690d92d",
+      "rounds": 1,
+      "rules": 3
+    },
+    "comparator": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "4d37a0e20f1671c8a3ef9714f7e0bf1e212190ed7827b44b0174b56d5f305ce8",
+      "rounds": 1,
+      "rules": 3
+    },
+    "comparator_on": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "00500a3aa1133a90fa5a3eeadc9127f55df82de27fdbf05cf2a510852abe76d4",
+      "rounds": 2,
+      "rules": 3
+    },
     "cooked_beef": {
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
       "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
@@ -458,6 +479,13 @@
       "rounds": 1,
       "rules": 3
     },
+    "dropper_front": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "f5bf8d703f3bd54c07c479b8044d121bbe576ec82f1ff13a5b422ed13ce86a9e",
+      "rounds": 1,
+      "rules": 3
+    },
     "egg": {
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
       "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
@@ -469,6 +497,34 @@
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
       "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
       "picture": "96fc5152588008f885f0c57dfecc9ecfee8e4d6b32c86b8e5ed98664766dc299",
+      "rounds": 1,
+      "rules": 3
+    },
+    "furnace_front": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "ed49c99d89fe90d48bfa855f5d029e3fd43431108bc5ba0dff0d03e9ccad3348",
+      "rounds": 1,
+      "rules": 3
+    },
+    "furnace_front_on": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "1159b85115435e2bf568c2bd11760ba7aff494d237807ea20190ff1f025b410e",
+      "rounds": 2,
+      "rules": 3
+    },
+    "furnace_side": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "b098b51660fb8fd66f4c4326ffd3278f6a64c359616bdbb5e3a8e0e5c0cb8ae3",
+      "rounds": 1,
+      "rules": 3
+    },
+    "furnace_top": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "ae8bb00b1d7c7a8889113911491fea13507d8992d82d274b405b6d9d959845fc",
       "rounds": 1,
       "rules": 3
     },
@@ -603,6 +659,20 @@
       "rounds": 1,
       "rules": 3
     },
+    "hopper_outside": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "24ffaada17f41b52ccd0e38bb777a4e4aaf26b442ed295d5681f2cced09b82be",
+      "rounds": 1,
+      "rules": 3
+    },
+    "hopper_top_filled": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "e6f55514e3172f096ed26cbf487c66ece236094fda26ce139cbdfbc9c4684a26",
+      "rounds": 1,
+      "rules": 3
+    },
     "ice": {
       "notes": "Seen large, laid 8 by 8, in a small place, beside Faithful's. Mended: all were two or three times as contrasted as Faithful's; packed ice was a paved floor, mud coffee beans, blue ice pebbles; the crack of ice made a grid of sparks, blue ice a white comma counted on each block; ice had lost its clearness. directional_bias, meant: drifts of snow, strokes of clay and folds of mud lie level; to be looked at on a large wall in the game. Clay is less even than Faithful's once laid again, the owner prefers it.",
       "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they love it",
@@ -708,6 +778,13 @@
       "rounds": 1,
       "rules": 3
     },
+    "lever": {
+      "notes": "Seen on its sheet and in a circuit in Python: copper on a stick, or two strands that turn; lone pixels and a tone too many mended.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "c5b7c3bacd4efe8a5ff460828b42b10d989c9dc87fa78d9280bec36722ca5fdd",
+      "rounds": 1,
+      "rules": 3
+    },
     "mangrove_leaves": {
       "notes": "Seen large, 8 by 8, in a small place, and on real trees from afar and from below (trees.py). Mended: leaves turned by quarters made a tartan and none was known; a dark line parts them now; rows without leaves at the edges made a grid; spruce was a stain, then a fir of needles; the flowers of the cherry had no petals, then thick outlines; on a tree all glittered, tones closer. inconsistent_density, meant: a leaf is whole and known, larger than Faithful's crumbs. lost_at_distance, meant: needles melt into one dark green from afar, as a fir does. Left: jungle and dark oak have fewer holes than Faithful's.",
       "once": "drawn eight times outside of the studio before its first sheet, then shown to the owner beside Faithful's, flat and on the trees the game grows",
@@ -799,6 +876,41 @@
       "rounds": 1,
       "rules": 3
     },
+    "observer_back": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "5199548e3e110fb6bf23c4ef2ed67b9d0dd15c5b36570380a0298972cf553c4b",
+      "rounds": 1,
+      "rules": 3
+    },
+    "observer_back_on": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "9108da2a18fdc080dacbc382ab2fea71bfd1b0ad228d40d0c31fa020e51731b6",
+      "rounds": 2,
+      "rules": 3
+    },
+    "observer_front": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "101aff8486b9cc7da263e0d29fcb9fea8700bf19ad209ce1be28fb5325437583",
+      "rounds": 1,
+      "rules": 3
+    },
+    "observer_side": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "414a41b1d18d057218574d50fbe5f56876a9c2da1e40f2bc9bb1313a3f51cca1",
+      "rounds": 1,
+      "rules": 3
+    },
+    "observer_top": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "cee23d9a5fb87e855487cccf1e66d568783a59b66f18a1d2a3e7f5f4113d7082",
+      "rounds": 1,
+      "rules": 3
+    },
     "pack_saddle": {
       "notes": "The wicker was a grid of bricks: slanted weave, a rim. The blanket bends, with its fringe.",
       "picture": "37418e750da792849a956663c1adfea65982248e6ff1f0478735dddf71ff174b"
@@ -814,6 +926,90 @@
       "notes": "Read on the floor and the walls as dark, matted earth, darker than podzol and warmer than mud. The first round's pale roots were counted as a diagonal on the 8 x 8 mosaic: brought down two tones. directional_bias: meant, peat is laid down level and its roots lie as they sank.",
       "picture": "60f5c858fce8734ae8d512b7a7fb83643d55565cea35c429e10adaff06fa11f8",
       "rounds": 2,
+      "rules": 3
+    },
+    "piston_arm": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "fa1f6ee6ffefcba68e8e406c2495e2a255c5454a6c138ce257e5fd52422055ac",
+      "rounds": 1,
+      "rules": 3
+    },
+    "piston_arm_down": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "323973db8dc7e0b188a1d93d807b34324b21977b90937b82cf49be9fc6866d84",
+      "rounds": 1,
+      "rules": 3
+    },
+    "piston_arm_left": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "1bed61464a09fdb45669306747e6c0077c01af4e2772251d1d514b5a1b7684e9",
+      "rounds": 1,
+      "rules": 3
+    },
+    "piston_arm_right": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "07a9957ef936111b1d35565db8efd91e0e8496dfc9e4d3af3e8bb0ae53a4fe89",
+      "rounds": 1,
+      "rules": 3
+    },
+    "piston_bottom": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "4ad268faa53151fc81490a4a1096c39f6e039ba2dcdca63407d3feada6b71c81",
+      "rounds": 1,
+      "rules": 3
+    },
+    "piston_inner": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "de22731c46746d99b6fdade017d55bfc56ac407791b39f24f267c3e5eafcbf2b",
+      "rounds": 1,
+      "rules": 3
+    },
+    "piston_side": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "ea158907257f834888a1eb6abb6d26325206c7f9871287a7ae0a20b3b25085f1",
+      "rounds": 1,
+      "rules": 3
+    },
+    "piston_side_down": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "5a8a32d5cca5d4c83d2e5a659b56491d4ede3dbb09d73843413d2626fdd03b14",
+      "rounds": 1,
+      "rules": 3
+    },
+    "piston_side_left": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "d34455078eea1853923cc2d076abc6cde4cd1040be719c6bb6d19b6b7b07ce54",
+      "rounds": 1,
+      "rules": 3
+    },
+    "piston_side_right": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "f95b98e7c76c5a2f6c6562e3ea2457e415b9c046c25268e780dbe8b733fa852c",
+      "rounds": 1,
+      "rules": 3
+    },
+    "piston_top": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "c2e989c586fe27d1c2ff71bcbfd6f8e26842f1a950281ed814ac207f47275376",
+      "rounds": 1,
+      "rules": 3
+    },
+    "piston_top_sticky": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "0863bf1e1f5aafee7c791055d04a3db84306cf6d81b49725fef181425ac1544a",
+      "rounds": 1,
       "rules": 3
     },
     "podzol_side": {
@@ -926,6 +1122,62 @@
       "rounds": 1,
       "rules": 3
     },
+    "redstone_block": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "14d3bb8468adf87825b268dfb98ad5794e72fc84ff7b2a774ef87e7a1d24b711",
+      "rounds": 1,
+      "rules": 3
+    },
+    "redstone_dust_dot": {
+      "notes": "Seen on its sheet and in a circuit in Python: copper on a stick, or two strands that turn; lone pixels and a tone too many mended.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "5e2fca8955cee4a0b50986e0424d6d12e135a175e545562767cd35d64c568d9b",
+      "rounds": 1,
+      "rules": 3
+    },
+    "redstone_dust_line0": {
+      "notes": "Seen on its sheet and in a circuit in Python: copper on a stick, or two strands that turn; lone pixels and a tone too many mended.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "de89899e4a22d331c3fa6b94954fe1317d9ab16c5e99a1e6f9dac3fb7675d12a",
+      "rounds": 2,
+      "rules": 3
+    },
+    "redstone_dust_line1": {
+      "notes": "Seen on its sheet and in a circuit in Python: copper on a stick, or two strands that turn; lone pixels and a tone too many mended.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "bce0f6370f8d9704e16f0c3945d0c534891e20ac2371b110bc4788aa7281abde",
+      "rounds": 2,
+      "rules": 3
+    },
+    "redstone_lamp": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "0c86809db84f59db08eaa54edcff62e002c8c7d69fa85bead6f341127ea81263",
+      "rounds": 1,
+      "rules": 3
+    },
+    "redstone_lamp_on": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "20bb1d740710256d49f3b932166447b7b9c203de3b9da302eac9756a740ab346",
+      "rounds": 1,
+      "rules": 3
+    },
+    "redstone_torch": {
+      "notes": "Seen on its sheet and in a circuit in Python: copper on a stick, or two strands that turn; lone pixels and a tone too many mended.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "043b40794bd0adc2c585031ae736c698bc98715909d18fc9abc58c57eb5ad504",
+      "rounds": 2,
+      "rules": 3
+    },
+    "redstone_torch_off": {
+      "notes": "Seen on its sheet and in a circuit in Python: copper on a stick, or two strands that turn; lone pixels and a tone too many mended.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "2e7538382a63ad71b9e7658283e241d4f503a7edfee558ec751eb5ab5d8e3c31",
+      "rounds": 2,
+      "rules": 3
+    },
     "reeds": {
       "notes": "First round: plumes as a chequer, read as ears of corn, and 9 % of lone pixels; redrawn as threads that fall from the stalk, the upper over the lower. Leaves that joined two stalks made a ladder: shortened. Known in white by its plumes.",
       "picture": "4e288e5bc5aab0d52fda3b333cf926dacfd4a3951c0e0c8a7d3745f158d525c3",
@@ -936,6 +1188,20 @@
       "notes": "First round read as bamboo on a trellis: stalks now sway by a pixel between the joins, leaves are long and end in the air. Second round had a leaf that touched no stalk: moved on to it. Stacked two and three high, the stalks go on into the top.",
       "picture": "a6418500b8e20ecc1ed797359704c60ebbc3876f892d419663e2b6a4bc4e7de4",
       "rounds": 4,
+      "rules": 3
+    },
+    "repeater": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "11a792afa0e298f7b9d3e1d4574aa929081fff8a4c97b2021812d075f11e2ed4",
+      "rounds": 1,
+      "rules": 3
+    },
+    "repeater_on": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "54097a3c18df99ae9300503d9ab3650d3b63df944259b90af8e2425c0022f4ba",
+      "rounds": 2,
       "rules": 3
     },
     "ring": {
@@ -990,6 +1256,13 @@
     "slot_head": {
       "notes": "The shape of the new hat, flat and faint, with an edge so that it is known.",
       "picture": "d419c1feaf84dbf8a1b44de99436201c25970bb55fa7e44e40c2186978aa67f9"
+    },
+    "smooth_stone": {
+      "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
+      "once": "each was drawn in scratch scripts first and shown in 3D beside Faithful's; the lamp and the block of signal were drawn again twice",
+      "picture": "62b55b64fbe81f3b54ea0a0985bd04f618d1c0dee35c5a1c7a4d9ad9523b28af",
+      "rounds": 1,
+      "rules": 3
     },
     "snare_wand": {
       "notes": "Thread wound two ways in place of regular stripes, and one end that hangs, so that it is no ball.",

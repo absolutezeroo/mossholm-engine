@@ -1,6 +1,6 @@
 // Appearance of `mossholm_survival:copper_wire` (client side, ADR 0022). Format: `AppearanceEntry` in
-// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Faithful
-// 32x's textures (CREDITS.md), greyscale: `tint` colours them, brighter as the signal is stronger.
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. CREDITS.md
+// says whose the textures are. They are grey: `tint` colours them, brighter as the signal is stronger.
 //
 // Flat sheets (`model`, ADR 0076) as it hangs on the wall behind it, turned with it to lie on the ground, each
 // drawn where the wire goes (`linked`, the ground's front being down here): a heap where it turns or forks,

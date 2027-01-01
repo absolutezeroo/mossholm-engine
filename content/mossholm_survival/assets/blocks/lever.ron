@@ -5,7 +5,7 @@
 // in sixteenths of a block, in the block's own frame. This one's plate never moves; its handle,
 // written standing on its foot in the plate, leans out of the wall, up or down. `painted_from`: where
 // the box would have to be for its faces to show the part of the image wanted, here the stick at the
-// bottom of Faithful 32x's (CREDITS.md).
+// bottom.
 (
     textures: all("cobblestone"),
     body: false,

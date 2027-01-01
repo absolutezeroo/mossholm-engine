@@ -88,6 +88,10 @@ item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
   a paved floor), no light one counts. What is seen through keeps its alpha: look at that of the picture it takes the place of.
 - **Leaves** (`foliage.py`): a leaf of its own for each tree, turned freely (by quarters they make a tartan), those behind dark and plain, those before with two sides and a rib,
   a dark line between; grey tones closer than they look right flat, or the crown glitters. Judge them on a tree: `python tools/pixel_art/trees.py KIND...`, and show the owner that.
+- **What people make** (`workshop.py`, `art/machines.py`): plates of a height laid one over the other, `Work.image` lays the light last, so a turned side keeps it from
+  the upper left. First ask what the block is crafted from: our signals are copper that glows, not red dust. A casing frames the matter, its way and its state are read
+  at ten blocks (an arrow, a mouth, what glows). Draw it standing, in and out, on and off, beside Faithful's. A **lamp** is glass with light behind it, brightest in the
+  middle of each pane, and one plain tone when off; a **block of one matter** is one quiet matter: a gem in a cage and hanks of wire were both refused.
 - **What shines or moves** (`ore.Gleam`, `Picture.meta`): a strip of frames and its `.mossmeta`, the first frame as it is at rest. Metal shines now and then: a light that
   goes over it, a few sparks, seconds of rest, `start: scattered`. Look at the frames on the sheet, then at `studio.py film NAME...`. Drawn so, it takes the light of the
   place; a `_glow` shines in the dark too, and would tell of an ore from afar.
@@ -145,7 +149,7 @@ How the tools are made, what is missing and how to add a rule: `docs/specs/art-p
 
 ## The library
 
-`palette` (ramps, `coat` for animals), `items` (grids, rods, lines), `wood`, `metal`, `stone`, `crystal`, `organic`, `clusters` and
+`palette` (ramps, `coat` for animals), `items` (grids, rods, lines), `workshop` (what people make), `wood`, `metal`, `stone`, `crystal`, `organic`, `clusters` and
 `validation` (faults measured), `rules` (their names), `matters` (what each matter measures), `alike` (one drawing in other tones), `catalogue` (what the packs do with a
 texture), `tiling` (a face that wraps, mosaic, seam), `preview` and `block_sheet` (the sheets), `voxels` (blocks drawn with the game's numbers), `studio` (the command).
 `art/studies.py` holds one face of each block material to start from. A draft made by code may propose an outline; what

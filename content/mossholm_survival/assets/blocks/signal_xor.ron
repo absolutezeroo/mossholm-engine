@@ -1,6 +1,6 @@
 // Appearance of `mossholm_survival:signal_xor` (client side, ADR 0022). Format: `AppearanceEntry` in
-// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Faithful
-// 32x's textures (CREDITS.md).
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. CREDITS.md
+// says whose the textures are.
 //
 // A plate with its name, read from the front, and what comes and goes on it (`model`, ADR 0076): a lamp by
 // each side a signal comes by, and a torch by the back, where it goes out.
