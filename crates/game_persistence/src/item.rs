@@ -14,7 +14,7 @@ use std::num::{NonZeroU8, NonZeroU16};
 
 use game_protocol::{ItemId, PlayerId};
 use game_voxel::registry::{MAX_BLOCK_NAME_LEN, is_valid_name};
-use game_voxel::{BlockPos, CHUNK_SIZE, ChunkPos, WORLD_HALF_EXTENT, WORLD_MIN_Y};
+use game_voxel::{BlockPos, CHUNK_SIZE, ChunkPos, LocalPos, WORLD_HALF_EXTENT, WORLD_MIN_Y};
 
 use crate::{ChunkKey, DbError};
 
@@ -83,6 +83,44 @@ impl ItemOwner {
             Self::Aside(player, number) => aside_columns(player, number),
         }
     }
+}
+
+/// The owner that the columns `owner_kind` and `owner_id` of the table `item` name, as strictly as they are written.
+pub(crate) fn owner_from_db(kind: i64, id: i64) -> Result<ItemOwner, DbError> {
+    let owner = match kind {
+        0 => (u32::try_from(id).ok().and_then(PlayerId::new)).map(ItemOwner::Player),
+        1 => cell_from_id(id).map(ItemOwner::Block),
+        2 => Some(ItemOwner::Item(item_id_from_db("item", id)?)),
+        LYING => ChunkKey::from_raw(id).map(|chunk| ItemOwner::Lying(chunk.pos())),
+        4 => aside_from_id(id),
+        _ => None,
+    };
+    owner.ok_or_else(|| DbError::corrupt("item", format!("owner {kind}/{id}")))
+}
+
+/// [`aside_columns`] read back.
+fn aside_from_id(id: i64) -> Option<ItemOwner> {
+    let player = PlayerId::new(u32::try_from(id >> 8).ok()?)?;
+    let number = NonZeroU8::new(u8::try_from(id & 0xff).ok()?)?;
+    Some(ItemOwner::Aside(player, number))
+}
+
+/// [`cell_id`] read back.
+fn cell_from_id(id: i64) -> Option<BlockPos> {
+    let packed = id.checked_sub(1).filter(|packed| *packed >= 0)?;
+    let half = WORLD_HALF_EXTENT / CHUNK_SIZE;
+    let field = |shift: u32, mask: i64| i32::try_from((packed >> shift) & mask).ok();
+    let chunk = ChunkPos::new(
+        i32::try_from(packed >> 31).ok()?.checked_sub(half)?,
+        field(15, 0x1f)?.checked_add(WORLD_MIN_Y / CHUNK_SIZE)?,
+        field(20, 0x7ff)?.checked_sub(half)?,
+    );
+    let local = LocalPos::from_index(u16::try_from(packed & 0x7fff).ok()?)?;
+    // One that is not exactly what the cell is written as names no cell.
+    chunk
+        .is_in_world()
+        .then(|| chunk.block(local))
+        .filter(|cell| cell_id(*cell) == id)
 }
 
 /// The `owner_id` of the container in `cell`, a cell of the world: its chunk (11 bits of `x`, 11

@@ -10,7 +10,7 @@
 //! half (naming the cell and both keys), the mixed cells no rule allows although both their
 //! blocks exist (a half-cell type turned into another shape: reported only, ADR 0037's open
 //! point), unreadable chunks, a removal interrupted, a land another version of the generator made, and
-//! the backups. Run by the `world_check`
+//! the backups. Beside it, which stacks are larger than the packs let one be ([`check_stacks`]). Run by the `world_check`
 //! example (`cargo xtask world-check`).
 
 use std::collections::BTreeMap;
@@ -39,8 +39,11 @@ use crate::world::acquire::{Replayed, replay};
 use crate::world::started::{LostDatabase, refuse_lost_database};
 use crate::world::{DATABASE_FILE, LOCK_FILE, validate_world_name};
 
+mod stacks;
 #[cfg(test)]
 mod tests;
+
+pub use stacks::{ItemOverflow, Overflow, StackCheck, check_stacks};
 
 /// How many mixed cells of each kind a report names (the rest are counted).
 const NAMED_CELLS: usize = 50;

@@ -168,9 +168,10 @@ pub mod scene {
 /// consent after a verified backup.
 pub mod missing_content {
     pub use crate::opening::{
-        BACKUPS_DIR, ContentStatus, MissingContentError, MixedCell, PendingRemoval, RemovalPlan,
-        RemovalReport, WorldCheck, WorldCheckError, apply_removal, check_missing_content,
-        check_world, content_status, open_world_store,
+        BACKUPS_DIR, ContentStatus, ItemOverflow, MissingContentError, MixedCell, Overflow,
+        PendingRemoval, RemovalPlan, RemovalReport, StackCheck, WorldCheck, WorldCheckError,
+        apply_removal, check_missing_content, check_stacks, check_world, content_status,
+        open_world_store,
     };
 }
 

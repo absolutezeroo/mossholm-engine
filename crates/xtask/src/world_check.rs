@@ -10,7 +10,7 @@ use std::path::Path;
 use crate::content_report::absolute;
 use crate::{Result, cargo};
 
-pub const USAGE: &str = "world-check <world dir> [--content DIR]\n  what a world needs before it opens with the content folder's packs (the server's content_dir,\n  default content/), without opening it: missing blocks with their cells and chunks, mixed cells with a missing half,\n  unreadable chunks, a removal interrupted, the backups; non-zero when action is needed";
+pub const USAGE: &str = "world-check <world dir> [--content DIR]\n  what a world needs before it opens with the content folder's packs (the server's content_dir,\n  default content/), without opening it: missing blocks with their cells and chunks, mixed cells with a missing half,\n  unreadable chunks, a removal interrupted, the backups, and the stacks the packs no longer let be so large; non-zero when action is needed";
 
 pub fn run(args: &[String]) -> Result<()> {
     let cwd = std::env::current_dir().map_err(|e| format!("current folder: {e}"))?;

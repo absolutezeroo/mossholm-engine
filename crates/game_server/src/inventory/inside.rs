@@ -44,7 +44,7 @@ const EMPTY: &str = "the slot is empty";
 const HOLDS_NONE: &str = "that stack holds none";
 
 /// The most one stack of `kind` holds inside `holds`: an item that stacks to 1 stays alone.
-fn most_inside(holds: Holds, kind: &ItemType) -> u16 {
+pub(crate) fn most_inside(holds: Holds, kind: &ItemType) -> u16 {
     if kind.max_stack == 1 {
         1
     } else {
