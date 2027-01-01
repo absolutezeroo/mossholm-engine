@@ -17,6 +17,7 @@ Contents of an `assets/items/<name>.ron` file.
 |---|---|---|---|
 | `model` | text | allowed | A `.glb` from the pack's folder. |
 | `picture` | text | allowed | A square `.png` from the pack's folder, its item drawn along the diagonal: the grip near the lower left, the head at the upper right, the edge it strikes with on the upper left. |
+| `drawn` | list of [DrawnPictureFile](#drawnpicturefile) | allowed | For an item drawn before it is let go (`drawn` in its file), the pictures it goes through in the hand as it gathers power, in growing order: `[(from: 0, picture: "..."), (from: 60, picture: "...")]`; 16 at most. |
 | `hand` | [HandPlace](#handplace) | allowed | How the item is held: its size and its place in the hand. |
 | `first_person` | [HandPlace](#handplace) | allowed | How its own player sees it held in first person, where that is not as `hand` says: the arm is raised in front of the eyes there. |
 | `icon` | [IconPlace](#iconplace) | allowed | How the block it places, or its model, is drawn in a slot; nothing for an item with a picture of its own. |
@@ -26,6 +27,15 @@ Contents of an `assets/items/<name>.ron` file.
 | `breaks` | [LyingMoment](#lyingmoment) | allowed | What is heard and seen where its player stands as its last use is taken, instead of what `assets/ui/items.ron` says of every item; `()` for nothing at all. |
 | `light` | `(…)` of 3 × whole number, 0 to 255 | allowed | The light its own player sees by while holding it: red, green and blue, 0 to 15 each, one less for each block away. An item that places a block has that block's when this is left out. None once worn out. |
 | `worn` | [WornLook](#wornlook) | allowed | What is seen of it on the body of who wears it, for the others and for its own player. Nothing when left out. |
+
+## DrawnPictureFile
+
+The picture of an item that has gathered some of its power.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `from` | whole number, 0 to 255 | refused | From how much of its power it is shown, in percent, 0 to 100. |
+| `picture` | text | refused | As `picture` of the item. |
 
 ## HandPlace
 
@@ -69,6 +79,7 @@ say, and as `all` says of an item.
 | `lands` | [LyingMoment](#lyingmoment) | allowed | When it reaches the ground. |
 | `taken` | [LyingMoment](#lyingmoment) | allowed | When somebody takes it. |
 | `destroyed` | [LyingMoment](#lyingmoment) | allowed | When something destroys it. |
+| `flies` | [FliesLook](#flieslook) | allowed | As it flies, thrown or launched, and stuck in a block after that. |
 
 ## LyingMoment
 
@@ -78,6 +89,19 @@ What starts once: where a stack is, or where an item broke.
 |---|---|---|---|
 | `sounds` | list of text | allowed | Sounds, files of `assets/sounds/`: `name`, or `pack:name`; 8 at most. |
 | `particles` | list of text | allowed | Particles, files of `assets/particles/`: `name`, or `pack:name`; 8 at most. |
+
+## FliesLook
+
+What an item looks and sounds like as it flies: its head where it goes, or turning over. What is left out is as
+the packs read before say, and as `all` says of an item.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `turn` | `(…)` of 3 × number | allowed | Degrees about x, then y, then z, from the item upright with its head where it goes: a picture has its upper right corner ahead. |
+| `size` | number | allowed | Times as large as drawn, 0.05 to 4; without it, `size` of the stack that lies there. |
+| `back` | number | allowed | How far behind the place where it is its middle is drawn, in times its size, -1 to 1: near 0.5, it touches with its head; 0, with its middle. |
+| `turn_s` | number | allowed | The seconds it takes to turn over once, 0.05 to 60; 0 keeps its head ahead. |
+| `leaves` | [LyingMoment](#lyingmoment) | allowed | When it leaves, where it does. |
 
 ## WornLook
 

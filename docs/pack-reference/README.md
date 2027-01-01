@@ -11,6 +11,7 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`tags/blocks/<name>.ron`](block-tags.md) | A named group of blocks. |
 | [`families/<name>.ron`](families.md) | Block files written from one description (`cargo xtask families`). |
 | [`items/<name>.ron`](items.md) | An item. |
+| [`projectiles/<name>.ron`](projectiles.md) | What an item, or what a script launches, is while it flies: its way, what it does and where it ends. |
 | [`player/worn_slots/<name>.ron`](worn-slots.md) | A slot where a player wears one of the items that name it. |
 | [`tags/items/<name>.ron`](item-tags.md) | A named group of items. |
 | [`crafting/loot/<name>.ron`](loot.md) | What is given at random: blocks, rules and other tables give from it; or what a pack changes of the tables of others. |

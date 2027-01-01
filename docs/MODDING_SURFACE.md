@@ -85,7 +85,8 @@ What is written here was read in the two references and in the code on 2026-12-3
   sound where it ends; the clip of who draws (`draw` in `assets/animations/`).
 - **Kept**: a stack in the air is saved where it was thrown from until it lands. What stuck falls once its chunk is read again.
 - **Server**: `projectiles_per_player`, `projectiles_moved_per_tick`; areas and places where nothing harms spare who is in them.
-- **Example**: `content/examples_hands` (`javelin`, `bouncer`, `buckler`, `scripts/snare.luau`, `tests/snare.ron`), `content/examples_worn/items/quiver.ron`
+- **Example**: `content/examples_hands/items/javelin.ron`, `content/examples_hands/items/bouncer.ron`, `content/examples_hands/items/buckler.ron`,
+  `content/examples_hands/scripts/snare.luau`, `content/examples_hands/tests/snare.ron`, `content/examples_worn/items/quiver.ron`
 - **Holes**: `MS-07`, `MS-27`
 
 ### What is worn

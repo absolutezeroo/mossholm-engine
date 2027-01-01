@@ -385,13 +385,17 @@ pub(super) fn kinds() -> impl Iterator<Item = &'static str> {
 }
 
 /// Types read from RON that no pack holds, and why.
-const NOT_IN_PACKS: [(&str, &str); 22] = [
+const NOT_IN_PACKS: [(&str, &str); 23] = [
     (
         "Body",
         "a body once put together, for the snapshot; a pack writes `BodyFile`",
     ),
     ("BodyReport", REPORT),
     ("ContentReport", REPORT),
+    (
+        "Drawn",
+        "how long an item is drawn, for the snapshot; a pack writes it in the `throws` of the item",
+    ),
     ("Format", REPORT),
     ("PackReport", REPORT),
     ("PropertyAliasReport", REPORT),

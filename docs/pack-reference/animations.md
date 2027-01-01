@@ -17,6 +17,7 @@ Contents of an `assets/animations/<name>.ron` file.
     use: [(clip: "put", contact: 0.1)],
     hold: [(clip: "carry", first_person: "carry_seen", with: item("mymod:banner"))],
     consume: [(clip: "sip", first_person: "sip_seen", with: item("mymod:broth"))],
+    draw: [(clip: "pull", first_person: "pull_seen", with: item("mymod:launcher"))],
     emote: { "mymod:bow": (clip: "bow", once: true) },
     poise: { head_most: 40, lean: 0 },
 )
@@ -31,6 +32,7 @@ Contents of an `assets/animations/<name>.ron` file.
 | `use` | list of [StrikeClip](#strikeclip) | allowed | Placing a block, or using one. Without one, the arm goes as it mines. |
 | `hold` | list of [HoldClip](#holdclip) | allowed | Added to what the arms do, as long as an item is in hand. |
 | `consume` | list of [ConsumeClip](#consumeclip) | allowed | As long as the item in hand is being consumed (`consumed` in its file). Without one, the arm goes on carrying it. |
+| `draw` | list of [ConsumeClip](#consumeclip) | allowed | As long as the item in hand is being drawn (`drawn` in its file), before it is let go. The clip goes from its start to its end as the item gathers all its power, and stays there; what is let go is heard and seen by the item that flies (`ground: (flies: ...)` of its look), so an entry has no `end_particles` nor `end_sounds`. |
 | `emote` | map from text to [EmoteClip](#emoteclip) | allowed | By the emote's name, `pack:name` of `player/emotes/<name>.ron`: this pack's, or one it depends on. |
 | `status` | map from text to [StatusClip](#statusclip) | allowed | How it bears each status it has, by the status's name, `pack:name` of `rules/statuses/<name>.ron`: this pack's, or one it depends on. Those of several at once add up. |
 | `poise` | map from [Poise](#poise) to number | allowed | How the character holds itself whatever clip plays, a number each: how far it turns to its look, how it leans and lands, where its own player sees it from. |
@@ -110,8 +112,8 @@ make a pose.
 
 ## ConsumeClip
 
-What consuming an item looks like: over what the body does on the bones it keys. Played in a loop, however
-long the item takes.
+What consuming an item, or drawing it, looks like: over what the body does on the bones it keys. Of one that is
+consumed, played in a loop, however long the item takes.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
