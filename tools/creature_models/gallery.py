@@ -1,0 +1,177 @@
+"""Lets no coat into a pack that was not looked at on its animal.
+
+    python tools/creature_models/gallery.py sheet NAME            one animal, whole: its sides, close, moving, its coats, before
+    python tools/creature_models/gallery.py sheet NAME NAME...    several, a line each: what a change did to a group of them
+    python tools/creature_models/gallery.py install NAME... --seen CODE --notes "what was seen, what was mended"
+    python tools/creature_models/gallery.py check                 what is in the packs is what the scripts draw, and was seen
+
+The sheets go to `target/creature_models/`, the code is on them alone. `reviews.json` keeps what was seen of each animal. How
+it is drawn: `creatures.py`, `covering.py`, and the materials of `tools/pixel_art/`."""
+import argparse
+import hashlib
+import json
+import os
+import sys
+import tempfile
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import creatures as C  # noqa: E402
+import creature_preview as preview  # noqa: E402
+import creature_validation as validation  # noqa: E402
+import play  # noqa: E402
+
+REVIEWS = os.path.join(HERE, "reviews.json")
+WORKERS = 6
+# What a fault says and is right of this animal, and why.
+EXCUSED = {
+    "elder": {"colours": "moss, bark, mushrooms and a hide: four materials"},
+    "pack_donkey": {"colours": "its load is of six materials"},
+    "sardine": {"lone": "so small that a scale is one texel"},
+}
+
+
+def named():
+    return {b.name: b for b in C.every_beast()}
+
+
+def drawn(name):
+    """The animal built: its models, its pictures, its faults."""
+    beast = named()[name]
+    glbs, skins, _, surface = C.build(beast)
+    wrong = [f for f in validation.faults(surface) if not any(word in f for word in EXCUSED.get(name, {}))]
+    digest = hashlib.sha256(repr(sorted(skins)).encode())
+    for coat in sorted(skins):
+        digest.update(skins[coat].tobytes())
+    return glbs, skins, wrong, digest.hexdigest()
+
+
+def far(path):
+    """How far to stand, and the height of its middle."""
+    model = play.Model(path)
+    points = model.drawn(model.places(None, 0))["P"].reshape(-1, 3)
+    return float(max(points.max(0) - points.min(0)))
+
+
+def shown(job):
+    name, whole = job
+    glbs, skins, wrong, digest = drawn(name)
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, f"{name}.glb")
+        with open(path, "wb") as file:
+            file.write(glbs[""])
+        size, before = far(path), os.path.join(C.folder(named()[name]), f"{name}.glb")
+        shot = lambda yaw, wide, text="", of=path, clip=None, t=0, near=1.75, pitch=10, target=None: C.shot(
+            of, clip, t, yaw, wide, size * near + 8, text, pitch, target)
+        if not whole:
+            images = [shot(yaw, (326, 270), near=2.0) for yaw in (40, 140)]
+            if os.path.exists(before):
+                images.append(shot(40, (326, 270), "before", before, near=2.0))
+            return name, wrong, images, digest
+        images = [shot(yaw, (660, 500), text, pitch=pitch) for yaw, text, pitch in
+                  ((40, "its colours, its light: back lighter than belly?", 10), (90, "do its markings go over the edges?", 4), (140, "its back", 30))]
+        head = np.array([c for b in named()[name].boxes if b.bone == "head" for c in [b.b]] or [named()[name].boxes[0].b])
+        middle = tuple((head[:, 2 * k].min() + head[:, 2 * k + 1].max()) / 2 for k in range(3))
+        images += [shot(30, (494, 400), "close: locks, or noise?", near=0.75, target=middle), shot(200, (494, 400), "from below", pitch=-28),
+                   shot(0, (494, 400), "facing"), shot(40, (494, 400), "as far as one meets it", near=5.5)]
+        clips = play.Model(path).clips
+        moves = [(c, clips[c][0]) for c in ("walk", "run", "swim", "fly") if c in clips][:2]
+        images += [shot(65, (244, 200), f"{c} {k + 1}/4", clip=c, t=long * k / 4) for c, long in moves for k in range(4)]
+        for coat in glbs:
+            if coat:
+                other = os.path.join(folder, f"{name}_{coat}.glb")
+                with open(other, "wb") as file:
+                    file.write(glbs[coat])
+                images.append(shot(40, (394, 300), coat, other))
+        if os.path.exists(before):
+            images += [shot(yaw, (494, 380), "before", before) for yaw in (40, 140)]
+        images.append(preview.flat(skins[""]))
+    return name, wrong, images, digest
+
+
+def sheet(names):
+    with ProcessPoolExecutor(WORKERS) as pool:
+        all_ = list(pool.map(shown, [(name, len(names) == 1) for name in names]))
+    os.makedirs(C.SHEETS, exist_ok=True)
+    path = os.path.join(C.SHEETS, f"seen_{names[0]}{'_and_more' if len(names) > 1 else ''}.png")
+    preview.sheet([a[:3] for a in all_], "look at the matter, the borders, the edges, the light; then say what you saw", preview.code([a[3] for a in all_])).save(path)
+    print(path)
+    for name, wrong, *_ in all_:
+        print(f"  {name}: " + ("; ".join(wrong) or "no fault measured"))
+
+
+def reviews():
+    if not os.path.exists(REVIEWS):
+        return {}
+    with open(REVIEWS, encoding="utf-8") as file:
+        return json.load(file)
+
+
+def install(names, seen, notes):
+    with ProcessPoolExecutor(WORKERS) as pool:
+        all_ = list(pool.map(drawn, names))
+    if seen != preview.code([a[3] for a in all_]):
+        raise SystemExit("this is not the code of their sheet. Draw it again with the same names, look at it, read its code.")
+    if len(notes.split()) < 5:
+        raise SystemExit("say what you saw on the sheet, and what you mended since the first one")
+    if wrong := [f"{name}: {fault}" for name, a in zip(names, all_) for fault in a[2]]:
+        raise SystemExit("not clean:\n  " + "\n  ".join(wrong))
+    kept = reviews()
+    for name, (glbs, skins, _, digest) in zip(names, all_):
+        C.write(named()[name], glbs, skins)
+        kept[name] = {"picture": digest, "notes": notes}
+    with open(REVIEWS, "w", encoding="utf-8") as file:
+        file.write(json.dumps(kept, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+    print(f"{len(names)} written: {' '.join(names)}")
+
+
+def judged(name):
+    glbs, skins, wrong, digest = drawn(name)
+    found = [f"{name}: {fault}" for fault in wrong]
+    if reviews().get(name, {}).get("picture") != digest:
+        found.append(f"{name}: what the script draws now was not looked at")
+    where = C.folder(named()[name])
+    if name not in C.WAITING:
+        path = os.path.join(where, f"{name}.glb")
+        if not os.path.exists(path) or open(path, "rb").read() != glbs[""]:
+            found.append(f"{name}: {os.path.relpath(path, C.REPO)} is not what the script draws")
+        for coat, skin in skins.items():
+            path = os.path.join(where, f"{name}_{coat}.png")
+            if coat and (not os.path.exists(path) or Image.open(path).convert("RGBA").tobytes() != skin.tobytes()):
+                found.append(f"{name}: {os.path.relpath(path, C.REPO)} is not what the script draws")
+    return found
+
+
+def check():
+    with ProcessPoolExecutor(WORKERS) as pool:
+        wrong = [line for lines in pool.map(judged, named()) for line in lines]
+    print("\n".join(wrong) or "every animal is what its script draws, and was looked at")
+    return 1 if wrong else 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("check")
+    commands.add_parser("sheet").add_argument("names", nargs="+")
+    one = commands.add_parser("install")
+    one.add_argument("names", nargs="+")
+    one.add_argument("--seen", required=True)
+    one.add_argument("--notes", required=True)
+    asked = parser.parse_args()
+    if asked.command == "check":
+        sys.exit(check())
+    if unknown := [name for name in asked.names if name not in named()]:
+        parser.error(f"no animal is named {', '.join(unknown)}; there are: {', '.join(named())}")
+    if asked.command == "sheet":
+        sheet(asked.names)
+    else:
+        install(asked.names, asked.seen, asked.notes)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,11 +1,13 @@
 """Builds the animals of the game pack: `content/mossholm_survival/assets/models/creatures/<name>.glb`, each with its boxes
 painted on one texture, legs of one piece that bend, and its clips; and beside it `<name>_<coat>.png`, that texture in
-the other colours its kind comes in. For review only (git-ignored): a sheet of all of them, of their clips and of
-their coats in `target/creature_models/`.
+the other colours its kind comes in.
 
-What each is made of is in `beasts.py`, `wilds.py`, `waters.py`, `climbers.py` and `fliers.py`, whose wings are in `flight.py`, and the other sex and the young of some in `families.py` and `litters.py`, those whose wool is cut in `shorn.py`, those of the example packs, which go to their own folders, in `packed.py`; how those that strike do in `blows.py`. The renderer and the glb writer are the player character's.
+Run, it draws for review only, in `target/creature_models/` (git-ignored): the models, and a sheet of all of them, of their
+clips and of their coats. What goes into the packs goes through `gallery.py`, once it was looked at.
 
-Usage: python tools/creature_models/creatures.py [--sheet-only] [name...]   (names: these alone, and no sheet)
+What each is made of is in `beasts.py`, `wilds.py`, `waters.py`, `climbers.py` and `fliers.py`, whose wings are in `flight.py`, and the other sex and the young of some in `families.py` and `litters.py`, those whose wool is cut in `shorn.py`, those of the example packs, which go to their own folders, in `packed.py`; how those that strike do in `blows.py`. What covers them, hair, wool, feathers or scales, is laid by `covering.py`. The renderer and the glb writer are the player character's.
+
+Usage: python tools/creature_models/creatures.py [name...]   (names: these alone, and no sheet)
 """
 import io, math, os, sys
 from concurrent.futures import ProcessPoolExecutor
@@ -15,8 +17,10 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "character_models")]
+sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "character_models"), os.path.join(os.path.dirname(HERE), "pixel_art")]
+import anatomy  # noqa: E402
 import blocky  # noqa: E402
+import covering  # noqa: E402
 import play  # noqa: E402
 import render as R  # noqa: E402
 from beasts import COATS, FINE, PLAIN, all_beasts  # noqa: E402
@@ -117,25 +121,6 @@ def limb_quads(limb, place, joint):
     return out
 
 
-def tone(ramp, shade):
-    """The colour of a ramp at `shade`, 0 to 1, by thirds of the step between two of its colours."""
-    at = min(max(round(shade * 7 * 3) / 3, 0.0), 7.0)
-    low = min(int(at), 6)
-    return tuple(round(a + (b - a) * (at - low)) for a, b in zip(ramp[low], ramp[low + 1]))
-
-
-def hollow(p, normal, b, others):
-    """How much the other boxes shut in the point `p` of the box `b`: 0 in the open, 1 in a corner."""
-    shut, looked = 0.0, ((0.7, 0.5), (1.6, 0.3), (2.8, 0.2))
-    for far, weight in looked:
-        q = p + normal * far
-        for name, (middle, axes, half) in others:
-            if name != b.name and (np.abs(axes @ (q - middle)) < half + 0.6).all():
-                shut += weight
-                break
-    return shut
-
-
 def rounded(said):
     """Rounds the corners of what a painter said by whole units: a texel in a corner between two alike takes theirs."""
     out = [list(line) for line in said]
@@ -156,37 +141,46 @@ def rounded(said):
     return out
 
 
-def paint(beast, boxes, place, size, joint):
-    """What each box says of its texels (`beasts.py`), then what light does to any animal: darker towards its
-    belly and where two boxes meet, lighter along the edge of its back; and the grain of what covers it."""
-    img = Image.new("RGBA", size, (0, 0, 0, 0))
-    ramps = {name: blocky.ramp(c, 0.42, 1.32) for name, c in beast.ramps.items()}
+def spread_out(beast, boxes, place, joint):
+    """The animal as one surface: what each box says of its texels (`beasts.py`), and how light each is by its place: darker
+    towards its belly and where two boxes meet, each box as if it were round."""
+    out = anatomy.Surface()
+    out.keeps, out.hidden = [], []
+    limbs = {limb[0].name for limb in beast.limbs}
     others = [(b.name, cube(b, joint[b.bone])) for b in boxes]
     trunk = [b for b in beast.boxes if b.bone == "body"]
     low, high = min(b.b[2] for b in trunk), max(b.b[3] for b in trunk)
     for b in boxes:
         U, V = place[b.name]
+        part = anatomy.region(b.name, b.bone, b.name in limbs)
+        middle, axes, half = cube(b, joint[b.bone])
         for f, (fu, fv) in unfolded(b).items():
             tw, th = face_size(b, f)
             o, u, v, gw, gh = corners(b, f)
-            normal = turned(np.array(b.b[::2], float) + blocky.FACES[f][0], b, joint[b.bone]) - turned(b.b[::2], b, joint[b.bone])
+            normal = np.array(blocky.FACES[f][0], float) @ axes
             at = lambda col, row: o + u * gw * (col + 0.5) / tw + v * gh * (row + 0.5) / th
-            texels = [[Texel(b, f, col, row, tw, th, at(col, row)) for col in range(tw)] for row in range(th)]
-            said = rounded([[b.paint(t) for t in line] for line in texels])
-            for row in range(th):
-                for col in range(tw):
-                    texel, p = texels[row][col], at(col, row)
-                    ramp, shade = said[row][col]
-                    if ramp == "gone":  # nothing there: the texel stays clear
-                        continue
-                    if ramp not in PLAIN:
-                        up = min(max((p[1] - low) / (high - low), 0.0), 1.0)
-                        shade += 0.10 * (up - 0.5) + {"up": 0.10, "down": -0.16}.get(f, 0.0)
-                        shade += (0.06, 0.03)[row] if f not in ("up", "down") and row < 2 and th > 3 * FINE else 0.0
-                        shade -= 0.17 * hollow(turned(p, b, joint[b.bone]), normal, b, others)
-                        shade += beast.grain(texel)
-                    img.putpixel((U + fu + col, V + fv + row), (*tone(ramps[ramp], shade), 255))
-    return img
+            said = rounded([[b.paint(Texel(b, f, col, row, tw, th, at(col, row))) for col in range(tw)] for row in range(th)])
+            small = covering.details(said, part)
+            flow = anatomy.lies(part, normal, middle, joint[b.bone])
+            cells = [(row, col) for row in range(th) for col in range(tw) if said[row][col][0] != "gone"]
+            if not cells:
+                continue
+            points = np.array([turned(at(col, row), b, joint[b.bone]) for row, col in cells])
+            out.hidden += list(covering.buried(points, normal, b.name, others))
+            shut = covering.shut_in(points, normal, b.name, others)
+            for (row, col), p, dark in zip(cells, points, shut):
+                ramp, shade = said[row][col]
+                up = min(max((p[1] - low) / (high - low), 0.0), 1.0)
+                round_ = anatomy.roundness(part, axes @ (p - middle) / half, axes, normal)
+                out.place.append(p), out.normal.append(normal), out.flow.append(flow)
+                out.light.append(covering.TURNS * round_ + covering.TALL * (up - 0.5) - covering.SHUT * dark)
+                out.region.append(part), out.box.append(b.name), out.pixel.append((U + fu + col, V + fv + row))
+                out.ramp.append(ramp), out.shade.append(shade), out.drawn.append(ramp in anatomy.DRAWN)
+                out.keeps.append(bool(small[row, col]) or ramp in anatomy.DRAWN or ramp in anatomy.KEPT)
+                out.face.append(f), out.texel.append((row, col))
+    out.keeps, out.hidden = np.array(out.keeps, bool), np.array(out.hidden, bool)
+    covering.finish(out, beast)
+    return out
 
 
 # ------------------------------------------------------------------ clips
@@ -504,13 +498,10 @@ def build(beast):
     made, strides = clips(beast)
     # What an animal has of its own comes before what every one does.
     made += [act for act in acts(beast, joint) if act[0] not in {name for name, *_ in made}]
-    skins = {"": paint(beast, boxes, place, size, joint)}
-    own = beast.ramps
-    for coat, ramps in COATS.get(beast.name, {}).items():
-        beast.ramps = {**own, **ramps}
-        skins[coat] = paint(beast, boxes, place, size, joint)
-    beast.ramps = own
-    return {coat: glb_bytes(beast.bones, meshes, skinned, skin, made, {"idle"}) for coat, skin in skins.items()}, skins, strides
+    surface = spread_out(beast, boxes, place, joint)
+    skins = {coat: covering.colours(surface, {**beast.ramps, **ramps}, Image.new("RGBA", size, (0, 0, 0, 0)))
+             for coat, ramps in {"": {}, **COATS.get(beast.name, {})}.items()}
+    return {coat: glb_bytes(beast.bones, meshes, skinned, skin, made, {"idle"}) for coat, skin in skins.items()}, skins, strides, surface
 
 
 def shot(path, clip, t, yaw, size, dist, text="", pitch=10, target=None):
@@ -522,27 +513,43 @@ def shot(path, clip, t, yaw, size, dist, text="", pitch=10, target=None):
                             light=(0.5, 0.75, -0.6)), text)
 
 
-def made(job):
-    """One animal: its file written, then what to print, its line of the sheet and that of its clips."""
-    name, where = job
-    beast = next(b for b in all_beasts() + all_families() + all_wilds() + all_litters() + all_fliers() + all_waters() + all_climbers() + all_shorn() + all_monsters() + all_packed() if b.name == name)
-    try:
-        glbs, skins, strides = build(beast)
-    except AssertionError as problem:
-        return str(problem), None, None, None
-    if where == OUT and (pack := getattr(beast, "pack", None)):
-        where = os.path.join(REPO, "content", pack, "assets", "models", "creatures")
-        os.makedirs(where, exist_ok=True)
-    if name in WAITING:
-        where = SHEETS
-    path, glb = os.path.join(where, f"{name}.glb"), glbs[""]
-    blocky.write_if_changed(path, glb)
-    worn = [path]
+def every_beast():
+    return all_beasts() + all_families() + all_wilds() + all_litters() + all_fliers() + all_waters() + all_climbers() + all_shorn() + all_monsters() + all_packed()
+
+
+def folder(beast):
+    """Where the model of an animal goes."""
+    if beast.name in WAITING:
+        return SHEETS
+    pack = getattr(beast, "pack", None)
+    return os.path.join(REPO, "content", pack, "assets", "models", "creatures") if pack else OUT
+
+
+def write(beast, glbs, skins, where=None):
+    """Its model, and the picture of each of its other coats, in its pack or in `where`; the path of the model."""
+    where = where or folder(beast)
+    os.makedirs(where, exist_ok=True)
+    path = os.path.join(where, f"{beast.name}.glb")
+    blocky.write_if_changed(path, glbs[""])
     for coat, skin in skins.items():
         if coat:
             bytes_ = io.BytesIO()
             skin.save(bytes_, "PNG", optimize=True)
-            blocky.write_if_changed(os.path.join(where, f"{name}_{coat}.png"), bytes_.getvalue())
+            blocky.write_if_changed(os.path.join(where, f"{beast.name}_{coat}.png"), bytes_.getvalue())
+    return path
+
+
+def made(name):
+    """One animal for the sheets: what to print, its line, that of its clips and that of its coats."""
+    beast = next(b for b in every_beast() if b.name == name)
+    try:
+        glbs, skins, strides, _ = build(beast)
+    except AssertionError as problem:
+        return str(problem), None, None, None
+    path, glb = write(beast, glbs, skins, SHEETS), glbs[""]
+    worn = [path]
+    for coat in skins:
+        if coat:
             # Only to be drawn on the sheet: the game lays the picture on the one model.
             worn.append(os.path.join(SHEETS, f"{name}_{coat}.glb"))
             blocky.write_if_changed(worn[-1], glbs[coat])
@@ -561,11 +568,10 @@ def made(job):
 
 def main():
     os.makedirs(SHEETS, exist_ok=True)
-    where = SHEETS if "--sheet-only" in sys.argv else OUT
     only = [name for name in sys.argv[1:] if not name.startswith("--")]
-    names = [b.name for b in all_beasts() + all_families() + all_wilds() + all_litters() + all_fliers() + all_waters() + all_climbers() + all_shorn() + all_monsters() + all_packed()]
+    names = [b.name for b in every_beast()]
     with ProcessPoolExecutor(6) as pool:
-        told, lines, moves, coats = zip(*pool.map(made, [(name, where) for name in names if not only or name in only]))
+        told, lines, moves, coats = zip(*pool.map(made, [name for name in names if not only or name in only]))
     print("\n".join(told))
     assert all(lines), "an animal is not as it must be"
     if only:

@@ -1,11 +1,20 @@
-"""What each animal is made of: its boxes, its colours, how it stands and moves. Drawn and written by `creatures.py`.
+"""What each animal is made of: its boxes, its colours, how it stands and moves. Drawn by `creatures.py`, written by `gallery.py`.
 
 Units of 16 per block, painted with 32 texels per block as the blocks are, the animal facing -Z, its right side +X, its feet at y = 0, as the player's character
 (`tools/character_models/blocky.py`). Boxes only. A painter says which colour a texel is; the light and the grain of the
-coat (locks of hair, curls, feathers) are laid over it by `creatures.py`.
+coat (locks of hair, curls, feathers) are laid over it by `covering.py`.
 Our own shapes: proportions of the real animals, no other game's model or texture.
 """
 import math
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pixel_art"))
+import feathers as plumage  # noqa: E402
+import fur  # noqa: E402
+import scales  # noqa: E402
+import wool  # noqa: E402
+from markings import patch, waver  # noqa: E402
 
 FINE = 2  # texels for each unit
 
@@ -59,7 +68,7 @@ COATS = {
     "cow": {"black": {"coat": "#46403e", "deep": "#2b2627"}, "red": {"coat": "#7e3f2a", "deep": "#592a1e"},
             "dun": {"coat": "#bd9c70", "deep": "#94744d"}},
     "sheep": {"black": {"wool": "#5b524d", "warm": "#473f3b"}, "grey": {"wool": "#aea698", "warm": "#928878"}},
-    "pig": {"black": {"skin": "#5d5251", "pale": "#776a67"}, "rust": {"skin": "#b3714d", "pale": "#c98e6a"}},
+    "pig": {"black": {"skin": "#5d5251", "pale": "#776a67", "dark": "#443b3c", "mud": "#6b4d3e"}, "rust": {"skin": "#b3714d", "pale": "#c98e6a", "dark": "#8a5036", "mud": "#7a4e3a"}},
     "hen": {"white": {"coat": "#e6ddcb", "wing": "#d0c4ae", "deep": "#ad9f88", "neck": "#f0e8d8", "pale": "#f7f1e5"},
             "black": {"coat": "#474244", "wing": "#343032", "deep": "#262324", "neck": "#5b5250", "pale": "#6d6260"}},
     "rabbit": {"grey": {"coat": "#918d88", "deep": "#686460"}, "dark": {"coat": "#66523f", "deep": "#46372b", "belly": "#bda98c"},
@@ -96,80 +105,20 @@ def across(t):
     return math.floor(FINE * along), math.floor(FINE * down), side
 
 
-def soft(a, b, side, size):
-    """Wide soft patches, -1 to 1."""
-    u, v = a / size, b / size
-    i, j = math.floor(u), math.floor(v)
-    fu, fv = u - i, v - j
-    fu, fv = fu * fu * (3 - 2 * fu), fv * fv * (3 - 2 * fv)
-    c = [[chance(i + x, j + y, side, 77) for x in (0, 1)] for y in (0, 1)]
-    return 2 * ((c[0][0] * (1 - fu) + c[0][1] * fu) * (1 - fv) + (c[1][0] * (1 - fu) + c[1][1] * fu) * fv) - 1
-
-
 def hair(strong=0.07, long=3):
-    """Locks: strokes one texel wide and `long` units long, lying down the body, in tufts of a few of them that go the same
-    way; each a little lighter or darker, lighter at its root, its tip darker."""
-    long = FINE * long - 1
-
-    def grain(t):
-        a, b, side = across(t)
-        start = b + int(chance(a, side, 5) * long * 2)
-        lock, at = start // long, start % long
-        v = chance(a, lock, side)
-        tuft = chance(a // 3, (b + 3 * (a // 3 % 2)) // (long + 2), side, 21)
-        stroke = (1.0 if v > 0.74 else -1.0 if v < 0.24 else 0.0) + (0.35 if at == 0 and v > 0.5 else -0.55 if at == long - 1 and v > 0.4 else 0.0)
-        return strong * (stroke + 0.9 * (tuft - 0.5)) + 0.05 * soft(a, b, side, 5 * FINE)
-    return grain
+    """Locks `long` units long that lie as the hair does; `strong`, from 0.05 for a smooth coat to 0.10 for a shaggy one."""
+    return fur.fur(long, min(max((strong - 0.03) / 0.06, 0.25), 1.2))
 
 
-def curls(t):
-    """Wool: rounded tufts that overlap as they go down, light on top, dark in between, each with the turn of its curl."""
-    if t.box.name.startswith(("face", "muzzle", "ear", "front", "hind")):
-        return hair(0.05)(t)
-    a, b, side = across(t)
-    best = None
-    # Each tuft has its middle a little off a grid; the nearest one is on top.
-    for row in (b // 5 - 1, b // 5, b // 5 + 1):
-        shift = 3 * (row % 2) + int(3 * chance(row, side, 13))
-        for col in ((a + shift) // 6 - 1, (a + shift) // 6, (a + shift) // 6 + 1):
-            x = a - (6 * col - shift + 2.5 + 2.6 * (chance(col, row, side) - 0.5))
-            y = b - (5 * row + 2 + 3.2 * (chance(col, row, side, 3) - 0.5))
-            far = (x / 3.2) ** 2 + (y / 3.0) ** 2
-            if best is None or far < best[0]:
-                best = (far, x, y, chance(col, row, side, 7))
-    far, x, y, v = best
-    curl = -0.10 if 0.12 < far < 0.5 and (x > 0) == (v > 0.5) and y > -0.6 else 0.0
-    return 0.12 - 0.27 * max(min(far, 1.1) - 0.15, 0.0) - 0.035 * y + curl + 0.08 * (v - 0.5)
-
-
-def feathers(t):
-    """Scales that overlap, each with a light middle and a dark rim."""
-    if t.box.name.startswith(("beak", "comb", "wattle", "leg")):
-        return 0.0
-    a, b, side = across(t)
-    row = b // 3
-    a += 2 * (row % 2)
-    x, y = a % 4, b % 3
-    rim = y == 2 and x in (1, 2) or y == 1 and x in (0, 3)
-    return (-0.09 if rim else 0.07 if y == 0 and x in (1, 2) else 0.0) + 0.05 * (chance(a // 4, row, side) - 0.5) + 0.04 * soft(a, b, side, 4 * FINE)
-
-
-def skin(t):
-    """Bare or nearly: soft patches, a few bristles."""
-    a, b, side = across(t)
-    return 0.06 * soft(a, b, side, 4 * FINE) + 0.03 * soft(a, b, side, 3) + (0.05 if chance(a, b // 3, side) > 0.92 else 0.0)
-
-
-def shell_grain(t):
-    a, b, side = across(t)
-    v = chance(a, b, side)
-    return 0.05 * soft(a, b, side, 3 * FINE) + 0.04 * soft(a, b, side, 2) + (0.09 if v > 0.93 else -0.07 if v < 0.08 else 0.0)
+curls = wool.wool()
+feathers = plumage.feathers()
+skin = scales.hide()
+shell_grain = scales.hide(2.4, 0.5)
 
 
 def ragged(t, deep=2.0):
-    """How far a border between two colours is moved here, so that it follows the locks: 0 to `deep`."""
-    a, _, side = across(t)
-    return deep * (0.4 * chance(a, side, 9) + 0.6 * chance(a // 3, side, 11))
+    """How far a border between two colours is moved here, 0 to `deep`: it wavers, and the locks do the rest."""
+    return deep * (0.5 + 0.5 * waver(t.x, t.y, t.z))
 
 
 def plain(ramp, shade=0.55):
@@ -217,9 +166,9 @@ def pig():
     def coat(t):
         if t.face == "down":
             return "mud", 0.5
-        if side(t) and t.y < 6 + ragged(t, 2.4):
+        if t.face != "up" and t.y < 6 + ragged(t, 2.4):
             return "mud", 0.55
-        if side(t) and t.y < 7.4 + ragged(t, 2):
+        if t.face != "up" and t.y < 7.4 + ragged(t, 2):
             return "dark", 0.72
         # A saddle that is paler, and one dark patch on the rump.
         if t.z > 1 and (t.z - 4.5) ** 2 / 9 + (t.y - 12.5) ** 2 / 7 + (t.x - 3) ** 2 / 30 < 1 - 0.3 * chance(*across(t)):
@@ -255,7 +204,7 @@ def pig():
 
 def boar():
     a = Beast("boar", {"coat": "#7f614b", "mane": "#4a382d", "pale": "#b39a7c", "rust": "#946844", "nose": "#8d6a60", "hole": "#2e1c1b",
-                       "tusk": "#eadfc6", "hoof": "#2a2220", "dark": "#33261f", "eye": "#17100e", "glint": "#e5d8bd"}, hair(0.10, 4))
+                       "tusk": "#eadfc6", "hoof": "#2a2220", "dark": "#33261f", "eye": "#17100e", "glint": "#e5d8bd"}, hair(0.065, 3))
     a.bone("body", "root", (0, 10, 0)), a.bone("head", "body", (0, 13, -8)), a.bone("tail", "body", (0, 13, 9))
 
     def coat(t):
@@ -309,21 +258,17 @@ def cow():
                       "tip": "#5d4c3c", "hoof": "#3b302b", "dark": "#4c2c1e", "eye": "#1d1412", "glint": "#f6efe4", "udder": "#dfa99c"}, hair(0.055, 3))
     a.bone("body", "root", (0, 17, 0)), a.bone("neck", "body", (0, 21, -9)), a.bone("head", "neck", (0, 23, -13))
     a.bone("tail", "body", (0, 23, 11))
-    # x side, z, y, half length, half height of each patch of white: rounded, their edge by the locks
-    spots = [(1, -5, 20, 4.4, 3.6), (1, -1.5, 22.5, 3, 2.6), (1, 6.5, 16.5, 3.6, 4), (1, 9, 21, 2, 2),
-             (-1, -7, 17, 3, 3.6), (-1, 1.5, 21, 4.6, 3.2), (-1, 8, 18.5, 3, 4.6), (-1, 4, 15.5, 2.6, 2.4)]
-
-    def white(t):
-        at = 1 if t.x > 0 else -1
-        far = min(((t.z - z) / hw) ** 2 + ((t.y - y) / hh) ** 2 for s, z, y, hw, hh in spots if s == at)
-        return far < 1.12 - 0.45 * chance(*across(t)[:2], 3)
+    # Two large patches a side, each of a few that melt together, and another over the rump: x, y, z, and half its size along each.
+    patches = [(6, 19.5, -4, 6, 3.0, 3.0), (6, 22, -1, 4, 2.2, 2.4), (6, 16.5, 7.5, 5, 3.2, 2.2), (5, 20, 9, 4, 2.2, 1.8),
+               (-6, 17.5, -6.5, 5, 2.8, 2.2), (-6, 20.5, 1.5, 6, 2.6, 3.6), (-3, 23, 3, 3, 2, 2.4), (-5, 17, 9, 5, 3.2, 1.8)]
+    white = lambda t: patch((t.x, t.y, t.z), patches, 0.12)
 
     def coat(t):
         if t.face == "down":
             return "white", 0.5
         if (side(t) or t.face == "south") and t.y < 13.2 + ragged(t, 2.2) or t.face == "north" and t.y < 15:
             return "white", 0.52
-        if (side(t) or t.face == "up" and abs(t.x) > 2) and white(t):
+        if t.face != "north" and white(t):
             return "white", 0.6
         # The spine and the shoulders are deeper.
         if t.face == "up" and abs(t.x) < 1.6 or side(t) and t.y > 23 or side(t) and t.z < -7 + ragged(t, 2):
