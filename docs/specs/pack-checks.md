@@ -38,9 +38,9 @@ the lists the server draws from, by the same `When::unmet`.
 - [x] **D2, yields of two versions** (`game_server/src/loot/yields.rs`). For each block and each table, by way, tool,
   biome and state as far as its entries ask of them: how many of each item for 1,000. What changed is told under the table
   it comes from.
-- [ ] **S1, sounds without their words** (`game_content/src/sounds/notes.rs`). A sound that `says` a text no language has;
+- [x] **S1, sounds without their words** (`game_content/src/sounds/notes.rs`). A sound that `says` a text no language has;
   one that `warns` and says nothing; one that takes the place of a sound that warned or said something, and does not.
-- [ ] **P1, effects that warn less** (`game_content/src/particles/notes.rs`). One that takes the place of a `warning` and is
+- [x] **P1, effects that warn less** (`game_content/src/particles/notes.rs`). One that takes the place of a `warning` and is
   none, is seen later, shorter or from less far. Read in the files, not on captured pictures: whether it is legible stays
   for the eyes of its author.
 - [ ] **V1, statuses that end themselves** (`game_content/src/gauges/swings.rs`). A gauge that gives a status under a

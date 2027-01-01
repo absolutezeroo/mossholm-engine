@@ -302,7 +302,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Scripts**: `sounds.play`, `particles.emit`
 - **Shown**: it is nothing but a look.
 - **Kept**: nothing is saved.
-- **Server**: only what is near a player is told to it.
+- **Server**: only what is near a player is told to it. `cargo xtask content-report` checks them as the client does, and tells a sound
+  without its words and what warns less than what it replaces.
 - **Example**: none: the examples use those of the game pack
 - **Holes**: `MS-11`
 

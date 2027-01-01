@@ -25,7 +25,8 @@
 //! (`game_content::blocks::idle_components`), the family files whose blocks are not written
 //! (`game_content::families::unwritten_members`), the recipes that one grid fits
 //! (`RecipeTable::rival_notes`), those that give back more than they take
-//! (`RecipeTable::gain_notes`), and what the language files miss or hold for nothing
+//! (`RecipeTable::gain_notes`), the sounds and effects that warn of less than what they replace
+//! (`Sounds::notes`, `Particles::notes`), and what the language files miss or hold for nothing
 //! (`game_content::lang::language_notes`, ADR 0073). They never fail a check: the server takes such a
 //! pack.
 //!
@@ -50,9 +51,10 @@ use game_content::{
     emotes::{EmoteSource, PackEmotes},
     item_looks::{ItemDrawn, ItemLookPack},
     items::ItemTags,
-    lang::{LanguageSource, PackLanguage},
+    lang::{LanguageSource, Languages, PackLanguage},
     pack::PackManifest,
     pack_rules::{NotSettled, PackRules, Settled, settle},
+    particles::{ParticlePack, Particles},
     recipes::RecipeTable,
     report::{ContentReport, Making, compare_reports, land_blocks, render_changes},
     screens::{Screen, ScreenPack},
@@ -61,6 +63,7 @@ use game_content::{
         looks::{IMAGES, image_problem},
     },
     skins::{SkinsDef, WardrobePack},
+    sounds::{SoundPack, Sounds},
     statuses::PackStatuses,
 };
 
@@ -77,7 +80,8 @@ layers, per block type and state), what changed since an earlier report, and the
 start-up checks (appearances, worldgen.ron, the player character and what it plays, its items in the hand, the screens, the looks of the skies, the registry snapshot,
 the packs' options and languages), then warnings: the components that do nothing on their block, the
 families whose blocks are not written, the recipes that one grid fits or that
-give back more than they take, and what the language files miss or hold for nothing.
+give back more than they take, the sounds without their words, the warnings that
+another pack weakens, and what the language files miss or hold for nothing.
 
   --content DIR   content folder: the game and every pack made for it are loaded together, as in
                   a world that chose them all (default the repo's content/)
@@ -154,6 +158,10 @@ fn run() -> Result<bool, String> {
     }
     let options = check_options(&packs, &mut texts);
     let mut languages = Vec::new();
+    let (sounds, particles) = (
+        read_sounds(&packs, &loaded),
+        read_particles(&packs, &loaded),
+    );
     let emotes = read_emotes(&packs, &loaded);
     let recipes = read_recipes(&packs, &loaded);
     let making = read_making(&content, &packs, &loaded, recipes.as_ref().ok());
@@ -252,6 +260,18 @@ fn run() -> Result<bool, String> {
             result: check_sky_looks(&packs, &loaded),
         },
         Check {
+            name: "sounds",
+            result: (sounds.as_ref())
+                .map(|sounds| format!("ok, {} of them", sounds.sounds.len()))
+                .map_err(Clone::clone),
+        },
+        Check {
+            name: "particles",
+            result: (particles.as_ref())
+                .map(|particles| format!("ok, {} effects", particles.effects.len()))
+                .map_err(Clone::clone),
+        },
+        Check {
             name: "options",
             result: options,
         },
@@ -339,6 +359,12 @@ fn run() -> Result<bool, String> {
         warnings.extend(recipes.rival_notes(&loaded.items));
         let burning = recipes.burning_kinds(&loaded.screens, loaded.rules.works.values());
         warnings.extend(recipes.gain_notes(&loaded.items, &burning));
+    }
+    if let Ok(sounds) = &sounds {
+        warnings.extend(sounds.notes(&Languages::merge(&languages)));
+    }
+    if let Ok(particles) = &particles {
+        warnings.extend(particles.notes());
     }
     warnings.extend(game_content::lang::language_notes(&languages, &texts));
     if warnings.is_empty() {
@@ -683,6 +709,43 @@ fn told_of_making(making: &Making) -> String {
         count - not.len(),
         not.join(", ")
     )
+}
+
+/// The packs' sounds, as the client reads them as it starts (ADR 0084), but for the recordings themselves.
+fn read_sounds(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<Sounds, String> {
+    let sounds = optional_files(packs, "assets/sounds")?;
+    let sets = optional_files(packs, "assets/sound_sets")?;
+    let ambiences = optional_files(packs, "assets/ambiences")?;
+    let looks = optional_files(packs, "assets/blocks")?;
+    let folders = sounds.iter().zip(&sets).zip(&ambiences).zip(&looks);
+    let mut sources = Vec::with_capacity(packs.len());
+    for (pack, (((sounds, sets), ambiences), block_looks)) in packs.iter().zip(folders) {
+        sources.push(SoundPack {
+            dir: &pack.texts.dir,
+            manifest: manifest_of(pack, loaded)?,
+            sounds,
+            sets,
+            ambiences,
+            block_looks,
+        });
+    }
+    game_content::sounds::load_sounds(&sources).map_err(|e| e.to_string())
+}
+
+/// The packs' particles, as the client reads them as it starts (ADR 0083), but for their pictures.
+fn read_particles(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<Particles, String> {
+    let effects = optional_files(packs, "assets/particles")?;
+    let looks = optional_files(packs, "assets/blocks")?;
+    let mut sources = Vec::with_capacity(packs.len());
+    for ((pack, effects), block_looks) in packs.iter().zip(&effects).zip(&looks) {
+        sources.push(ParticlePack {
+            dir: &pack.texts.dir,
+            manifest: manifest_of(pack, loaded)?,
+            effects,
+            block_looks,
+        });
+    }
+    game_content::particles::load_particles(&sources).map_err(|e| e.to_string())
 }
 
 /// What the packs' blocks give, and their tables, as a server reads them (ADR 0092).

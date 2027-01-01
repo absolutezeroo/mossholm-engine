@@ -5,6 +5,7 @@ use game_voxel::BlockId;
 
 use super::*;
 use crate::blocks::load_engine_pack;
+use crate::lang::{LanguageSource, Languages, parse_languages};
 use crate::pack::parse_manifest;
 use crate::test_support::ENGINE_DIR;
 use crate::{ContentError, LoadError};
@@ -362,4 +363,66 @@ fn the_shipped_packs_hold() {
         })
         .collect();
     assert!(of_no_kind.is_empty(), "{of_no_kind:?}");
+}
+
+/// What the content report says of these packs, when the pack `a` has this language file.
+fn notes(packs: &[Pack<'_>], language: (&str, &str)) -> Vec<String> {
+    let source = LanguageSource {
+        dir: "a",
+        pack: "a",
+        files: &[language],
+    };
+    let (files, errors) = parse_languages(&[source]);
+    assert!(errors.is_empty(), "{errors:?}");
+    load(packs).unwrap().notes(&Languages::merge(&files))
+}
+
+/// `old`, and the pack `b` that has `sounds` over it.
+fn over<'a>(old: Pack<'a>, sounds: Files<'a>) -> [Pack<'a>; 2] {
+    let other = Pack {
+        manifest: B,
+        sounds,
+        ..Pack::default()
+    };
+    [old, other]
+}
+
+/// A siren that another pack replaces without its words: both are named, and so is the language that lacks a text.
+#[test]
+fn a_warning_that_loses_its_words_is_told() {
+    let siren = r#"(files: ["x"], warns: true, says: "a.heard.siren")"#;
+    let words = r#"(texts: { "a.heard.siren": "A siren" })"#;
+    let english = ("en.ron", words);
+    let files = [("siren.ron", siren)];
+    let old = a(&files);
+    assert!(notes(&[old], english).is_empty());
+    assert_eq!(
+        notes(&[old], ("fr.ron", words)),
+        ["sound `a:siren` says `a.heard.siren`, which has no text in en: the key is shown"]
+    );
+
+    let mute = [("own.ron", r#"(files: ["x"], replaces: "a:siren")"#)];
+    assert_eq!(
+        notes(&over(old, &mute), english),
+        [
+            "sound `b:own` takes the place of `a:siren` without its `warns`: no room is kept for it any more, nor its `says`: `a.heard.siren` is no longer written"
+        ]
+    );
+    let silent = [(
+        "own.ron",
+        r#"(files: ["x"], warns: true, replaces: "a:siren")"#,
+    )];
+    let told = notes(&over(old, &silent), english);
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert_eq!(
+        told[0],
+        "sound `b:own` warns and `says` nothing: who does not hear it is not told"
+    );
+
+    // The words of the other pack do as well: several sounds may share them.
+    let same = [(
+        "own.ron",
+        r#"(files: ["x"], warns: true, says: "a.heard.siren", replaces: "a:siren")"#,
+    )];
+    assert!(notes(&over(old, &same), english).is_empty());
 }

@@ -6,6 +6,7 @@
 mod bodies;
 mod file;
 mod load;
+mod notes;
 mod resolve;
 
 use std::collections::BTreeMap;
@@ -182,6 +183,8 @@ pub struct Particles {
     pub effects: BTreeMap<String, Arc<Effect>>,
     /// By the block's name.
     pub blocks: BTreeMap<String, BlockParticles>,
+    /// Each effect that another takes the place of, with that other: for who checks the packs ([`Self::notes`]).
+    pub replaced: Vec<(Arc<Effect>, Arc<Effect>)>,
 }
 
 impl Particles {

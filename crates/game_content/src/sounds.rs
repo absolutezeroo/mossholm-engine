@@ -8,6 +8,7 @@
 mod bodies;
 mod file;
 mod load;
+mod notes;
 mod places;
 mod resolve;
 
@@ -89,6 +90,8 @@ pub struct Sounds {
     pub ambiences: BTreeMap<String, Arc<Ambience>>,
     /// By the block's name.
     pub blocks: BTreeMap<String, OwnSounds>,
+    /// Each sound that another takes the place of, with that other: for who checks the packs ([`Self::notes`]).
+    pub replaced: Vec<(Arc<Sound>, Arc<Sound>)>,
 }
 
 /// The set of a block that names none: the engine pack's.
