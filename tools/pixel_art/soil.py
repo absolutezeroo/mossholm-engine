@@ -1,4 +1,4 @@
-"""The ground one walks on: clods of earth, blades of grass, grains, pebbles. It is seen more than all the rest together, so it has volume
+"""The ground one walks on: blades of grass, grains, pebbles. It is seen more than all the rest together, so it has volume
 (`relief.py`) and stays quiet, and nothing in it is counted from block to block: each was picked among sixty by how even it is."""
 import random
 
@@ -30,28 +30,6 @@ def gathered(at, rounds=2):
                 middle = beside[len(beside) // 2]
                 at[x, y] = tone + (middle > tone) - (middle < tone)
     return at
-
-
-def clods(tones, shares, seed, across=(8, 9), crumbly=1.0):
-    """Earth, at two sizes at once: clods lit as a relief, and over them, pixel by pixel, what crumbles off. Clods alone are soft, a paved floor;
-    crumbs alone are mud. `crumbly`: how much of the second. A tile."""
-    points, rng = R.seeds(seed, *across, 0.45), random.Random(seed)
-    hump, _, joint = R.lumps(points, bend=[R.rough(seed + k, 1.6) for k in (1, 2)], sizes=[rng.choice((0.65, 0.85, 1, 1.2, 1.45)) for _ in points])
-    large = R.lit(R.soft(1.5 * np.sqrt(np.clip(joint / 2.6, 0, 1)) + 2.4 * hump, 0.45), 0, 0.9, 1.4, 1.0)
-    small = np.random.default_rng(seed).standard_normal((SIDE, SIDE))
-    # Two or three pixels together, most of them aslant.
-    small = small + 0.6 * np.roll(np.roll(small, 1, 1), -1, 0) + 0.35 * np.roll(small, 1, 1) + 0.2 * np.roll(small, 1, 0)
-    return R.toned(large / large.std() + crumbly * small / small.std(), tones, shares)
-
-
-def strewn(image, lumps, tones, places):
-    """`image` with small things drawn by hand on it: `lumps` name -> rows of letters of `tones`; `places`: (name, x, y)."""
-    for name, x, y in places:
-        for j, row in enumerate(lumps[name]):
-            for i, letter in enumerate(row):
-                if letter != ".":
-                    image.putpixel(((x + i) % SIDE, (y + j) % SIDE), rgba(tones[letter]))
-    return image
 
 
 def blades(seed, many=430, long=(3, 5), tones=6):

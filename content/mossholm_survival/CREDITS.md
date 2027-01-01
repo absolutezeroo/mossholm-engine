@@ -49,6 +49,7 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `crafting_table_top.png`
 - `crying_obsidian.png`
 - `dark_oak_leaves.png`
+- `dirt.png`
 - `dripstone_block.png`
 - `dropper_front.png`
 - `fire_coral.png`
@@ -279,7 +280,7 @@ And by `tools/pixel_art/art/rocks.py`, each rock with the four ores in it:
 - `tuff.png`, `tuff_coal_ore.png`, `tuff_iron_ore.png`, `tuff_copper_ore.png`, `tuff_gold_ore.png`
 
 And by `tools/pixel_art/art/soils.py`:
-- `dirt.png`, `grass_block_top.png`, `grass_block_side_overlay.png`, `sand.png`, `gravel.png`
+- `grass_block_top.png`, `grass_block_side_overlay.png`, `sand.png`, `gravel.png`
 
 ## Creatures
 

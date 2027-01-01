@@ -1,5 +1,5 @@
-"""The ground: earth, grass, sand, gravel. Each has the mean colour of what it took the place of, for what lies beside it (the side of podzol,
-coarse earth) and the tint of the biomes were made for that."""
+"""The ground: grass, sand, gravel. Earth is Faithful's: the owner likes it better than the two that were drawn here. Each has the mean colour
+of what it took the place of, for the tint of the biomes and what lies beside it were made for that."""
 from PIL import Image
 
 import soil
@@ -7,16 +7,6 @@ from palette import rgba
 from picture import Picture
 
 BLOCKS = "content/mossholm_survival/assets/textures/blocks/"
-
-PEBBLES = {"two": ("ab", "bc"), "round": (".ab", "abc", ".cd"), "flat": ("ab.", "bbc")}
-EARTH = ("#543723", "#725037", "#886041", "#a3744d", "#bd8f65")
-
-
-def _dirt():
-    earth = soil.clods(EARTH, (13, 30, 26, 20, 11), 57).image()
-    return soil.strewn(earth, PEBBLES, {"a": "#a2978a", "b": "#857b71", "c": "#675d54", "d": "#4d3a2b"},
-                       (("round", 3, 5), ("two", 22, 10), ("flat", 12, 20), ("two", 28, 25), ("two", 6, 28)))
-
 
 # Grey: the block's tint colours it.
 GRASS = ("#727272", "#818181", "#8e8e8e", "#9b9b9b", "#aaaaaa", "#bababa")
@@ -47,7 +37,6 @@ def _at(*names):
 
 
 PICTURES = {
-    "dirt": Picture(f"{BLOCKS}dirt.png", _dirt, kind="block", beside=_at("stone", "grass_block_top")),
     "grass_block_top": Picture(f"{BLOCKS}grass_block_top.png", _grass, kind="block", beside=_at("dirt", "sand")),
     "grass_block_side_overlay": Picture(f"{BLOCKS}grass_block_side_overlay.png", _fringe, kind="face", beside=_at("dirt", "stone")),
     "sand": Picture(f"{BLOCKS}sand.png", _sand, kind="block", beside=_at("dirt", "gravel")),

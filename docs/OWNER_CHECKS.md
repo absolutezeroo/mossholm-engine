@@ -521,10 +521,10 @@ stone? Gold, copper and iron shine now and then, each block
 at its own time (`gold_ore.mossmeta` and the others; a film: `target/pixel_art/film_gold_ore_and_more.gif`): a shine, or a blink? Too often in a wall full of ore (the first `ms`
 of each)? In the dark it must not show: it is drawn on the metal, which the torch lights. Andesite, diorite, granite, calcite and tuff have no block yet. To go back: revert the commits "Draw the six rocks again, as reliefs" and "Draw the six rocks".
 
-**Earth, grass, sand and gravel are ours** (`tools/pixel_art/art/soils.py`), looked at in Python only. Beside Faithful's: `target/pixel_art/soils_before_after.png`; earth, drawn twice: `dirt_before_after.png` beside it.
+**Grass, sand and gravel are ours** (earth is Faithful's, the owner's choice) (`tools/pixel_art/art/soils.py`), looked at in Python only. Beside Faithful's: `target/pixel_art/soils_before_after.png`, where it was made.
 In the game, grass first, in two biomes of another green: from a hill, does one count the blocks? Is its fringe one with its top? A beach: sand, or paste? Gravel turns on its top alone
-now (`random_rotation` of `gravel.ron`), for its pebbles are lit from above: does a wall of it repeat? The side of podzol and coarse earth still have Faithful's earth: does it show
-beside ours? To go back: revert the commits "Draw earth again" and "Draw earth, grass, sand and gravel".
+now (`random_rotation` of `gravel.ron`), for its pebbles are lit from above: does a wall of it repeat?
+To go back: take the files of those names from the commit before "Draw earth, grass, sand and gravel".
 
 **How the animals move** (`tools/animation/`, `tools/creature_models/stage.py`), their gaits made again and `fidgets` in the client; neither built nor seen in
 the game yet. Films are made by `python tools/creature_models/stage.py film wolf` (`target/creature_models/film_*.gif`, at their speed and at a quarter of it). In the game:

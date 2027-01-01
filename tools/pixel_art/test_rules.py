@@ -144,9 +144,9 @@ class Alike(unittest.TestCase):
         self.assertTrue((np.diff(side[..., 3].astype(int), axis=0) <= 0).all())
 
     def test_the_ground_keeps_the_colour_of_what_lies_beside_it(self):
-        """The side of podzol and coarse earth hold the earth that was there before."""
+        """The tint of the biomes was made for the grass that was there before."""
         from art.soils import PICTURES
-        for name, was in {"dirt": (132, 95, 66), "grass_block_top": (148, 148, 148), "sand": (219, 207, 163), "gravel": (131, 126, 125)}.items():
+        for name, was in {"grass_block_top": (148, 148, 148), "sand": (219, 207, 163), "gravel": (131, 126, 125)}.items():
             mean = np.asarray(PICTURES[name].draw())[..., :3].reshape(-1, 3).mean(axis=0)
             self.assertLess(np.abs(mean - was).max(), 6, name)
 
