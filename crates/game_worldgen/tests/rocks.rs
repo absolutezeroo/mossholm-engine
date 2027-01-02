@@ -260,6 +260,17 @@ fn ice_covers_the_caves_under_a_glacier() {
     assert!(iced > 200, "{iced}");
 }
 
+/// Deep enough, every country has stone: what is made of its cobbles alone is never a journey away.
+#[test]
+fn stone_lies_under_every_country() {
+    let (_, settings) = shipped();
+    for province in &settings.geology.as_ref().unwrap().provinces {
+        let mut layers = province.layers.iter();
+        let has_stone = layers.any(|layer| layer.block == "mossholm_survival:stone");
+        assert!(has_stone, "{}", province.name);
+    }
+}
+
 /// In the ash lands and in the shield, closed or cut by a cave, and nowhere else. Where one is, is printed: it is not
 /// found by chance.
 #[test]
