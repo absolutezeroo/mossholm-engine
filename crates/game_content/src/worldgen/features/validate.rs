@@ -13,9 +13,9 @@ use super::{
     MAX_STEM_REACH, MAX_TAPER, MAX_WEIGHT, MAX_WIDEN, stem_states,
 };
 use crate::ContentError;
-use crate::worldgen::BiomeSettings;
 use crate::worldgen::programs::decode_program;
 use crate::worldgen::validate::check_noise;
+use crate::worldgen::{BiomeSettings, ROCK};
 
 /// A climate fit's rules: at least one bump, each centred in -2 to 2 with a
 /// half width over 0 and at most 4, all finite.
@@ -251,7 +251,9 @@ pub(in crate::worldgen) fn validate_features(
             out_of_range(errors, at("ground"), "at most 16 blocks");
         }
         for (j, ground) in placement.ground.iter().enumerate() {
-            check_block(errors, at(&format!("ground[{j}]")), ground);
+            if ground != ROCK {
+                check_block(errors, at(&format!("ground[{j}]")), ground);
+            }
         }
         if let Some(band) = &placement.above_sea
             && !(ABOVE_SEA.contains(&band.min)
