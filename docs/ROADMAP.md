@@ -567,6 +567,7 @@ any other step; once it is done it says so here, and leaves that page.
 ## The art pipeline
 
 How pictures, coats and motions are made, measured and looked at; its steps ART-01 to ART-12, their state and what the owner is asked: `docs/specs/art-pipeline.md`.
+The drawing engine (shapes, curves, matters, layers in the place of grids; asked by the owner on 2027-01-02), its steps DRAW-01 to DRAW-12 and their state: `docs/specs/drawing-engine.md`.
 
 ## Debug tools
 
