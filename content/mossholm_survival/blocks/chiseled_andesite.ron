@@ -1,0 +1,7 @@
+// Block `mossholm_survival:chiseled_andesite`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// `andesite` cut flat, and a figure carved in it.
+// `color` is only the map colour; the in-game look is in assets/blocks/chiseled_andesite.ron.
+(
+    color: (125, 126, 129), tags: ["mossholm_survival:masonry"],
+    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
+)

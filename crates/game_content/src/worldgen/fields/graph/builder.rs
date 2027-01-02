@@ -3,7 +3,7 @@
 
 use super::{Builder, GraphNode, MOUTH_FAR};
 use crate::ContentError;
-use crate::worldgen::fields::shape::{ShapeChange, ShapeName, ShapeOperation, ShapeSlot};
+use crate::worldgen::fields::shape::{ShapeName, ShapeOperation, ShapeSlot, changes_in_order};
 use crate::worldgen::fields::{
     CourseValue, FIELD_COORDINATE_LIMIT, FieldNode, MAX_FIELD_DEPTH, MAX_FIELD_NODES,
     MAX_FIELD_VALUE, MAX_SPLINE_POINTS,
@@ -44,38 +44,25 @@ impl<'a> Builder<'a> {
         slot: usize,
         range: (f32, f32),
     ) -> Option<usize> {
-        let relief = self.fluid.relief;
-        let mut changes: Vec<(usize, &ShapeChange)> = relief.iter().enumerate().collect();
-        changes.retain(|(_, change)| change.slot == name);
-        changes.sort_by_key(|(_, change)| *change);
         let (low, high) = range;
         let mut so_far = slot;
-        // Each kind with the value that changes nothing: what a mask at 0 gives.
-        for (how, neutral) in [
-            (ShapeOperation::Scale, 1.0),
-            (ShapeOperation::Add, 0.0),
-            (ShapeOperation::Raise, low),
-            (ShapeOperation::Lower, high),
-        ] {
+        for kind in changes_in_order(self.fluid.relief, name, range) {
             let mut values = vec![so_far];
-            for (i, change) in changes.iter().filter(|(_, change)| change.how == how) {
+            for (i, change) in kind.changes {
                 let at = |what: &str| format!("course_relief[{i}].{what}");
                 let by = self.named(&change.by, &at("by"), 0);
                 let value = match &change.mask {
                     None => by?,
                     Some(mask) => {
                         let mask = self.named(mask, &at("mask"), 0);
-                        let from = self.push(GraphNode::Const(neutral), &at("by"))?;
+                        let from = self.push(GraphNode::Const(kind.neutral), &at("by"))?;
                         let (to, by) = (by?, mask?);
                         self.push(GraphNode::Mix { from, to, by }, &at("by"))?
                     }
                 };
                 values.push(value);
             }
-            if values.len() == 1 {
-                continue;
-            }
-            let node = match how {
+            let node = match kind.how {
                 ShapeOperation::Scale => GraphNode::Product(values),
                 ShapeOperation::Add => GraphNode::Sum(values),
                 ShapeOperation::Raise => GraphNode::Max(values),
@@ -156,13 +143,12 @@ impl<'a> Builder<'a> {
                 // Resolved first: a level that reads the fluid is a cycle, told as one.
                 let level = self.named(&courses.level, at, depth)?;
                 let (low, high) = self.bounds.get(level).copied()?;
-                // A course cuts under it, a pool lies a block under it.
-                let low = low - courses.max_cut.max(1.0);
-                // One that no course springs from lies on the land itself, wherever that is.
-                let high = if courses.pools.is_empty() {
-                    high
-                } else {
+                let own = courses.heights();
+                let low = low - own.cut;
+                let high = if own.is_on_land {
                     high.max(self.highest)
+                } else {
+                    high
                 };
                 (low.min(sea_level), high.max(sea_level))
             }
