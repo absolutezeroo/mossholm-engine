@@ -372,7 +372,7 @@ impl Land<'_> {
     /// What is outside of the world does.
     fn stops(&self, region: Aabb) -> Option<Option<BlockPos>> {
         for cell in region.cells().chain(rising_cells(region)) {
-            if !cell.is_in_world() {
+            if !self.world.holds(cell) {
                 return Some(Some(cell));
             }
             let first = self.world.block(cell)?;

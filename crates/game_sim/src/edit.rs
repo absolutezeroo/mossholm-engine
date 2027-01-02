@@ -410,9 +410,9 @@ pub fn goes_on(
     cell.is_some_and(|cell| cell.parts().any(|part| named(part).is_some()))
 }
 
-/// Block at `pos`, which must be in the world and loaded.
+/// Block at `pos`, which must be of the land and loaded.
 fn loaded_block(world: &VoxelWorld, pos: BlockPos) -> Result<BlockId, EditError> {
-    if !pos.is_in_world() {
+    if !world.holds(pos) {
         return Err(EditError::OutOfWorld(pos));
     }
     world.block(pos).ok_or(EditError::NotLoaded(pos))

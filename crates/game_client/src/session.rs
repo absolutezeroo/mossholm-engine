@@ -235,10 +235,18 @@ pub fn plugin(app: &mut App) {
         );
     // The registry is the session's (installed by the handshake) and the world its server's.
     land::reset_with_land::<VoxelWorld>(app);
+    app.add_systems(land::EnterLand, ends_where_it_is_told);
     app.add_systems(
         OnExit(AppState::Session),
         remove_registry.in_set(SessionReset),
     );
+}
+
+/// The land shown ends where the server said.
+fn ends_where_it_is_told(shown: Res<'_, land::ShownRealm>, world: Option<ResMut<'_, VoxelWorld>>) {
+    if let Some(mut world) = world {
+        world.set_edge(shown.edge());
+    }
 }
 
 /// Resets the resource `R` to its default when a session ends, if the app has it (a headless

@@ -38,5 +38,6 @@ pub use spatial::coords::{
     BlockPos, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, LocalPos, WORLD_HALF_EXTENT, WORLD_MAX_Y,
     WORLD_MIN_Y,
 };
+pub use spatial::edge::LandEdge;
 pub use spatial::face::Face;
 pub use spatial::fixed::{Aabb, SUB_BLOCK_UNITS, SubBlockPos};

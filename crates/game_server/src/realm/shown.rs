@@ -14,7 +14,7 @@ use game_persistence::RealmId;
 /// On a link: the land its client is shown, the one its player is in.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct LandShown {
-    /// 0 for the one the player joined in, which the client is told nothing of.
+    /// 0 for the main one, if the player joined in it: the client is told nothing of it.
     epoch: u32,
     /// The client forgot the one before.
     entered: bool,

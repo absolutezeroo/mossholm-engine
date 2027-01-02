@@ -8,7 +8,9 @@ use game_content::worldgen::BiomeNumbers;
 use game_profiler::Measure;
 use game_protocol::{BIOME_COLUMNS, ChunkBiomes, WorldToClient};
 use game_voxel::light::is_sky_blocker;
-use game_voxel::{BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, ChunkRevision, ChunkStorage};
+use game_voxel::{
+    BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, ChunkRevision, ChunkStorage, LandEdge,
+};
 use game_worldgen::{ColumnShare, FlatLand, WorldGenerator};
 
 use crate::world::acquire::ChunkCells;
@@ -86,6 +88,33 @@ impl ChunkGenerator {
         let top = highest.map_or(i32::MIN, |(y, _)| y);
         let tops: ColumnTops = vec![top; (CHUNK_SIZE * CHUNK_SIZE) as usize].into();
         Self::from_fn(move |pos| land.generate_chunk(pos)).with_tops(move |_, _| Arc::clone(&tops))
+    }
+
+    /// This generator up to `edge`: nothing beyond, and no work for it.
+    #[must_use]
+    pub fn within(mut self, edge: LandEdge) -> Self {
+        if edge == LandEdge::WORLD {
+            return self;
+        }
+        let generate = self.generate;
+        self.generate = Arc::new(move |pos| {
+            if edge.holds_chunks(pos.x, pos.z) {
+                generate(pos)
+            } else {
+                ChunkStorage::default().into()
+            }
+        });
+        if let Some(tops) = self.tops.take() {
+            let none: ColumnTops = vec![i32::MIN; (CHUNK_SIZE * CHUNK_SIZE) as usize].into();
+            self.tops = Some(Arc::new(move |x, z| {
+                if edge.holds_chunks(x, z) {
+                    tops(x, z)
+                } else {
+                    Arc::clone(&none)
+                }
+            }));
+        }
+        self
     }
 
     /// Any generation function (blocks alone); it must return a compacted chunk (see `chunk_data`). Its

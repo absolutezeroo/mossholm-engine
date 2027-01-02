@@ -215,7 +215,7 @@ impl<'a> View<'a> {
             self.registry.cell_support_offered(cell, face) != FaceSupport::Full
         };
         let beside = face.neighbor(pos);
-        if !beside.is_in_world() || !open(self.cell(pos)?, face) {
+        if !self.world.holds(beside) || !open(self.cell(pos)?, face) {
             return Some(false);
         }
         Some(open(self.cell(beside)?, face.opposite()))

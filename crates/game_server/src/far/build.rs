@@ -26,7 +26,7 @@ use game_persistence::{ChunkLoads, ColumnKey, DbError, RealmId, SurfaceEntry};
 use game_profiler::Measure;
 use game_protocol::TilePayload;
 use game_voxel::{
-    BlockRegistry, CHUNK_SIZE, SurfaceTile, TILE_SAMPLES, Top,
+    BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, LandEdge, SurfaceTile, TILE_SAMPLES, Top,
     far::{MIN_TILE_LEVEL, TileKey, Under, is_seen_from_afar},
 };
 use game_worldgen::{FlatLand, TilePath, WorldGenerator};
@@ -84,6 +84,40 @@ impl TileGenerator {
         });
         let tile = SurfaceTile::from_fn(|_, _| top.unwrap_or(Top::EMPTY));
         Self::from_fn(move |_| tile.clone())
+    }
+
+    /// These tiles up to `edge`: nothing beyond, and no work for a tile that is all beyond.
+    #[must_use]
+    pub fn within(self, edge: LandEdge) -> Self {
+        if edge == LandEdge::WORLD {
+            return self;
+        }
+        let beyond = move |key: TileKey| {
+            let ((x, z), (last_x, last_z)) = tile_columns(key);
+            // The origin is in the middle of the land and inside no tile: the corner of a tile nearest to it is in the land if any
+            // of it is.
+            let corners = [(x, z), (last_x, z), (x, last_z), (last_x, last_z)];
+            !corners.iter().any(|&(x, z)| edge.holds_chunks(x, z))
+        };
+        let Self { tile, prepare } = self;
+        Self {
+            tile: Arc::new(move |key| {
+                if beyond(key) {
+                    return SurfaceTile::from_fn(|_, _| Top::EMPTY);
+                }
+                let whole = tile(key);
+                SurfaceTile::from_samples(|sx, sz| {
+                    let (x, z) = key.sample_column(sx, sz);
+                    let ChunkPos { x, z, .. } = BlockPos::new(x, 0, z).chunk();
+                    if edge.holds_chunks(x, z) {
+                        (whole.get(sx, sz), whole.under(sx, sz))
+                    } else {
+                        (Top::EMPTY, Under::NOTHING)
+                    }
+                })
+            }),
+            prepare: Arc::new(move |key, part| !beyond(key) && prepare(key, part)),
+        }
     }
 
     /// Any tile function (tests: a stand-in, or one that blocks).

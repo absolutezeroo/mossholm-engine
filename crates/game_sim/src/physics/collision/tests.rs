@@ -200,6 +200,33 @@ fn the_world_ceiling_is_solid_not_unknown() {
     assert_eq!(r.moved, feet(0, head_room, 0));
 }
 
+/// So is what lies past the edge of a land that ends before the world does, though its chunks may be loaded: a wall on both
+/// sides of the origin, for a body that flies through blocks too.
+#[test]
+fn the_edge_of_a_land_is_a_wall() {
+    let mut world = air_world();
+    world.insert_chunk(ChunkPos::new(1, 0, 0), ChunkStorage::default());
+    world.set_edge(game_voxel::LandEdge::at(1).unwrap());
+    let from = feet(31 * U, U, U / 2);
+    for collide in [Collide::Blocks, Collide::BorderOnly] {
+        let aabb = player_aabb(from);
+        let r = super::move_aabb(&world, test_registry(), aabb, feet(3 * U, 0, 0), collide);
+        assert!(!r.frozen && r.hit_x, "{r:?}");
+        assert_eq!(r.moved, feet(U - PLAYER_HALF_WIDTH, 0, 0));
+    }
+    let r = move_aabb(
+        &world,
+        player_aabb(feet(-31 * U, U, U / 2)),
+        feet(-3 * U, 0, 0),
+    );
+    assert_eq!(r.moved, feet(PLAYER_HALF_WIDTH - U, 0, 0));
+    assert!(overlaps_solid(
+        &world,
+        test_registry(),
+        player_aabb(feet(33 * U, U, U / 2))
+    ));
+}
+
 #[test]
 fn freezes_when_a_swept_cell_is_unknown() {
     let mut world = floor_world();

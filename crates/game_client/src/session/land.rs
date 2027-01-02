@@ -15,7 +15,7 @@ use bevy::ecs::schedule::ScheduleLabel;
 use bevy::prelude::*;
 use game_protocol::EnterRealm;
 use game_sim::Skies;
-use game_voxel::ChunkPos;
+use game_voxel::{ChunkPos, LandEdge};
 
 /// Run once the land shown is left, before anything of the next one is applied.
 #[derive(ScheduleLabel, Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -84,6 +84,13 @@ impl ShownRealm {
     #[must_use]
     pub fn arrival(&self) -> Option<ChunkPos> {
         Some(self.now.as_ref()?.told.arrival)
+    }
+
+    /// Where its land ends.
+    #[must_use]
+    pub fn edge(&self) -> LandEdge {
+        let chunks = self.now.as_ref().and_then(|shown| shown.told.edge);
+        chunks.and_then(LandEdge::at).unwrap_or_default()
     }
 
     /// Whether its hour is its own, in a day where it stands still.

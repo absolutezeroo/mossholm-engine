@@ -11,7 +11,9 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use game_voxel::{BlockId, BlockPos, BlockRegistry, WORLD_MAX_Y, WORLD_MIN_Y};
+use game_voxel::{
+    BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, LandEdge, WORLD_MAX_Y, WORLD_MIN_Y,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::dangers::PackDangers;
@@ -52,6 +54,10 @@ pub const MAX_FLAT_LAYERS: usize = 32;
 pub struct RealmFile {
     /// What makes its land.
     pub generation: GenerationFile,
+    /// How many blocks it goes from its origin, north, south, east and west: a multiple of 32, up to 32,736. There is nothing beyond, and
+    /// nobody goes there: a wall, as at the edge of the world. Kept with its land. Without it, as far as the world.
+    #[serde(default)]
+    pub extent: Option<i32>,
     /// The cell where players come in it, `(x, y, z)`: they stand there, or above what was built in it since. Without it, on
     /// the ground nearest the middle of the land. An `empty` one has no ground, and must say it.
     #[serde(default)]
@@ -162,12 +168,18 @@ enum KeptGeneration<'a> {
         layers: Cow<'a, [FlatLayer]>,
     },
     Empty,
+    /// One of the others, that ends before the world does.
+    Within {
+        /// As [`LandEdge::chunks`].
+        chunks: u16,
+        land: Box<KeptGeneration<'a>>,
+    },
 }
 
 impl Generation {
-    /// What a world keeps of it: [`Self::of_kept`] reads it back.
-    pub fn to_kept(&self) -> Result<String, ContentError> {
-        let kept = match self {
+    /// What a world keeps of it, up to `edge`: [`Self::of_kept`] reads it back.
+    pub fn to_kept(&self, edge: LandEdge) -> Result<String, ContentError> {
+        let land = match self {
             Self::Land(land) => KeptGeneration::Land {
                 text: Cow::Borrowed(&*land.text),
                 changes: Cow::Borrowed(&*land.changes),
@@ -178,18 +190,34 @@ impl Generation {
             },
             Self::Empty => KeptGeneration::Empty,
         };
+        let kept = match edge.chunks() {
+            Some(chunks) => KeptGeneration::Within {
+                chunks,
+                land: Box::new(land),
+            },
+            None => land,
+        };
         ron::to_string(&kept).map_err(|error| problem(KEPT, error.to_string()))
     }
 
-    /// The generation that a world kept as `text`, in [`KEPT_GENERATION_FORMAT`], by the blocks of `registry`: the packs may
-    /// have changed since, so it is judged as a file is.
-    pub fn of_kept(text: &str, registry: &BlockRegistry) -> Result<Self, LoadError> {
+    /// The generation that a world kept as `text`, in [`KEPT_GENERATION_FORMAT`], and where it ends, by the blocks of `registry`: the
+    /// packs may have changed since, so it is judged as a file is.
+    pub fn of_kept(text: &str, registry: &BlockRegistry) -> Result<(Self, LandEdge), LoadError> {
         let wrong = |why: Vec<String>| {
             LoadError::Invalid(why.into_iter().map(|why| problem(KEPT, why)).collect())
         };
         let kept = parse_ron_with(&ron::Options::default(), text)
             .map_err(|error| wrong(vec![error.to_string()]))?;
-        match kept {
+        let (kept, edge) = match kept {
+            KeptGeneration::Within { chunks, land } => {
+                let edge = LandEdge::at(chunks);
+                let edge =
+                    edge.ok_or_else(|| wrong(vec![format!("an edge at {chunks} chunks")]))?;
+                (*land, edge)
+            }
+            land => (land, LandEdge::WORLD),
+        };
+        let generation = match kept {
             KeptGeneration::Land { text, changes } => {
                 let land = read_land(&text, registry).map_err(wrong)?;
                 land.changed(changes.into_owned(), registry).map(Self::Land)
@@ -204,7 +232,10 @@ impl Generation {
                 }
             }
             KeptGeneration::Empty => Ok(Self::Empty),
-        }
+            // One in another was never written.
+            KeptGeneration::Within { .. } => Err(wrong(vec!["an edge in another".to_owned()])),
+        }?;
+        Ok((generation, edge))
     }
 }
 
@@ -282,6 +313,7 @@ impl RealmLand {
 #[derive(Clone, PartialEq, Debug)]
 pub struct RealmDef {
     pub generation: Generation,
+    pub edge: LandEdge,
     pub arrival: Option<BlockPos>,
     /// A sky of the packs.
     pub sky: Option<String>,
@@ -572,6 +604,7 @@ fn judge<'a>(
 ) -> Result<RealmDef, Vec<ContentError>> {
     let RealmFile {
         generation,
+        extent,
         arrival,
         sky,
         hour,
@@ -611,8 +644,17 @@ fn judge<'a>(
         GenerationFile::Empty => Some(Generation::Empty),
     };
     let arrival = arrival.map(|(x, y, z)| BlockPos::new(x, y, z));
-    if arrival.is_some_and(|cell| !cell.is_in_world()) {
-        wrong.push("`arrival`: the cell is past the edge of the world".to_owned());
+    let edge = extent.map_or(Some(LandEdge::WORLD), edge_at);
+    if edge.is_none() {
+        let most = i32::from(LandEdge::MOST) * CHUNK_SIZE;
+        wrong.push(format!(
+            "`extent`: a multiple of {CHUNK_SIZE} blocks, {CHUNK_SIZE} to {most}"
+        ));
+    }
+    let edge = edge.unwrap_or_default();
+    if let Some(cell) = arrival.filter(|cell| !edge.holds(*cell)) {
+        let of = if cell.is_in_world() { "realm" } else { "world" };
+        wrong.push(format!("`arrival`: the cell is past the edge of the {of}"));
     }
     let has_sky = |name: &str| names.skies.iter().any(|(sky, _)| sky == name);
     if let Some(sky) = &sky {
@@ -636,6 +678,7 @@ fn judge<'a>(
     match generation {
         Some(generation) if wrong.is_empty() => Ok(RealmDef {
             generation,
+            edge,
             arrival,
             sky,
             hour: hour.map(thousandths),
@@ -729,6 +772,12 @@ fn unknown(
         .and_then(|()| found().ok_or_else(|| format!("no {what} `{name}`")))
         .err()
         .map(|why| format!("`{what}`: {why}"))
+}
+
+/// Where a land of `extent` blocks each way ends, if it is a whole number of chunks there may be.
+fn edge_at(extent: i32) -> Option<LandEdge> {
+    let chunks = (extent % CHUNK_SIZE == 0).then_some(extent / CHUNK_SIZE)?;
+    LandEdge::at(u16::try_from(chunks).ok()?)
 }
 
 /// An hour from 0 to 24 in thousandths, 24 being 0.

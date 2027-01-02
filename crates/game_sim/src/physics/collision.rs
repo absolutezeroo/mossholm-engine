@@ -65,7 +65,8 @@ struct Solids {
 /// block, up to [`MAX_COLLISION_TOP`]) is found from the cells just under the swept region,
 /// within its reach ([`RISE`]). Cells outside the world (`BlockPos::is_in_world`: the ceiling at
 /// `WORLD_MAX_Y`, the floor at `WORLD_MIN_Y`, the horizontal border) are solid too: a wall,
-/// since their chunks never exist (ADR 0026 amendment). If any other cell of the swept region
+/// since their chunks never exist (ADR 0026 amendment), and so are those past the edge of a land that ends before the
+/// world does ([`VoxelWorld::edge`]). If any other cell of the swept region
 /// is unknown (chunk not loaded), the box does not move at all (`frozen`): an unloaded chunk
 /// is never read as air. With [`Collide::BorderOnly`] (noclip) blocks stop nothing; the border
 /// and the freeze stay.
@@ -148,7 +149,7 @@ fn collect(
 ) -> bool {
     for cell in region.cells() {
         // Outside the world first: its chunks are never loaded, so it would freeze forever.
-        if !cell.is_in_world() {
+        if !world.holds(cell) {
             solids.boxes.push(Aabb::block(cell));
             continue;
         }
@@ -324,7 +325,7 @@ fn hull(a: &Aabb, b: &Aabb) -> Aabb {
 /// more room (ADR 0055).
 pub fn overlaps_solid(world: &VoxelWorld, registry: &BlockRegistry, aabb: Aabb) -> bool {
     aabb.cells().any(|cell| {
-        !cell.is_in_world()
+        !world.holds(cell)
             || world
                 .block(cell)
                 .is_none_or(|block| block_collides(world, registry, block, cell, aabb))

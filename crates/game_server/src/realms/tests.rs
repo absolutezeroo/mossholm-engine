@@ -9,7 +9,7 @@ use game_content::realms::{RealmNames, RealmSource, load_realms};
 use game_content::worldgen::WorldBiomes;
 use game_persistence::{ChunkKey, DbSettings, OwedGive, OwedWhat, WorldDb, WriterThread};
 use game_voxel::registry::BlockDef;
-use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkPos, LocalPos};
+use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkPos, LandEdge, LocalPos};
 
 use super::*;
 use crate::realm::{InRealm, entity_of};
@@ -471,7 +471,7 @@ fn the_biomes_of_a_realm_go_by_the_numbers_of_all_lands() {
         seed: 5,
         land: StoredLand {
             format: KEPT_GENERATION_FORMAT,
-            data: kept.to_kept().unwrap().into_bytes().into(),
+            data: kept.to_kept(LandEdge::WORLD).unwrap().into_bytes().into(),
         },
         generator: GENERATOR_VERSION,
         made: 0,

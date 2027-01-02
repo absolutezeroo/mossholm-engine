@@ -222,7 +222,7 @@ impl WorldRealms {
             .map(|(name, realm)| {
                 let rules = RealmRules::of(realm, &maker.skies);
                 let described = Described {
-                    land: realm.generation.to_kept()?.into_bytes().into(),
+                    land: (realm.generation.to_kept(realm.edge)?).into_bytes().into(),
                     said: Said {
                         sky: rules.sky,
                         arrival: realm.arrival,

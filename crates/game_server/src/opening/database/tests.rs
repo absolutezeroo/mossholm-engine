@@ -183,6 +183,7 @@ fn a_realm_that_opens_lacks_nothing_the_main_one_has() {
         generator: spawn.spawn.generator.clone(),
         tiles: spawn.tiles.clone(),
         spawn: spawn.spawn.spawn,
+        edge: game_voxel::LandEdge::WORLD,
     };
     let (harm, day) = (world.players_harm, world.day.clone());
     let mut app = App::new();

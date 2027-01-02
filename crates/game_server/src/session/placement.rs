@@ -277,7 +277,7 @@ fn room(
     aabb: Aabb,
 ) -> Room {
     for cell in aabb.cells() {
-        if !cell.is_in_world() {
+        if !world.holds(cell) {
             return Room::Taken;
         }
         match world.block(cell) {

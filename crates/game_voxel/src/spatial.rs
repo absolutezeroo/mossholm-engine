@@ -2,6 +2,7 @@
 //! sub-block positions and boxes.
 
 pub(crate) mod coords;
+pub(crate) mod edge;
 pub(crate) mod face;
 pub(crate) mod fixed;
 

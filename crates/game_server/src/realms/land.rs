@@ -11,11 +11,11 @@ use game_content::realms::{Generation, KEPT_GENERATION_FORMAT, block_named};
 use game_content::skies::{PackSkies, SkyRules};
 use game_content::worldgen::{WorldBiomes, WorldgenSettings};
 use game_persistence::{RealmId, StoredRealm};
-use game_voxel::{BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, LandEdge, SUB_BLOCK_UNITS, SubBlockPos};
 use game_worldgen::{ColumnCaches, FlatLand, GENERATOR_VERSION, WorldGenerator};
 
 use crate::far::TileGenerator;
-use crate::realm::open_realm;
+use crate::realm::{RealmBlocks, open_realm};
 use crate::skies::RealmSky;
 use crate::world::ChunkGenerator;
 use crate::world::spawn::{SPAWN_COLUMN, SpawnPoint, spawn_feet};
@@ -26,6 +26,8 @@ pub struct RealmLand {
     /// Of its far view: a generator of its own (`TileGenerator`).
     pub tiles: TileGenerator,
     pub spawn: SpawnPoint,
+    /// Where it ends: what makes it makes nothing beyond.
+    pub edge: LandEdge,
 }
 
 /// Opens the realm `number` on `land`, and says its entity. The rest of it is what each plugin and the world begin a
@@ -35,8 +37,12 @@ pub fn open_land(world: &mut World, number: RealmId, land: RealmLand) -> Entity 
         generator,
         tiles,
         spawn,
+        edge,
     } = land;
     let realm = open_realm(world, number);
+    if let Some(mut blocks) = world.get_mut::<RealmBlocks>(realm) {
+        blocks.0.set_edge(edge);
+    }
     world.entity_mut(realm).insert((generator, tiles, spawn));
     realm
 }
@@ -95,10 +101,31 @@ impl LandMaker {
         }
         let text = std::str::from_utf8(&realm.land.data)
             .map_err(|error| format!("the land the world keeps is no text: {error}"))?;
-        let kept = Generation::of_kept(text, &self.registry).map_err(|error| error.to_string())?;
+        let (kept, edge) =
+            Generation::of_kept(text, &self.registry).map_err(|error| error.to_string())?;
+        let land = self.whole(realm.seed, kept, said)?;
+        if !edge.holds(land.spawn.0.block()) {
+            return Err(match said.arrival {
+                Some(_) => "its `arrival` is past the `extent` its land was made with",
+                None => {
+                    "there is no dry ground near its middle within its `extent`: say its `arrival`"
+                }
+            }
+            .to_owned());
+        }
+        Ok(RealmLand {
+            generator: land.generator.within(edge),
+            tiles: land.tiles.within(edge),
+            edge,
+            ..land
+        })
+    }
+
+    /// The land `kept`, which goes as far as the world.
+    fn whole(&self, seed: u64, kept: Generation, said: &Said) -> Result<RealmLand, String> {
         let (generator, tiles, ground) = match kept {
             Generation::Land(land) => {
-                return self.generated(realm.seed, &land.settings, said);
+                return self.generated(seed, &land.settings, said);
             }
             Generation::Flat { top, layers } => {
                 let layers: Vec<(BlockId, u16)> = (layers.iter())
@@ -132,6 +159,7 @@ impl LandMaker {
             generator,
             tiles,
             spawn: SpawnPoint(standing_in(cell)),
+            edge: LandEdge::WORLD,
         })
     }
 
@@ -159,6 +187,7 @@ impl LandMaker {
                 .with_known_biomes(numbers),
             tiles: TileGenerator::new(Arc::new(tiles)),
             spawn: SpawnPoint(feet),
+            edge: LandEdge::WORLD,
         })
     }
 }

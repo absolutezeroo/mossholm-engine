@@ -9,7 +9,9 @@ use bevy::prelude::{Deref, Resource};
 use game_content::{
     gauges::GaugeTable, items::ItemRegistry, recipes::RecipeTable, skies::PackSkies,
 };
-use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, LocalPos};
+use game_voxel::{
+    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, LandEdge, LocalPos,
+};
 
 use chunks::{Chunks, LoadedChunk};
 use fields::FieldCells;
@@ -72,9 +74,27 @@ pub struct VoxelWorld {
     chunks: Chunks,
     /// The blocks that draw or push away what is around them, of the first parts alone.
     fields: FieldCells,
+    edge: LandEdge,
 }
 
 impl VoxelWorld {
+    /// Where its land ends, sideways: as far as the world does unless it is told otherwise ([`Self::set_edge`]). Chunks beyond
+    /// it may be loaded, as any: it is a wall to bodies and to who builds, not to what reads cells.
+    #[must_use]
+    pub fn edge(&self) -> LandEdge {
+        self.edge
+    }
+
+    pub fn set_edge(&mut self, edge: LandEdge) {
+        self.edge = edge;
+    }
+
+    /// Whether `cell` is of its land, loaded or not.
+    #[must_use]
+    pub fn holds(&self, cell: BlockPos) -> bool {
+        self.edge.holds(cell)
+    }
+
     /// Block at `pos`, or `None` if its chunk is not loaded.
     pub fn block(&self, pos: BlockPos) -> Option<BlockId> {
         let (chunk, local) = pos.split();

@@ -41,7 +41,8 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_observer(comes_back).add_systems(
         Update,
         // Those who join are spawned, and none is placed yet: who passes is placed in the same tick if its land is there.
-        pass_players
+        (show_joined, pass_players)
+            .chain()
             .in_set(ServerSet::Join)
             .after(advance_joins)
             .before(place_players)
@@ -201,7 +202,7 @@ impl Passage<'_, '_> {
         let Ok((stream, &land, mut sender)) = self.links.get_mut(link) else {
             return;
         };
-        let Some((_, _, file, sky, day, _)) = self.lands.get(to) else {
+        let Some((_, blocks, file, sky, day, _)) = self.lands.get(to) else {
             return;
         };
         let (land, stream) = (land.next(), stream.of_next_land());
@@ -212,7 +213,7 @@ impl Passage<'_, '_> {
                 realm: file.and_then(ContentName::new),
                 sky: sky.and_then(|sky| sky.0),
                 own_day: day.is_some_and(|day| day.anchor().parts == DayAnchor::still(0).parts),
-                edge: None,
+                edge: blocks.and_then(|blocks| blocks.0.edge().chunks()),
                 arrival: feet.block().chunk(),
             }));
         }
@@ -221,6 +222,17 @@ impl Passage<'_, '_> {
             .entity(link)
             .insert((stream, InRealm(to), land));
         self.commands.trigger(LandLeft { link, from });
+    }
+}
+
+/// Who joins in a realm beside the main one is shown it as who passes there is: its client takes the land it is sent for that of
+/// the world until it is told otherwise.
+fn show_joined(
+    joined: Query<'_, '_, (&InRealm, &SimPos, &ControlledBy), Added<SessionPlayer>>,
+    mut passage: Passage<'_, '_>,
+) {
+    for (&InRealm(realm), feet, owner) in joined.iter().filter(|(of, ..)| !of.0.is_main()) {
+        passage.show(owner.owner, realm, (realm, feet.0));
     }
 }
 

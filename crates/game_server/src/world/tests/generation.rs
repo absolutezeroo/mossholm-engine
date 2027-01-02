@@ -524,3 +524,42 @@ fn a_flat_land_is_told_as_it_is_made() {
     let tile = TileGenerator::flat(&nothing, &registry).tile(key);
     assert!(tile.tops().iter().all(|&top| top == Top::EMPTY));
 }
+
+/// Past the edge of a land there is nothing, near and from afar, and nothing is made for it.
+#[test]
+fn a_land_ends_at_its_edge() {
+    use crate::far::TileGenerator;
+    use game_voxel::{LandEdge, Top, far::TileKey};
+    use game_worldgen::FlatLand;
+
+    let registry = game_content::test_support::shipped_registry();
+    let stone = registry.id_of("mossholm_survival:stone").unwrap();
+    let land = Arc::new(FlatLand::new(0, [(stone, 5)]));
+    let edge = LandEdge::at(3).unwrap();
+    let generator = ChunkGenerator::flat(Arc::clone(&land), &registry).within(edge);
+    for (x, there) in [(-4, false), (-3, true), (2, true), (3, false)] {
+        for (x, z) in [(x, 0), (0, x)] {
+            let made = generator.generate(ChunkPos::new(x, -1, z)).blocks;
+            let nothing = made == ChunkStorage::default();
+            assert_eq!(nothing, !there, "{x} {z}");
+            let top = generator.tops(x, z).unwrap()[0];
+            assert_eq!(top, if there { 0 } else { i32::MIN }, "{x} {z}");
+        }
+    }
+
+    let tiles = TileGenerator::flat(&land, &registry).within(edge);
+    for level in 1..=5 {
+        for (x, z) in [(0, 0), (-1, -1), (1, 0), (0, -2), (3, 3)] {
+            let Some(key) = TileKey::new(level, x, z) else {
+                continue;
+            };
+            let tile = tiles.tile(key);
+            for (sx, sz) in [(0, 0), (31, 31), (0, 31), (17, 4)] {
+                let (x, z) = key.sample_column(sx, sz);
+                let held = edge.holds(game_voxel::BlockPos::new(x, 0, z));
+                let drawn = tile.get(sx, sz) != Top::EMPTY;
+                assert_eq!(drawn, held, "{key:?}: {x} {z}");
+            }
+        }
+    }
+}

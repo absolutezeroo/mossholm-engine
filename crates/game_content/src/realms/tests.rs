@@ -99,6 +99,7 @@ fn a_realm_says_its_land_and_what_it_changes() {
     // What is left out is the world's.
     let void = RealmDef {
         generation: Generation::Empty,
+        edge: LandEdge::WORLD,
         arrival: Some(BlockPos::new(0, 64, -3)),
         sky: None,
         hour: None,
@@ -235,13 +236,19 @@ fn a_land_is_kept_and_read_back() {
     let all = load(&files, &[("deep.ron", LAND)]).unwrap();
     let registry = &shipped().registry;
     for (name, realm) in all.iter() {
-        let kept = realm.generation.to_kept().unwrap();
-        let read = Generation::of_kept(&kept, registry).unwrap();
-        assert_eq!(read, realm.generation, "{name}");
+        for edge in [LandEdge::WORLD, LandEdge::at(4).unwrap()] {
+            let kept = realm.generation.to_kept(edge).unwrap();
+            let read = Generation::of_kept(&kept, registry).unwrap();
+            assert_eq!(read, (realm.generation.clone(), edge), "{name}");
+        }
     }
     // What worlds have by now: another text would be another land to them.
-    assert_eq!(Generation::Empty.to_kept().unwrap(), "empty");
-    let flat = all.get("mymod:flat").unwrap().generation.to_kept();
+    let empty = |edge| Generation::Empty.to_kept(edge).unwrap();
+    assert_eq!(empty(LandEdge::WORLD), "empty");
+    let edge = LandEdge::at(4).unwrap();
+    assert_eq!(empty(edge), "within(chunks:4,land:empty)");
+    let flat = &all.get("mymod:flat").unwrap().generation;
+    let flat = flat.to_kept(LandEdge::WORLD);
     assert_eq!(
         flat.unwrap(),
         r#"flat(top:10,layers:[(block:"mossholm_survival:stone",thick:3)])"#
@@ -283,8 +290,8 @@ fn a_realm_has_what_packs_change_of_its_land() {
     assert_eq!(&*deep.text, LAND);
     assert_ne!(other.settings.surface_depth, 3);
     assert!(other.changes.is_empty());
-    let kept = Generation::Land(deep.clone()).to_kept().unwrap();
-    let read = Generation::of_kept(&kept, &shipped().registry).unwrap();
+    let kept = Generation::Land(deep.clone()).to_kept(LandEdge::WORLD);
+    let (read, _) = Generation::of_kept(&kept.unwrap(), &shipped().registry).unwrap();
     assert_eq!(read, Generation::Land(deep));
 
     for (text, why) in [
@@ -407,4 +414,23 @@ fn a_mode_that_gives_for_nothing_needs_a_set_of_slots() {
     );
     assert!(wrong("mymod:free", Some("mymod:own")).is_empty());
     assert!(wrong("mymod:kept", None).is_empty());
+}
+
+/// A land ends where its file says, at a whole number of chunks, and nobody comes past it.
+#[test]
+fn a_land_may_end_before_the_world_does() {
+    let empty = |extent: i32, x: i32| {
+        format!("(generation: empty, arrival: ({x}, 64, 0), extent: {extent})")
+    };
+    let all = load(&[("x.ron", empty(64, -64).as_str())], &[]).unwrap();
+    assert_eq!(all.get("mymod:x").unwrap().edge, LandEdge::at(2).unwrap());
+    for extent in [0, -32, 33, 32_768, i32::MIN] {
+        let wrong = refused(&empty(extent, 0));
+        assert!(wrong[0].contains("`extent`: a multiple of 32"), "{wrong:?}");
+    }
+    let wrong = refused(&empty(64, 64));
+    assert!(
+        wrong[0].ends_with("past the edge of the realm"),
+        "{wrong:?}"
+    );
 }

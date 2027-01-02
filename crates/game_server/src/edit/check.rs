@@ -259,7 +259,7 @@ pub(super) fn check(
     // `game_sim::try_edit` checks this again: here first, on purpose, so that the reach is
     // never measured against a cell that is not there (an out-of-world or unloaded target is
     // its own rejection, never "out of reach").
-    if !targeted.is_in_world() {
+    if !ctx.world.holds(targeted) {
         return Err(EditRejection::OutOfWorld(targeted));
     }
     if ctx.world.block(targeted).is_none() {

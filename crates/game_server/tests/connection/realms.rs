@@ -17,7 +17,7 @@ use game_server::{
     open_realm,
 };
 use game_sim::{EDIT_COOLDOWN_TICKS, SimPos, Tick};
-use game_voxel::{BlockId, BlockPos};
+use game_voxel::{BlockId, BlockPos, CHUNK_SIZE, LandEdge};
 use game_worldgen::WorldGenerator;
 use lightyear::prelude::Replicated;
 use lightyear::prelude::client::Disconnect;
@@ -47,6 +47,7 @@ fn open_beside(net: &mut Net) -> Entity {
         generator: ChunkGenerator::new(generator()),
         tiles: TileGenerator::new(generator()),
         spawn,
+        edge: LandEdge::WORLD,
     };
     open_land(world, beside(), land)
 }
@@ -376,7 +377,10 @@ fn a_realm_closes_behind_its_last_player_and_opens_as_it_was_left() {
     let (mut net, writer, host) = open(&temp.path().join("world.sqlite"));
     let here = net.server_players()[0].0;
     let feet = net.server.world().get::<SimPos>(here).unwrap().0.block();
-    describe_arena(&mut net, feet.y - 1);
+    // It ends one chunk further than where they stand, at least.
+    let chunks = (feet.x.abs().max(feet.z.abs()) / CHUNK_SIZE + 2) as u16;
+    let extent = i32::from(chunks) * CHUNK_SIZE;
+    describe_arena_that(&mut net, feet.y - 1, &format!(", extent: {extent}"));
     net.step_until(|net| arena(net).is_some());
     let number = arena(&mut net).unwrap();
 
@@ -403,7 +407,14 @@ fn a_realm_closes_behind_its_last_player_and_opens_as_it_was_left() {
         net.server.world().get::<InRealm>(entity),
         Some(&InRealm(number))
     );
+    // Its client is told where it is before anything of that land, though it never was elsewhere.
+    let told = guest.app.world().resource::<Received>().realms();
+    let told: Vec<_> = told.iter().map(|told| (told.epoch, told.edge)).collect();
+    assert_eq!(told, [(1, Some(chunks))]);
     let stone = in_arena(&mut net, ground);
+    // There is nothing past its edge.
+    let beyond = BlockPos::new(extent, ground.y, 0);
+    assert_ne!(in_arena(&mut net, beyond), stone);
     assert_ne!(stone, Some(BlockId::AIR));
     let asked = request(&net, 1, Edit::Break { block: ground });
     let link = guest.entity;
