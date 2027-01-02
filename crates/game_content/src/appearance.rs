@@ -41,12 +41,12 @@ pub use states::{DrawnStates, Extra};
 pub(crate) use turned::{file_name_of, state_values};
 use turned::{fine_turns, lying_looks, oriented, part_variants};
 
-/// Most layers of the block texture array, the missing-texture layer included: the minimum
-/// `max_texture_array_layers` every wgpu backend guarantees (WebGPU, downlevel, WebGL2), so a
-/// pack that loads on one machine loads on all of them.
-pub const MAX_TEXTURE_LAYERS: usize = 256;
-// The validation message spells it out ("at most 255 textures", `&'static str`).
-const _: () = assert!(MAX_TEXTURE_LAYERS == 256);
+/// Most layers of the block texture array, the missing-texture layer included: what Direct3D 12 takes
+/// at least, and the desktop cards of Vulkan as a rule. The frames of animations, the tiles and the
+/// glows come on top of the layers, as far as the card takes them (the client gives some up).
+pub const MAX_TEXTURE_LAYERS: usize = 2048;
+// The validation message spells it out ("at most 2047 textures", `&'static str`).
+const _: () = assert!(MAX_TEXTURE_LAYERS == 2048);
 
 /// Layer numbers a terrain vertex can carry (ADR 0022 stage C), layer 0 included: the layers,
 /// then the numbers of the tiles that joining blocks choose among.

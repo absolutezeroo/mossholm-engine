@@ -5,7 +5,7 @@ A fault is its text, so it prints as it is, and knows its rule and what was meas
 from dataclasses import dataclass
 
 # Goes up when a limit or a rule changes: a review says under which rules it was made. `check` measures again all the same.
-VERSION = 4
+VERSION = 5
 
 BLOCKS = "blocks"   # the picture enters no pack
 WARNS = "warns"     # to be looked at, and answered in the notes: it may be right
@@ -40,6 +40,9 @@ RULES = {
     "artificial_gradient": Rule(WARNS, ("block",), "it gets lighter from one side to the other: a formula, not a matter"),
     "lost_at_distance": Rule(WARNS, ("block",), "what makes it known is gone at 16 blocks"),
     "too_alike": Rule(WARNS, ALL, "the same drawing in other tones: two matters of one world differ by their shape"),
+    "crumbled": Rule(WARNS, ("item",), "patches of one or two pixels say nothing of a form: a formula leaves them, a hand gathers them"),
+    "stuttering_curve": Rule(WARNS, ("item",), "the steps of a curve lengthen or shorten one after the other, never by turns"),
+    "stacked_tones": Rule(WARNS, ("item",), "two tones whose runs end together show the grid, not the thing"),
     "combed": Rule(BLOCKS, ("coat",), "marks that all run down are bark, not hair"),
     "marking_cut": Rule(BLOCKS, ("coat",), "a marking goes on over the edge of a box"),
     "flat_light": Rule(BLOCKS, ("coat",), "the light comes from above: a back is paler than a belly"),

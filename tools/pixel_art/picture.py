@@ -24,6 +24,8 @@ class Picture:
     waits: str | None = None
     # When it is drawn by parts: gives the `drawing.canvas.Canvas` whose picture it is (`studio.py layers`).
     parts: Callable | None = None
+    # What may change of it, when several are wanted: (the function that makes it, for each argument the values it may take). `studio.py variants`.
+    varies: tuple | None = None
 
 
 def of_parts(parts, path=None, **more):

@@ -1,0 +1,13 @@
+// The recipe `mossholm_survival:polished_tuff_slope` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "S ",
+        "SS",
+    ],
+    keys: {
+        "S": (item: "mossholm_survival:polished_tuff"),
+    },
+    gives: [(item: "mossholm_survival:polished_tuff_slope", count: 6)],
+    group: "building",
+)

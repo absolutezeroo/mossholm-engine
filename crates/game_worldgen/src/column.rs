@@ -13,7 +13,7 @@ use crate::biome::{Biome, Biomes};
 use crate::climate::Climate;
 use crate::courses::{CourseLand, DRY, Local, MARGIN, Settled, Spread, Wet, dry_land, settle};
 use crate::density::{DensityNoise, Lattice, LatticeColumn, Shape};
-use crate::fields::{FluidNear, Program};
+use crate::fields::{FluidNear, Program, near_all};
 use crate::places::Places;
 use crate::sea::Beside;
 use crate::surface::{SurfaceRules, rise};
@@ -259,11 +259,10 @@ impl ColumnSampler {
 
     /// What fluid is near the block columns `(xs[i], zs[i])`, as the fields read it.
     fn near<const N: usize>(&self, xs: &[i32; N], zs: &[i32; N]) -> FluidNear<N> {
-        let near: [[f32; 4]; N] = std::array::from_fn(|i| match &self.courses {
-            Some(courses) => courses.near(xs[i], zs[i]),
+        near_all(xs, zs, |x, z| match &self.courses {
+            Some(courses) => courses.near(x, z),
             None => self.dry,
-        });
-        std::array::from_fn(|value| near.map(|own| own[value]))
+        })
     }
 
     /// The outputs of `land` in one block column.

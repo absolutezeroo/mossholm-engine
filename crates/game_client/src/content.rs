@@ -1334,10 +1334,11 @@ mod tests {
             textures.image_count(),
             layers + frames + tiles + glow_images
         );
-        // A GPU with the 256 layers every one has gives up the movements, a frame of each glow
-        // among them, and nothing else.
-        assert_eq!(textures.fit(256), Some("animated textures stay still"));
-        assert_eq!(textures.image_count(), layers + tiles + glows);
+        // A GPU with room for no more than them gives up the movements, a frame of each glow among
+        // them, and nothing else.
+        let still = layers + tiles + glows;
+        assert_eq!(textures.fit(still), Some("animated textures stay still"));
+        assert_eq!(textures.image_count(), still);
     }
 
     /// Each way what an item looks like cannot be used, named with its file.
