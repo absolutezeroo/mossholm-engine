@@ -133,6 +133,14 @@ def above(leg, ankle, sole, over=0.02):
     return np.asarray(ankle, float) + np.array((0.0, max(0.0, over - low), 0.0))
 
 
+def within(leg, hangs, ankle):
+    """`ankle`, or as much nearer to its hip as it takes for the leg to go there: a foot thrown farther than its leg is long."""
+    far = _shares(leg)[1] * (ankle[2] - leg.ankle[2])
+    hip = (hangs @ np.append(leg.hangs_at + np.array((0.0, 0.0, far)), 1.0))[:3]
+    way = ankle - hip
+    return hip + way * min(1.0, 0.97 * leg.long / max(float(np.linalg.norm(way)), 1e-9))
+
+
 def prepared(rig):
     """The legs of `rig`, each knowing where it hangs."""
     for leg in rig.legs:

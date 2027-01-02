@@ -16,6 +16,11 @@
 //! (validated), so it opens nothing, holds what stood on the rock, and moves no top; the block at
 //! the top of a column stays, so the land seen from above is what its columns say.
 //!
+//! **Hollow ones** are air inside their block, a wall around it, and open nothing either. What a cell is comes from
+//! the vein alone, so its wall closes it across chunks; then a cell stays wall where air would be wrong ([`Over`]):
+//! near the ground, whose loose blocks would fall and whose fluid would run in; over and under cave air, where
+//! what grows in the caves hangs. A cave so opens one from its sides. None is where a pool of the caves may be.
+//!
 //! **What a chunk without any costs.** [`Veins::near`] is asked before a deep chunk is filled: most
 //! kinds are out by their heights or their regions, and a chunk no vein reaches stays uniform.
 
@@ -24,11 +29,13 @@ use std::collections::BTreeMap;
 use game_content::worldgen::{
     BiomeSettings, FieldGraph, RockSettings, VeinHeights, VeinSettings, VeinShare,
 };
-use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, LocalPos};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, Face, LocalPos};
 
-use crate::column::{COLUMNS, Column, ColumnSampler};
+use crate::caves::{Carved, Caves};
+use crate::column::{COLUMNS, ColumnData, ColumnSampler};
 use crate::fields::Mask;
 use crate::noise::Noise2d;
+use crate::sea::Seal;
 use crate::{Biome, WorldGenError, block_id, hash};
 
 /// The kinds of veins of a generator, resolved.
@@ -48,6 +55,9 @@ struct Kind {
     rise: f32,
     y_scale: f32,
     fill: f32,
+    /// What lies around its block, from the outside in, each with how deep in the vein it ends.
+    shells: Box<[(BlockId, f32)]>,
+    hollow: Option<Hollow>,
     region: Option<(Noise2d, f32)>,
     /// Where its middle may be.
     mask: Mask,
@@ -55,6 +65,36 @@ struct Kind {
     biomes: Box<[Biome]>,
     /// The farthest one of its blocks is from its middle, along any axis.
     reach: i32,
+}
+
+/// The air inside a vein.
+struct Hollow {
+    /// How deep in the vein its wall begins, and ends.
+    wall: (f32, f32),
+    /// What stands on its floor, and the chance of it.
+    floor: Option<(BlockId, f32)>,
+}
+
+/// What a vein is in one of its cells.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Part {
+    Shell(BlockId),
+    /// Its own block.
+    Own,
+    Air,
+}
+
+/// What a hollow must not open: the land over a chunk, and its caves.
+#[derive(Default)]
+pub(crate) struct Over<'a> {
+    /// `None` far below every top.
+    pub(crate) columns: Option<&'a ColumnData>,
+    /// How high air may be for the fluid of each block column, `None` where there is none near.
+    pub(crate) seals: Option<&'a [Seal]>,
+    /// `None` where no cave is.
+    pub(crate) caves: Option<&'a Carved<'a>>,
+    /// The most blocks the ground is made of, over the rock.
+    pub(crate) layers: i32,
 }
 
 /// How the chance changes with the height, or the depth under the ground.
@@ -103,8 +143,8 @@ struct Vein<'a> {
 }
 
 impl Vein<'_> {
-    /// Whether the cell `at` lies in the spindle, the rock left in it included.
-    fn holds(&self, at: BlockPos) -> bool {
+    /// How far the cell `at` is from its axis, squared, and how thick it is there.
+    fn off(&self, at: BlockPos) -> (f32, f32) {
         let to = [
             (at.x - self.middle.x) as f32,
             (at.y - self.middle.y) as f32 * self.kind.y_scale,
@@ -119,7 +159,56 @@ impl Vein<'_> {
             to[2] - self.half[2] * along,
         ];
         let radius = self.radius * (1.0 - self.kind.taper * along * along);
-        dot(off, off) <= radius * radius
+        (dot(off, off), radius)
+    }
+
+    /// Whether the cell `at` lies in the spindle, the rock left in it included.
+    #[cfg(test)]
+    fn holds(&self, at: BlockPos) -> bool {
+        self.part(at).is_some()
+    }
+
+    /// What it is in the cell `at`, `None` outside.
+    fn part(&self, at: BlockPos) -> Option<Part> {
+        let (square, radius) = self.off(at);
+        if square > radius * radius {
+            return None;
+        }
+        if self.kind.shells.is_empty() && self.kind.hollow.is_none() {
+            return Some(Part::Own);
+        }
+        let depth = radius - square.sqrt();
+        if let Some(&(shell, _)) = self.kind.shells.iter().find(|(_, end)| depth < *end) {
+            return Some(Part::Shell(shell));
+        }
+        Some(match &self.kind.hollow {
+            Some(hollow) if depth >= hollow.wall.1 && self.is_walled(at, hollow.wall.0) => {
+                Part::Air
+            }
+            _ => Part::Own,
+        })
+    }
+
+    /// Whether a pool of `caves` may be in it or just beside.
+    fn may_meet(&self, caves: &Caves) -> bool {
+        let [x, y, z] = self.far.map(|far| far + 1);
+        let BlockPos {
+            x: mx,
+            y: my,
+            z: mz,
+        } = self.middle;
+        caves.may_pool(
+            BlockPos::new(mx - x, my - y, mz - z),
+            BlockPos::new(mx + x, my + y, mz + z),
+        )
+    }
+
+    /// Whether every cell beside `at` is as deep as its wall at the least: no thin end, no flat side lets the air out.
+    fn is_walled(&self, at: BlockPos, wall: f32) -> bool {
+        Face::ALL.into_iter().all(|face| {
+            let (square, radius) = self.off(face.neighbor(at));
+            radius - square.sqrt() >= wall
+        })
     }
 }
 
@@ -245,6 +334,24 @@ impl Kind {
     }
 }
 
+impl Over<'_> {
+    /// Whether the cell at height `y` of block column `i` is the top of its column.
+    fn is_top(&self, i: usize, y: i32) -> bool {
+        let column = self.columns.and_then(|all| all.columns.get(i));
+        column.is_some_and(|column| column.height == y)
+    }
+
+    /// Whether the rock there may be air.
+    fn may_open(&self, i: usize, y: i32) -> bool {
+        let shape = self.columns.and_then(|all| all.shapes.get(i));
+        // Under what may be air, a block of ground, then what lies under it, then one of rock.
+        let limit = shape.map_or(i32::MAX, |shape| shape.band_bottom() - 2 - self.layers);
+        let seal = (self.seals.and_then(|seals| seals.get(i))).map_or(i32::MAX, |seal| seal.top);
+        let is_cave = |y| self.caves.is_some_and(|caves| caves.is_air(i, y));
+        y <= limit.min(seal) && !is_cave(y + 1) && !is_cave(y - 1)
+    }
+}
+
 /// The veins that may reach a chunk, in the order they are laid.
 pub(crate) struct Near<'a> {
     veins: Vec<Vein<'a>>,
@@ -299,7 +406,24 @@ impl Veins {
                     let is_named = vein.biomes.iter().any(|name| biome.is_named(name));
                     is_named.then_some(number)
                 };
+                let mut deep = 0.0;
+                let shells = vein.shells.iter().map(|shell| {
+                    deep += shell.thick;
+                    Ok((id(&shell.block)?, deep))
+                });
+                let shells = shells.collect::<Result<Box<[_]>, WorldGenError>>()?;
+                let hollow = vein.hollow.as_ref().map(|hollow| {
+                    let floor = hollow.floor.as_ref();
+                    let floor = floor
+                        .map(|floor| Ok::<_, WorldGenError>((id(&floor.block)?, floor.chance)));
+                    Ok::<_, WorldGenError>(Hollow {
+                        wall: (deep, deep + hollow.lining),
+                        floor: floor.transpose()?,
+                    })
+                });
                 Ok(Kind {
+                    shells,
+                    hollow: hollow.transpose()?,
                     into: into.into(),
                     salt: hash::salt(&vein.salt),
                     cell: vein.cell,
@@ -327,14 +451,15 @@ impl Veins {
         Ok((!kinds.is_empty()).then_some(Self(kinds)))
     }
 
-    /// The veins that may reach the chunk at `pos`, `None` when none does.
+    /// The veins that may reach the chunk at `pos`, `None` when none does. `caves`: the generator's.
     pub(crate) fn near(
         &self,
         seed: u64,
         pos: ChunkPos,
         sampler: &ColumnSampler,
+        caves: Option<&Caves>,
     ) -> Option<Near<'_>> {
-        self.within(seed, pos, sampler, 0)
+        self.within(seed, pos, sampler, caves, 0)
     }
 
     /// [`Self::near`], asking the cubes `wider` blocks farther than a vein reaches: the reference
@@ -344,6 +469,7 @@ impl Veins {
         seed: u64,
         pos: ChunkPos,
         sampler: &ColumnSampler,
+        caves: Option<&Caves>,
         wider: i32,
     ) -> Option<Near<'_>> {
         let origin = pos.block(LocalPos::default());
@@ -366,11 +492,19 @@ impl Veins {
                 }
             }
         }
-        let near = Near {
+        let mut near = Near {
             veins,
             seed,
             origin,
         };
+        if let Some(caves) = caves {
+            // Asked of those of this chunk alone: a pool is read at each of their places.
+            let mut all = std::mem::take(&mut near.veins);
+            all.retain(|vein| {
+                vein.kind.hollow.is_none() || (near.cells(vein).is_some() && !vein.may_meet(caves))
+            });
+            near.veins = all;
+        }
         (near.veins.iter())
             .any(|vein| near.cells(vein).is_some())
             .then_some(near)
@@ -396,11 +530,49 @@ impl Near<'_> {
         ])
     }
 
-    /// Lays them in `blocks`, the chunk's own (indexed like [`LocalPos::index`]). `columns`: its block
-    /// columns, whose top blocks stay; `None` far below every top. Whether a block changed.
-    pub(crate) fn lay(&self, columns: Option<&[Column]>, blocks: &mut [BlockId]) -> bool {
+    /// Whether one is hollow.
+    pub(crate) fn is_hollow(&self) -> bool {
+        self.veins.iter().any(|vein| vein.kind.hollow.is_some())
+    }
+
+    /// What the vein `number` is at `at`, in block column `i`, where its own block would be `own`; `None` where it is
+    /// not.
+    fn block(
+        &self,
+        number: usize,
+        at: BlockPos,
+        i: usize,
+        own: BlockId,
+        over: &Over<'_>,
+    ) -> Option<BlockId> {
+        let (before, rest) = self.veins.split_at_checked(number)?;
+        let vein = rest.first()?;
+        let is_open = match vein.part(at)? {
+            Part::Shell(shell) => return Some(shell),
+            Part::Own => false,
+            Part::Air => over.may_open(i, at.y),
+        };
+        if !is_open {
+            return vein.kind.is_filled(self.seed, at).then_some(own);
+        }
+        let floor = vein.kind.hollow.as_ref().and_then(|hollow| hollow.floor);
+        let under = Face::NegY.neighbor(at);
+        let stands = floor.filter(|(_, chance)| {
+            // Neither a cube's draw nor that of `fill`.
+            let salt = hash::splitmix64(hash::splitmix64(vein.kind.salt));
+            unit(hash::cell(self.seed, salt, at.x, at.y, at.z)) < *chance
+                && vein.part(under) == Some(Part::Own)
+                // Another laid first has no wall there: it is open.
+                && before.iter().all(|other| other.part(under) != Some(Part::Air))
+        });
+        Some(stands.map_or(BlockId::AIR, |(block, _)| block))
+    }
+
+    /// Lays them in `blocks`, the chunk's own (indexed like [`LocalPos::index`]), under `over`, whose top blocks stay.
+    /// Whether a block changed.
+    pub(crate) fn lay(&self, over: &Over<'_>, blocks: &mut [BlockId]) -> bool {
         let mut laid = false;
-        for vein in &self.veins {
+        for (number, vein) in self.veins.iter().enumerate() {
             let Some([xs, ys, zs]) = self.cells(vein) else {
                 continue;
             };
@@ -414,14 +586,10 @@ impl Near<'_> {
                         };
                         let at =
                             BlockPos::new(self.origin.x + x, self.origin.y + y, self.origin.z + z);
-                        let is_top = columns
-                            .and_then(|columns| columns.get(column))
-                            .is_some_and(|column| column.height == at.y);
                         let mut into = vein.kind.into.iter();
-                        if let Some(&(_, laid_there)) = into.find(|(rock, _)| rock == block)
-                            && !is_top
-                            && vein.holds(at)
-                            && vein.kind.is_filled(self.seed, at)
+                        if let Some(&(_, own)) = into.find(|(rock, _)| rock == block)
+                            && !over.is_top(column, at.y)
+                            && let Some(laid_there) = self.block(number, at, column, own, over)
                         {
                             *block = laid_there;
                             laid = true;

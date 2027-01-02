@@ -5,17 +5,15 @@ use std::sync::Arc;
 
 use game_voxel::{BlockId, BlockPos, CHUNK_SIZE, ChunkPos, LocalPos};
 
-use super::{CaveChunk, Caves, Term, TermLattices, Tube};
+use super::places::{held_in_chunk, straight};
+use super::{CaveChunk, Caves, Term, TermHere, TermLattices, Tube};
 use crate::column::{COLUMNS, ColumnData};
-use crate::density::{CELL_XZ, CELL_Y, DensityNoise, Lattice, LatticeColumn, lerp};
+use crate::density::{CELL_XZ, CELL_Y, DensityNoise, Lattice, LatticeColumn};
 use crate::sea::Seal;
 
 /// Rounding margin of the proofs: an interpolated value may leave its corners' range by a few
 /// ulps, far less than this.
 const MARGIN: f32 = 1e-3;
-
-/// Node columns of the lattice along x or z in a chunk.
-const NODES: usize = (CHUNK_SIZE / CELL_XZ + 1) as usize;
 
 impl Caves {
     /// The cave field of chunk `pos` over its chunk column's `columns`, `tube` (its entrance)
@@ -44,7 +42,7 @@ impl Caves {
         if !in_band && tube.is_none() {
             return None;
         }
-        let region = self.region_values(origin.x, origin.z);
+        let region = self.region_lets((origin.x, origin.z));
         let mut ranges = Vec::with_capacity(COLUMNS);
         let (mut lo, mut hi) = (i32::MAX, i32::MIN);
         for (i, shape) in columns.shapes.iter().enumerate() {
@@ -52,9 +50,7 @@ impl Caves {
             let seal = seals
                 .and_then(|seals| seals.get(i))
                 .map_or(i32::MAX, |seal| seal.top);
-            let open = region.as_ref().is_none_or(|(values, threshold)| {
-                values.get(i).is_some_and(|value| *value > *threshold)
-            });
+            let open = (region.as_ref()).is_none_or(|lets| lets.get(i) == Some(&true));
             let range = if open {
                 (y_min.max(self.bottom), y_max.min(limit).min(seal))
             } else {
@@ -71,31 +67,18 @@ impl Caves {
         }
         let lattice = |noise: &DensityNoise| Lattice::new(noise, pos.x, pos.z, lo, hi);
         // No lattice where no column is in the band (only the tube carves then).
-        let terms: Box<[TermLattices]> = self
+        let terms: Box<[TermHere]> = self
             .terms
             .iter()
             .filter(|_| lo <= hi)
-            .map(|term| match term {
-                Term::Tunnels { a, b, width, gate } => TermLattices::Tunnels {
-                    a: lattice(a),
-                    b: lattice(b),
-                    width: *width,
-                    gate: gate.as_ref().map(|(g, t)| (lattice(g), *t)),
-                },
-                Term::Chambers {
-                    noise,
-                    threshold,
-                    taper,
-                } => TermLattices::Chambers {
-                    noise: lattice(noise),
-                    threshold: *threshold,
-                    taper: *taper,
-                },
-                Term::Pillars { noise, threshold } => TermLattices::Pillars {
-                    noise: lattice(noise),
-                    threshold: *threshold,
-                },
+            .filter_map(|(term, mask)| {
+                let there = held_in_chunk(mask, (origin.x, origin.z));
+                // One that is nowhere in the chunk costs no lattice.
+                let is_here = there.as_ref().is_none_or(|there| there.contains(&true));
+                is_here.then_some((term, there))
             })
+            .map(|(term, there)| (Self::lattices(term, lattice), there))
+            .map(|(lattices, there)| TermHere { lattices, there })
             .collect();
         let chunk = CaveChunk {
             columns: ranges.into_boxed_slice(),
@@ -106,28 +89,49 @@ impl Caves {
         (!prove || chunk.tube.is_some() || chunk.may_open()).then_some(chunk)
     }
 
-    /// The region noise interpolated at each block column of the chunk column whose corner is
-    /// `(x0, z0)`, from its 9 × 9 node columns, with the threshold; `None` without a region.
-    fn region_values(&self, x0: i32, z0: i32) -> Option<(Vec<f32>, f32)> {
-        let (noise, threshold) = self.region.as_ref()?;
-        let nodes: Vec<f32> = (0..NODES as i32)
-            .flat_map(|iz| (0..NODES as i32).map(move |ix| (ix, iz)))
-            .map(|(ix, iz)| noise.sample(x0 + ix * CELL_XZ, z0 + iz * CELL_XZ))
-            .collect();
-        let at = |ix: usize, iz: usize| nodes.get(ix + NODES * iz).copied().unwrap_or(-1.0);
-        let values = (0..COLUMNS)
-            .map(|i| {
-                let (dx, dz) = (i % CHUNK_SIZE as usize, i / CHUNK_SIZE as usize);
-                let (ix, iz) = (dx / CELL_XZ as usize, dz / CELL_XZ as usize);
-                // Multiples of 1/4: exact.
-                let fx = (dx % CELL_XZ as usize) as f32 / CELL_XZ as f32;
-                let fz = (dz % CELL_XZ as usize) as f32 / CELL_XZ as f32;
-                let near = lerp(at(ix, iz), at(ix + 1, iz), fx);
-                let far = lerp(at(ix, iz + 1), at(ix + 1, iz + 1), fx);
-                lerp(near, far, fz)
-            })
-            .collect();
-        Some((values, *threshold))
+    /// The noises of `term`, each sampled by `lattice`.
+    fn lattices(term: &Term, lattice: impl Fn(&DensityNoise) -> Lattice) -> TermLattices {
+        match term {
+            Term::Tunnels { a, b, width, gate } => TermLattices::Tunnels {
+                a: lattice(a),
+                b: lattice(b),
+                width: *width,
+                gate: gate.as_ref().map(|(g, t)| (lattice(g), *t)),
+            },
+            Term::Chambers {
+                noise,
+                threshold,
+                taper,
+            } => TermLattices::Chambers {
+                noise: lattice(noise),
+                threshold: *threshold,
+                taper: *taper,
+            },
+            Term::Pillars { noise, threshold } => TermLattices::Pillars {
+                noise: lattice(noise),
+                threshold: *threshold,
+            },
+        }
+    }
+
+    /// Which block columns of the chunk column whose corner is `corner` its region lets caves in; `None` without one.
+    fn region_lets(&self, corner: (i32, i32)) -> Option<Vec<bool>> {
+        let region = self.region.as_ref()?;
+        let side = CHUNK_SIZE as usize;
+        let noise = |places: &[(i32, i32)]| -> Vec<f32> {
+            let places = places.iter();
+            places.map(|&(x, z)| region.noise.sample(x, z)).collect()
+        };
+        let values = straight(corner, 0, side, CELL_XZ, noise).into_iter();
+        let mut lets: Vec<bool> = values.map(|value| value > region.threshold).collect();
+        // Asked only where the noise leaves something closed.
+        let also = region.also.as_ref().filter(|_| lets.contains(&false));
+        if let Some(also) = also.and_then(|mask| held_in_chunk(mask, corner)) {
+            for (lets, also) in lets.iter_mut().zip(also) {
+                *lets |= also;
+            }
+        }
+        Some(lets)
     }
 }
 
@@ -155,7 +159,7 @@ impl CaveChunk {
                 }
             }
         }
-        lo <= hi && self.terms.iter().any(|term| term.may_open(cx, cz, lo, hi))
+        lo <= hi && (self.terms.iter()).any(|term| term.may_open(cx, cz, lo, hi))
     }
 
     /// The cave air of every block column over the chunk at `origin` and `reach` cells beyond
@@ -195,7 +199,11 @@ impl CaveChunk {
     }
 
     fn field_cells(&self, origin: BlockPos, field: &mut [u64], skip_closed: bool) {
-        let noises: usize = self.terms.iter().map(TermLattices::noises).sum();
+        // No term is here: only the tube carves.
+        if self.terms.is_empty() {
+            return;
+        }
+        let noises: usize = self.terms.iter().map(|term| term.lattices.noises()).sum();
         let mut buffers: Vec<LatticeColumn> =
             (0..noises).map(|_| LatticeColumn::default()).collect();
         // The x/z cells the proof leaves open: the others hold no cave air. Within them, each
@@ -207,7 +215,7 @@ impl CaveChunk {
         let (y0, layers) = self
             .terms
             .first()
-            .and_then(|term| term.lattices().next())
+            .and_then(|term| term.lattices.lattices().next())
             .map_or((0, 0), Lattice::cells_y);
         let cell_open: Vec<bool> = (0..cells * cells * layers)
             .map(|c| {
@@ -230,8 +238,8 @@ impl CaveChunk {
             }
             let (x, z) = (origin.x + dx, origin.z + dz);
             let mut next = 0;
-            for term in self.terms.iter() {
-                for lattice in term.lattices() {
+            for term in self.terms.iter().filter(|term| term.is_at(i)) {
+                for lattice in term.lattices.lattices() {
                     if let Some(buffer) = buffers.get_mut(next) {
                         lattice.column(x, z, lo, hi, buffer);
                     }
@@ -249,8 +257,8 @@ impl CaveChunk {
                 }
                 let mut values = buffers.iter().map(|buffer| buffer.sample(y));
                 let (mut open, mut keep) = (false, false);
-                for term in self.terms.iter() {
-                    match term.at(&mut values, y, limit) {
+                for term in self.terms.iter().filter(|term| term.is_at(i)) {
+                    match term.lattices.at(&mut values, y, limit) {
                         Some(true) => open = true,
                         Some(false) => {}
                         None => keep = true,
@@ -264,6 +272,24 @@ impl CaveChunk {
                 }
             }
         }
+    }
+}
+
+impl TermHere {
+    /// Whether it is in block column `i` (`x + 32 z`).
+    fn is_at(&self, i: usize) -> bool {
+        (self.there.as_ref()).is_none_or(|there| there.get(i) == Some(&true))
+    }
+
+    /// Whether it may open a cell of x/z cell `(cx, cz)` between heights `lo` and `hi`.
+    fn may_open(&self, cx: usize, cz: usize, lo: i32, hi: i32) -> bool {
+        let side = CELL_XZ as usize;
+        let mut columns = (0..side * side).map(|i| {
+            let (x, z) = (cx * side + i % side, cz * side + i / side);
+            x + CHUNK_SIZE as usize * z
+        });
+        (self.there.is_none() || columns.any(|i| self.is_at(i)))
+            && self.lattices.may_open(cx, cz, lo, hi)
     }
 }
 

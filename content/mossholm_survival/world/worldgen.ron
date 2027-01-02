@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 32,
+    version: 35,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -121,6 +121,17 @@
         "mossholm_survival:in_granite_massif": province("mossholm_survival:granite_massif"),
         "mossholm_survival:in_ash_lands": province("mossholm_survival:ash_lands"),
         "mossholm_survival:in_grey_shield": province("mossholm_survival:grey_shield"),
+        "mossholm_survival:in_white_karst": province("mossholm_survival:white_karst"),
+        // Where geodes hide.
+        "mossholm_survival:has_geodes": max([
+            field("mossholm_survival:in_ash_lands"),
+            field("mossholm_survival:in_grey_shield"),
+        ]),
+        // Above 0 where there are caves whatever the regions say: in the limestone, and under the ice.
+        "mossholm_survival:always_caves": max([
+            field("mossholm_survival:in_white_karst"),
+            sum([field("mossholm_survival:is_icy"), const(-0.5)]),
+        ]),
         // Patches of ground, a house or a garden wide.
         "mossholm_survival:ground_patches": noise(salt: Some("mossholm_survival:ground_patches"), period: 24.0, octaves: 2),
         // Above 0 in the middle of some of them, about a tenth of the ground.
@@ -502,6 +513,17 @@
                 product([const(12.0), field("mossholm_survival:ground_patches")]),
             ]),
         ]),
+        // Where the ash lands are still hot, some hundreds of blocks across. The heat first: where there is none the
+        // country is not asked.
+        "mossholm_survival:is_hot_ground": product([
+            spline(
+                of: noise(salt: Some("mossholm_survival:heat"), period: 700.0, octaves: 2),
+                points: [(x: 0.3, y: 0.0), (x: 0.4, y: 1.0)],
+            ),
+            spline(of: field("mossholm_survival:in_ash_lands"), points: [(x: 0.0, y: 0.0), (x: 0.05, y: 1.0)]),
+        ]),
+        // Above 0 well inside: where its pools lie.
+        "mossholm_survival:is_deep_hot_ground": sum([field("mossholm_survival:is_hot_ground"), const(-0.5)]),
         // The last blocks of a large river, and all along its arms.
         "mossholm_survival:is_delta": product([
             spline(of: course(distance), points: [(x: 100.0, y: 1.0), (x: 115.0, y: 0.0)]),
@@ -659,6 +681,16 @@
                 depth: 2.0,
                 uneven: 3.0,
             ),
+            (
+                // Several together, where the ash lands are still hot.
+                name: "mossholm_survival:hot_spring",
+                cell: 128,
+                chance: 0.9,
+                where: Some("mossholm_survival:is_deep_hot_ground"),
+                radius: (4.0, 9.0),
+                depth: 2.5,
+                uneven: 4.0,
+            ),
         ],
         // A large river parts where it meets the sea, each arm on a tongue of low land. Where there is no room for the
         // fewest arms it ends as it came.
@@ -696,6 +728,33 @@
             course: Some((-32.0, 0.0)),
             top: "mossholm_survival:blue_ice",
             filler: Some("mossholm_survival:blue_ice"),
+        ),
+        // The water of a hot spring is warmed by the magma under it, in patches: one sees where not to stand.
+        (
+            name: "mossholm_survival:hot_spring_embers",
+            priority: 12,
+            biomes: ["mossholm_survival:hot_springs"],
+            course: Some((-32.0, 0.0)),
+            where: Some("mossholm_survival:bare_patches"),
+            top: "mossholm_survival:magma_block",
+            filler: Some("mossholm_survival:tuff"),
+        ),
+        (
+            name: "mossholm_survival:hot_spring_bed",
+            priority: 11,
+            biomes: ["mossholm_survival:hot_springs"],
+            course: Some((-32.0, 0.0)),
+            top: "mossholm_survival:tuff",
+            filler: Some("mossholm_survival:tuff"),
+        ),
+        // What the hot water left around it.
+        (
+            name: "mossholm_survival:hot_spring_crust",
+            priority: 7,
+            biomes: ["mossholm_survival:hot_springs"],
+            where: Some("mossholm_survival:ground_patches"),
+            top: "mossholm_survival:calcite",
+            filler: Some("mossholm_survival:tuff"),
         ),
         // The bank of what runs through a wet place, where the reeds stand.
         (
@@ -884,7 +943,7 @@
                 ],
             ),
             (
-                // Half of the massifs.
+                // Under many of the massifs, the highest above all.
                 name: "mossholm_survival:granite_massif",
                 at: (0.65, 0.0),
                 spread: (0.2, 0.3),
@@ -1166,6 +1225,21 @@
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
             layers: [(block: "mossholm_survival:dirt", thick: 3), (block: "mossholm_survival:sand", thick: 4)],
+        ),
+        (
+            // The ash lands where they are still hot, with their pools: nothing grows there.
+            name: "mossholm_survival:hot_springs",
+            place: Some((
+                within: [
+                    "#mossholm_survival:lowlands", "#mossholm_survival:heights",
+                    "core:desert", "core:jungle", "core:taiga", "core:snowy_taiga",
+                ],
+                where: "mossholm_survival:is_hot_ground",
+                priority: 4,
+            )),
+            top: "mossholm_survival:tuff",
+            filler: "mossholm_survival:tuff",
+            layers: [(block: "mossholm_survival:tuff", thick: 5)],
         ),
         (
             name: "mossholm_survival:delta",
@@ -2703,6 +2777,7 @@
         region: Some((
             noise: (salt: "mossholm_survival:cave_region", period: 640.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
             threshold: 0.05,
+            also: Some("mossholm_survival:always_caves"),
         )),
         terms: [
             // Spaghetti: long horizontal tunnels a few blocks wide.
@@ -2728,6 +2803,21 @@
                 threshold: 0.32,
                 taper: 80,
             ),
+            // The limestone is hollow: halls that begin near the surface, and wide tunnels from one to the next.
+            chambers(
+                noise: (salt: "mossholm_survival:karst_halls", period: 144.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+                y_scale: 1.5,
+                threshold: 0.22,
+                taper: 24,
+                where: Some("mossholm_survival:in_white_karst"),
+            ),
+            tunnels(
+                a: (salt: "mossholm_survival:karst_tunnel_a", period: 128.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+                b: (salt: "mossholm_survival:karst_tunnel_b", period: 128.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+                y_scale: 2.0,
+                width: 0.1,
+                where: Some("mossholm_survival:in_white_karst"),
+            ),
             // Rock columns and ribs left standing in them.
             pillars(
                 noise: (salt: "mossholm_survival:pillars", period: 40.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
@@ -2736,8 +2826,38 @@
             ),
         ],
         // Nearest climate point among the biomes whose depth window (blocks below the column's
-        // top) holds the cell; none: bare rock.
+        // top) holds the cell, those that say `within` or `provinces` first; none: bare rock.
         biomes: [
+            (
+                // The pale halls of the limestone.
+                name: "mossholm_survival:karst_caves",
+                climate: (temperature: 0.0, humidity: 0.0),
+                depth: (min: 1, max: 120),
+                provinces: ["mossholm_survival:white_karst"],
+                floor: Some((block: "mossholm_survival:calcite")),
+                ceiling: Some((block: "mossholm_survival:calcite")),
+                columns: [
+                    (block: "mossholm_survival:stone_spike", from: ceiling, length: (min: 1, max: 7), chance: 0.05, salt: "mossholm_survival:karst_stalactites"),
+                    (block: "mossholm_survival:stone_spike", from: floor, length: (min: 1, max: 4), chance: 0.03, salt: "mossholm_survival:karst_stalagmites"),
+                ],
+                formations: [
+                    (block: "mossholm_survival:calcite", from: floor, radius: (min: 1, max: 3), height: (min: 3, max: 8), tiers: [(0.2, 0), (0.6, 1)], sunk: 2, chance: 0.005, salt: "mossholm_survival:karst_cones"),
+                    (block: "mossholm_survival:calcite", from: ceiling, radius: (min: 1, max: 2), height: (min: 2, max: 6), tiers: [(0.2, 0), (0.6, 1)], sunk: 2, chance: 0.004, salt: "mossholm_survival:karst_hanging_cones"),
+                ],
+            ),
+            (
+                // Under a glacier the water froze on the rock.
+                name: "mossholm_survival:ice_caves",
+                climate: (temperature: -0.8, humidity: 0.0),
+                depth: (min: 1, max: 64),
+                within: ["mossholm_survival:glacier"],
+                floor: Some((block: "mossholm_survival:packed_ice")),
+                ceiling: Some((block: "mossholm_survival:packed_ice")),
+                formations: [
+                    (block: "mossholm_survival:blue_ice", from: floor, radius: (min: 1, max: 2), height: (min: 2, max: 6), tiers: [(0.2, 0), (0.6, 1)], sunk: 1, chance: 0.006, salt: "mossholm_survival:ice_cones"),
+                    (block: "mossholm_survival:blue_ice", from: ceiling, radius: (min: 1, max: 1), height: (min: 2, max: 7), tiers: [(0.2, 0), (0.6, 1)], sunk: 1, chance: 0.01, salt: "mossholm_survival:ice_hanging_cones"),
+                ],
+            ),
             (
                 // Moss carpets under humid lands.
                 name: "mossholm_survival:mossy_caves",
@@ -2831,6 +2951,17 @@
                 threshold: 0.2,
                 rim: 0.3,
             ),
+            // Lava comes nearer under the ash lands.
+            (
+                fluid: "mossholm_survival:lava",
+                surfaces: (lowest: -148, highest: -124, every: 24),
+                depth: 8,
+                bed: 2,
+                noise: (salt: "mossholm_survival:ash_lava_pools", period: 96.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+                threshold: 0.2,
+                rim: 0.3,
+                where: Some("mossholm_survival:in_ash_lands"),
+            ),
             // Flooded caves above it.
             (
                 fluid: "mossholm_survival:water",
@@ -2840,6 +2971,17 @@
                 noise: (salt: "mossholm_survival:water_pools", period: 128.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
                 threshold: 0.2,
                 rim: 0.3,
+            ),
+            // The halls of the limestone are flooded nearly up to the day.
+            (
+                fluid: "mossholm_survival:water",
+                surfaces: (lowest: -16, highest: 20, every: 18),
+                depth: 12,
+                bed: 2,
+                noise: (salt: "mossholm_survival:karst_pools", period: 112.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+                threshold: 0.1,
+                rim: 0.3,
+                where: Some("mossholm_survival:in_white_karst"),
             ),
         ],
     )),
@@ -2854,6 +2996,31 @@
     // copper need a stone pickaxe, gold an iron one (`mining` in each block's file). An ore wears the rock it lies in
     // (`geology.rocks`).
     veins: [
+        (
+            // Geodes: a crust of calcite, a wall of amethyst, and crystals grown in the dark inside. First of all: an
+            // ore laid before would be left in the air. `hollow` opens nothing by itself (`docs/specs/veins.md`).
+            salt: "mossholm_survival:geodes",
+            block: "mossholm_survival:amethyst_block",
+            into: [
+                "mossholm_survival:stone",
+                "mossholm_survival:granite",
+                "mossholm_survival:diorite",
+                "mossholm_survival:andesite",
+                "mossholm_survival:tuff",
+            ],
+            cell: 64,
+            chance: 0.12,
+            heights: level([(at: -200, share: 0.0), (at: -120, share: 1.0), (at: 0, share: 1.0), (at: 40, share: 0.0)]),
+            length: (min: 0, max: 5),
+            radius: (min: 4.0, max: 6.5),
+            taper: 0.3,
+            shells: [(block: "mossholm_survival:calcite", thick: 1.0)],
+            hollow: Some((
+                lining: 1.2,
+                floor: Some((block: "mossholm_survival:crystal_bud[stage=3]", chance: 0.3)),
+            )),
+            where: Some("mossholm_survival:has_geodes"),
+        ),
         (
             // Flat seams, the first thing found.
             salt: "mossholm_survival:coal_seams",

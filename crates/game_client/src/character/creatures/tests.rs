@@ -231,6 +231,26 @@ fn it_turns_the_short_way() {
 }
 
 /// Seen from its eyes and from the way it is turned: to its left, then up, never past half a turn.
+/// On its way, the head of one that turns goes first, the short way; not of one that stands, that is off the ground, or that is
+/// already turned the way it goes.
+#[test]
+fn a_head_goes_first_in_a_turn() {
+    let goes = |x: i32, on_ground: bool| {
+        let mut state = PlayerState::default();
+        state.vel.x = x;
+        state.movement.on_ground = on_ground;
+        state
+    };
+    let eighth = PI / 4.0;
+    let to_its_left = leads(&goes(300, true), eighth).unwrap();
+    assert!((to_its_left.yaw - eighth).abs() < 1e-5 && to_its_left.pitch == 0.0);
+    let round = leads(&goes(300, true), TAU - eighth).unwrap();
+    assert!((round.yaw + eighth).abs() < 1e-5);
+    assert_eq!(leads(&goes(0, true), eighth), None);
+    assert_eq!(leads(&goes(300, false), eighth), None);
+    assert_eq!(leads(&goes(300, true), LEADS_FROM / 2.0), None);
+}
+
 /// It leans up as it rises and down as it sinks, never on the ground nor more than its look says, and around its middle.
 #[test]
 fn it_leans_as_it_rises() {

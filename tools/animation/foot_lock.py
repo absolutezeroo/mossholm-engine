@@ -6,6 +6,7 @@ import math
 
 import numpy as np
 
+from .curves import hermite
 from .skeleton import turn
 
 ROLLS = 0.24   # of a stance: the heel leaves before the toe
@@ -16,9 +17,10 @@ def smooth(u):
     return u * u * (3 - 2 * u)
 
 
-def step(leg, t, contact, duty, stride, lift, rolls=32.0, wide=1.0, shift=0.0, tuck=0.0):
+def step(leg, t, contact, duty, stride, lift, rolls=32.0, wide=1.0, shift=0.0, tuck=0.0, throws=1.5, softly=0.0):
     """(ankle, turn of the sole, whether it is on the ground) at `t`, 0 to 1 of the stride, of a leg that lands at `contact` and
-    stays down for `duty`. `stride`, `lift` and `shift`, how far back its steps are, in units; `tuck`: how much its foot is folded in the air."""
+    stays down for `duty`. `stride`, `lift` and `shift`, how far back its steps are, in units; `tuck`: how much its foot is folded in the air;
+    `throws` and `softly`: of its gait."""
     u = (t - contact) % 1.0
     half = stride * duty / 2
     arm = leg.ankle - leg.toe
@@ -33,11 +35,13 @@ def step(leg, t, contact, duty, stride, lift, rolls=32.0, wide=1.0, shift=0.0, t
     else:
         s = (u - duty) / (1 - duty)
         # Hermite, from where it left to where it lands: it leaves and lands with some of the speed of the ground.
-        v = min(0.8 * stride * (1 - duty), 1.5 * half)
-        h = lambda a, b, c, d: a * s ** 3 + b * s ** 2 + c * s + d
-        z = h(2, -3, 0, 1) * half + h(1, -2, 1, 0) * v + h(-2, 3, 0, 0) * -half + h(1, -1, 0, 0) * v
+        v = min(0.8 * stride * (1 - duty), throws * half)
+        z = hermite(half, -half, v, v, s)
         # Up soon, down late and softly.
         up = lift * math.sin(math.pi * s ** 0.85) if 0 < s < 1 else 0.0
+        if softly:
+            # Highest a third of the way, and hardly falling any more as it lands.
+            up += softly * (lift * 6.75 * s * (1 - s) ** 2 - up)
         pitch = -rolls * (1 - smooth(s / 0.55)) - tuck * math.sin(math.pi * s) ** 2 + 9 * math.sin(math.pi * max(0.0, (s - 0.62) / 0.38))
     sole = turn(pitch)
     toe = leg.toe * np.array((wide, 1, 1)) + np.array((0, up, z + shift))

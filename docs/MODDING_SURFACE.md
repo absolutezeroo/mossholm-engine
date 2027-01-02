@@ -291,6 +291,8 @@ What is written here was read in the two references and in the code on 2026-12-3
   each stands from a point of its own of its `idle`, so that a herd never breathes as one, and a larger one goes farther in a step. An act is
   reached by the shortest way from `idle`: in a pack's own model, a joint of an act a half turn from how it stands jumps from side to side, so keep it under 166 degrees. A fidget has no sound nor particle of its own, and no script hears of
   one or asks for it (`MS-38`).
+  `plays` takes `jump_start` and `land`, played once, and `fall`, as for players: without them one that goes up a step of the land does so as it stands. Its head goes first in a
+  turn, as far and as fast as `head` says (`side`, `rate`); a look without `head` turns in one piece.
 - **Kept**: one without its pack sleeps in the save, and comes back with it. One whose kind was renamed is of the kind of today, what it
   has of a renamed gauge of its own stays (`creature_gauges`), and
   a renamed file of `world/spawns/` does not give the land its creatures again (`former_names`).
@@ -346,6 +348,10 @@ What is written here was read in the two references and in the code on 2026-12-3
   is a field too (`course(distance)`, `level`, `width`, `mouth`), and `course_relief` is what it makes of the land. The courses say what they
   begin with (`heads`, each with its `where`), the pools that no river feeds (`pools`), the mouths in several arms (`mouths`) and how
   slow rivers wind (`meander`).
+  Each kind of cave and of pool is where a field says (`where`), a region opens where another does (`also`), and a biome of the caves is
+  under some biomes (`within`) or in some `provinces`. A vein has `shells`, and may be `hollow` with what stands on its floor.
+  A pack that takes away a province or a biome that the caves name takes away the cave biome too (`caves: disable`), and writes
+  over the field that reads the province: the land is refused otherwise, by name.
 - **Other packs**: a fragment adds, replaces and disables by name or by salt. A biome says the groups it is in (`tags`), and whatever
   lists biomes on the server takes `"#ns:tag"`: surface rules, veins, scatters, placements, where creatures come from, the `when` of what
   is given. A biome of another pack so gets what was made for its kind. Ambiences, particles and skies name theirs one by one, and a biome of
