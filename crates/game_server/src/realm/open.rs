@@ -2,7 +2,8 @@
 //! the state of any of them.
 //!
 //! What a plugin begins with its default ([`MainState::init_main`](super::MainState::init_main)) is begun so in every
-//! realm that opens ([`open_realm`]).
+//! realm that opens ([`open_realm`]). What a plugin has there that must not be lost keeps it open ([`keeps_open`]), and
+//! what it has of a realm elsewhere goes as it closes ([`RealmCloses`]).
 
 use std::any::{TypeId, type_name};
 use std::collections::BTreeMap;
@@ -72,10 +73,31 @@ impl OpenRealms {
         self.entities.insert(number, entity);
         self.numbers = self.entities.keys().copied().collect();
     }
+
+    fn close(&mut self, number: RealmId) -> Option<Entity> {
+        let entity = self.entities.remove(&number)?;
+        self.numbers = self.entities.keys().copied().collect();
+        Some(entity)
+    }
 }
 
 /// Puts a state in the realm of that number, which opens.
 type Begin = Arc<dyn Fn(RealmId, &mut EntityWorldMut<'_>) + Send + Sync>;
+
+/// Whether a realm has something that must not go with it.
+type Keeps = Arc<dyn Fn(EntityRef<'_>) -> bool + Send + Sync>;
+
+/// What keeps a realm open, by the state that says so.
+#[derive(Resource, Default)]
+struct Keepers(Vec<(TypeId, Keeps)>);
+
+/// A realm closes: all it did is saved, nobody is in it and its entity is still there. For who keeps something of it
+/// elsewhere.
+#[derive(Event, Clone, Copy, Debug)]
+pub(crate) struct RealmCloses {
+    pub number: RealmId,
+    pub entity: Entity,
+}
 
 /// How the state of a realm begins: each of the states the plugins gave a default to, or said how to begin.
 #[derive(Resource, Default)]
@@ -106,6 +128,17 @@ impl<'s, D: QueryData> Realms<'_, 's, D> {
         let state = self.states.get(self.entity(realm)?);
         debug_assert!(state.is_ok(), "{}", lacks::<D>(realm));
         state.ok()
+    }
+
+    /// Forgets what is `kept` of realms that are not open any more.
+    pub(crate) fn forget_closed<T>(&self, kept: &mut BTreeMap<RealmId, T>) {
+        if self
+            .open
+            .as_ref()
+            .is_none_or(|open| kept.len() > open.entities.len())
+        {
+            kept.retain(|&realm, _| self.entity(realm).is_some());
+        }
     }
 
     /// How many there are of something in all of them, `of` saying how many are in one.
@@ -195,4 +228,44 @@ pub fn open_realm(world: &mut World, number: RealmId) -> Entity {
     }
     world.resource_mut::<OpenRealms>().open(number, entity);
     entity
+}
+
+/// A realm stays open while its state `T` says so (`keeps`): it has what is saved nowhere yet, or goes on by itself.
+pub(crate) fn keeps_open<T: Component>(
+    world: &mut World,
+    keeps: impl Fn(&T) -> bool + Send + Sync + 'static,
+) {
+    let mut keepers = world.get_resource_or_init::<Keepers>();
+    let of = TypeId::of::<T>();
+    keepers.0.retain(|(other, _)| *other != of);
+    keepers.0.push((
+        of,
+        Arc::new(move |realm| realm.get::<T>().is_some_and(&keeps)),
+    ));
+}
+
+/// The entity of the realm `number`; `None` if it is not open.
+pub(crate) fn entity_of(world: &World, number: RealmId) -> Option<Entity> {
+    (world.get_resource::<OpenRealms>()?.entities)
+        .get(&number)
+        .copied()
+}
+
+/// Whether something keeps the realm `number` open; not for one that is not.
+pub(crate) fn is_kept_open(world: &World, number: RealmId) -> bool {
+    let realm = entity_of(world, number).and_then(|entity| world.get_entity(entity).ok());
+    let keepers = world.get_resource::<Keepers>();
+    (realm.zip(keepers))
+        .is_some_and(|(realm, keepers)| keepers.0.iter().any(|(_, keeps)| keeps(realm)))
+}
+
+/// Closes the realm `number`, whose state goes with its entity: whoever asks made sure that nobody is in it and that all
+/// of it is saved. `false` for one that is not open, and for the main one, which never closes.
+pub(crate) fn close_realm(world: &mut World, number: RealmId) -> bool {
+    let Some(entity) = entity_of(world, number).filter(|_| !number.is_main()) else {
+        return false;
+    };
+    world.trigger(RealmCloses { number, entity });
+    world.resource_mut::<OpenRealms>().close(number);
+    world.despawn(entity)
 }

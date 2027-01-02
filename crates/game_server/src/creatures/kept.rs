@@ -174,24 +174,26 @@ impl Creatures {
 
     /// Of a realm that `index` was read of, none of them read yet, at the world's clock's time.
     pub fn stored_as(index: CreatureIndex, clock: WorldClock) -> Self {
+        let mut creatures = Self::default();
+        creatures.kept.numbers = RowNumbers::from(index.last);
+        creatures.stored(index, clock);
+        creatures
+    }
+
+    /// These, none yet, are of a realm that `index` was read of: as [`Self::stored_as`], but for the numbers of the rows, which
+    /// are counted for all the realms and went on since.
+    pub(crate) fn stored(&mut self, index: CreatureIndex, clock: WorldClock) {
         let CreatureIndex {
             chunks,
-            last,
+            last: _,
             given,
             lacks,
         } = index;
-        Self {
-            now: clock.ticks(),
-            clock: clock.ticks(),
-            kept: Kept {
-                stored: chunks.into_iter().map(ChunkKey::pos).collect(),
-                numbers: RowNumbers::from(last),
-                given: given.into_iter().collect(),
-                lacks: Lacks::stored(lacks),
-                ..Kept::default()
-            },
-            ..Self::default()
-        }
+        self.now = clock.ticks();
+        self.clock = clock.ticks();
+        self.kept.stored = chunks.into_iter().map(ChunkKey::pos).collect();
+        self.kept.given = given.into_iter().collect();
+        self.kept.lacks = Lacks::stored(lacks);
     }
 
     /// `chunk` is in the world from now on: its creatures, if it has some, are to be read, and its land may be
@@ -557,6 +559,7 @@ pub(super) fn keep_creatures(
     mut saves: ResMut<'_, ChunkSaves>,
     mut reads: Local<'_, BTreeMap<RealmId, Reads>>,
 ) {
+    realms.forget_closed(&mut reads);
     let all = realms.sum(|(_, creatures)| creatures.all.len());
     for &realm in &*realms.numbers() {
         let Some((world, mut creatures)) = realms.get_mut(realm) else {

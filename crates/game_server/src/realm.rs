@@ -28,7 +28,9 @@ mod tests;
 pub use blocks::RealmBlocks;
 pub(crate) use blocks::plugin;
 pub use open::{InRealm, RealmChunk, open_realm};
-pub(crate) use open::{Realms, Turns, begins_as};
+pub(crate) use open::{
+    RealmCloses, Realms, Turns, begins_as, close_realm, entity_of, is_kept_open, keeps_open,
+};
 
 /// On the entity of the realm every world has. There is one, made by the first state put in it ([`MainState`]).
 #[derive(Component, Debug)]

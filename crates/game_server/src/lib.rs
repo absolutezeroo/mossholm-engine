@@ -56,6 +56,7 @@ mod player_interest;
 mod protected;
 mod rate;
 mod realm;
+mod realms;
 mod rights;
 mod roles;
 mod round_robin;
@@ -134,6 +135,10 @@ pub use opening::{
 };
 pub use player_interest::{PlayerInterest, PlayerInterestLimits};
 pub use realm::{InRealm, MainState, RealmBlocks, RealmChunk, open_realm};
+pub use realms::{
+    LandColumns, LandMaker, RealmLand, RealmLimits, RealmName, RealmRefused, RealmState,
+    WorldRealms, open_land,
+};
 pub use rights::{Rights, ServerRights};
 pub use roles::DefaultRoleFlight;
 pub use schedule::{FinalSave, ServerSet, Stopping, running};
@@ -148,10 +153,10 @@ pub use skies::{WorldDay, WorldWeather};
 #[cfg(test)]
 pub(crate) use startup::follow_content_change;
 pub use startup::{
-    GeneratedWorld, RealmLand, StartConsents, add_server_plugins, generate_world,
-    insert_content_rules, insert_creatures, insert_default_role_flight, insert_initial_admins,
-    insert_loot, insert_world, insert_world_rules, installed_modes, installed_packs, load_content,
-    load_player_looks, log_packs, log_world, open_land, packs_to_load, start_netcode,
+    GeneratedWorld, StartConsents, add_server_plugins, generate_world, insert_content_rules,
+    insert_creatures, insert_default_role_flight, insert_initial_admins, insert_loot, insert_world,
+    insert_world_rules, installed_modes, installed_packs, load_content, load_player_looks,
+    log_packs, log_world, packs_to_load, start_netcode,
 };
 pub use streaming::{
     ChunkHolders, ChunkStream, DEFAULT_VIEW_COOLDOWN_TICKS, HYSTERESIS as STREAMING_HYSTERESIS,
@@ -270,6 +275,7 @@ impl Plugin for ServerPlugin {
                 (streaming::plugin, sending::plugin),
                 // The far view (ADR 0046): after the chunks, from what they leave.
                 far::plugin,
+                realms::plugin,
                 (world::plugin, opening::plugin),
                 metrics::plugin,
                 shutdown::plugin,

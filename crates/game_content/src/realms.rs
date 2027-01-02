@@ -7,11 +7,12 @@
 //!
 //! An entry is accepted from the day something applies it: a file never says what nothing does.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use game_voxel::{BlockId, BlockPos, BlockRegistry, WORLD_MAX_Y, WORLD_MIN_Y};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::dangers::PackDangers;
 use crate::gauges::may_name;
@@ -85,7 +86,7 @@ pub enum GenerationFile {
 }
 
 /// A layer of a flat land.
-#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FlatLayer {
     /// The block it is made of (`pack:name`, its state between brackets for another than the one it is placed in). No fluid: it would flow.
@@ -104,6 +105,79 @@ pub enum Generation {
         layers: Vec<FlatLayer>,
     },
     Empty,
+}
+
+/// How [`Generation::to_kept`] writes. It is kept beside what is written: another way to write is another number.
+pub const KEPT_GENERATION_FORMAT: u8 = 1;
+
+/// A generation as a world keeps it: whole, whatever becomes of the files it was read from. Each name in it is written in
+/// every world that has a realm.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+enum KeptGeneration<'a> {
+    /// The text of a file of `world/realm_lands/`.
+    Land(Cow<'a, str>),
+    Flat {
+        top: i32,
+        layers: Cow<'a, [FlatLayer]>,
+    },
+    Empty,
+}
+
+impl Generation {
+    /// What a world keeps of it: [`Self::of_kept`] reads it back.
+    pub fn to_kept(&self) -> Result<String, ContentError> {
+        let kept = match self {
+            Self::Land(land) => KeptGeneration::Land(Cow::Borrowed(&*land.text)),
+            Self::Flat { top, layers } => KeptGeneration::Flat {
+                top: *top,
+                layers: Cow::Borrowed(layers),
+            },
+            Self::Empty => KeptGeneration::Empty,
+        };
+        ron::to_string(&kept).map_err(|error| problem(KEPT, error.to_string()))
+    }
+
+    /// The generation that a world kept as `text`, in [`KEPT_GENERATION_FORMAT`], by the blocks of `registry`: the packs may
+    /// have changed since, so it is judged as a file is.
+    pub fn of_kept(text: &str, registry: &BlockRegistry) -> Result<Self, LoadError> {
+        let wrong = |why: Vec<String>| {
+            LoadError::Invalid(why.into_iter().map(|why| problem(KEPT, why)).collect())
+        };
+        let kept = parse_ron_with(&ron::Options::default(), text)
+            .map_err(|error| wrong(vec![error.to_string()]))?;
+        match kept {
+            KeptGeneration::Land(text) => read_land(&text, registry).map(Self::Land).map_err(wrong),
+            KeptGeneration::Flat { top, layers } => {
+                let layers = layers.into_owned();
+                let why = wrong_layers(top, &layers, registry);
+                if why.is_empty() {
+                    Ok(Self::Flat { top, layers })
+                } else {
+                    Err(wrong(why))
+                }
+            }
+            KeptGeneration::Empty => Ok(Self::Empty),
+        }
+    }
+}
+
+/// Where messages say that what a world keeps is wrong.
+const KEPT: &str = "the land the world keeps";
+
+/// The seed of the realm `name` (`pack:name`) of a world of seed `world`, `key` telling those of one file apart: each has
+/// its own land, and the same world made again has the same ones.
+#[must_use]
+pub fn realm_seed(world: u64, name: &str, key: &str) -> u64 {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(&world.to_le_bytes());
+    hasher.update(name.as_bytes());
+    // No name has it: a name and a key are never taken for others that are as long together.
+    hasher.update(&[0]);
+    hasher.update(key.as_bytes());
+    let mut seed = [0; 8];
+    hasher.finalize_xof().fill(&mut seed);
+    u64::from_le_bytes(seed)
 }
 
 /// A file of `world/realm_lands/`. Cheap to clone: several realms may have the same.

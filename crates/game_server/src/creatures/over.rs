@@ -185,6 +185,7 @@ impl Above<'_, '_> {
 
     /// Works the weather of `realm` out again once it may be another.
     fn look(&mut self, realm: RealmId) {
+        self.realms.forget_closed(&mut self.stretches);
         let weather = self.realms.get(realm).and_then(|(_, weather, _)| weather);
         let (Some(clock), Some(weather), Some(skies)) = (&self.clock, weather, &self.skies) else {
             self.stretches.remove(&realm);

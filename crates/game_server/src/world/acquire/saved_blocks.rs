@@ -54,6 +54,14 @@ impl SavedBlocks {
         }
     }
 
+    /// The world's blocks; `None` where anything goes.
+    pub(crate) const fn registry(&self) -> Option<&Arc<BlockRegistry>> {
+        match self {
+            Self::Any => None,
+            Self::Of { registry, .. } => Some(registry),
+        }
+    }
+
     /// Whether the interiors of generated chunks are judged ([`Self::judging_generated`]).
     #[cfg(test)]
     pub(crate) fn judges_generated(&self) -> bool {

@@ -92,6 +92,15 @@ fn the_realms_are_counted_together() {
         (counters.chunks_loaded, counters.blocks.blocks_broken),
         (3, 9)
     );
+
+    // What was done in one that closed was done; what it held is held no more.
+    assert!(crate::realm::close_realm(app.world_mut(), number));
+    app.update();
+    let counters = metrics(&app).counters;
+    assert_eq!(
+        (counters.chunks_loaded, counters.blocks.blocks_broken),
+        (2, 9)
+    );
 }
 
 #[test]

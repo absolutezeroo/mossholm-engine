@@ -138,6 +138,35 @@ impl BlockCounters {
         counters
     }
 
+    /// Those that only grow: what is left of a realm that closed.
+    pub(crate) const fn since_the_start(self) -> Self {
+        // Each that is a count of now.
+        Self {
+            block_updates_queued: 0,
+            support_candidates: 0,
+            support_waiting: 0,
+            support_held: 0,
+            fluid_waiting: 0,
+            fluid_borders_waiting: 0,
+            scheduled_waiting: 0,
+            falls_waiting: 0,
+            pushes_waiting: 0,
+            pushes_stopped: 0,
+            responses_waiting: 0,
+            timed_waiting: 0,
+            timed_checking: 0,
+            spreads_waiting: 0,
+            spreads_checking: 0,
+            signals_waiting: 0,
+            signals_parked: 0,
+            senses_waiting: 0,
+            matches_waiting: 0,
+            movers_waiting: 0,
+            reservoirs_waiting: 0,
+            ..self
+        }
+    }
+
     /// Adds those of a realm: they are counted for the server.
     pub(crate) fn add(&mut self, updates: &BlockUpdates) {
         // Without `..`: a mechanism more is counted, or said not to be.

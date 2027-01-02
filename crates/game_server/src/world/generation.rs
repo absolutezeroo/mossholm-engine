@@ -44,7 +44,7 @@ mod generator;
 mod limits;
 mod progress;
 
-use crate::realm::{InRealm, MainState as _, RealmBlocks, RealmChunk, Realms};
+use crate::realm::{InRealm, MainState as _, RealmBlocks, RealmChunk, Realms, keeps_open};
 use game_persistence::RealmId;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
@@ -94,6 +94,8 @@ const SCAN_PER_STREAM: usize = 1024;
 const INFO_BURST: u32 = 64;
 
 pub(super) fn plugin(app: &mut App) {
+    // A chunk unloads once all of it is saved.
+    keeps_open::<RealmBlocks>(app.world_mut(), |blocks| !blocks.is_empty());
     app.init_resource::<ChunkGeneration>()
         .init_main::<BlockUpdates>()
         .init_resource::<MechanismLimits>()

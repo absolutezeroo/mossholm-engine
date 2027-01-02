@@ -478,3 +478,23 @@ fn two_realms_share_the_cache_and_the_threads_not_the_tiles() {
     assert_eq!(writes.len(), 1);
     assert_eq!(Some(writes[0].column()), ColumnKey::of(other, 0, 0));
 }
+
+/// A surface counts its revisions from 0 again when its realm opens again: a tile left from before would pass for one of now.
+#[test]
+fn the_tiles_of_a_realm_that_closes_are_forgotten() {
+    let closes = RealmId::new(3).unwrap();
+    let key = TileKey::new(1, 0, 0).unwrap();
+    let mut app = App::new();
+    let mut works = FarWorks::default();
+    for realm in [MAIN, closes] {
+        works.of(realm).keep(key, 5, payload(), 8);
+    }
+    app.insert_resource(works)
+        .add_observer(FarWorks::forget_realm);
+    crate::realm::open_realm(app.world_mut(), closes);
+    assert!(crate::realm::close_realm(app.world_mut(), closes));
+    let mut works = app.world_mut().resource_mut::<FarWorks>();
+    assert_eq!(works.cached_len(), 1);
+    assert_eq!(works.of(MAIN).cached_at(key), Some(5));
+    assert_eq!(works.of(closes).cached_at(key), None);
+}

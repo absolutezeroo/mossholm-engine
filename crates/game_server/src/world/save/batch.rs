@@ -63,6 +63,7 @@ impl ChunkSaves {
             return Some(carry);
         }
         self.now = schedule.now;
+        self.turns.take();
         let mut batch = std::mem::take(&mut self.rows).into_batch();
         self.players.take_into(&mut batch);
         let mut in_batch = BTreeSet::new();
@@ -131,6 +132,7 @@ impl ChunkSaves {
         match try_send(Request::CommitTick(batch)) {
             Ok(id) => {
                 // Their latest save rides on this request: only its confirmation clears them.
+                self.turns.sent(id);
                 self.confirmations.sent(id, chunks);
                 self.players.sent(id, players);
                 self.surface_unconfirmed.sent(id, columns);
@@ -175,6 +177,7 @@ impl ChunkSaves {
 
     /// Without a world database (tests): nothing is kept, nothing waits for a save.
     pub(super) fn discard(&mut self) {
+        self.turns.take();
         self.rows = TickRows::default();
         self.surface_unconfirmed.clear_unconfirmed();
         self.gone.extend(std::mem::take(&mut self.leaving));
@@ -191,6 +194,7 @@ impl ChunkSaves {
         let Some(chunks) = self.confirmations.answered(reply.id) else {
             return false;
         };
+        self.turns.answered(reply.id);
         // Sent with the chunks' entry (`send_with`): answered together.
         let players = self
             .players

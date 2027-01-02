@@ -80,6 +80,13 @@ impl TileCache {
         }
     }
 
+    /// Drops the tiles of `realm`.
+    pub(crate) fn forget(&mut self, realm: RealmId) {
+        let of_realm = |&(of, _): &RealmTile| of == realm;
+        self.entries.retain(|tile, _| !of_realm(tile));
+        self.by_use.retain(|_, tile| !of_realm(tile));
+    }
+
     /// Drops `key` (its revision changed: it will be built again).
     pub(crate) fn remove(&mut self, key: RealmTile) {
         if let Some(cached) = self.entries.remove(&key) {

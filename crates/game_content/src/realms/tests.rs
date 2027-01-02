@@ -191,3 +191,57 @@ fn a_file_is_named_as_every_other() {
     let errors = load(&[(long.as_str(), empty)], &[]).unwrap_err();
     assert!(errors[0].contains("at most 64 bytes"), "{errors:?}");
 }
+
+/// What a world keeps is read back as it was, quotes and line ends of a whole land included, and judged by the blocks there
+/// are: a pack may have taken one away since.
+#[test]
+fn a_land_is_kept_and_read_back() {
+    let files = [
+        ("deep.ron", r#"(generation: land("deep"))"#),
+        (
+            "flat.ron",
+            r#"(generation: flat(top: 10, layers: [(block: "mossholm_survival:stone", thick: 3)]))"#,
+        ),
+        ("void.ron", "(generation: empty, arrival: (0, 64, 0))"),
+    ];
+    let all = load(&files, &[("deep.ron", LAND)]).unwrap();
+    let registry = &shipped().registry;
+    for (name, realm) in all.iter() {
+        let kept = realm.generation.to_kept().unwrap();
+        let read = Generation::of_kept(&kept, registry).unwrap();
+        assert_eq!(read, realm.generation, "{name}");
+    }
+    // What worlds have by now: another text would be another land to them.
+    assert_eq!(Generation::Empty.to_kept().unwrap(), "empty");
+    let flat = all.get("mymod:flat").unwrap().generation.to_kept();
+    assert_eq!(
+        flat.unwrap(),
+        r#"flat(top:10,layers:[(block:"mossholm_survival:stone",thick:3)])"#
+    );
+    for (text, why) in [
+        (
+            r#"flat(top:10,layers:[(block:"mymod:gone",thick:3)])"#,
+            "no block `mymod:gone`",
+        ),
+        ("flat(top:10,layers:[])", "`layers`: expected 1 to 32"),
+        (r#"land("()")"#, "the land the world keeps"),
+        ("plan", "the land the world keeps"),
+    ] {
+        let error = Generation::of_kept(text, registry).unwrap_err().to_string();
+        assert!(error.contains(why), "{error}\nexpected: {why}");
+    }
+}
+
+/// Written down: the land of every realm there is hangs on it.
+#[test]
+fn each_realm_has_a_seed_of_its_own() {
+    let seeds = [
+        realm_seed(7, "ns:deep", ""),
+        realm_seed(7, "ns:deep", "a"),
+        realm_seed(7, "ns:deepa", ""),
+        realm_seed(8, "ns:deep", ""),
+    ];
+    let different: BTreeSet<u64> = seeds.into_iter().collect();
+    assert_eq!(different.len(), 4);
+    assert_eq!(seeds[0], realm_seed(7, "ns:deep", ""));
+}

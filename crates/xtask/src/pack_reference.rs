@@ -427,7 +427,7 @@ pub(super) fn kinds() -> impl Iterator<Item = &'static str> {
 }
 
 /// Types read from RON that no pack holds, and why.
-const NOT_IN_PACKS: [(&str, &str); 27] = [
+const NOT_IN_PACKS: [(&str, &str); 28] = [
     (
         "Body",
         "a body once put together, for the snapshot; a pack writes `BodyFile`",
@@ -461,6 +461,10 @@ const NOT_IN_PACKS: [(&str, &str); 27] = [
     ),
     ("GrowthKit", "the settings of `cargo xtask grow`"),
     ("Ingredient", RECIPE),
+    (
+        "KeptGeneration",
+        "the land of a realm, as the world's database keeps it; a pack writes `GenerationFile`",
+    ),
     ("Recipe", RECIPE),
     ("RecipeKind", RECIPE),
     ("RecipeShape", RECIPE),

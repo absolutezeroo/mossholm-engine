@@ -46,6 +46,7 @@ domain inventory
 domain joining
 domain creatures
 domain explain
+domain realms
 domain opening
 domain metrics
 domain consuming

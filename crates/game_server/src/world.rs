@@ -77,6 +77,7 @@ pub use folder::{
 };
 #[cfg(test)]
 pub(crate) use generation::GENERATION_THREAD_NAME;
+pub(crate) use generation::collect_generated;
 pub(crate) use generation::spawn_generation;
 pub use generation::{
     ACQUIRE_UPDATE_BUCKETS, AUTO_GENERATION_THREADS, BlockBiomes, ChunkGeneration, ChunkGenerator,
@@ -89,6 +90,7 @@ pub use label::NAME_FILE;
 pub use limits::WorldLimits;
 pub use places::WorkPlaces;
 pub use preview::{MAX_PREVIEW_BYTES, PREVIEW_FILE, PreviewError, PreviewStamp, read_preview};
+pub(crate) use save::SaveMark;
 /// The checkpoint scheduler's settings, for the join tests that drive the saves by hand.
 #[cfg(test)]
 pub(crate) use save::SaveSchedule;
@@ -207,7 +209,7 @@ impl<'a> Retained<'a> {
 
 /// Ticks from `then` to `now`. Wrapping: the tick counter wraps after years, and the
 /// difference across the wrap is still right.
-fn ticks_since(now: Tick, then: Tick) -> u32 {
+pub(crate) fn ticks_since(now: Tick, then: Tick) -> u32 {
     now.0.wrapping_sub(then.0)
 }
 

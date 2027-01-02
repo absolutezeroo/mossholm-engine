@@ -95,9 +95,7 @@ pub(crate) fn tell_weather(
         until.is_some_and(|until| until <= clock.ticks())
     };
     let numbers = weathers.numbers();
-    if all.len() > numbers.len() {
-        all.retain(|realm, _| numbers.contains(realm));
-    }
+    weathers.forget_closed(&mut all);
     // Those it changed for in this tick.
     let mut news = BTreeSet::new();
     for &realm in &*numbers {

@@ -16,7 +16,7 @@ mod tests;
 mod thrown;
 mod way;
 
-use crate::realm::MainState as _;
+use crate::realm::{MainState as _, keeps_open};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
@@ -254,6 +254,8 @@ pub(crate) enum Hits {
 pub(crate) struct FliesStep;
 
 pub(crate) fn plugin(app: &mut App) {
+    // Each ends by itself: what it is may be a stack, which is to lie somewhere.
+    keeps_open::<Flights>(app.world_mut(), |flights| !flights.flying.is_empty());
     app.init_resource::<FlightLimits>()
         .init_resource::<FlightRules>()
         .init_main::<Flights>()

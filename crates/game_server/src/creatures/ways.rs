@@ -101,6 +101,9 @@ pub(super) fn look_for_ways(
     ways: ResMut<'_, Ways>,
 ) {
     let ways = ways.into_inner();
+    let open = realms.numbers();
+    // A realm that opens again begins the numbers of its creatures again.
+    (ways.looked_for).retain(|(realm, _), _| open.contains(realm));
     let asking: Vec<(RealmId, CreatureId)> = ways.looked_for.keys().copied().collect();
     for (realm, id) in asking {
         // Polled once; a finished task must not be polled again: removed below.

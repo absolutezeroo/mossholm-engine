@@ -302,9 +302,10 @@ today is told that there is no such entry, not left to believe that it works.
 4. **Written**: the rows: a realm made or found by its name and its key, its land kept once by its hash (`game_persistence`,
    `Request::OpenRealm`). What is read as it opens (lying stacks, what is owed, creatures) goes through the reader lane, never in
    the tick (`ChunkLoads::load_realm`), and the main realm is read so too. A renamed file is followed (`former_names`).
-5. Opening and closing (`game_server::realms`): asked, its rows read, its entity made whole, ready; then empty long enough,
-   its chunks unloaded and all it did confirmed, its entity gone. A realm never closes while a player, a reservation, a
-   chunk or an unconfirmed row is there. The counters since the start are kept as it goes.
+5. **Written**: opening and closing (`game_server::realms`): asked, its rows read, its entity made whole, ready; then empty long
+   enough, its chunks unloaded and all it did confirmed, its entity gone. A realm never closes while a player, a chunk, something
+   that flies or an unconfirmed row is there, nor while somebody asks for it: there is no reservation to give back, which a
+   link that is cut would forget. The counters since the start are kept as it goes.
 6. Its sky, hour and weather, its danger and `players_harm`: each answered by the realm, else by the world as it is now. What
    a command changes of one is kept with the realm.
 7. `realms` in `world/spawns/`, and in the fragments of `world/worldgen/`; without it, the main realm alone.

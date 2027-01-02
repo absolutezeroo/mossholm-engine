@@ -29,9 +29,9 @@ use crate::creatures::Creatures;
 use crate::edit::EditLimiter;
 use crate::far::{FarWorks, ServerSurface, TileStream};
 use crate::lying::Lying;
-use crate::mechanisms::{BlockUpdates, CollapseRules};
+use crate::mechanisms::{BlockCounters, BlockUpdates, CollapseRules};
 use crate::player_interest::PlayerInterest;
-use crate::realm::{InRealm, RealmBlocks, Realms};
+use crate::realm::{InRealm, RealmBlocks, RealmCloses, Realms};
 use crate::schedule::TickEnd;
 use crate::session::Sessions;
 use crate::streaming::ChunkStream;
@@ -80,7 +80,9 @@ pub(super) fn plugin(app: &mut App) {
     app.init_resource::<ServerMetrics>()
         .init_resource::<SlowTickSettings>()
         .init_resource::<SlowTickLog>()
-        .init_resource::<TickClock>();
+        .init_resource::<TickClock>()
+        .init_resource::<ClosedCounts>()
+        .add_observer(ClosedCounts::keep);
     match TickHistograms::new() {
         Ok(histograms) => {
             app.insert_resource(histograms);
@@ -211,6 +213,30 @@ type RealmCounts = (
     Option<&'static ServerSurface>,
 );
 
+/// What realms that closed have counted: a count since the start never goes back.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub(super) struct ClosedCounts {
+    blocks: BlockCounters,
+    far_tiles_built: u64,
+}
+
+impl ClosedCounts {
+    fn keep(
+        closes: On<'_, '_, RealmCloses>,
+        realms: Query<'_, '_, (Option<&BlockUpdates>, Option<&ServerSurface>)>,
+        mut closed: ResMut<'_, Self>,
+    ) {
+        let Ok((updates, surface)) = realms.get(closes.entity) else {
+            return;
+        };
+        if let Some(updates) = updates {
+            closed.blocks.add(updates);
+            closed.blocks = closed.blocks.since_the_start();
+        }
+        closed.far_tiles_built += surface.map_or(0, |surface| surface.built);
+    }
+}
+
 /// What the world counts, all its realms together. Each is optional so that the measurement works in any app (tests);
 /// in the server they always exist.
 #[derive(SystemParam)]
@@ -218,6 +244,7 @@ pub(super) struct WorldCounts<'w, 's> {
     tick: Option<Res<'w, Tick>>,
     clock: Option<Res<'w, WorldClock>>,
     realms: Realms<'w, 's, RealmCounts>,
+    closed: Option<Res<'w, ClosedCounts>>,
     generation: Option<Res<'w, ChunkGeneration>>,
     collapses: Option<Res<'w, CollapseRules>>,
     far: Option<Res<'w, FarWorks>>,
@@ -228,6 +255,10 @@ impl WorldCounts<'_, '_> {
     fn add_to(&self, counters: &mut Counters) {
         counters.tick = self.tick.as_ref().map_or(0, |tick| tick.0);
         counters.world_clock = self.clock.as_ref().map_or(0, |clock| clock.ticks());
+        if let Some(closed) = &self.closed {
+            counters.blocks = closed.blocks;
+            counters.far_tiles_built = closed.far_tiles_built;
+        }
         for &realm in &*self.realms.numbers() {
             if let Some(counts) = self.realms.get(realm) {
                 add_realm(counters, counts);

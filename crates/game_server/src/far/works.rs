@@ -15,6 +15,7 @@ use tokio::sync::Semaphore;
 
 use super::FAR_THREAD_NAME;
 use super::cache::TileCache;
+use crate::realm::RealmCloses;
 use crate::world::WorkPlaces;
 
 /// The tile builds, for the profiler (the few reads of stored rows beside them are not counted).
@@ -33,6 +34,14 @@ impl FarWorks {
     /// What they are for `realm`.
     pub(crate) fn of(&mut self, realm: RealmId) -> RealmWorks<'_> {
         RealmWorks { realm, works: self }
+    }
+
+    /// Forgets the tiles of a realm that closes: the revisions of its surface begin again when it opens, and one of these
+    /// would be taken for one of then.
+    pub(super) fn forget_realm(closes: On<'_, '_, RealmCloses>, works: Option<ResMut<'_, Self>>) {
+        if let Some(mut works) = works {
+            works.cache.forget(closes.number);
+        }
     }
 
     /// Tiles cached.

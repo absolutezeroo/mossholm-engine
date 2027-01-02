@@ -1007,6 +1007,7 @@ pub(crate) fn lie(
     let (Some(blocks), Some(bodies)) = (blocks, bodies) else {
         return;
     };
+    lands.forget_closed(&mut reads);
     // Of a tick, for all the realms.
     let mut ended = ENDED_PER_TICK;
     let mut moved = None;

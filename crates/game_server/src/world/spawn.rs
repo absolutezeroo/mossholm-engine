@@ -30,7 +30,7 @@ use crate::realm::{MainState as _, RealmBlocks, RealmChunk};
 // ponytail: a constant, computed again at every start (same seed and settings, same spot);
 // `world.ron` (step C2 of `docs/specs/0020-configuration.md`) may record it once spawn
 // points can be chosen.
-const SPAWN_COLUMN: (i32, i32) = (0, 0);
+pub(crate) const SPAWN_COLUMN: (i32, i32) = (0, 0);
 
 /// Default radius, in chunks, of the area made ready at startup around the spawn chunk
 /// ([`spawn_area`]): wide enough that the client can draw the 3 x 3 chunk columns around a

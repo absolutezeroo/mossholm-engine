@@ -1,0 +1,448 @@
+//! The realms beside the main one, opened and closed while the server runs (ADR 0109). A realm is open for as long as somebody
+//! asks for it ([`WorldRealms::ask`]) or is in it: nothing holds one that could forget to let go.
+//!
+//! **Opening**, none of it in the tick but its two ends:
+//! 1. its row is asked of the writer, which makes it the first time ([`game_persistence::Request::OpenRealm`]), with the land
+//!    the pack says that day; ever after it is the land the world kept;
+//! 2. what it has beside its chunks is read and its generator is made, in one task of the generation pool (`land.rs`);
+//! 3. its entity is made, whole, between two systems: no system sees a part of it.
+//!
+//! **Closing** (`closing.rs`): nobody in it nor asking for it for a while, its chunks unloaded, all it did on disk.
+//!
+//! One that cannot open says why to whoever asks, and is tried again later where time may mend it.
+
+mod closing;
+mod land;
+mod limits;
+#[cfg(test)]
+mod tests;
+
+use std::collections::BTreeMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
+
+use bevy::prelude::*;
+use bevy::tasks::{Task, futures::check_ready};
+use game_content::ContentError;
+use game_content::realms::{KEPT_GENERATION_FORMAT, MAX_REALM_NAME_BYTES, PackRealms, realm_seed};
+use game_persistence::{
+    ChunkLoads, DbError, NewRealm, Outcome, RealmId, RealmRows, Reply, Request, RequestId,
+    SendError, StoredLand, StoredRealm,
+};
+use game_sim::{Items, Tick};
+use game_voxel::BlockPos;
+use game_work::Kind;
+use game_worldgen::GENERATOR_VERSION;
+
+use crate::creatures::Creatures;
+use crate::inventory::OwedGives;
+use crate::lying::Lying;
+use crate::schedule::{ServerSet, running};
+use crate::world::{
+    ChunkGeneration, ChunkSaves, SaveMark, WorkPlaces, WorldClock, WorldDatabase, WorldLimits,
+    WorldLoads, ticks_since,
+};
+
+pub(crate) use land::biome_numbers;
+pub use land::{LandColumns, LandMaker, RealmLand, open_land};
+pub use limits::RealmLimits;
+
+pub(crate) fn plugin(app: &mut App) {
+    app.init_resource::<RealmLimits>().add_systems(
+        Update,
+        (
+            // A realm that opens has its first chunks made in this tick's turn.
+            open_realms
+                .in_set(ServerSet::Arrive)
+                .before(crate::world::collect_generated),
+            closing::close_empty_realms.in_set(ServerSet::Unload),
+        )
+            .run_if(running),
+    );
+}
+
+/// Which realm: the file that describes it, and whose it is among those of that file.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct RealmName {
+    /// `pack:name`.
+    pub name: String,
+    /// Empty for the only one of its file.
+    pub key: String,
+}
+
+impl RealmName {
+    /// The only one of the file `name`.
+    #[must_use]
+    pub fn only(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            key: String::new(),
+        }
+    }
+}
+
+/// How far a realm that somebody asked for is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RealmState {
+    Opening,
+    Open(RealmId),
+}
+
+/// Why a realm is not opened.
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+pub enum RealmRefused {
+    #[error("no pack has a realm `{0}`")]
+    Unknown(String),
+    #[error("as many realms are open as the server may have")]
+    TooMany,
+    #[error("the world cannot be saved any more")]
+    Unsaved,
+    #[error("the world's database did not answer: {0}")]
+    Unread(String),
+    /// Until its pack, or the world's database, is mended.
+    #[error("{0}")]
+    Broken(String),
+}
+
+impl RealmRefused {
+    /// Whether it may be otherwise a little later, with nobody doing anything.
+    const fn passes(&self) -> bool {
+        matches!(self, Self::Unread(_) | Self::TooMany)
+    }
+}
+
+impl From<&DbError> for RealmRefused {
+    fn from(error: &DbError) -> Self {
+        match error {
+            DbError::JournalHalted | DbError::Closed => Self::Unsaved,
+            DbError::Corrupt { .. } => Self::Broken(error.to_string()),
+            _ => Self::Unread(error.to_string()),
+        }
+    }
+}
+
+/// What a realm of the packs is made from, the first time it opens.
+struct Described {
+    /// Its land, as a world keeps it.
+    land: Vec<u8>,
+    arrival: Option<BlockPos>,
+}
+
+/// The realms the packs describe, and those that somebody asked for. Absent from an app that was given no world.
+#[derive(Resource)]
+pub struct WorldRealms {
+    described: BTreeMap<String, Described>,
+    /// The world's seed.
+    seed: u64,
+    maker: Arc<LandMaker>,
+    known: BTreeMap<RealmName, Known>,
+}
+
+/// One that somebody asked for.
+struct Known {
+    /// When somebody did last.
+    asked: Tick,
+    stage: Stage,
+}
+
+enum Stage {
+    /// Its row is to be asked for, once few enough others are on their way.
+    Wanted,
+    Asked(RequestId),
+    Found(Box<StoredRealm>),
+    Preparing(RealmId, Task<Result<Prepared, RealmRefused>>),
+    /// Its entity is made before another system runs.
+    Made,
+    Open(Open),
+    Refused {
+        why: RealmRefused,
+        /// It is tried again after so many ticks, if it may end well.
+        wait: Option<u32>,
+    },
+}
+
+struct Open {
+    number: RealmId,
+    /// When somebody was in it last.
+    used: Tick,
+    /// What was recorded once nothing kept it open any more: it closes when that is on disk.
+    mark: Option<SaveMark>,
+}
+
+/// All that the entity of a realm is made of.
+struct Prepared {
+    rows: RealmRows,
+    land: RealmLand,
+}
+
+impl Stage {
+    fn refused(why: RealmRefused) -> Self {
+        let wait = why.passes().then_some(limits::TRIED_AGAIN_TICKS);
+        Self::Refused { why, wait }
+    }
+
+    /// Whether the server works for it now.
+    const fn is_on_its_way(&self) -> bool {
+        matches!(
+            self,
+            Self::Asked(_) | Self::Found(_) | Self::Preparing(..) | Self::Made
+        )
+    }
+}
+
+impl WorldRealms {
+    /// Those that `realms` describes, for a world of seed `seed` whose lands `maker` makes.
+    pub fn new(realms: &PackRealms, seed: u64, maker: LandMaker) -> Result<Self, ContentError> {
+        let described = (realms.iter())
+            .map(|(name, realm)| {
+                let described = Described {
+                    land: realm.generation.to_kept()?.into_bytes(),
+                    arrival: realm.arrival,
+                };
+                Ok((name.to_owned(), described))
+            })
+            .collect::<Result<_, ContentError>>()?;
+        Ok(Self {
+            described,
+            seed,
+            maker: Arc::new(maker),
+            known: BTreeMap::new(),
+        })
+    }
+
+    /// Somebody wants to go to the realm `of` at the tick `now`: it opens, and stays open for a while. Whoever waits for it
+    /// asks at each tick, and one that stops asking keeps nothing open.
+    pub fn ask(
+        &mut self,
+        of: &RealmName,
+        limits: &RealmLimits,
+        now: Tick,
+    ) -> Result<RealmState, RealmRefused> {
+        if let Some(known) = self.known.get_mut(of) {
+            known.asked = now;
+            return match &known.stage {
+                Stage::Open(open) => Ok(RealmState::Open(open.number)),
+                Stage::Refused { why, .. } => Err(why.clone()),
+                _ => Ok(RealmState::Opening),
+            };
+        }
+        if !self.described.contains_key(&of.name) {
+            return Err(RealmRefused::Unknown(of.name.clone()));
+        }
+        // What a row has room for.
+        if of.key.len() > MAX_REALM_NAME_BYTES {
+            return Err(RealmRefused::Broken("its key is too long".to_owned()));
+        }
+        let refused = |known: &&Known| matches!(known.stage, Stage::Refused { .. });
+        if self.known.values().filter(|known| !refused(known)).count() >= limits.open_most {
+            return Err(RealmRefused::TooMany);
+        }
+        let known = Known {
+            asked: now,
+            stage: Stage::Wanted,
+        };
+        self.known.insert(of.clone(), known);
+        Ok(RealmState::Opening)
+    }
+
+    /// The realms that are open, with their names.
+    pub fn open(&self) -> impl Iterator<Item = (RealmId, &RealmName)> {
+        self.known
+            .iter()
+            .filter_map(|(name, known)| match &known.stage {
+                Stage::Open(open) => Some((open.number, name)),
+                _ => None,
+            })
+    }
+
+    fn open_mut(&mut self, number: RealmId) -> Option<&mut Open> {
+        (self.known.values_mut()).find_map(|known| match &mut known.stage {
+            Stage::Open(open) if open.number == number => Some(open),
+            _ => None,
+        })
+    }
+
+    /// Takes `reply` if it answers the request of a realm's row.
+    pub(crate) fn on_reply(&mut self, reply: &Reply) -> bool {
+        let asked = |known: &&mut Known| matches!(known.stage, Stage::Asked(id) if id == reply.id);
+        let Some(known) = self.known.values_mut().find(asked) else {
+            return false;
+        };
+        known.stage = match &reply.result {
+            Ok(Outcome::RealmOpened { realm, .. }) => Stage::Found(Box::new(realm.clone())),
+            Ok(other) => Stage::refused(RealmRefused::Broken(format!(
+                "the world's database answered {other:?} to a realm asked for"
+            ))),
+            Err(error) => Stage::refused(error.into()),
+        };
+        true
+    }
+}
+
+/// What a realm is made with, beside what the packs say.
+type Sources<'w> = (
+    Option<ResMut<'w, WorldDatabase>>,
+    Option<Res<'w, WorldLoads>>,
+    ResMut<'w, ChunkGeneration>,
+    Res<'w, WorkPlaces>,
+);
+
+/// Moves each realm that somebody asked for one step on, a few at once.
+fn open_realms(
+    realms: Option<ResMut<'_, WorldRealms>>,
+    (database, loads, mut generation, places): Sources<'_>,
+    (limits, world): (Res<'_, RealmLimits>, Res<'_, WorldLimits>),
+    (tick, clock): (Res<'_, Tick>, Option<Res<'_, WorldClock>>),
+    saves: Res<'_, ChunkSaves>,
+    mut commands: Commands<'_, '_>,
+) {
+    let Some(mut realms) = realms.filter(|realms| !realms.known.is_empty()) else {
+        return;
+    };
+    // A realm is in the world's database before anything else.
+    let (Some(mut database), Some(loads), Some(clock)) = (database, loads, clock) else {
+        return;
+    };
+    let WorldRealms {
+        described,
+        seed,
+        maker,
+        known,
+    } = &mut *realms;
+    // One that could not open, and that nobody asks for any more: the next to ask has it tried again.
+    known.retain(|_, known| {
+        let waits = matches!(known.stage, Stage::Wanted | Stage::Refused { .. });
+        !waits || ticks_since(*tick, known.asked) < limits.idle_ticks
+    });
+    let on_their_way = known.values().filter(|known| known.stage.is_on_its_way());
+    let mut room = (limits.opening_at_once).saturating_sub(on_their_way.count());
+    for (name, known) in known {
+        let describes = described.get(&name.name);
+        let stage = match &mut known.stage {
+            // What would be done there would be lost.
+            Stage::Wanted if saves.halted() => Stage::refused(RealmRefused::Unsaved),
+            Stage::Wanted if room > 0 => {
+                let Some(describes) = describes else {
+                    continue;
+                };
+                let asked = Request::OpenRealm(NewRealm {
+                    name: name.name.clone(),
+                    key: name.key.clone(),
+                    seed: realm_seed(*seed, &name.name, &name.key),
+                    land: StoredLand {
+                        format: KEPT_GENERATION_FORMAT,
+                        data: describes.land.clone(),
+                    },
+                    generator: GENERATOR_VERSION,
+                    made: clock.ticks(),
+                });
+                match database.0.try_send(asked) {
+                    Ok(id) => {
+                        room -= 1;
+                        Stage::Asked(id)
+                    }
+                    // The writer is behind: at the next tick.
+                    Err(SendError::Full(_)) => return,
+                    Err(SendError::Closed(_)) => Stage::refused(RealmRefused::Unsaved),
+                }
+            }
+            Stage::Found(stored) => {
+                let arrival = describes.and_then(|describes| describes.arrival);
+                let work = prepare(
+                    loads.0.clone(),
+                    Arc::clone(maker),
+                    (**stored).clone(),
+                    arrival,
+                );
+                let pool = generation.pool(world.generation_threads());
+                let work = places.0.run(Kind::Chunks, pool.thread_num(), work);
+                Stage::Preparing(stored.id, pool.spawn(work))
+            }
+            Stage::Preparing(number, task) => {
+                let number = *number;
+                // Polled once; a finished task must not be polled again: this stage is over.
+                match check_ready(task) {
+                    None => continue,
+                    Some(Ok(prepared)) => {
+                        let (name, now) = (name.clone(), *tick);
+                        commands.queue(move |world: &mut World| {
+                            make(world, &name, (number, now), prepared);
+                        });
+                        Stage::Made
+                    }
+                    Some(Err(why)) => Stage::refused(why),
+                }
+            }
+            Stage::Refused {
+                wait: Some(wait), ..
+            } => {
+                *wait = wait.saturating_sub(1);
+                if *wait > 0 {
+                    continue;
+                }
+                Stage::Wanted
+            }
+            Stage::Wanted
+            | Stage::Asked(_)
+            | Stage::Made
+            | Stage::Open(_)
+            | Stage::Refused { wait: None, .. } => continue,
+        };
+        if let Stage::Refused { why, .. } = &stage {
+            warn!(realm = name.name, key = name.key, %why, "a realm does not open");
+        }
+        known.stage = stage;
+    }
+}
+
+/// Reads what the realm `stored` has beside its chunks, and makes what makes its land.
+async fn prepare(
+    loads: ChunkLoads,
+    maker: Arc<LandMaker>,
+    stored: StoredRealm,
+    arrival: Option<BlockPos>,
+) -> Result<Prepared, RealmRefused> {
+    let rows = (loads.load_realm(stored.id).await).map_err(|error| RealmRefused::from(&error))?;
+    // A panic fails this realm, not the server.
+    let made = catch_unwind(AssertUnwindSafe(|| maker.make(&stored, arrival)));
+    let land = made
+        .unwrap_or_else(|_| Err("the generator of its land panicked".to_owned()))
+        .map_err(RealmRefused::Broken)?;
+    Ok(Prepared { rows, land })
+}
+
+/// Makes the entity of a realm with all it has, at the tick `now`.
+fn make(world: &mut World, name: &RealmName, (number, now): (RealmId, Tick), prepared: Prepared) {
+    let Prepared { rows, land } = prepared;
+    let RealmRows {
+        lying,
+        owed,
+        creatures,
+    } = rows;
+    let owed = match world.get_resource::<Items>() {
+        Some(items) => OwedGives::stored_in(owed, items),
+        None => OwedGives::default(),
+    };
+    let clock = world.get_resource::<WorldClock>().copied();
+    let entity = open_land(world, number, land);
+    let lying = Lying::stored_in(lying.into_iter().map(|chunk| chunk.pos()));
+    world.entity_mut(entity).insert((lying, owed));
+    if let (Some(mut there), Some(clock)) = (world.get_mut::<Creatures>(entity), clock) {
+        there.stored(creatures, clock);
+    }
+    if let Some(mut realms) = world.get_resource_mut::<WorldRealms>()
+        && let Some(known) = realms.known.get_mut(name)
+    {
+        known.stage = Stage::Open(Open {
+            number,
+            used: now,
+            mark: None,
+        });
+    }
+    info!(
+        realm = name.name,
+        key = name.key,
+        number = number.get(),
+        "a realm opens"
+    );
+}

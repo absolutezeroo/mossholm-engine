@@ -6,13 +6,16 @@ use std::path::Path;
 use std::sync::Arc;
 
 use bevy::prelude::*;
+use game_content::realms::{RealmNames, RealmSource, load_realms};
 use game_persistence::{RealmId, WriterThread};
 use game_protocol::{CommandOutcome, Edit, EditResult, PlayerId, WorldToClient};
 use game_server::{
-    ChunkGenerator, ChunkSaves, InRealm, MainState as _, PackScript, Placing, PlayerInterest,
-    RealmBlocks, RealmLand, SessionPlayer, SpawnPoint, TileGenerator, insert_scripts, open_land,
+    ChunkGenerator, ChunkSaves, InRealm, LandColumns, LandMaker, MainState as _, PackScript,
+    Placing, PlayerInterest, RealmBlocks, RealmLand, RealmLimits, RealmName, RealmState,
+    SessionPlayer, SpawnPoint, TileGenerator, WorldLimits, WorldRealms, insert_scripts, open_land,
+    open_realm,
 };
-use game_sim::{EDIT_COOLDOWN_TICKS, SimPos};
+use game_sim::{EDIT_COOLDOWN_TICKS, SimPos, Tick};
 use game_voxel::{BlockId, BlockPos};
 use game_worldgen::WorldGenerator;
 use lightyear::prelude::Replicated;
@@ -294,4 +297,136 @@ fn a_script_is_told_no_place_of_another_realm() {
     let stands = two.net.server.world().get::<SimPos>(two.there).unwrap();
     assert_eq!(stands.0.x, stood.0.x);
     two.close();
+}
+
+/// The realm `mymod:arena`, a flat land whose ground is at `ground`, is one that the server may open.
+fn describe_arena(net: &mut Net, ground: i32) {
+    let registry = registry();
+    let loaded = game_content::test_support::shipped();
+    let manifest = game_content::pack::parse_manifest(
+        r#"(id: "mymod", version: "1.0.0", api_version: 1,
+            depends: [(id: "mossholm_survival", version: "*")])"#,
+    )
+    .unwrap();
+    let file = format!(
+        r#"(generation: flat(top: {ground}, layers: [(block: "mossholm_survival:stone", thick: 9)]))"#
+    );
+    let source = RealmSource {
+        dir: "content/mymod",
+        manifest: &manifest,
+        files: &[("arena.ron", file.as_str())],
+        lands: &[],
+    };
+    let names = RealmNames {
+        registry: &registry,
+        skies: &loaded.skies,
+        dangers: &loaded.rules.dangers,
+    };
+    let realms = load_realms(&[source], names).unwrap();
+    let maker = LandMaker {
+        registry: Arc::new(registry.clone()),
+        fluids: game_content::test_support::shipped_fluids(),
+        skies: loaded.skies.clone(),
+        columns: LandColumns::new(1),
+    };
+    let realms = WorldRealms::new(&realms, WORLD_SEED, maker).unwrap();
+    let limits = RealmLimits {
+        idle_ticks: 600,
+        ..RealmLimits::default()
+    };
+    net.server.insert_resource(realms).insert_resource(limits);
+}
+
+/// Somebody asks for the arena: its number once it is open.
+fn arena(net: &mut Net) -> Option<RealmId> {
+    let world = net.server.world_mut();
+    let (limits, now) = (*world.resource::<RealmLimits>(), *world.resource::<Tick>());
+    let of = RealmName::only("mymod:arena");
+    match world.resource_mut::<WorldRealms>().ask(&of, &limits, now) {
+        Ok(RealmState::Open(number)) => Some(number),
+        Ok(RealmState::Opening) => None,
+        Err(why) => panic!("{why}"),
+    }
+}
+
+/// What is in `cell` of the arena; `None` while it is not open, or its chunk not loaded.
+fn in_arena(net: &mut Net, cell: BlockPos) -> Option<BlockId> {
+    let world = net.server.world_mut();
+    let (number, _) = world.resource::<WorldRealms>().open().next()?;
+    // The entity of a realm that is open is the one it is opened on.
+    let realm = open_realm(world, number);
+    world.get::<RealmBlocks>(realm)?.block(cell)
+}
+
+/// The realm opens while the server runs, closes behind its last player, and has what was done there when it opens again.
+#[test]
+fn a_realm_closes_behind_its_last_player_and_opens_as_it_was_left() {
+    let temp = TempDir::new("realms-closes");
+    let (mut net, writer, host) = open(&temp.path().join("world.sqlite"));
+    let here = net.server_players()[0].0;
+    let feet = net.server.world().get::<SimPos>(here).unwrap().0.block();
+    describe_arena(&mut net, feet.y - 1);
+    net.step_until(|net| arena(net).is_some());
+    let number = arena(&mut net).unwrap();
+
+    // The guest is saved there as it leaves, and comes back there.
+    let mut guest = Guest::join(&mut net);
+    let (entity, player) = other(&mut net, host);
+    let mut joined = net.server.world_mut().entity_mut(entity);
+    joined.insert(InRealm(number));
+    leave(&mut net, &mut guest, player);
+    drop(guest);
+    net.step_until(|net| arena(net).is_some());
+    let mut guest = Guest::join(&mut net);
+    let ground = BlockPos::new(feet.x + 1, feet.y - 1, feet.z);
+    let stands = |net: &mut Net, guest: &Guest| {
+        arena(net);
+        let held = &guest.app.world().resource::<Received>().held;
+        let world = net.server.world_mut();
+        let placed = world.query::<&Placing>().iter(world).next().is_none();
+        placed && held.contains(&ground.chunk()) && in_arena(net, ground).is_some()
+    };
+    guest.step_until(&mut net, "the guest stands in the arena", stands);
+    let (entity, _) = other(&mut net, host);
+    assert_eq!(
+        net.server.world().get::<InRealm>(entity),
+        Some(&InRealm(number))
+    );
+    let stone = in_arena(&mut net, ground);
+    assert_ne!(stone, Some(BlockId::AIR));
+    let asked = request(&net, 1, Edit::Break { block: ground });
+    let link = guest.entity;
+    send(&mut guest.app, link, asked);
+    guest.step_until(&mut net, "the guest breaks a block", |net, _| {
+        in_arena(net, ground) == Some(BlockId::AIR)
+    });
+    let in_main = server_block(&net, ground);
+
+    // For as long as somebody is there, though nobody asks for it.
+    for _ in 0..100 {
+        guest.step(&mut net);
+    }
+    assert_eq!(in_arena(&mut net, ground), Some(BlockId::AIR));
+    leave(&mut net, &mut guest, player);
+    drop(guest);
+    let mut limits = net.server.world_mut().resource_mut::<WorldLimits>();
+    limits.unload_delay_ticks = 5;
+    net.server
+        .world_mut()
+        .resource_mut::<RealmLimits>()
+        .idle_ticks = 20;
+    let open = |net: &Net| net.server.world().resource::<WorldRealms>().open().count();
+    net.step_until(|net| open(net) == 0);
+
+    net.step_until(|net| arena(net).is_some());
+    assert_eq!(arena(&mut net), Some(number));
+    let mut guest = Guest::join(&mut net);
+    guest.step_until(&mut net, "the guest is there again", stands);
+    assert_eq!(in_arena(&mut net, ground), Some(BlockId::AIR));
+    let beside = BlockPos::new(ground.x + 1, ground.y, ground.z);
+    assert_eq!(in_arena(&mut net, beside), stone);
+    assert_eq!(server_block(&net, ground), in_main);
+    leave(&mut net, &mut guest, player);
+    drop(guest);
+    close(net, writer, host);
 }

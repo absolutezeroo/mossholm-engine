@@ -5,7 +5,7 @@
 //! then [`open_world_database`](crate::opening::open_world_database). Logging is the caller's: the
 //! dedicated binary adds `LogPlugin`, the integrated server relies on the client's.
 
-use crate::realm::{MainState as _, begins_as, open_realm};
+use crate::realm::{MainState as _, begins_as};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
@@ -14,7 +14,7 @@ use anyhow::Context as _;
 use bevy::app::ScheduleRunnerPlugin;
 // Not the prelude glob: its `Context` extension trait clashes with `anyhow::Context`.
 use bevy::log::{debug, error, info, warn};
-use bevy::prelude::{App, Bundle, Entity, MinimalPlugins, PluginGroup as _, World};
+use bevy::prelude::{App, Bundle, Entity, MinimalPlugins, PluginGroup as _};
 
 use game_content::{
     blocks::{FormerIds, PackChoice, PackTexts},
@@ -39,13 +39,13 @@ use crate::loot::LootRules;
 use crate::mechanisms::ContentRules;
 use crate::opening::{LoadedWorld, WorldRules, log_database};
 use crate::pack_files::{folder_entries, read_block_files};
+use crate::realms::{LandColumns, LandMaker, WorldRealms, biome_numbers};
 use crate::rights::ServerRights;
 use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
 use crate::scripts::{insert_scripts, watch_scripts};
-use crate::world::{BlockData, BlockFluids, BlockWork, ChunkGenerator, SpawnPoint};
+use crate::world::{BlockData, BlockFluids, BlockWork, WorldBlocks};
 use crate::world::{PackWorldgen, SpawnAreaError, WorldContent, WorldPacks};
 use crate::{PackScreens, ServerConfig, ServerPlugin, ServerWorld};
-use game_persistence::RealmId;
 use game_protocol::PlayerId;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -532,6 +532,8 @@ pub struct GeneratedWorld {
     pub spawn: ServerWorld,
     /// The far view's tile builds (ADR 0046): a generator of its own, whose caches never evict those of the chunks'.
     pub tiles: TileGenerator,
+    /// What those two remember, to be shared with the generators of the other realms.
+    pub columns: LandColumns,
 }
 
 /// The tokens a person gave for what a world does not do unasked as it starts.
@@ -566,7 +568,8 @@ pub fn generate_world(
     crate::opening::accept_new_land(world, new_land)?;
     let (seed, radius) = (world.meta.seed, config.spawn_pregen_radius.value);
     let started = Instant::now();
-    let (mut generator, mut tiles) = generators(config, world)?;
+    let columns = LandColumns::new(config.worldgen_column_cache.value);
+    let (mut generator, mut tiles) = generators(world, &columns)?;
     let saved = crate::world::SavedBlocks::of(Arc::new(world.registry.clone()))
         .judging_generated(content_changed(&world.report))
         .distrusting_fluid(fluid_may_flow(&world.report))
@@ -574,7 +577,7 @@ pub fn generate_world(
     let opened = match ServerWorld::open(generator, radius, &world.loads.0, &saved) {
         Err(SpawnAreaError::Unreadable { chunks }) => {
             crate::opening::repair_spawn(world, chunks, regenerate)?;
-            (generator, tiles) = generators(config, world)?;
+            (generator, tiles) = generators(world, &columns)?;
             ServerWorld::open(generator, radius, &world.loads.0, &saved)
         }
         opened => {
@@ -586,7 +589,7 @@ pub fn generate_world(
     };
     let spawn = opened
         .context("loading or generating the spawn area")?
-        .with_biome_numbers(biome_numbers(world));
+        .with_biome_numbers(biome_numbers(&world.content.skies, &world.worldgen));
     debug!(seed, world = %world.dir.display(), "world seed");
     info!(
         worldgen_version = world.worldgen.version,
@@ -600,35 +603,26 @@ pub fn generate_world(
     Ok(GeneratedWorld {
         spawn,
         tiles: TileGenerator::new(Arc::new(tiles)),
+        columns,
     })
-}
-
-/// The number on the wire of each biome of the world's land (ADR 0019), by its index in the
-/// settings the world keeps, which may not have those the packs name today.
-fn biome_numbers(world: &LoadedWorld) -> Vec<u8> {
-    let sky = world.content.skies.world().map(|(_, rules)| rules);
-    let biomes = world.worldgen.biomes.iter();
-    biomes
-        .map(|biome| sky.map_or(0, |sky| sky.biome_number(&biome.name)))
-        .collect()
 }
 
 /// The world's generator and the one of the far view's tiles (ADR 0046), which gets its own:
 /// the exact path fills its column caches, which must never evict the ones chunk generation
 /// reads. The courses are found once for both.
 fn generators(
-    config: &ServerConfig,
     world: &LoadedWorld,
+    columns: &LandColumns,
 ) -> anyhow::Result<(WorldGenerator, WorldGenerator)> {
     let generator = world
         .generator()
         .context("world generator")?
-        .with_column_cache(config.worldgen_column_cache.value);
+        .sharing_columns(&columns.chunks);
     let tiles = world
         .generator()
         .context("far view tile generator")?
         .sharing_courses(&generator)
-        .with_column_cache(config.worldgen_column_cache.value);
+        .sharing_columns(&columns.tiles);
     Ok((generator, tiles))
 }
 
@@ -657,7 +651,11 @@ pub fn insert_world(
     app: &mut App,
     config: &ServerConfig,
     world: LoadedWorld,
-    GeneratedWorld { spawn, tiles }: GeneratedWorld,
+    GeneratedWorld {
+        spawn,
+        tiles,
+        columns,
+    }: GeneratedWorld,
 ) -> anyhow::Result<()> {
     insert_world_rules(app, world.rules());
     let LoadedWorld {
@@ -687,7 +685,7 @@ pub fn insert_world(
         created: _,
         // In the generator, which `spawn` has.
         worldgen: _,
-        fluids: _,
+        fluids,
     } = world;
     let WorldContent {
         items,
@@ -701,12 +699,12 @@ pub fn insert_world(
         screens,
         skies,
         gauges,
-        // None opens yet.
-        realms: _,
+        realms,
         // The world has the names of today by now (`open_world_database`).
         renames: _,
     } = content;
     let content_dir = &config.content_dir.value;
+    let of_realms = skies.clone();
     crate::insert_world_registry(
         app, registry, items, &bodies, screens, skies, &gauges, recipes, modes, &packs,
     )
@@ -743,31 +741,23 @@ pub fn insert_world(
         .insert_resource(item_ids)
         .insert_main(lying)
         .insert_main(owed);
+    // The blocks as the tasks that make chunks have them.
+    let blocks = app.world().get_resource::<WorldBlocks>();
+    if let Some(registry) = blocks.and_then(|blocks| blocks.0.registry()) {
+        let maker = LandMaker {
+            registry: Arc::clone(registry),
+            fluids,
+            skies: of_realms,
+            columns,
+        };
+        let realms = WorldRealms::new(&realms, meta.seed, maker)
+            .context("describing the realms of the packs")?;
+        app.insert_resource(realms);
+    }
     // Last: its chunks owe something by the rules, and bring what lies and lives in them.
     app.insert_main(tiles);
     spawn.insert_into(app);
     Ok(())
-}
-
-/// What a realm has that nothing else begins it with: its land, and where players come in it.
-pub struct RealmLand {
-    pub generator: ChunkGenerator,
-    /// Of its far view: a generator of its own (`TileGenerator`).
-    pub tiles: TileGenerator,
-    pub spawn: SpawnPoint,
-}
-
-/// Opens the realm `number` on `land`, and says its entity. The rest of it is what each plugin and the world begin a
-/// realm with (`realm::begins_as`).
-pub fn open_land(world: &mut World, number: RealmId, land: RealmLand) -> Entity {
-    let RealmLand {
-        generator,
-        tiles,
-        spawn,
-    } = land;
-    let realm = open_realm(world, number);
-    world.entity_mut(realm).insert((generator, tiles, spawn));
-    realm
 }
 
 /// The creatures of the world's packs (ADR 0096), which only the server knows the deeds of. Call it after

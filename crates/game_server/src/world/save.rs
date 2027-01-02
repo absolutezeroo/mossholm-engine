@@ -64,6 +64,7 @@ mod clock;
 mod confirm;
 mod first_save;
 mod journal;
+mod marks;
 mod of;
 mod players;
 mod record;
@@ -79,6 +80,8 @@ pub use clock::{
 use confirm::Confirmations;
 use first_save::FirstSaves;
 use journal::JournalIndex;
+pub(crate) use marks::SaveMark;
+use marks::Turns;
 pub use of::RealmSaves;
 use of::SavesOf;
 use players::PlayerRows;
@@ -130,6 +133,8 @@ pub struct ChunkSaves {
     clock: ClockSaves,
     /// The latest tick the resource was told of (the age of rows read back at load).
     now: Tick,
+    /// Which of the batches are on disk.
+    turns: Turns,
     /// A batch the full queue refused: sent first at the next tick.
     carry: Option<TickBatch>,
     /// A commit failed or the database is gone: nothing more is saved.
