@@ -1,10 +1,12 @@
-//! What a tool does to blocks: how long it takes, and what that takes of it.
+//! What a tool does to blocks: how long it takes, and what that takes of it. Its tier says which blocks it is tried on, no
+//! more: what it is for, what comes out of a block, is a check of its own, that nothing plays yet.
 
 use std::collections::BTreeSet;
 
+use game_content::statuses::StatusRules;
 use game_voxel::mining::Tool;
 
-use super::{Asked, failed, judged, worn};
+use super::{Asked, failed, given_in_hand, judged, worn};
 use crate::pack_lab::Outcome;
 use crate::pack_lab::bench::{Bench, Target};
 
@@ -14,6 +16,12 @@ pub(super) const TOOL: &str = "tool.";
 /// A block that `tool` is for, and how many ticks it takes with it: its own time, divided by the speed, and no tick
 /// less.
 fn work_of(bench: &mut Bench, asked: &Asked<'_>, tool: &Tool) -> Result<(Target, u32), String> {
+    let changes = |status: &StatusRules| status.hands.mine != 0 || status.hands.reach != 0;
+    if let Some((status, _)) = given_in_hand(asked).find(|(_, status)| changes(status)) {
+        return Err(format!(
+            "the status `{status}` that it gives in hand changes how its player mines"
+        ));
+    }
     let target = bench.target(&tool.class, tool.tier, asked.rules)?;
     let needed = (u32::from(target.ticks) * 100).div_ceil(u32::from(tool.speed.max(1)));
     Ok((target, needed))

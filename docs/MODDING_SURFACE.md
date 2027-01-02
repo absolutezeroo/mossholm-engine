@@ -76,7 +76,8 @@ What is written here was read in the two references and in the code on 2026-12-3
   keeps them apart. No script is asked. `/apart` says which of these it is, never whose data nor which.
 - **Server**: `inventory_slots`, `stack_data_bytes`, `slot_action_burst`; `/give` is a cheat. A `max` lowered by an update cuts nothing:
   `cargo xtask world-check` says who would need more slots. `cargo xtask qa content <pack>` plays what the files of a pack's items
-  promise, as other packs leave them, and lists what nobody checked.
+  promise, and those of the packs it needs that it changes, and lists what nobody checked. What a third pack makes of them is seen by asking for
+  that one.
 - **Example**: `content/examples/items`, `content/examples/scripts/ledger.luau`, `content/examples_hands`,
   `content/examples_hands/item_changes/hardier_wood.ron`, the former names of `content/examples_hands/pack.ron`
 - **Holes**: `MS-36`

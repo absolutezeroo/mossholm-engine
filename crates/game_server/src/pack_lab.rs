@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
-use game_content::items::ItemType;
+use game_content::items::{ConsumedRules, ItemType};
 use game_voxel::BlockRegistry;
 
 use crate::pack_files::read_block_files;
@@ -61,7 +61,8 @@ pub fn run_pack_lab(
         .map(|(_, item)| item)
         .filter(|item| is_its_own(&item.name) || sections.is_changed_by(&item.name, pack))
         .flat_map(|item| {
-            let checks = checks_of(item, sections.of(&item.name));
+            let asked = items::Asked::new(item, "", &content.rules);
+            let checks = checks_of(item, sections.of(&item.name), asked.consumed);
             checks.into_iter().map(move |check| (item, check))
         })
         .collect();
@@ -100,13 +101,20 @@ const TAGS: &str = "tags";
 
 /// What there is to check of `item`, whose file says `sections`. One that this does not know is a check like the others,
 /// which no case plays: it is then told as missing.
-fn checks_of(item: &ItemType, sections: &[&'static str]) -> Vec<String> {
+fn checks_of(
+    item: &ItemType,
+    sections: &[&'static str],
+    consumed: Option<&ConsumedRules>,
+) -> Vec<String> {
     let mut checks = Vec::new();
     for &section in sections {
         match section {
             "tool" => {
                 let classes = item.tools.iter().map(|tool| &tool.class);
                 checks.extend(classes.map(|class| format!("tool.{class}")));
+                // What it gets out of the blocks that ask for one as good.
+                let tiers = item.tools.iter().filter(|tool| tool.tier > 0);
+                checks.extend(tiers.map(|tool| format!("tier.{}", tool.class)));
             }
             "durability" => {
                 let causes = worn_by(item);
@@ -115,6 +123,18 @@ fn checks_of(item: &ItemType, sections: &[&'static str]) -> Vec<String> {
                     checks.push(section.to_owned());
                 }
                 checks.extend((causes.into_iter()).map(|cause| format!("{section}.{cause}")));
+            }
+            "consumed" => {
+                checks.push(section.to_owned());
+                let parts = consumed.map_or([("", false); 3], |does| {
+                    [
+                        ("while_under", !does.while_under.is_empty()),
+                        ("ends", does.ends_all || !does.ends.is_empty()),
+                        ("chance", does.gives.iter().any(|given| given.chance < 100)),
+                    ]
+                });
+                let said = parts.into_iter().filter(|(_, said)| *said);
+                checks.extend(said.map(|(part, _)| format!("{section}.{part}")));
             }
             _ => checks.push(section.to_owned()),
         }

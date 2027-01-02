@@ -1,5 +1,6 @@
-//! What an item does to who consumes it: when it may begin, how long it takes, and what is gone, left, moved, given and
-//! ended then.
+//! What an item does to who consumes it: how long it takes, what is gone, left, moved and given then ([`does`]), which
+//! statuses it ends ([`ends`]), and when it may begin ([`waits_for_its_gauges`]). A status that comes now and then is a
+//! check of its own, that nothing plays yet: one draw says nothing of a chance.
 //!
 //! Gauges move by themselves meanwhile. So each case is played twice, for as many ticks: once by someone who only holds
 //! the item, and what the item does is what the other one has more.
@@ -9,12 +10,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_content::items::ConsumedRules;
 use game_sim::TICK_HZ;
 
-use super::{Asked, failed, judged, worn};
+use super::{Asked, failed, given_in_hand, judged, worn};
 use crate::pack_lab::Outcome;
 use crate::pack_lab::bench::{Bench, Lies};
 
-/// How far over the value it must be under a gauge is put, in thousandths: more than it loses in a tick.
-const OVER: i32 = 10;
+/// How near its value a gauge is put, in thousandths, beside twice what it moves by itself in a tick.
+const NEAR: i32 = 10;
 
 /// An item, and how its player is to be when it consumes it.
 struct Meal<'a> {
@@ -22,8 +23,6 @@ struct Meal<'a> {
     does: &'a ConsumedRules,
     /// Where the gauges that count are put, in thousandths.
     starts: Vec<(&'a str, i32)>,
-    /// The statuses that it ends, its player having them.
-    ends: Vec<&'a str>,
     /// How many ticks it takes.
     needed: u32,
 }
@@ -39,7 +38,7 @@ fn units(thousandths: i32) -> f64 {
     f64::from(thousandths) / 1000.0
 }
 
-/// It does what its file says, once its time is over and not before, and it does not begin when it may not.
+/// It does what its file says, once its time is over and not before.
 pub(super) fn does(bench: &mut Bench, asked: &Asked<'_>) -> Result<(), Outcome> {
     let meal = Meal::of(bench, asked)?;
     let moved: BTreeSet<&str> = (meal.does.gauges.iter())
@@ -47,17 +46,10 @@ pub(super) fn does(bench: &mut Bench, asked: &Asked<'_>) -> Result<(), Outcome> 
         .collect();
 
     meal.serve(bench, 0)?;
-    bench.tick(meal.needed);
-    meal.give_what_it_ends(bench)?;
-    bench.tick(1);
+    bench.tick(meal.needed + 1);
     let by_itself: BTreeMap<&str, Option<i32>> = (moved.iter())
         .map(|&gauge| (gauge, bench.gauge(gauge)))
         .collect();
-    if let Some(status) = meal.ends.iter().find(|name| bench.status(name).is_none()) {
-        return Err(Outcome::Blocked(format!(
-            "the status `{status}`, which it ends, ends by itself"
-        )));
-    }
     let had: BTreeSet<&str> = (meal.does.gives.iter())
         .map(|given| given.status.as_str())
         .filter(|status| bench.status(status).is_some())
@@ -73,7 +65,107 @@ pub(super) fn does(bench: &mut Bench, asked: &Asked<'_>) -> Result<(), Outcome> 
     if !bench.is_dead() {
         meal.judge_statuses(bench, &had)?;
     }
-    meal.judge_its_conditions(bench)
+    Ok(())
+}
+
+/// It begins just under the value of each gauge it asks about, and not just over.
+pub(super) fn waits_for_its_gauges(bench: &mut Bench, asked: &Asked<'_>) -> Result<(), Outcome> {
+    let meal = Meal::of(bench, asked)?;
+    for under in &meal.does.while_under {
+        let (gauge, value) = (under.gauge.as_str(), under.value);
+        let gone = || Outcome::Blocked(format!("its player has no gauge `{gauge}`"));
+        meal.serve(bench, 0)?;
+        let lowest = bench.bounds(gauge).ok_or_else(gone)?.min;
+        // One who is full never may.
+        let limit = value.min(bench.most(gauge).ok_or_else(gone)?);
+        let middle = i32::midpoint(lowest, limit);
+        // Full, it goes no further up: how fast it does is seen in the middle.
+        let mut moved = 0;
+        for put in [middle, limit] {
+            bench.set_gauge(gauge, put);
+            let before = bench.gauge(gauge).ok_or_else(gone)?;
+            bench.tick(1);
+            let after = bench.gauge(gauge).ok_or_else(gone)?;
+            moved = after.saturating_sub(before).saturating_abs().max(moved);
+        }
+        let margin = moved.saturating_mul(2).saturating_add(NEAR);
+        let below = limit.saturating_sub(margin).max(middle);
+        let mut tried = BTreeSet::new();
+        for put in [below, limit.saturating_add(margin)] {
+            meal.serve(bench, 0)?;
+            bench.set_gauge(gauge, put);
+            let began = bench.consume();
+            // What the gauge is in the very tick it was asked in.
+            let may = meal.may_begin(bench);
+            tried.insert(may);
+            if began != may {
+                let at = bench.gauge(gauge).ok_or_else(gone)?;
+                let does = if began { "begins" } else { "does not begin" };
+                return Err(failed(
+                    format!("it begins under {} of `{gauge}` alone", units(value)),
+                    format!("it {does} at {}", units(at)),
+                ));
+            }
+        }
+        if tried.len() < 2 {
+            return Err(Outcome::Blocked(format!(
+                "`{gauge}` does not stay on both sides of {} for a tick",
+                units(value)
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// The statuses it ends are gone with it.
+pub(super) fn ends(bench: &mut Bench, asked: &Asked<'_>) -> Result<(), Outcome> {
+    let meal = Meal::of(bench, asked)?;
+    let does = meal.does;
+    let gives = |status: &str| does.gives.iter().any(|given| given.status == status);
+    let mut ends: Vec<&str> = does.ends.iter().map(String::as_str).collect();
+    for status in &ends {
+        if gives(status) {
+            return Err(Outcome::Blocked(format!(
+                "it gives `{status}` again: its end is not seen"
+            )));
+        }
+        if !meal.stays(bench, status)? {
+            return Err(Outcome::Blocked(format!(
+                "the status `{status}`, which it ends, does not stay by itself"
+            )));
+        }
+    }
+    if does.ends_all {
+        // Any will do.
+        let mut stays = None;
+        for (status, _) in asked.rules.statuses.iter().filter(|(name, _)| !gives(name)) {
+            if meal.stays(bench, status)? {
+                stays = Some(status);
+                break;
+            }
+        }
+        ends.push(stays.ok_or_else(|| {
+            Outcome::Blocked("no status stays by itself, to see them all end".to_owned())
+        })?);
+    }
+    meal.serve(bench, 0)?;
+    meal.eat_all_but_a_tick(bench)?;
+    for status in &ends {
+        // Late, for one that lasts little.
+        if !bench.give_status(status) {
+            return Err(Outcome::Blocked(format!(
+                "the status `{status}`, which it ends, cannot be given with the others"
+            )));
+        }
+    }
+    bench.tick(1);
+    let still = (ends.iter()).find(|status| bench.status(status).is_some());
+    still.map_or(Ok(()), |status| {
+        Err(failed(
+            format!("the end of the status `{status}`"),
+            "it is still there",
+        ))
+    })
 }
 
 /// One that wears loses a use each time, and ends as its file says at the last.
@@ -101,13 +193,20 @@ impl<'a> Meal<'a> {
             let (_, status) =
                 (asked.rules.statuses.iter()).find(|(name, _)| *name == given.status)?;
             let both = (status.gauges.iter())
-                .filter(|by_status| by_status.once != 0)
+                .filter(|by_status| by_status.once != 0 || by_status.max != 0)
                 .find(|by_status| does.gauges.iter().any(|by| by.gauge == by_status.gauge))?;
             Some((&given.status, &both.gauge))
         });
         if let Some((status, gauge)) = twice {
             return Err(Outcome::Blocked(format!(
                 "the status `{status}` that it gives moves `{gauge}` at once too"
+            )));
+        }
+        let harms = does.gauges.iter().any(|moved| moved.harm.is_some());
+        let resists = given_in_hand(asked).find(|(_, status)| !status.resists.is_empty());
+        if let Some((status, _)) = resists.filter(|_| harms) {
+            return Err(Outcome::Blocked(format!(
+                "the status `{status}` that it gives in hand resists harms"
             )));
         }
         let gauges: BTreeSet<&str> = (does.while_under.iter().map(|under| &under.gauge))
@@ -118,17 +217,10 @@ impl<'a> Meal<'a> {
             .map(|gauge| Some((gauge, start(bench, does, gauge)?)))
             .collect::<Option<Vec<_>>>()
             .ok_or_else(|| Outcome::Blocked("a gauge it names is not there".to_owned()))?;
-        // Any will do for what ends them all. One that it gives again is there after all.
-        let any = (asked.rules.statuses.iter()).filter(|_| does.ends_all);
-        let ends = (does.ends.iter().map(String::as_str))
-            .chain(any.map(|(name, _)| name).take(1))
-            .filter(|ended| does.gives.iter().all(|given| given.status != *ended))
-            .collect();
         Ok(Self {
             asked,
             does,
             starts,
-            ends,
             needed: ticks(does.takes_s),
         })
     }
@@ -147,20 +239,38 @@ impl<'a> Meal<'a> {
         Ok(())
     }
 
-    /// Late, for one that lasts little.
-    fn give_what_it_ends(&self, bench: &mut Bench) -> Result<(), Outcome> {
-        let refused = (self.ends.iter()).find(|status| !bench.give_status(status));
-        refused.map_or(Ok(()), |status| {
-            Err(Outcome::Blocked(format!(
-                "the status `{status}`, which it ends, cannot be given"
-            )))
+    /// Whether the status `status` is still there a tick after it was given to someone who has the item in hand.
+    fn stays(&self, bench: &mut Bench, status: &str) -> Result<bool, Outcome> {
+        self.serve(bench, 0)?;
+        let given = bench.give_status(status);
+        bench.tick(1);
+        Ok(given && bench.status(status).is_some())
+    }
+
+    /// Whether each gauge it asks about is under its value, and not full.
+    fn may_begin(&self, bench: &Bench) -> bool {
+        self.does.while_under.iter().all(|under| {
+            let has = bench.gauge(&under.gauge).zip(bench.most(&under.gauge));
+            has.is_some_and(|(value, most)| value < under.value && value < most)
         })
     }
 
-    /// The player consumes one, all of which is still there a tick before the end.
+    /// The player consumes one.
     fn eat(&self, bench: &mut Bench) -> Result<(), Outcome> {
+        self.eat_all_but_a_tick(bench)?;
+        bench.tick(1);
+        Ok(())
+    }
+
+    /// The player begins to consume one, all of which is still there a tick before the end.
+    fn eat_all_but_a_tick(&self, bench: &mut Bench) -> Result<(), Outcome> {
         let before = bench.stacks();
         if !bench.consume() {
+            if !self.may_begin(bench) {
+                return Err(Outcome::Blocked(
+                    "a gauge does not stay under the value it must be under".to_owned(),
+                ));
+            }
             return Err(failed(
                 "it begins",
                 format!("refused{}", self.told_starts()),
@@ -171,10 +281,7 @@ impl<'a> Meal<'a> {
             &format!("{} of {} ticks", self.needed - 1, self.needed),
             &before,
             &bench.stacks(),
-        )?;
-        self.give_what_it_ends(bench)?;
-        bench.tick(1);
-        Ok(())
+        )
     }
 
     /// Where the gauges were put, in words.
@@ -251,8 +358,8 @@ impl<'a> Meal<'a> {
         Err(failed(told(expected), told(found)))
     }
 
-    /// The player has the statuses that always come, for as long as the file says, and no more those that it ends. `had`:
-    /// those it has without consuming anything.
+    /// The player has the statuses that always come, for as long as the file says. `had`: those it has without consuming
+    /// anything.
     fn judge_statuses(&self, bench: &Bench, had: &BTreeSet<&str>) -> Result<(), Outcome> {
         let gives = &self.does.gives;
         for given in gives.iter().filter(|given| given.chance >= 100) {
@@ -271,48 +378,12 @@ impl<'a> Meal<'a> {
                 return Err(failed(format!("`{status}` for {lasts} ticks"), found));
             }
         }
-        let still = (self.ends.iter()).find(|status| bench.status(status).is_some());
-        still.map_or(Ok(()), |status| {
-            Err(failed(
-                format!("the end of the status `{status}`"),
-                "it is still there",
-            ))
-        })
-    }
-
-    /// It does not begin while one of the gauges it asks about is not under its value.
-    fn judge_its_conditions(&self, bench: &mut Bench) -> Result<(), Outcome> {
-        for under in &self.does.while_under {
-            let Some(bounds) = bench.bounds(&under.gauge) else {
-                continue;
-            };
-            self.serve(bench, 0)?;
-            bench.set_gauge(
-                &under.gauge,
-                under.value.saturating_add(OVER).min(bounds.max),
-            );
-            let began = bench.consume();
-            // Full, it may have come under the value in that very tick.
-            let value = bench
-                .gauge(&under.gauge)
-                .filter(|value| *value >= under.value);
-            if let Some(value) = value.filter(|_| began) {
-                return Err(failed(
-                    format!(
-                        "it waits for `{}` under {}",
-                        under.gauge,
-                        units(under.value)
-                    ),
-                    format!("it begins at {}", units(value)),
-                ));
-            }
-        }
         Ok(())
     }
 }
 
-/// Where the gauge `gauge` is put for all that the item does to it to be seen: where the whole move fits, and under the
-/// value it must be under. `None` when there is no such gauge.
+/// Where the gauge `gauge` is put for all that the item does to it to be seen: in the middle of where the whole move fits
+/// and it may begin, for a gauge that moves by itself to stay there. `None` when there is no such gauge.
 fn start(bench: &Bench, does: &ConsumedRules, gauge: &str) -> Option<i32> {
     let bounds = bench.bounds(gauge)?;
     let by = (does.gauges.iter())
@@ -320,17 +391,14 @@ fn start(bench: &Bench, does: &ConsumedRules, gauge: &str) -> Option<i32> {
         .fold(0_i32, |all, moved| all.saturating_add(moved.by));
     let under = (does.while_under.iter())
         .filter(|under| under.gauge == gauge)
-        .map(|under| under.value.saturating_sub(1))
-        .min()
-        .unwrap_or(bounds.max);
+        .map(|under| under.value)
+        .fold(bounds.max, i32::min);
     let lowest = bounds.min.saturating_sub(by.min(0));
     let highest = bounds.max.saturating_sub(by.max(0)).min(under);
-    let middle = i32::midpoint(bounds.min, bounds.max);
-    Some(if lowest > highest {
-        middle.min(under)
-    } else if does.while_under.iter().any(|under| under.gauge == gauge) {
-        highest
+    Some(if lowest > highest || highest <= bounds.min {
+        // It is cut at the end of the gauge.
+        i32::midpoint(bounds.min, under)
     } else {
-        middle.clamp(lowest, highest)
+        i32::midpoint(lowest, highest)
     })
 }

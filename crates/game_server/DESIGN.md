@@ -1281,7 +1281,11 @@ a case can say "not a tick before". Each case has a new player; a panic fails it
 A case (`items/`) works out what to expect from the file, by arithmetic of its own, and reads what came in the inventory, the gauges, the
 statuses and the blocks. Never ask `mining_outcome`, `actions::used` or `ConsumedKind` what to expect: the lab would share their
 mistakes. What an item does to a gauge is the difference with a player who consumes nothing for as long, since gauges move by
-themselves. What cannot be told apart or set up is `Blocked`, with why.
+themselves. What cannot be told apart or set up is `Blocked`, with why, and what a case does not look at is a check of its own
+(`tier.<class>`, `consumed.chance`), told as missing: never a line of comment under a check that passes.
+
+Two things are done here as nowhere else outside tests. `Bench::hold` writes an `Inventory` whole, as the load of a player does, where a
+stack is otherwise changed by `ItemSystem` alone (INV-23): nothing of the bench is ever saved. `someone_new` takes away what lies on the floor.
 
 To play one more section: a function in `items/`, its line in `case_of`, and two tests, one that passes and one where the expectation is wrong
 and must be found.

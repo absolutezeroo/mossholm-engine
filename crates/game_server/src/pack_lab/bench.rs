@@ -2,6 +2,7 @@
 //! floor. Its link is made by hand, as the tests of the edits make theirs: nothing comes from it and nothing leaves by
 //! it, and what its client would have asked is put where the server keeps what it read.
 
+use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
@@ -14,13 +15,14 @@ use game_content::gauges::GaugeBounds;
 use game_content::modes::ModeTable;
 use game_net::{Act, DEV_PRIVATE_KEY, PROTOCOL_ID, PlayerAction, PlayerGaze};
 use game_persistence::{IdentityKey, IdentityProvider, PlayerSession, StoredStack};
-use game_protocol::{Edit, PlayerId};
+use game_protocol::{Edit, LyingEnd, PlayerId};
 use game_sim::{
     Blocks, Bodies, EDIT_COOLDOWN_TICKS, GaugeNames, Items, PlayerMode, Statuses, TICK_DURATION,
     Tick, player_bundle,
 };
+use game_voxel::motion::Motion;
 use game_voxel::registry::BlockType;
-use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, ItemTypeId, SubBlockPos};
+use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkPos, ItemTypeId, SubBlockPos};
 use game_worldgen::WorldGenerator;
 use lightyear::prelude::server::{ClientOf, NetcodeConfig};
 use lightyear::prelude::{ControlledBy, Lifetime};
@@ -33,6 +35,7 @@ use crate::gauges::{BodyRules, Dead, GaugeRules, Lasting, Moment, PlayerGauges};
 use crate::gaze::SaidHand;
 use crate::inventory::{Inventory, ItemIds, ItemSystem};
 use crate::joining::insert_world_registry;
+use crate::lying::Lying;
 use crate::mechanisms::{ContentRules, TimedWorld};
 use crate::realm::{MainState as _, RealmBlocks};
 use crate::rights::ServerRights;
@@ -78,6 +81,8 @@ pub(super) struct Bench {
     now: Instant,
     /// Where the player stands.
     feet: SubBlockPos,
+    /// What the floor is made of.
+    floor: BlockId,
     /// The mode it is in: one where what it uses is paid for.
     mode: Option<PlayerMode>,
     link: Entity,
@@ -154,12 +159,14 @@ impl Bench {
         let feet = (app.world().main_state::<SpawnPoint>())
             .ok_or("the land has no place to start from")?
             .0;
-        lay_floor(&mut app, feet, whole_block(blocks, &content.rules)?)?;
+        let floor = whole_block(blocks, &content.rules)?;
+        lay_floor(&mut app, feet, floor)?;
         let (link, player) = stand(&mut app, feet, mode)?;
         let mut bench = Self {
             app,
             now,
             feet,
+            floor,
             mode,
             link,
             player,
@@ -173,15 +180,40 @@ impl Bench {
         Ok(bench)
     }
 
-    /// Another player in the place of the last one: it has nothing, and each gauge as one who enters.
+    /// Another player in the place of the last one: it has nothing, and each gauge as one who enters. What the last one
+    /// left is gone: the floor is laid again, and nothing lies on it.
     pub(super) fn someone_new(&mut self) -> Result<(), String> {
         let world = self.app.world_mut();
         world.despawn(self.player);
         world.despawn(self.link);
+        self.sweep();
+        lay_floor(&mut self.app, self.feet, self.floor)?;
         (self.link, self.player) = stand(&mut self.app, self.feet, self.mode)?;
         // What it holds is counted at the end of a tick.
         self.tick(1);
         Ok(())
+    }
+
+    /// Takes away the stacks that lie in the chunks of the floor.
+    fn sweep(&mut self) {
+        let feet = self.feet.block();
+        let sides = [-HALF_FLOOR, HALF_FLOOR];
+        let corners = sides.into_iter().flat_map(|x| {
+            let of_side = sides.into_iter();
+            of_side.flat_map(move |z| [-1, AIR].map(|y| (x, y, z)))
+        });
+        let chunks: BTreeSet<ChunkPos> = corners
+            .map(|(x, y, z)| BlockPos::new(feet.x + x, feet.y + y, feet.z + z).chunk())
+            .collect();
+        let Some(mut lying) = self.app.world_mut().main_state_mut::<Lying>() else {
+            return;
+        };
+        for chunk in chunks {
+            let there: Vec<_> = lying.in_chunk(chunk).map(|(_, id)| id).collect();
+            for id in there {
+                lying.remove(id, LyingEnd::Destroyed);
+            }
+        }
     }
 
     /// Lets `ticks` ticks go by.
@@ -229,7 +261,8 @@ impl Bench {
         self.stacks().into_iter().find(|lies| lies.slot == slot)
     }
 
-    /// Has the player hold one `item` with `wear` uses taken, and nothing else.
+    /// Has the player hold one `item` with `wear` uses taken, and nothing else: as a player is loaded, and not by the item
+    /// system, since nothing here is saved and no player ever gets a worn item in one go.
     pub(super) fn hold(&mut self, item: &str, wear: u16) -> Result<(), String> {
         let world = self.app.world_mut();
         let id = world.resource_mut::<ItemIds>().allocate();
@@ -381,6 +414,12 @@ impl Bench {
         Some(self.gauge_kind(name)?.1)
     }
 
+    /// The most that the player may have of the gauge `name` now, in thousandths.
+    pub(super) fn most(&self, name: &str) -> Option<i32> {
+        let (number, _) = self.gauge_kind(name)?;
+        (self.app.world().get::<PlayerGauges>(self.player)?).max(number)
+    }
+
     /// What the player has of the gauge `name`, in thousandths.
     pub(super) fn gauge(&self, name: &str) -> Option<i32> {
         let (number, _) = self.gauge_kind(name)?;
@@ -461,7 +500,8 @@ pub(super) fn paying_mode(modes: &ModeTable) -> Result<Option<PlayerMode>, Strin
         .ok_or_else(|| "no mode of the packs has players pay for what they use".to_owned())
 }
 
-/// The first block that fills its cell, that a player may place, and that does not fall.
+/// The first block that fills its cell, that a player may place, and that does nothing: it neither falls nor answers to
+/// anything, and does nothing to who stands on it.
 fn whole_block(blocks: &BlockRegistry, rules: &ServerRules) -> Result<BlockId, String> {
     let plain = BlockFlags::SOLID
         .union(BlockFlags::OPAQUE)
@@ -472,6 +512,10 @@ fn whole_block(blocks: &BlockRegistry, rules: &ServerRules) -> Result<BlockId, S
                 && blocks.collision(*id).is_full()
                 && !rules.falls.contains_key(*name)
                 && !rules.collapse.contains_key(*name)
+                && !rules.touch.contains_key(*name)
+                && !rules.leads.contains_key(*name)
+                && !rules.responds.types.contains_key(*name)
+                && blocks.motion(*id) == Motion::default()
         })
         .map(|(id, ..)| id)
         .ok_or_else(|| "no pack has a whole block to stand on".to_owned())

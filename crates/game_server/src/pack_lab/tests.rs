@@ -313,7 +313,10 @@ fn a_pack_is_checked_and_its_holes_are_told() {
 #[test]
 fn a_section_the_lab_does_not_know_is_missing() {
     let item = ItemType::plain("m:lamp");
-    assert_eq!(checks_of(&item, &["glows", "stack"]), ["glows", "stack"]);
+    assert_eq!(
+        checks_of(&item, &["glows", "stack"], None),
+        ["glows", "stack"]
+    );
     assert!(items::case_of("glows").is_none());
 }
 
@@ -529,9 +532,144 @@ fn what_is_consumed_does_what_its_file_says() {
             ),
         ],
     );
-    let all = ["m:bane", "m:broth", "m:clean", "m:sure"];
-    let expected = all.map(|item| passed(item, "consumed"));
+    let expected = [
+        ("m:bane", "consumed"),
+        ("m:broth", "consumed"),
+        ("m:clean", "consumed"),
+        ("m:sure", "consumed"),
+        ("m:clean", "consumed.ends"),
+        ("m:sure", "consumed.ends"),
+        ("m:broth", "consumed.while_under"),
+    ];
+    let expected = expected.map(|(item, check)| passed(item, check));
     assert_eq!(packs.checked("consumed"), expected);
+}
+
+/// Gauges that go up or down by themselves, fast: what an item does to them, and when it may begin, is seen all the same.
+#[test]
+fn gauges_that_move_by_themselves_are_judged_too() {
+    let dish = |gauge: &str, value: u8| {
+        format!(
+            r#"(consumed: (takes_s: 1, while_under: [(gauge: "{gauge}", value: {value})],
+                gauges: [(gauge: "{gauge}", by: 2)]))"#
+        )
+    };
+    let (up, down, full) = (dish("m:up", 20), dish("m:down", 10), dish("m:down", 20));
+    let packs = Packs::new(
+        "drift",
+        &[
+            ("rules/gauges/up.ron", "(max: 20, changes: [(each_s: 1)])"),
+            (
+                "rules/gauges/down.ron",
+                "(max: 20, changes: [(each_s: -1)])",
+            ),
+            ("items/up.ron", &up),
+            ("items/down.ron", &down),
+            ("items/full.ron", &full),
+        ],
+    );
+    let ends = packs.checked("consumed");
+    let [down, full, up, begins_down, begins_full, begins_up] = &ends[..] else {
+        panic!("{ends:?}");
+    };
+    for (end, item) in [(down, "m:down"), (full, "m:full"), (up, "m:up")] {
+        assert_eq!(*end, passed(item, "consumed"));
+    }
+    for (end, item) in [(begins_down, "m:down"), (begins_up, "m:up")] {
+        assert_eq!(*end, passed(item, "consumed.while_under"));
+    }
+    // Nobody stays full of what goes down: that one who is full is refused cannot be seen.
+    assert!(
+        matches!(begins_full.2, Outcome::Blocked(_)),
+        "{begins_full:?}"
+    );
+}
+
+/// What ends every status is tried on one that it does not give itself, and what it gives again is not seen to end.
+#[test]
+fn an_end_that_cannot_be_seen_is_told() {
+    let packs = Packs::new(
+        "ends",
+        &[
+            WARM,
+            COLD,
+            (
+                "items/fresh.ron",
+                r#"(consumed: (takes_s: 0.5, ends_all: true, gives: [(status: "m:cold")]))"#,
+            ),
+            (
+                "items/again.ron",
+                r#"(consumed: (takes_s: 0.5, ends: ["m:warm"], gives: [(status: "m:warm")]))"#,
+            ),
+        ],
+    );
+    let ends = packs.checked("consumed.ends");
+    let [(_, _, again), fresh] = &ends[..] else {
+        panic!("{ends:?}");
+    };
+    assert!(matches!(again, Outcome::Blocked(why) if why.contains("m:warm")));
+    assert_eq!(*fresh, passed("m:fresh", "consumed.ends"));
+}
+
+/// A tool that gives a status in hand that makes it mine faster: its time is not for the file of the tool alone to say.
+#[test]
+fn a_tool_that_changes_the_hands_is_blocked() {
+    let packs = Packs::new(
+        "deft",
+        &[
+            ROCK,
+            ("rules/statuses/deft.ron", "(hands: (mine: 50))"),
+            (
+                "items/deft.ron",
+                r#"(tool: (class: "m:cut", tier: 1, speed: 200), held: (gives: ["m:deft"]))"#,
+            ),
+        ],
+    );
+    let ends = packs.checked("tool");
+    let [(_, _, Outcome::Blocked(why))] = &ends[..] else {
+        panic!("{ends:?}");
+    };
+    assert!(why.contains("m:deft"), "{why}");
+    // What its tier is for is a hole of its own.
+    let tier = (
+        "m:deft".to_owned(),
+        "tier.m:cut".to_owned(),
+        Outcome::Missing,
+    );
+    assert_eq!(packs.checked("tier"), [tier]);
+}
+
+/// What comes out of the block that one mined, which is taken from afar, is not for the next one.
+#[test]
+fn nothing_is_left_to_the_next_player() {
+    let packs = Packs::new(
+        "sweep",
+        &[
+            (
+                "blocks/rock.ron",
+                r#"(color: (90, 90, 90), drops: [(item: "m:pebble")],
+                    mining: (ticks: 10, tool: "m:cut", tier: 1))"#,
+            ),
+            SAW,
+            (
+                "items/pebble.ron",
+                "(lies: (taken_after_s: 0.5, taken_within: 4))",
+            ),
+        ],
+    );
+    let mut bench = packs.bench();
+    let target = bench.target("m:cut", 1, &packs.content.rules).unwrap();
+    for stays in [true, false] {
+        bench.hold("m:saw", 0).unwrap();
+        assert!(bench.mine(&target, 5));
+        if !stays {
+            bench.someone_new().unwrap();
+        }
+        bench.tick(60);
+        // Who mined it does take it.
+        let taken = (bench.stacks().iter()).any(|lies| lies.name == "m:pebble");
+        assert_eq!(taken, stays);
+    }
 }
 
 #[test]
@@ -573,6 +711,13 @@ fn a_chance_is_not_judged() {
     for _ in 0..20 {
         assert_eq!(case(&mut bench, &asked), Ok(()));
     }
+    // Nor told as if it was.
+    let hole = (
+        "m:maybe".to_owned(),
+        "consumed.chance".to_owned(),
+        Outcome::Missing,
+    );
+    assert_eq!(packs.checked("consumed.chance"), [hole]);
 }
 
 /// A status that moves a gauge at once, beside what the item does to it: the two cannot be told apart.
@@ -606,6 +751,7 @@ fn a_wrong_effect_is_found() {
             LIFE,
             WARM,
             COLD,
+            ("rules/statuses/hot.ron", "()"),
             ("items/bowl.ron", "()"),
             (
                 "items/stew.ron",
@@ -615,13 +761,15 @@ fn a_wrong_effect_is_found() {
             ),
         ],
     );
-    let stew = |wrongly: fn(&mut ConsumedRules)| {
-        played_wrongly(&packs, ("m:stew", "consumed"), |_, does| {
+    let stew = |check: &str, wrongly: fn(&mut ConsumedRules)| {
+        played_wrongly(&packs, ("m:stew", check), |_, does| {
             wrongly(does.as_mut().unwrap());
         })
     };
-    assert_eq!(stew(|_| ()), Outcome::Passed);
-    let wrong: [(&str, fn(&mut ConsumedRules)); 8] = [
+    for check in ["consumed", "consumed.while_under", "consumed.ends"] {
+        assert_eq!(stew(check, |_| ()), Outcome::Passed, "{check}");
+    }
+    let wrong: [(&str, fn(&mut ConsumedRules)); 9] = [
         ("sooner", |does| does.takes_s = 1100),
         ("later", |does| does.takes_s = 900),
         ("begins under less", |does| {
@@ -636,9 +784,15 @@ fn a_wrong_effect_is_found() {
         }),
         ("for longer", |does| does.gives[0].lasts_s = Some(4000)),
         ("leaves nothing", |does| does.leaves = None),
+        ("ends another", |does| does.ends[0] = "m:hot".to_owned()),
     ];
     for (what, wrongly) in wrong {
-        let found = stew(wrongly);
+        let check = match what {
+            "begins under less" | "begins under more" => "consumed.while_under",
+            "ends another" => "consumed.ends",
+            _ => "consumed",
+        };
+        let found = stew(check, wrongly);
         assert!(matches!(found, Outcome::Failed { .. }), "{what}: {found:?}");
     }
 }
@@ -663,11 +817,15 @@ fn the_shipped_items_keep_what_their_files_say() {
     assert!(!game.failed(), "{}", game.to_text());
     assert!(!hands.failed(), "{}", hands.to_text());
     // Not all of them holes.
-    assert!(
-        game.count(Some("consumed")).passed > 0,
-        "{}",
-        game.to_text()
-    );
+    for check in [
+        "stack",
+        "durability.mine",
+        "consumed",
+        "consumed.while_under",
+    ] {
+        let passed = game.count(Some(check)).passed;
+        assert!(passed > 0, "{check}\n{}", game.to_text());
+    }
 
     let of = |thing: &str, check: &str| {
         let found = (hands.entries().iter())

@@ -14,7 +14,7 @@ ledger. An example and `xtask` are its command line, as for `creature-lab` and `
 
 **Spec:** [`playtesting.md`](playtesting.md), "The pack lab".
 
-**Status:** approved by the owner on 2027-01-02. Tasks 1 to 3 are done: the owner ran their own tests, which pass (the whole of `game_content` is still to run). Tasks 4 and 5 too: 18 tests pass. Task 6 is written, neither compiled nor tested; its review is under way.
+**Status:** approved by the owner on 2027-01-02. Tasks 1 to 3 are done: the owner ran their own tests, which pass (the whole of `game_content` is still to run). Tasks 4 and 5 too: 18 tests pass. Task 6 is written, neither compiled nor tested; its review is done ("After the review").
 
 ## Global constraints
 
@@ -56,7 +56,7 @@ ledger. An example and `xtask` are its command line, as for `creature-lab` and `
 | `game_server/src/pack_lab/items.rs` (new) | The cases of the items |
 | `game_server/src/pack_lab/tests.rs` (new) | The lab on small packs that are wrong on purpose, and on the shipped ones |
 | `game_server/examples/pack_lab.rs` (new), `xtask/src/qa/content.rs` (new), `xtask/src/qa.rs` | The command |
-| `content/examples_hands/tests/lab/auger.ron` (new) | The example |
+| `content/examples_hands/tests/lab/wand.ron` (new) | The example |
 
 ---
 
@@ -291,6 +291,13 @@ the packs do not load, and says which of the two. Writes `target/qa/content/<pac
 - A pack broken on purpose fails, and the same one mended passes.
 - A new section of an item's file does not compile until it is named, and shows as missing until the lab plays it.
 - The CI, or the owner, says every test passes; no golden moved.
+
+## After the review (2027-01-02)
+
+Nothing blocking; mended, each with its test: a gauge that goes up by itself made a right file fail (it is now put in the middle of where it may be);
+a tool that gives a status in hand which changes how its player mines is blocked; when an item may begin, what it ends and what it gives now and then are
+checks of their own, and so is the tier of a tool; the one status tried for `ends_all` is one that stays and that the item does not give; the
+next player finds a clean floor, of a block that does nothing.
 
 ## Decided here, to correct if wrong
 

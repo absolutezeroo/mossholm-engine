@@ -8,6 +8,7 @@ use std::fmt::Write as _;
 
 use game_content::blocks::ServerRules;
 use game_content::items::{AtEnd, ConsumedRules, Durability, ItemType};
+use game_content::statuses::StatusRules;
 
 use super::Outcome;
 use super::bench::{Bench, Lies};
@@ -45,10 +46,20 @@ pub(super) fn case_of(check: &str) -> Option<Case> {
         "stack" => Some(stacks),
         "durability.mine" => Some(mined::wears),
         "consumed" => Some(consumed::does),
+        "consumed.while_under" => Some(consumed::waits_for_its_gauges),
+        "consumed.ends" => Some(consumed::ends),
         "durability.consumed" => Some(consumed::wears),
         _ if check.starts_with(mined::TOOL) => Some(mined::takes_its_time),
         _ => None,
     }
+}
+
+/// The statuses that the item gives for as long as it is in hand, with their names.
+fn given_in_hand<'a>(asked: &Asked<'a>) -> impl Iterator<Item = (&'a str, &'a StatusRules)> {
+    let (item, rules) = (asked.item, asked.rules);
+    let held = (rules.held.iter()).filter(move |(name, _)| *name == item.name);
+    held.flat_map(|(_, held)| &held.gives)
+        .filter_map(move |given| (rules.statuses.iter()).find(|(name, _)| name == given))
 }
 
 /// Passed when `found` is what was `expected`. `after` says what was done, and is told when it is not.
