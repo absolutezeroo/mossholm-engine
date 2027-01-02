@@ -25,7 +25,8 @@ pub struct ModelCell {
     pub moved: Moved,
     /// The sides its neighbours cover, a bit each (`1 << Face as u8`).
     pub hidden: u8,
-    /// How it goes to its sides, of a wire (ADR 0075); to none of any other block.
+    /// How a wire goes to its sides (ADR 0075), and by which others carry into a block that carries
+    /// ([`BlockRegistry::drawn_links`]); none of any other block.
     pub links: Links,
 }
 
@@ -70,7 +71,7 @@ pub(super) fn list(
         return true;
     }
     let around = |offset| Ok::<_, Infallible>(Some(padded.cell(add(p, offset))));
-    let Ok(links) = registry.wire_links(block, around);
+    let Ok(links) = registry.drawn_links(block, around);
     let quads = looks.faces(block, moved, hidden, links).count();
     let models = &mut mesh.models;
     if models.quads + quads > MAX_CHUNK_MODEL_QUADS {

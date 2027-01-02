@@ -47,10 +47,12 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Scripts**: `blocks`, `fluids`, `networks`, `areas`; asked before with `blocks.on_breaking`, `blocks.on_placing` and
   `blocks.on_using`, a block of their own by the script its file names, data with `blocks.set_data`, up to 4096 cells read
   at once with `blocks.get_box`.
-- **Shown**: models, textures and sound sets of packs.
+- **Shown**: models, textures and sound sets of packs. A part of a model may be drawn by what is around (`linked`): where a wire goes,
+  or from which sides blocks of any pack carry into one that `carries` (a belt that bends). A look alone: a body in a bend is
+  carried the way its block says, and no script reads it.
 - **Kept**: a block without its pack stays, named, until its removal is accepted (ADR 0037); `aliases` follow a rename.
 - **Server**: a budget a tick for each mechanism (`block_updates_per_tick`, `responses_per_tick`...); the roles say who builds.
-- **Example**: `content/examples/blocks`, `content/examples/scripts/cables.luau`, `content/examples/tests/cables.ron`
+- **Example**: `content/examples/blocks`, `content/examples/assets/blocks/rollers.ron`, `content/examples/scripts/cables.luau`, `content/examples/tests/cables.ron`
 - **Holes**: `MS-07`, a block of another pack cannot be changed.
 
 ### Items
