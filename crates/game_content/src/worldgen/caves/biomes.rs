@@ -13,6 +13,7 @@ use serde::Deserialize;
 
 use super::super::NoiseSettings;
 use super::super::validate::check_noise;
+use super::Land;
 use crate::ContentError;
 
 /// At most this many cave biomes: the generator picks among them at every cave surface cell.
@@ -58,10 +59,17 @@ const _: () = assert!(
 pub struct CaveBiome {
     /// `namespace:path`, unique among cave biomes.
     pub name: String,
-    /// Of the biomes allowed at a depth, the one whose climate is nearest to the column's is taken.
+    /// Of the biomes allowed at a place and a depth, the one whose climate is nearest to the column's is taken; those
+    /// that say `within` or `provinces` come before the others.
     pub climate: CaveClimate,
     /// The blocks below the column's top where the biome may be: `min` to `max`.
     pub depth: CaveDepth,
+    /// Only under these biomes, by name or by tag (`"#ns:tag"`); under every one when empty.
+    #[serde(default)]
+    pub within: Vec<String>,
+    /// Only in these provinces of the `geology`; in every one when empty.
+    #[serde(default)]
+    pub provinces: Vec<String>,
     /// The solid cell under cave air.
     #[serde(default)]
     pub floor: Option<CaveCover>,
@@ -254,9 +262,38 @@ pub(super) fn salts(biomes: &[CaveBiome]) -> Vec<(String, &String)> {
     salts
 }
 
+/// Where `biome` says it is: biomes and provinces that exist. In a land without a geology it is in no province, and
+/// nothing is wrong.
+fn check_places(
+    biome: &CaveBiome,
+    at: impl Fn(&str) -> String,
+    land: Land<'_>,
+    errors: &mut Vec<ContentError>,
+) {
+    let mut unknown = |list: &str, j: usize, kind, name: &String| {
+        errors.push(ContentError::UnknownName {
+            at: at(&format!("{list}[{j}]")),
+            kind,
+            name: name.clone(),
+        });
+    };
+    for (j, name) in biome.within.iter().enumerate() {
+        if !land.biomes.iter().any(|biome| biome.is_named(name)) {
+            unknown("within", j, "biome", name);
+        }
+    }
+    let provinces = land.geology.map(|geology| &geology.provinces);
+    for (j, name) in biome.provinces.iter().enumerate() {
+        if provinces.is_some_and(|all| all.iter().all(|one| one.name != *name)) {
+            unknown("provinces", j, "province", name);
+        }
+    }
+}
+
 /// Pushes every violation of the biomes' rules (salts are checked with the file's others).
 pub(super) fn validate(
     biomes: &[CaveBiome],
+    land: Land<'_>,
     registry: &BlockRegistry,
     errors: &mut Vec<ContentError>,
 ) {
@@ -291,6 +328,7 @@ pub(super) fn validate(
     let mut names = BTreeSet::new();
     for (i, biome) in biomes.iter().enumerate() {
         let at = |what: &str| format!("caves.biomes[{i}].{what}");
+        check_places(biome, &at, land, errors);
         if !is_valid_name(&biome.name) {
             errors.push(ContentError::InvalidId {
                 at: at("name"),

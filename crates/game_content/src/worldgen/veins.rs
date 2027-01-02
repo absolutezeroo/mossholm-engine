@@ -7,7 +7,7 @@
 use game_voxel::{BlockRegistry, WORLD_MAX_Y, WORLD_MIN_Y};
 use serde::Deserialize;
 
-use super::validate::{check_field, check_land_block, check_noise};
+use super::validate::{check_land_block, check_mask, check_noise};
 use super::{BiomeSettings, FieldGraph, NoiseSettings, Span};
 use crate::ContentError;
 
@@ -223,15 +223,7 @@ pub(super) fn validate(
                 &region.noise,
             );
         }
-        if let (Some(field), Some(graph)) = (&vein.mask, graph)
-            && let Some(node) = check_field(errors, at("where"), field, graph)
-            && graph.rank(node) > 1
-        {
-            errors.push(ContentError::OutOfRange {
-                at: at("where"),
-                expected: "a field with no `course` behind it",
-            });
-        }
+        check_mask(errors, at("where"), vein.mask.as_ref(), graph);
         for (j, name) in vein.biomes.iter().enumerate() {
             if !biomes.iter().any(|biome| biome.is_named(name)) {
                 errors.push(ContentError::UnknownName {

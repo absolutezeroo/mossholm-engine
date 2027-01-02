@@ -153,7 +153,7 @@ impl WorldGenerator {
     }
 
     /// The rocks under chunk column `pos`, `None` where the default block is alone.
-    fn rocks_under(&self, pos: ChunkPos) -> Option<(&Rocks, Arc<RockColumn>)> {
+    pub(crate) fn rocks_under(&self, pos: ChunkPos) -> Option<(&Rocks, Arc<RockColumn>)> {
         let rocks = self.rocks.as_ref()?;
         let column = self.rock_columns.get(pos.x, pos.z, || {
             work::count(&self.work.rock_columns);
@@ -283,6 +283,7 @@ impl WorldGenerator {
                 cave,
                 pos.block(LocalPos::default()),
                 columns,
+                rocks.as_ref().map(|(_, column)| &**column),
                 beside.as_ref().map(|beside| &***beside),
                 &mut blocks,
                 true,
