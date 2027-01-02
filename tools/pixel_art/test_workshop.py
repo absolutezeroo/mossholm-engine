@@ -9,7 +9,7 @@ import materials
 import studio
 import variants
 import views
-from art import boulders, lodes
+from art import boulders, lodes, masonry
 from art.forge import HEADS
 from drawing.face import Face, merged, patches, shaded, strokes
 from palette import to_oklch
@@ -142,8 +142,9 @@ class Boulders(unittest.TestCase):
 
 class Lodes(unittest.TestCase):
     def test_a_lode_is_met_again_in_the_next_block_and_is_not_one_drawing_in_every_rock(self):
-        inside = lodes.along(lodes.COPPER, 1, 0) > 0
-        self.assertTrue((inside[:, 0] & inside[:, -1]).any())
+        for rock in lodes.ROCKS:
+            inside = lodes.along(lodes.moved(lodes.COPPER, rock), 1, 0) > 0
+            self.assertTrue((inside[:, 0] & inside[:, -1]).any(), rock)
         for mineral in lodes.MINERALS:
             one, two = ((np.asarray(lodes.lode(mineral, rock))[:32] != np.asarray(lodes.ROCKS[rock]().image())).any(-1) for rock in ("stone", "tuff"))
             self.assertLess((one & two).sum() / (one | two).sum(), 0.7, mineral)
@@ -153,6 +154,30 @@ class Lodes(unittest.TestCase):
             rock = np.asarray(lodes.ROCKS["stone"]().image())
             share = (np.asarray(lodes.lode(mineral))[:32] != rock).any(-1).mean()
             self.assertTrue(0.15 < share < 0.45, (mineral, share))
+
+
+class Masonry(unittest.TestCase):
+    def test_bricks_are_met_again_in_the_next_block(self):
+        for rock in masonry.ROCKS:
+            at = masonry.laid(rock).numbers()
+            # Every other course has a joint at the edge, and the brick of the others goes on over it.
+            self.assertEqual([True, False, True, False], [bool((at[8 * row + 1:8 * row + 6, 31] == 0).all()) for row in range(4)], rock)
+
+    def test_a_joint_is_darker_than_its_rock_by_as_much_in_all(self):
+        for rock in masonry.ROCKS:
+            tones = [to_oklch(tone)[0] for tone in masonry.Dressed(rock).tones]
+            self.assertEqual(tones, sorted(tones), rock)
+            self.assertGreater(tones[1] - tones[0], 0.05, rock)
+
+    def test_every_form_of_every_rock_is_its_own_picture(self):
+        drawn = {name: np.asarray(picture.draw()).tobytes() for name, picture in masonry.PICTURES.items()}
+        self.assertEqual(len(drawn), len(set(drawn.values())))
+
+    def test_cracks_and_figures_are_not_swept_away(self):
+        for rock in masonry.ROCKS:
+            self.assertGreater((masonry.cracked(rock).numbers() == 0).sum(), (masonry.laid(rock).numbers() == 0).sum() + 40, rock)
+            face = masonry.chiseled(rock)
+            self.assertLessEqual(int(face.numbers()[face.held].max()), 3, rock)
 
 
 class Views(unittest.TestCase):

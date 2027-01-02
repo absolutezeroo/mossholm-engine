@@ -61,16 +61,16 @@ Our own, no third-party pixels, in `assets/textures/blocks/`, drawn by `tools/pi
 - `oak_planks.png`, `oak_log_side.png`, `oak_log_top.png`
 - `spruce_planks.png`, `spruce_log_side.png`, `spruce_log_top.png`
 
-And by `tools/pixel_art/art/rocks.py`, each rock with the four ores in it (the iron, copper and gold of the five others than stone wait for their blocks, out of the pack):
-- `stone.png`
-- `andesite.png`, `andesite_coal_ore.png`, `andesite_iron_ore.png`, `andesite_copper_ore.png`, `andesite_gold_ore.png`
-- `diorite.png`, `diorite_coal_ore.png`, `diorite_iron_ore.png`, `diorite_copper_ore.png`, `diorite_gold_ore.png`
-- `granite.png`, `granite_coal_ore.png`, `granite_iron_ore.png`, `granite_copper_ore.png`, `granite_gold_ore.png`
-- `calcite.png`, `calcite_coal_ore.png`, `calcite_iron_ore.png`, `calcite_copper_ore.png`, `calcite_gold_ore.png`
-- `tuff.png`, `tuff_coal_ore.png`, `tuff_iron_ore.png`, `tuff_copper_ore.png`, `tuff_gold_ore.png`
+And by `tools/pixel_art/art/rocks.py`:
+- `stone.png`, `andesite.png`, `diorite.png`, `granite.png`, `calcite.png`, `tuff.png`
 
-And by `tools/pixel_art/art/lodes.py`, the ores of stone:
+And by `tools/pixel_art/art/lodes.py`, the four ores in each rock (the iron, copper and gold of the five others than stone wait for their blocks, out of the pack):
 - `coal_ore.png`, `iron_ore.png`, `copper_ore.png`, `gold_ore.png`
+- `andesite_coal_ore.png`, `andesite_iron_ore.png`, `andesite_copper_ore.png`, `andesite_gold_ore.png`
+- `diorite_coal_ore.png`, `diorite_iron_ore.png`, `diorite_copper_ore.png`, `diorite_gold_ore.png`
+- `granite_coal_ore.png`, `granite_iron_ore.png`, `granite_copper_ore.png`, `granite_gold_ore.png`
+- `calcite_coal_ore.png`, `calcite_iron_ore.png`, `calcite_copper_ore.png`, `calcite_gold_ore.png`
+- `tuff_coal_ore.png`, `tuff_iron_ore.png`, `tuff_copper_ore.png`, `tuff_gold_ore.png`
 
 And by `tools/pixel_art/art/soils.py`:
 - `dirt.png`, `coarse_dirt.png`, `podzol_top.png`, `podzol_side.png`, `grass_block_top.png`, `grass_block_side_overlay.png`, `sand.png`, `gravel.png`
