@@ -1,7 +1,7 @@
 # Realms: what exists, what is missing, and the steps
 
 The plan of ADR 0109. The decisions are there; here is what the code of 2027-01-02 already does for each subject, what the chosen architecture must leave room for, and how each step is tested.
-**R1 is written** (`game_persistence::RealmId`, the keys, the migration `20270102120000_realms`); nothing else here is. "Reserved" means: the format or the type allows it, no code is written for it before its step.
+**R1 and R2 are written** (`game_persistence::RealmId`, the keys, the migration `20270102120000_realms`; the state of the main realm on its entity); nothing else here is. "Reserved" means: the format or the type allows it, no code is written for it before its step.
 
 ## Before the first step (gate G0)
 
@@ -160,7 +160,7 @@ Found by the review of R1. Each is harmless while every row is the main realm's,
 
 | Where | What would happen | Before |
 |---|---|---|
-| The first change that writes such a row | An older build would read it as damage: it ships a migration, even an empty one, so that the older build refuses the world | R3 |
+| The first change that writes such a row | An older build would read it as damage: it ships a migration, even an empty one, so that the older build refuses the world | R5, the first in which the game writes one |
 | `ChunkKey::from_db` and `main_from_raw`, `ColumnKey::from_db` | They refuse other realms on purpose: each reader says which realm it asks for, or hands the key on whole, then they go | R3 |
 | `ItemOwner::Block` and `Lying`, `LoadRequest::Container`, `main_cell_id` | They carry no realm: a chest of a realm would show the stacks of the main realm's at the same cell | R3 |
 | `PlayerSnapshot`, the save and the insert of `database/players.rs` | They write `x`, `y`, `z` without their realm, so a save would pair the place of one with the number of another: the snapshot takes the realm in the change that lifts the refusal of the load | R3 |
@@ -173,7 +173,7 @@ Found by the review of R1. Each is harmless while every row is the main realm's,
 
 ## Steps
 
-R2 in detail; the others are in the ADR.
+R2 and R3 in detail; the others are in the ADR.
 
 **R2 rules.** A domain at a time, from the lowest of `domain_order.txt` up. For each:
 1. Before: the domain's tests pass, and a test of its visible results exists; if not, it is written first, on the code as it is.
@@ -187,6 +187,62 @@ Order, each line one commit or more: (1) **written 2027-01-02** (`game_server::r
 **What stays the server's.** `ChunkSaves`: a tick is one batch and one transaction, whatever realms it touched (INV-08, ADR 0024), with the rows of the players, the clock and the halt; cut by realm, an object passed from one to another would be in two transactions. `ChunkGeneration`: one pool and one queue ("Memory and generation" above). Both are kept by chunk: their keys take the realm's number in R3, as do those of `WorldLoads`. `Ways`, the creatures' searches, for the same reason: one pool of threads. The rules of the packs and the settings, the same for every realm. And the lists of one tick that name a player's entity rather than a place (`Releases`, `StruckPlayers`, `BodiesStruck`, `ItemsBroken`, `ItemsBettered`): the player says the realm.
 
 **What the compiler does not say.** `Option<Main<..>>` is `None` without a word when a test puts the state nowhere, as `Option<Res<..>>` was. A resource given to `insert_main` compiles, since it is a component: it stops the builds that check assertions. And the tests of `game_client`, `game` and `game_bots` run a real server: whoever moves a state looks for it there too.
+
+## R3 in detail
+
+After R2, 128 functions and parameters of `game_server` ask for the state of the main realm. R3 makes each of them
+right for any realm. The game still opens one: a second is opened by the tests alone.
+
+**What is added first**, in `game_server::realm`:
+
+| What | For |
+|---|---|
+| `Realm(RealmId)`, on the entity of each realm | which one it is |
+| `OpenRealms`, a resource: the entity of each number, and the numbers in order, shared (`Arc<[RealmId]>`) so that a loop over them borrows nothing | going through them in the same order on every run: an order of entities would change that of the ids of items and of the rows of a tick |
+| `InRealm(RealmId)`, on each player; required by the player's component, the main one by default | whose state is theirs |
+| `Realms<D>`, a parameter: `get(number)`, `get_mut(number)`, `numbers()` | takes the place of several `Main` and `MainMut`: one query for all that a system reads of a realm, `D` being a tuple or a `#[derive(QueryData)]` |
+| `RealmChunk { realm, pos }`, ordered by realm, then as `ChunkPos` | the keys of what stays the server's. In the main realm the order is today's, which that of `ChunkKey` is not |
+| `add_realm_state::<T>()`, for the plugins, in place of `init_main` | each says once how its state begins; opening a realm runs them all |
+
+**A state that is missing.** `Main` fails before the system starts. A query leaves the realm out without a word, so the
+guard moves to the opening: one test opens a second realm and compares the components of the two entities
+(`EntityRef::archetype`). They are the same, less those listed there with their reason. `Realms` also asserts, in the builds
+that check, that each open realm has what it was asked.
+
+**Three shapes**, and what each becomes:
+
+| Shape | Today | After |
+|---|---|---|
+| Something of the land goes on: creatures, flights, works, movers, block updates, the far surface, spawns | one body | the body for each open realm, in order |
+| A player does or is told something | the body for each player | the same, with the state of `InRealm`. Players are never grouped by realm first: what a player waits for does not depend on the others |
+| One thing for the server: saves, generation, loads, searches of ways, scripts | keyed by position | keyed by `RealmChunk` |
+
+**Budgets are not multiplied.** Each bound of a tick (block updates, generated chunks taken, checkpoints, spawns tried) is the
+server's: a loop hands on what is left, and begins one realm further each tick (`round_robin` has the rule already). With
+one realm it is today's order to the bit.
+
+**Order**, each line one commit or more, each pushed alone, as in R2:
+
+1. The rows: what the table above says "R3" of, but for the migration. It ships with the first change in which the
+   game itself writes a row of another realm (R5): the tests of R3 write theirs in folders of their own, and a migration
+   that changes nothing would close worlds to older builds for no reason.
+2. The parameters above, `InRealm`, the test of the two entities.
+3. `ChunkSaves`, `ChunkGeneration`, `WorldLoads`, `Ways`: their keys.
+4. Blocks: movement, edits, `BlockUpdates`, block data, work, fluids, sky.
+5. Streaming: who holds a chunk, residency, unloading, messages, the far view.
+6. Things: containers, works, movers, lying stacks, what is owed.
+7. Creatures, spawns, flights, effects.
+8. Players: who sees whom, blows, harm, death, placing, joining, commands.
+9. Scripts: what has no realm is the main one's (ADR 0109, 5); they hear of no other until R6.
+10. `Main` and `MainMut` go. What opens the main realm alone keeps `MainState`.
+
+**Its tests.** One file by subject, `tests/realms/`, a server with two realms and the same coordinates in both: an
+edit, a fall, a flow, a signal, a container, a lying stack, a creature, a blow, a sound, an area, a save then a
+reopening. Each asks two things: it happened where it was asked, and **nothing moved in the other**. Each is written before the
+code of its line, and fails until then.
+
+**Measured at the end**, before R4: the tick of a server with 1, 10 and 100 open realms without players, and the time
+to open one.
 
 ## Load tests
 
