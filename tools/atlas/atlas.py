@@ -33,6 +33,10 @@ def pack_assets(gui, font):
 ASSETS.update(pack_assets(GUI, FONT))
 SIDE = 64
 TILE_BYTES = (SIDE + 2) ** 2 * 12
+# Its x and z, its open columns, and whether the edge of the scan cuts it.
+MOUTH = struct.Struct("<iiIB")
+# Of 5 x 5 chunks, where no two mouths touch by a side.
+MOST_MOUTHS = (5 * 32) ** 2 // 2
 
 
 def parse(path):
@@ -67,7 +71,7 @@ class Engine:
             stream = self.process.stdout
             size, = struct.unpack("<I", stream.read(4))
             if step == -1:
-                valid = size <= 200 and size % 8 == 0
+                valid = size <= MOST_MOUTHS * MOUTH.size and size % MOUTH.size == 0
             else:
                 valid = size == (11 if step == 0 else TILE_BYTES)
             if not valid:

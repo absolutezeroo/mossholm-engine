@@ -12,7 +12,7 @@ use crate::density::LatticeColumn;
 use crate::features::{Anchor, FeatureView, Features};
 use crate::rocks::{Pile, RockColumn, Rocks};
 use crate::sea::{Beside, Seal, Wet};
-use crate::veins::{Near, Over};
+use crate::veins::{Near, Over, SIGHT, UNDER_GROUND, Veins};
 use crate::{Generated, WorldGenerator, sea, work};
 
 impl WorldGenerator {
@@ -55,11 +55,18 @@ impl WorldGenerator {
         // Below every surface and under the caves' band (or without caves): solid. A floor
         // cover lies one cell under the band's bottom (review of C6 to C8: a band bottom on a
         // chunk border lost it), hence the cell of margin.
+        // A hollow vein keeps its air farther from both, and no column nor cave is known here.
+        let is_hollow = self.veins.as_ref().is_some_and(Veins::may_open);
+        let (under, far) = if is_hollow {
+            (UNDER_GROUND, SIGHT)
+        } else {
+            (0, 1)
+        };
         let below_caves = self
             .caves
             .as_ref()
-            .is_none_or(|caves| y_max + 1 < caves.bottom());
-        if !has_floor && y_max + depth <= self.min_height && below_caves {
+            .is_none_or(|caves| y_max + far < caves.bottom());
+        if !has_floor && y_max + depth + under <= self.min_height && below_caves {
             return self.deep(pos, None, &self.work.uniform_by_world_bounds);
         }
 
@@ -304,8 +311,7 @@ impl WorldGenerator {
             carved = Some(caves.apply(
                 cave,
                 pos.block(LocalPos::default()),
-                columns,
-                rocks.as_ref().map(|(_, column)| &**column),
+                (columns, rocks.as_ref().map(|(_, column)| &**column)),
                 beside.as_ref().map(|beside| &***beside),
                 &mut blocks,
                 true,

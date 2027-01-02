@@ -4,11 +4,11 @@
 //! depth under the ground), and may be asked of a slow noise (rich regions) and of the biomes.
 //! This module parses and validates them; `game_worldgen` lays them.
 
-use game_voxel::{BlockRegistry, WORLD_MAX_Y, WORLD_MIN_Y};
+use game_voxel::{BlockRegistry, Face, WORLD_MAX_Y, WORLD_MIN_Y};
 use serde::Deserialize;
 
 use super::validate::{check_block, check_land_block, check_mask, check_noise};
-use super::{BiomeSettings, FieldGraph, NoiseSettings, Span};
+use super::{CavePools, FieldGraph, NoiseSettings, Span, WorldgenSettings};
 use crate::ContentError;
 
 /// At most this many kinds of veins, every pack's together.
@@ -21,9 +21,11 @@ pub const MAX_VEIN_REACH: i32 = 32;
 pub const MAX_VEIN_HEIGHTS: usize = 16;
 /// The most `shells` a vein has.
 pub const MAX_VEIN_SHELLS: usize = 4;
-/// The most blocks looked at in a chunk for every kind together, on average: the work bound of
-/// the packs.
+/// The most blocks looked at in a chunk for every kind together, on average, a noise octave at one place counted as
+/// 4 of them (`OCTAVE_WORK`): the work bound of the packs.
 pub const MAX_VEIN_WORK: f32 = 1_000_000.0;
+/// How many blocks are looked at in the time of one noise octave.
+const OCTAVE_WORK: f32 = 4.0;
 // The validation messages spell these bounds out (`&'static str`), the work too: changing a constant
 // must change its message.
 const _: () = assert!(
@@ -85,8 +87,8 @@ pub struct VeinSettings {
     /// What lies around its block, from the outside in, at most 4: each takes its part of the `radius`.
     #[serde(default)]
     pub shells: Vec<VeinShell>,
-    /// Air in its middle, its block being a wall around it. It opens nothing: near the ground, near a cave or near
-    /// what holds a fluid the wall is whole, and none is where a pool of the caves may be. A kind laid before it, in
+    /// Air in its middle, its block being a wall around it. It opens nothing above nor under it: near the ground
+    /// over it, a cave or what holds a fluid the wall is whole, and none is where a pool of the caves may be. A kind laid before it, in
     /// the order of the file, leaves its blocks inside.
     #[serde(default)]
     pub hollow: Option<VeinHollow>,
@@ -197,7 +199,8 @@ pub struct VeinHollow {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VeinFloor {
-    /// Any block of one cell, in any of its states (`"ns:block[lit=true]"`), that asks for nothing but a floor.
+    /// Any block of one cell, in any of its states (`"ns:block[lit=true]"`), that holds on the
+    /// vein's own and asks for nothing else; no fluid.
     pub block: String,
     /// The chance, above 0 to 1, of each cell of air over the floor.
     pub chance: f32,
@@ -212,11 +215,29 @@ impl VeinSettings {
         (self.length.max as f32 * 0.5 + thickest).ceil() as i32
     }
 
-    /// The blocks a chunk looks at for this kind, on average, where its share is 1.
-    fn work(&self) -> f32 {
-        let per_side = 32.0 / self.cell as f32;
-        let side = (2 * self.reach() + 1) as f32;
-        self.chance * (per_side * per_side * per_side) * (side * side * side)
+    /// The blocks a chunk looks at for this kind, on average, where its share is 1. `pools`: those of the caves, and
+    /// `graph` the settings' own.
+    fn work(&self, pools: &[CavePools], graph: Option<&FieldGraph>) -> f32 {
+        let cube = |side: f32| side * side * side;
+        let (cell, reach) = (self.cell as f32, self.reach() as f32);
+        let blocks = self.chance * cube(32.0 / cell) * cube(2.0 * reach + 1.0);
+        // Each cube a chunk asks reads the region and the field at the middle of its vein.
+        let asked = self.chance * cube((31.0 + 2.0 * reach) / cell + 1.0);
+        let region = (self.region.as_ref()).map_or(0, |region| region.noise.octaves);
+        let field = self.mask.as_ref().zip(graph);
+        let field =
+            field.and_then(|(name, graph)| Some(graph.octaves_behind(&[graph.field(name)?])));
+        let octaves = (region + field.unwrap_or(0)) as f32;
+        let work = blocks + asked * octaves * OCTAVE_WORK;
+        if self.hollow.is_none() {
+            return work;
+        }
+        // Of one that reaches the chunk, each block column and one around are asked for the pools; each block asks the
+        // six beside it.
+        let side = 2.0 * reach + 3.0;
+        let near = self.chance * cube((32.0 + 2.0 * reach) / cell);
+        let pools: f32 = pools.iter().map(|pools| pools.octaves_in(side)).sum();
+        work + 6.0 * blocks + near * side * side * pools * OCTAVE_WORK
     }
 }
 
@@ -231,16 +252,43 @@ pub(super) fn salts(veins: &[VeinSettings]) -> impl Iterator<Item = (String, &St
     })
 }
 
+/// What stands on the floor of a hollow: one cell that holds on each of `walls`, the vein's block in every rock, and
+/// asks nothing of its other sides.
+fn check_floor<'a>(
+    errors: &mut Vec<ContentError>,
+    at: String,
+    name: &str,
+    mut walls: impl Iterator<Item = &'a String>,
+    registry: &BlockRegistry,
+) {
+    let before = errors.len();
+    check_block(errors, at.clone(), name, registry);
+    let Some(id) = registry.id_of(name).filter(|_| errors.len() == before) else {
+        return;
+    };
+    let need = registry.required_support(id);
+    let holds = registry.fluid(id).is_none()
+        && need.is_none_or(|need| need.face == Face::NegY)
+        && walls.all(|wall| (registry.id_of(wall)).is_none_or(|wall| registry.stands_on(id, wall)));
+    if !holds {
+        errors.push(ContentError::OutOfRange {
+            at,
+            expected: "no fluid, and a block that holds on the vein's own, under it, and on nothing else",
+        });
+    }
+}
+
 /// Pushes every violation of the veins' rules onto `errors`; `graph` is the settings' own, `None` when it is refused
 /// (its errors are already listed; salts are checked by
 /// `validate_worldgen` with the file's others).
 pub(super) fn validate(
-    veins: &[VeinSettings],
-    biomes: &[BiomeSettings],
+    settings: &WorldgenSettings,
     graph: Option<&FieldGraph>,
     registry: &BlockRegistry,
     errors: &mut Vec<ContentError>,
 ) {
+    let (veins, biomes) = (&settings.veins, &settings.biomes);
+    let rocks = settings.geology.iter().flat_map(|geology| &geology.rocks);
     if veins.len() > MAX_VEINS {
         errors.push(ContentError::OutOfRange {
             at: "veins".into(),
@@ -278,7 +326,15 @@ pub(super) fn validate(
             .as_ref()
             .and_then(|hollow| hollow.floor.as_ref())
         {
-            check_block(errors, at("hollow.floor.block"), &floor.block, registry);
+            let looks = rocks.clone().filter_map(|rock| rock.veins.get(&vein.block));
+            let walls = std::iter::once(&vein.block).chain(looks);
+            check_floor(
+                errors,
+                at("hollow.floor.block"),
+                &floor.block,
+                walls,
+                registry,
+            );
         }
         for (j, name) in vein.biomes.iter().enumerate() {
             if !biomes.iter().any(|biome| biome.is_named(name)) {
@@ -297,10 +353,13 @@ pub(super) fn validate(
         }
     }
     // Of numbers that hold only: what is out of bounds is reported above.
-    if errors.len() == before && veins.iter().map(VeinSettings::work).sum::<f32>() > MAX_VEIN_WORK {
+    let pools = (settings.caves.as_ref()).map_or(&[][..], |caves| &caves.pools);
+    let work = || -> f32 { veins.iter().map(|vein| vein.work(pools, graph)).sum() };
+    if errors.len() == before && work() > MAX_VEIN_WORK {
         errors.push(ContentError::OutOfRange {
             at: "veins".into(),
-            expected: "at most 1,000,000 blocks looked at in a chunk: fewer, smaller or rarer veins",
+            expected: "at most 1,000,000 blocks looked at in a chunk, a noise octave for 4: fewer, smaller or rarer \
+                       veins, or less noise behind their `where` and the caves' pools",
         });
     }
 }

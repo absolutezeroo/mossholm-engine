@@ -61,7 +61,11 @@ fn a_column_has_one_answer() {
     let (mut yes, mut no) = (0, 0);
     for (cx, cz) in [(0, 0), (-1, 4), (7, -3), (-9, -9)] {
         let corner = (cx * CHUNK_SIZE, cz * CHUNK_SIZE);
-        let wide = held(&mask, corner, -1, side + 2).unwrap();
+        let (from, to) = (
+            (corner.0 - 1, corner.1 - 1),
+            (corner.0 + CHUNK_SIZE, corner.1 + CHUNK_SIZE),
+        );
+        let wide = held(&mask, from, to).unwrap();
         for (i, &is_held) in wide.iter().enumerate() {
             let x = corner.0 - 1 + (i % (side + 2)) as i32;
             let z = corner.1 - 1 + (i / (side + 2)) as i32;
@@ -76,6 +80,16 @@ fn a_column_has_one_answer() {
         }
     }
     assert!(yes > 500 && no > 500, "{yes} held, {no} not");
+    // Any area, longer one way than the other, on both sides of 0.
+    let (from, to) = ((-41, -3), (20, 8));
+    let between = held(&mask, from, to).unwrap();
+    let columns = (from.1..=to.1).flat_map(|z| (from.0..=to.0).map(move |x| (x, z)));
+    assert_eq!(between.len(), 62 * 12);
+    for ((x, z), &is_held) in columns.zip(&between) {
+        let (chunk, local) = BlockPos::new(x, 0, z).split();
+        let at = usize::from(local.x()) + side * usize::from(local.z());
+        assert_eq!(is_held, of_chunk(chunk.x, chunk.z)[at], "({x}, {z})");
+    }
 }
 
 /// Each kind alone, then the region: where the field holds, what there is without a condition; elsewhere, what there
@@ -133,9 +147,9 @@ fn a_term_stays_where_it_is_told() {
                 assert_eq!(got.get(local), expected, "{which} {pos:?} {local:?}");
                 if free != bare {
                     if there[column] {
-                        inside += 1
+                        inside += 1;
                     } else {
-                        outside += 1
+                        outside += 1;
                     }
                 }
             }

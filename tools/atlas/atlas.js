@@ -279,9 +279,11 @@ function controls(){
      const d=await sample(a,b,-1);
      if(scanId!==id)return;
      mouths=[];
-     for(let i=0;i<d.byteLength;i+=8)mouths.push({x:d.getInt32(i,true),z:d.getInt32(i+4,true),name:'Cave'});
+     // A mouth cut by the edge of the scan goes on past what was counted.
+     for(let i=0;i<d.byteLength;i+=13)mouths.push({x:d.getInt32(i,true),z:d.getInt32(i+4,true),
+       name:d.getUint32(i+8,true)+(d.getUint8(i+12)?'+':'')+' blocks open'});
      list('caves',mouths,false);
-     $('caves').prepend(mouths.length+' chunks with openings near '+a+', '+b);
+     $('caves').prepend(mouths.length+(mouths.length===1?' opening':' openings')+' near '+a+', '+b);
      schedule();
    }catch(e){if(scanId===id)$('caves').textContent=e.message}
    finally{if(scanId===id)$('scan').disabled=false}

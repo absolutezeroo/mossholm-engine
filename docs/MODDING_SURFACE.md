@@ -348,6 +348,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   is a field too (`course(distance)`, `level`, `width`, `mouth`), and `course_relief` is what it makes of the land. The courses say what they
   begin with (`heads`, each with its `where`), the pools that no river feeds (`pools`), the mouths in several arms (`mouths`) and how
   slow rivers wind (`meander`).
+  Under it lie countries of rock (`geology`, ADR 0110): their two axes, their fold, their layers, and what a vein's block becomes in each rock.
   Each kind of cave and of pool is where a field says (`where`), a region opens where another does (`also`), and a biome of the caves is
   under some biomes (`within`) or in some `provinces`. A vein has `shells`, and may be `hollow` with what stands on its floor.
   A pack that takes away a province or a biome that the caves name takes away the cave biome too (`caves: disable`), and writes
@@ -370,8 +371,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Shown**: tints of the biomes, by packs.
 - **Kept**: a world keeps the settings it was made with; its biomes are in the groups of today for creatures and for what is given.
 - **Server**: `generation_threads`, `generation_tasks_per_tick`, `far_view_radius`; `cargo xtask world-report`.
-- **Example**: `content/examples_land`: a region with its relief; its pools, the place around them and a mouth of its own
-- **Holes**: `MS-37`
+- **Example**: `content/examples_land`: a country of rock with its coal, its halls and its geodes; a region with its relief; its pools, the place around them and a mouth of its own
+- **Holes**: `MS-37`, `MS-42`, `MS-43`, `MS-44`
 
 ### Screens and menus
 
