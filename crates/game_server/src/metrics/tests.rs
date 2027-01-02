@@ -68,6 +68,32 @@ fn a_tick_is_measured_whole_and_by_phase() {
     assert_eq!(times.largest_phase().0, "update");
 }
 
+/// What a server holds and does is that of all its realms: a limit, or a slow tick, is explained by their sum.
+#[test]
+fn the_realms_are_counted_together() {
+    let mut app = app(Duration::ZERO);
+    let with = |chunks: i32, broken: u64| {
+        let mut world = VoxelWorld::default();
+        for x in 0..chunks {
+            world.insert_chunk(ChunkPos::new(x, 0, 0), ChunkStorage::default());
+        }
+        let mut updates = crate::mechanisms::BlockUpdates::default();
+        updates.broken = broken;
+        (RealmBlocks(world), updates)
+    };
+    let (blocks, updates) = with(2, 5);
+    app.insert_main(blocks).insert_main(updates);
+    let number = game_persistence::RealmId::new(3).unwrap();
+    let other = crate::realm::open_realm(app.world_mut(), number);
+    app.world_mut().entity_mut(other).insert(with(1, 4));
+    app.update();
+    let counters = metrics(&app).counters;
+    assert_eq!(
+        (counters.chunks_loaded, counters.blocks.blocks_broken),
+        (3, 9)
+    );
+}
+
 #[test]
 fn the_counters_come_from_their_owners() {
     let mut app = app(Duration::ZERO);

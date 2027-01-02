@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use super::BlockUpdates;
 
-/// The counters of [`BlockUpdates`], read once a tick: those that only grow count since the start,
+/// The counters of the [`BlockUpdates`] of all the realms together, read once a tick: those that only grow count since the start,
 /// the others are now's. Each is written under its own name in the metrics file, which the load tests
 /// read: a name never changes.
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -130,7 +130,16 @@ pub struct BlockCounters {
 }
 
 impl BlockCounters {
+    /// Those of one realm, for who asks of it alone.
+    #[cfg(test)]
     pub(crate) fn of(updates: &BlockUpdates) -> Self {
+        let mut counters = Self::default();
+        counters.add(updates);
+        counters
+    }
+
+    /// Adds those of a realm: they are counted for the server.
+    pub(crate) fn add(&mut self, updates: &BlockUpdates) {
         // Without `..`: a mechanism more is counted, or said not to be.
         let BlockUpdates {
             queue,
@@ -157,83 +166,160 @@ impl BlockCounters {
             movers,
             reservoirs,
         } = updates;
-        Self {
-            blocks_broken: *broken,
-            block_updates_queued: queue.len(),
-            support_checks: catch_up.checks,
-            support_breaks: catch_up.breaks,
-            support_candidates: catch_up.candidates(),
-            support_waiting: catch_up.waiting(),
-            support_held: catch_up.held(),
-            fluid_steps: flow.steps,
-            fluid_changes: flow.changed,
-            fluid_waiting: flow.schedule.len(),
-            fluid_borders_waiting: flow.schedule.borders(),
-            fluid_borders_dropped: flow.schedule.borders_dropped,
-            scheduled_made: scheduled.made,
-            scheduled_put_off: scheduled.put_off,
-            scheduled_stale: scheduled.stale,
-            scheduled_waiting: scheduled.len(),
-            falls_made: falls.made,
-            falls_cells: falls.cells,
-            falls_broken: falls.broken,
-            falls_put_off: falls.put_off,
-            falls_refused: falls.refused,
-            falls_waiting: falls.turns.len(),
-            pushes_made: pushes.made,
-            pushes_moved: pushes.moved,
-            pushes_broken: pushes.broken,
-            pushes_put_off: pushes.put_off,
-            pushes_refused: pushes.refused,
-            pushes_forgotten: pushes.forgotten,
-            pushes_waiting: pushes.turns.len(),
-            pushes_stopped: pushes.blocked(),
-            responses_made: responses.made,
-            responses_told: responses.told,
-            responses_put_off: responses.put_off,
-            responses_dropped: responses.dropped,
-            responses_ended: responses.ended,
-            responses_waiting: responses.len(),
-            timed_made: timed.made,
-            timed_caught_up: timed.caught_up,
-            timed_checks: timed.checks,
-            timed_put_off: timed.put_off,
-            timed_dormant: timed.dormant,
-            timed_ahead: timed.ahead,
-            timed_waiting: timed.len(),
-            timed_checking: timed.checking(),
-            spreads_made: spreads.made,
-            spreads_checks: spreads.checks,
-            spreads_put_off: spreads.put_off,
-            spreads_dropped: spreads.dropped,
-            spreads_waiting: spreads.len(),
-            spreads_checking: spreads.checking(),
-            signals_made: signals.made,
-            signals_looked: signals.looked,
-            signals_written: signals.written,
-            signals_put_off: signals.put_off,
-            signals_refused: signals.refused,
-            signals_dropped: signals.dropped,
-            signals_waiting: signals.len(),
-            signals_parked: signals.parked(),
-            senses_made: senses.made,
-            senses_put_off: senses.put_off,
-            senses_dropped: senses.dropped,
-            senses_waiting: senses.len(),
-            matches_made: matches.made,
-            matches_looked: matches.looked,
-            matches_put_off: matches.put_off,
-            matches_dropped: matches.dropped,
-            matches_waiting: matches.len(),
-            movers_made: movers.made,
-            movers_idle: movers.idle,
-            movers_dropped: movers.dropped,
-            movers_waiting: movers.len(),
-            reservoirs_made: reservoirs.made,
-            reservoirs_idle: reservoirs.idle,
-            reservoirs_put_off: reservoirs.put_off,
-            reservoirs_dropped: reservoirs.dropped,
-            reservoirs_waiting: reservoirs.len(),
-        }
+        // Nor here: one that is not added to is an unused name.
+        let Self {
+            blocks_broken,
+            block_updates_queued,
+            support_checks,
+            support_breaks,
+            support_candidates,
+            support_waiting,
+            support_held,
+            fluid_steps,
+            fluid_changes,
+            fluid_waiting,
+            fluid_borders_waiting,
+            fluid_borders_dropped,
+            scheduled_made,
+            scheduled_put_off,
+            scheduled_stale,
+            scheduled_waiting,
+            falls_made,
+            falls_cells,
+            falls_broken,
+            falls_put_off,
+            falls_refused,
+            falls_waiting,
+            pushes_made,
+            pushes_moved,
+            pushes_broken,
+            pushes_put_off,
+            pushes_refused,
+            pushes_forgotten,
+            pushes_waiting,
+            pushes_stopped,
+            responses_made,
+            responses_told,
+            responses_put_off,
+            responses_dropped,
+            responses_ended,
+            responses_waiting,
+            timed_made,
+            timed_caught_up,
+            timed_checks,
+            timed_put_off,
+            timed_dormant,
+            timed_ahead,
+            timed_waiting,
+            timed_checking,
+            spreads_made,
+            spreads_checks,
+            spreads_put_off,
+            spreads_dropped,
+            spreads_waiting,
+            spreads_checking,
+            signals_made,
+            signals_looked,
+            signals_written,
+            signals_put_off,
+            signals_refused,
+            signals_dropped,
+            signals_waiting,
+            signals_parked,
+            senses_made,
+            senses_put_off,
+            senses_dropped,
+            senses_waiting,
+            matches_made,
+            matches_looked,
+            matches_put_off,
+            matches_dropped,
+            matches_waiting,
+            movers_made,
+            movers_idle,
+            movers_dropped,
+            movers_waiting,
+            reservoirs_made,
+            reservoirs_idle,
+            reservoirs_put_off,
+            reservoirs_dropped,
+            reservoirs_waiting,
+        } = self;
+        *blocks_broken += *broken;
+        *block_updates_queued += queue.len();
+        *support_checks += catch_up.checks;
+        *support_breaks += catch_up.breaks;
+        *support_candidates += catch_up.candidates();
+        *support_waiting += catch_up.waiting();
+        *support_held += catch_up.held();
+        *fluid_steps += flow.steps;
+        *fluid_changes += flow.changed;
+        *fluid_waiting += flow.schedule.len();
+        *fluid_borders_waiting += flow.schedule.borders();
+        *fluid_borders_dropped += flow.schedule.borders_dropped;
+        *scheduled_made += scheduled.made;
+        *scheduled_put_off += scheduled.put_off;
+        *scheduled_stale += scheduled.stale;
+        *scheduled_waiting += scheduled.len();
+        *falls_made += falls.made;
+        *falls_cells += falls.cells;
+        *falls_broken += falls.broken;
+        *falls_put_off += falls.put_off;
+        *falls_refused += falls.refused;
+        *falls_waiting += falls.turns.len();
+        *pushes_made += pushes.made;
+        *pushes_moved += pushes.moved;
+        *pushes_broken += pushes.broken;
+        *pushes_put_off += pushes.put_off;
+        *pushes_refused += pushes.refused;
+        *pushes_forgotten += pushes.forgotten;
+        *pushes_waiting += pushes.turns.len();
+        *pushes_stopped += pushes.blocked();
+        *responses_made += responses.made;
+        *responses_told += responses.told;
+        *responses_put_off += responses.put_off;
+        *responses_dropped += responses.dropped;
+        *responses_ended += responses.ended;
+        *responses_waiting += responses.len();
+        *timed_made += timed.made;
+        *timed_caught_up += timed.caught_up;
+        *timed_checks += timed.checks;
+        *timed_put_off += timed.put_off;
+        *timed_dormant += timed.dormant;
+        *timed_ahead += timed.ahead;
+        *timed_waiting += timed.len();
+        *timed_checking += timed.checking();
+        *spreads_made += spreads.made;
+        *spreads_checks += spreads.checks;
+        *spreads_put_off += spreads.put_off;
+        *spreads_dropped += spreads.dropped;
+        *spreads_waiting += spreads.len();
+        *spreads_checking += spreads.checking();
+        *signals_made += signals.made;
+        *signals_looked += signals.looked;
+        *signals_written += signals.written;
+        *signals_put_off += signals.put_off;
+        *signals_refused += signals.refused;
+        *signals_dropped += signals.dropped;
+        *signals_waiting += signals.len();
+        *signals_parked += signals.parked();
+        *senses_made += senses.made;
+        *senses_put_off += senses.put_off;
+        *senses_dropped += senses.dropped;
+        *senses_waiting += senses.len();
+        *matches_made += matches.made;
+        *matches_looked += matches.looked;
+        *matches_put_off += matches.put_off;
+        *matches_dropped += matches.dropped;
+        *matches_waiting += matches.len();
+        *movers_made += movers.made;
+        *movers_idle += movers.idle;
+        *movers_dropped += movers.dropped;
+        *movers_waiting += movers.len();
+        *reservoirs_made += reservoirs.made;
+        *reservoirs_idle += reservoirs.idle;
+        *reservoirs_put_off += reservoirs.put_off;
+        *reservoirs_dropped += reservoirs.dropped;
+        *reservoirs_waiting += reservoirs.len();
     }
 }

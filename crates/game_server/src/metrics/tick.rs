@@ -10,13 +10,15 @@
 use std::time::Instant;
 
 use bevy::app::MainScheduleOrder;
+use bevy::ecs::query::ROQueryItem;
 use bevy::ecs::schedule::{InternedScheduleLabel, ScheduleLabel, SingleThreadedExecutor};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use game_persistence::RealmId;
 use game_profiler::{Measure, count};
-use game_sim::Tick;
+use game_sim::{SimPos, Tick};
 use game_voxel::BlockPos;
-use lightyear::prelude::ReplicationSystems;
+use lightyear::prelude::{ControlledBy, ReplicationSystems};
 
 use super::histogram::{TickHistograms, lateness};
 use super::slow_tick::{SlowTickLog, SlowTickSettings, log_if_slow};
@@ -27,13 +29,13 @@ use crate::creatures::Creatures;
 use crate::edit::EditLimiter;
 use crate::far::{FarWorks, ServerSurface, TileStream};
 use crate::lying::Lying;
-use crate::mechanisms::{BlockCounters, BlockUpdates, CollapseRules};
+use crate::mechanisms::{BlockUpdates, CollapseRules};
 use crate::player_interest::PlayerInterest;
-use crate::realm::{Main, RealmBlocks};
+use crate::realm::{InRealm, RealmBlocks, Realms};
 use crate::schedule::TickEnd;
 use crate::session::Sessions;
 use crate::streaming::ChunkStream;
-use crate::world::{BlockBiomes, ChunkGeneration, WorldClock, WorldDatabase};
+use crate::world::{BlockBiomes, ChunkGeneration, ChunkGenerator, WorldClock, WorldDatabase};
 
 const TRACK: &str = "server ticks";
 /// A tick for the profiler, and its phases: those of [`TickTimes`].
@@ -162,49 +164,62 @@ fn start_tick(mut clock: ResMut<'_, TickClock>) {
 /// were read at.
 #[derive(Resource, Default)]
 pub(super) struct HostBiomes {
-    at: Option<BlockPos>,
+    at: Option<(RealmId, BlockPos)>,
     pub(super) found: BlockBiomes,
 }
+
+/// Where a player is, its realm said or not, and whose it is.
+type HostsPlayer = (
+    &'static SimPos,
+    Option<&'static InRealm>,
+    &'static ControlledBy,
+);
 
 /// Reads the biomes where the host's player is, if this server has a host (single player) and a
 /// generator that knows biomes: one lookup of the host's link, and one column sampled when the
 /// player changes block.
 pub(super) fn track_host_biomes(
     hosts: Query<'_, '_, Entity, With<crate::HostLink>>,
-    players: Query<'_, '_, (&game_sim::SimPos, &lightyear::prelude::ControlledBy)>,
-    generator: Option<Main<'_, '_, crate::world::ChunkGenerator>>,
+    players: Query<'_, '_, HostsPlayer>,
+    generators: Realms<'_, '_, Option<&'static ChunkGenerator>>,
     mut biomes: ResMut<'_, HostBiomes>,
 ) {
     let feet = hosts.iter().next().and_then(|host| {
-        let (pos, _) = players.iter().find(|(_, owner)| owner.owner == host)?;
-        Some(pos.0.block())
+        let (pos, realm, _) = players.iter().find(|(.., owner)| owner.owner == host)?;
+        Some((realm.copied().unwrap_or_default().0, pos.0.block()))
     });
     if biomes.at == feet {
         return;
     }
-    // Nothing is remembered before the generator is there.
-    let Some(generator) = generator else {
-        return;
+    let found = match feet {
+        None => BlockBiomes::default(),
+        Some((realm, feet)) => match generators.get(realm).flatten() {
+            Some(generator) => generator.biomes_at(feet),
+            // Nothing is remembered before the generator is there.
+            None => return,
+        },
     };
-    let found = feet
-        .map(|feet| generator.biomes_at(feet))
-        .unwrap_or_default();
     *biomes = HostBiomes { at: feet, found };
 }
 
-/// What the world counts. Each is optional so that the measurement works in any app (tests); in the
-/// server they always exist.
+/// What of a realm is counted.
+type RealmCounts = (
+    Option<&'static RealmBlocks>,
+    Option<&'static BlockUpdates>,
+    Option<&'static Lying>,
+    Option<&'static Creatures>,
+    Option<&'static ServerSurface>,
+);
+
+/// What the world counts, all its realms together. Each is optional so that the measurement works in any app (tests);
+/// in the server they always exist.
 #[derive(SystemParam)]
 pub(super) struct WorldCounts<'w, 's> {
     tick: Option<Res<'w, Tick>>,
     clock: Option<Res<'w, WorldClock>>,
-    voxels: Option<Main<'w, 's, RealmBlocks>>,
+    realms: Realms<'w, 's, RealmCounts>,
     generation: Option<Res<'w, ChunkGeneration>>,
-    updates: Option<Main<'w, 's, BlockUpdates>>,
     collapses: Option<Res<'w, CollapseRules>>,
-    lying: Option<Main<'w, 's, Lying>>,
-    creatures: Option<Main<'w, 's, Creatures>>,
-    surface: Option<Main<'w, 's, ServerSurface>>,
     far: Option<Res<'w, FarWorks>>,
     database: Option<Res<'w, WorldDatabase>>,
 }
@@ -213,7 +228,11 @@ impl WorldCounts<'_, '_> {
     fn add_to(&self, counters: &mut Counters) {
         counters.tick = self.tick.as_ref().map_or(0, |tick| tick.0);
         counters.world_clock = self.clock.as_ref().map_or(0, |clock| clock.ticks());
-        counters.chunks_loaded = self.voxels.as_ref().map_or(0, |voxels| voxels.len());
+        for &realm in &*self.realms.numbers() {
+            if let Some(counts) = self.realms.get(realm) {
+                add_realm(counters, counts);
+            }
+        }
         if let Some(generation) = &self.generation {
             counters.chunks_generating = generation.in_progress_len();
             counters.chunks_generated = generation.generated;
@@ -223,28 +242,38 @@ impl WorldCounts<'_, '_> {
             counters.lookup_waits = generation.lookup_waits;
             counters.acquire_updates = generation.acquire_updates;
         }
-        if let Some(updates) = &self.updates {
-            counters.blocks = BlockCounters::of(updates);
-        }
         if let Some(collapses) = &self.collapses {
             counters.collapses_made = collapses.made;
             counters.collapses_cells = collapses.cells;
-        }
-        if let Some(lying) = &self.lying {
-            (counters.lying, counters.lying_moving) = lying.counts();
-        }
-        if let Some(creatures) = &self.creatures {
-            (counters.creatures, counters.creatures_moving) = creatures.counts();
-        }
-        if let Some(surface) = &self.surface {
-            counters.far_tiles_built = surface.built;
-            counters.far_builds = surface.builds_len();
         }
         counters.far_tiles_cached = self.far.as_ref().map_or(0, |far| far.cached_len());
         if let Some(database) = &self.database {
             counters.db_pending = database.0.pending();
             counters.db_full_sends = database.0.full_sends();
         }
+    }
+}
+
+/// Adds what one realm counts.
+fn add_realm(
+    counters: &mut Counters,
+    (voxels, updates, lying, creatures, surface): ROQueryItem<'_, '_, RealmCounts>,
+) {
+    counters.chunks_loaded += voxels.map_or(0, |voxels| voxels.len());
+    if let Some(updates) = updates {
+        counters.blocks.add(updates);
+    }
+    if let Some((all, moving)) = lying.map(Lying::counts) {
+        counters.lying += all;
+        counters.lying_moving += moving;
+    }
+    if let Some((all, moving)) = creatures.map(Creatures::counts) {
+        counters.creatures += all;
+        counters.creatures_moving += moving;
+    }
+    if let Some(surface) = surface {
+        counters.far_tiles_built += surface.built;
+        counters.far_builds += surface.builds_len();
     }
 }
 
