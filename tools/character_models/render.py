@@ -55,7 +55,7 @@ def render(model, W, H, yaw=0, pitch=8, dist=110, fov=24, target=(0, 14.5, 0), b
     L = np.array(light, float); L /= np.linalg.norm(L)
     tex = model["tex"]
     th, tw = tex.shape[:2]
-    for P, UV in zip(model["P"], model["UV"]):
+    for P, UV, flat in zip(model["P"], model["UV"], model.get("flat", [False] * len(model["P"]))):
         nrm = np.cross(P[1] - P[0], P[2] - P[0])
         ln = np.linalg.norm(nrm)
         if ln < 1e-9:
@@ -98,7 +98,7 @@ def render(model, W, H, yaw=0, pitch=8, dist=110, fov=24, target=(0, 14.5, 0), b
         ndl = max(float(np.dot(nrm, L)), 0.0)
         sky = max(nrm[1], 0.0)
         shade = np.array([0.60, 0.62, 0.68]) + np.array([0.46, 0.43, 0.38]) * ndl + 0.06 * sky
-        col = c[..., :3] * shade
+        col = c[..., :3] * (1.0 if flat else shade)  # what the game never shades
         sub[ok] = zz[ok]
         color[y0:y1 + 1, x0:x1 + 1][ok] = col[ok]
     img = Image.fromarray(np.clip(color, 0, 255).astype(np.uint8))

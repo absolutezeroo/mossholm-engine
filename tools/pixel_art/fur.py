@@ -119,3 +119,96 @@ def pelt(lay=None, sway=14.0):
         surface.flow = kept
         return tufts.whole(surface, owner, surface.ramp, CRUMB), mark, jitter
     return cover
+
+
+# The muscles of one that stands on four long legs, on its side: (how far back, how far up, how wide, how high, how light), the first four as shares of its trunk.
+MUSCLES = (
+    (0.15, 0.58, 0.10, 0.30, 0.95),    # the shoulder
+    (0.30, 0.45, 0.035, 0.34, -0.95),  # the fold behind it
+    (0.48, 0.66, 0.11, 0.24, 0.60),    # the ribs
+    (0.66, 0.52, 0.045, 0.30, -0.85),  # the hollow of the flank
+    (0.85, 0.62, 0.10, 0.30, 1.00),    # the haunch
+    (0.50, 0.04, 0.60, 0.15, -0.90),   # what turns to the belly
+)
+
+
+# The gleam along the top of a flank that is brushed, over those.
+GLEAM = (*MUSCLES, (0.50, 0.86, 0.60, 0.07, 0.60), (0.50, 0.28, 0.40, 0.10, -0.35))
+
+# One that is round under a thick coat: no fold shows, only what swells and what turns to the ground.
+ROUND = ((0.20, 0.66, 0.14, 0.26, 0.55), (0.46, 0.40, 0.08, 0.34, -0.45), (0.78, 0.64, 0.17, 0.28, 0.75), (0.50, 0.06, 0.70, 0.20, -0.85))
+
+
+def modelled(surface, muscles=MUSCLES):
+    """How much lighter or darker, in tones, each texel of the trunk is for the muscles under it: on its sides, its chest and its rump."""
+    out, trunk = np.zeros(len(surface.place), np.float32), surface.region == "trunk"
+    if not trunk.any():
+        return out
+    low, high = surface.place[trunk].min(0), surface.place[trunk].max(0)
+    over, up, back = ((surface.place[trunk] - low) / np.maximum(high - low, 1e-3)).T
+    nx, ny, nz = np.abs(surface.normal[trunk]).T
+    side = sum(much * np.exp(-((back - b) / wide) ** 2 - ((up - u) / tall) ** 2) for b, u, wide, tall, much in muscles)
+    # A chest and a rump are two halves, a furrow between them.
+    halves = 0.7 * np.exp(-((np.abs(over - 0.5) - 0.27) / 0.13) ** 2 - ((up - 0.62) / 0.3) ** 2) - 0.8 * np.exp(-((over - 0.5) / 0.06) ** 2) - 0.7 * np.exp(-(up / 0.18) ** 2)
+    # And from above, the spine in the light, a shade on each side of it.
+    spine = 0.35 * np.exp(-((over - 0.5) / 0.07) ** 2) - 0.45 * np.exp(-((np.abs(over - 0.5) - 0.2) / 0.08) ** 2)
+    out[trunk] = np.where(nx > 0.7, side, np.where(nz > 0.7, halves, np.where(ny > 0.7, spine, 0)))
+    return out
+
+
+def softened(surface, texels=2):
+    """The light of each texel, the mean of those within `texels` of it on its face: so the shade where two boxes meet fades into the coat, and is no line."""
+    out, faces = surface.light.copy(), {}
+    for i, (box, face, at) in enumerate(zip(surface.box, surface.face, surface.texel)):
+        faces.setdefault((box, face), {})[at] = i
+    for cells in faces.values():
+        rows, columns = (max(at[k] for at in cells) + 1 for k in (0, 1))
+        light, there = np.zeros((rows, columns), np.float32), np.zeros((rows, columns), np.float32)
+        for at, i in cells.items():
+            light[at], there[at] = surface.light[i], 1
+        total, count = (sum(np.pad(one, texels)[a:a + rows, b:b + columns] for a in range(2 * texels + 1) for b in range(2 * texels + 1)) for one in (light, there))
+        for at, i in cells.items():
+            out[i] = total[at] / count[at]
+    return out
+
+
+def sleek(strong=1.0, show=0.05, sway=8.0, long=1.05, wide=0.5, muscles=MUSCLES, head=0.8):
+    """A coat so short that it is the body one sees: its muscles in wide quiet tones, and hairs only where a tone or a colour ends, and here and there. `strong`: how much the muscles
+    show; `show`: how many hairs of a hundred are told from the coat; `head`: how long those of its face are
+    beside the others."""
+
+    def cover(surface, which, name):
+        owner, mark, jitter = np.full(len(which), -1), np.zeros(len(which), int), np.zeros(len(which), np.float32)
+        kept, surface.flow = surface.flow, combed(surface, sway)
+        # Its tones are those of each texel, and its colours alone those of the hair it is in.
+        form = strong * modelled(surface, muscles) + softened(surface)
+        for part in sorted(set(surface.region[which])):
+            here = which & (surface.region == part)
+            size = tufts.share(surface) * (head if part in ("head", "ear") else 1.0)
+            l, w = long * size, max(wide * size, 0.45)
+            seeds = tufts.spread(surface, here, 0.85 * (l * w) ** 0.5, f"{name} {part} sleek")
+            measure = lambda along, across, l=l, w=w: (across / w) ** 2 + (along / l) ** 2
+            texels, of, along, across, _ = tufts.belongs(surface, here, seeds, measure)
+            own, told = tufts.draw(seeds, f"{name} {part} own"), tufts.draw(seeds, f"{name} {part} told")
+            owner[texels] = seeds[of]
+            jitter[texels] = form[texels] - surface.light[seeds[of]] + (own[of] - 0.5) * 0.22
+            mark[texels] = np.where(told < show * 0.55, -1, np.where(told > 1 - show * 0.45, 1, 0))[of] * (across < 0.3)
+        surface.flow = kept
+        return tufts.whole(surface, owner, surface.ramp, CRUMB), mark, jitter
+    return cover
+
+
+def strands(long=6.5, wide=0.55, apart=0.9):
+    """Hair that hangs, a mane or a tail: strands a texel wide from one end to the other, each of its own tone."""
+
+    def cover(surface, which, name):
+        owner, mark, jitter = np.full(len(which), -1), np.zeros(len(which), int), np.zeros(len(which), np.float32)
+        if not which.any():
+            return owner, mark, jitter
+        seeds = tufts.spread(surface, which, 0.8 * (long * wide) ** 0.5, f"{name} strands")
+        texels, of, along, _, _ = tufts.belongs(surface, which, seeds, lambda a, b: (b / wide) ** 2 + (a / long) ** 2)
+        own = tufts.draw(seeds, f"{name} strand")
+        owner[texels], jitter[texels] = seeds[of], (own[of] - 0.5) * 2 * apart
+        mark[texels] = np.where((own[of] > 0.72) & (along > 0.2 * long), 1, 0)
+        return owner, mark, jitter
+    return cover

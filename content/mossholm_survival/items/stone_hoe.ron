@@ -2,7 +2,7 @@
 (
     durability: (
         max: 130,
-        mends: [(with: "mossholm_survival:cobblestone", percent: 25, at: ["mossholm_survival:crafting"])],
+        mends: [(with: "#mossholm_survival:tool_rock", percent: 25, at: ["mossholm_survival:crafting"])],
     ),
     tool: (class: "mossholm_survival:hoe", tier: 2, speed: 400),
 )
