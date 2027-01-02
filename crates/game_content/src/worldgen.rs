@@ -2,6 +2,7 @@
 //! plain data. `game_worldgen` turns them into a generator; this module only parses and
 //! validates them. Format rationale: ADR 0015, report "Voxel procedural generation design".
 
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::BlockRegistry;
@@ -404,6 +405,12 @@ pub struct BiomePlace {
     pub priority: i32,
 }
 
+/// The order of two things of a pack that may want one place, by their priority and their name: the
+/// highest priority first, then the first name, so that the packs' load order never decides.
+fn by_priority(a: (i32, &str), b: (i32, &str)) -> Ordering {
+    b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1))
+}
+
 /// The local places in the order they are asked, each with its index in `biomes`: the first that holds a
 /// column has it.
 #[must_use]
@@ -414,8 +421,7 @@ pub fn biome_places(biomes: &[BiomeSettings]) -> Vec<(usize, &BiomePlace)> {
         .filter_map(|(i, biome)| Some((i, biome, biome.place.as_ref()?)))
         .collect();
     places.sort_by(|(_, a, own), (_, b, other)| {
-        let by_priority = other.priority.cmp(&own.priority);
-        by_priority.then_with(|| a.name.cmp(&b.name))
+        by_priority((own.priority, &a.name), (other.priority, &b.name))
     });
     places.into_iter().map(|(i, _, place)| (i, place)).collect()
 }

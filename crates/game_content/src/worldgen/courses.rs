@@ -14,7 +14,7 @@ use serde::Deserialize;
 
 use super::fields::{FieldGraph, MAX_FIELD_OCTAVES, MAX_SPLINE_POINTS};
 use super::validate::{check_field, check_noise, check_source};
-use super::{NoiseSettings, SplinePoint};
+use super::{NoiseSettings, SplinePoint, by_priority};
 use crate::ContentError;
 
 mod heights;
@@ -248,10 +248,7 @@ pub fn course_heads(heads: &[CourseHead]) -> Vec<&CourseHead> {
 #[must_use]
 pub fn course_pools(pools: &[CoursePool]) -> Vec<&CoursePool> {
     let mut order: Vec<&CoursePool> = pools.iter().collect();
-    order.sort_by(|a, b| {
-        let by_priority = b.priority.cmp(&a.priority);
-        by_priority.then_with(|| a.name.cmp(&b.name))
-    });
+    order.sort_by(|a, b| by_priority((a.priority, &a.name), (b.priority, &b.name)));
     order
 }
 
@@ -362,10 +359,7 @@ impl CoursePool {
 #[must_use]
 pub fn course_mouths(mouths: &[CourseMouth]) -> Vec<&CourseMouth> {
     let mut order: Vec<&CourseMouth> = mouths.iter().collect();
-    order.sort_by(|a, b| {
-        let by_priority = b.priority.cmp(&a.priority);
-        by_priority.then_with(|| a.name.cmp(&b.name))
-    });
+    order.sort_by(|a, b| by_priority((a.priority, &a.name), (b.priority, &b.name)));
     order
 }
 

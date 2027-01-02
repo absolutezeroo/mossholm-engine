@@ -9,7 +9,7 @@ use game_voxel::{BlockRegistry, WORLD_MAX_Y, WORLD_MIN_Y};
 use serde::Deserialize;
 
 use super::fields::{FieldGraph, MAX_FIELD_OCTAVES};
-use super::{BiomeSettings, GroundLayer};
+use super::{BiomeSettings, GroundLayer, by_priority};
 use crate::ContentError;
 use game_voxel::registry::is_valid_name;
 
@@ -62,11 +62,7 @@ pub struct SurfaceRule {
 #[must_use]
 pub fn surface_order(rules: &[SurfaceRule]) -> Vec<&SurfaceRule> {
     let mut order: Vec<&SurfaceRule> = rules.iter().collect();
-    order.sort_by(|a, b| {
-        b.priority
-            .cmp(&a.priority)
-            .then_with(|| a.name.cmp(&b.name))
-    });
+    order.sort_by(|a, b| by_priority((a.priority, &a.name), (b.priority, &b.name)));
     order
 }
 
