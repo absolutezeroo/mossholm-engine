@@ -213,7 +213,7 @@ fn the_step_goes_on_by_the_gaits_that_show() {
     let (walk, run) = (of(BodySlot::Walk), of(BodySlot::Run));
     assert!(run > walk);
     let mut fades = Fades::new(BodySlot::Walk);
-    let goes = |fades: &Fades| fades.stride(&clips.slots).unwrap();
+    let goes = |fades: &Fades| fades.stride(0.0, &clips.slots).unwrap();
     assert!((goes(&fades) - walk).abs() < 1e-4);
     fades.start(BodySlot::Run, FADE, &clips.slots);
     assert!((goes(&fades) - walk).abs() < 1e-4);
