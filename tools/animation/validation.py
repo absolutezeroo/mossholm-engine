@@ -9,6 +9,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pixel_art"))
 from rules import Fault  # noqa: E402
+from .runtime import Bones  # noqa: E402
 
 SAMPLES = 96
 DEEPEST = 0.01       # blocks into the ground: a sixth of a unit, which no eye sees
@@ -20,7 +21,8 @@ TURNS = 3200.0       # degrees a second of a joint, beside the length of the str
 NEAR = 0.0025        # blocks from the ground: it is down
 FASTEST = {False: 4.2, True: 7.5}   # strides a second of an animal with legs of 10 units; small ones go quicker
 # No ground is under these.
-ALOFT = {"fly", "glide", "swim", "tread", "float", "dabble", "hide", "hang", "climb", "cling", "slap", "claw", "drum"}
+ALOFT = {"fly", "glide", "swim", "tread", "float", "dabble", "hide", "hang", "climb", "cling", "slap", "claw", "drum", "jump_start", "fall"}
+ONCE = {"jump_start", "land"}   # played once, by a body that is no longer how it was: they have no end to join to their beginning
 HALF_TURN = 166.0    # degrees from how it stands to any moment of an act: the game goes there by the shortest way, which near a half turn is now one side, now the other
 RESTS = {"idle", "lie", "sleep", "curl"}   # where it stays, and its weight is on the ground
 HANGS = 0.03         # blocks between the ground and the lowest of one that rests, as it breathes in: past it, it is seen to hang over its shadow
@@ -47,7 +49,8 @@ def soles(model):
 def walked(model, clip, samples=SAMPLES):
     """(seconds, the places of every node at each moment)."""
     long = model.clips[clip][0]
-    return long, [model.places(clip, long * k / samples) for k in range(samples + 1)]
+    bones = Bones(model)
+    return long, bones.matrices(*bones.sampled(clip, [long * k / samples for k in range(samples + 1)])[:2])
 
 
 def measures(model, clip, stride=None, every=None, free=()):
@@ -168,11 +171,11 @@ def faults(name, m, stride=None, runs=False, long=10.0, gait=None, digs=False):
         found.append(Fault("hangs_in_the_air", f"{name}: rests {m['high']:.3f} blocks over the ground", m["high"]))
     if m["slides"] > SLIDES and name not in ALOFT:
         found.append(Fault("foot_slides", f"{name}: a foot slides {m['slides']:.3f} blocks while it is down", m["slides"]))
-    if m.get("ends", 0.0) > ENDS:
+    if m.get("ends", 0.0) > ENDS and name not in ONCE:
         found.append(Fault("loop_jumps", f"{name}: its end is {m['ends']:.1f} degrees from its beginning", m["ends"]))
     if not stride and name not in ALOFT and m["spin"] > RAKES.get(name, SNAPS):
         found.append(Fault("joint_snaps", f"{name}: `{m['spins']}` snaps, {m['spin']:.0f} degrees a second", m["spin"], m["spins"]))
-    if not stride and m.get("turned", 0.0) > HALF_TURN:
+    if m.get("turned", 0.0) > HALF_TURN:
         found.append(Fault("half_turn", f"{name}: `{m['turns']}` is {m['turned']:.0f} degrees from how it stands: it goes there by one side, then by the other", m["turned"], m["turns"]))
     if stride:
         most = FASTEST[runs] * (long / 10) ** -0.5

@@ -762,6 +762,7 @@ uniform solid terrain (the main dial of the chunks caves cost).
 |---|---|---|---|
 | `noise` | [NoiseSettings](#noisesettings) | refused | One value for each block column. |
 | `threshold` | number | refused | Caves where the noise is above this, -1 to 1. |
+| `also` | text | allowed | A field: caves where it is above 0 too, whatever the noise. It is read as a term's `where`. |
 
 ## CaveTerm
 
@@ -778,6 +779,7 @@ zero sheets share (`max(|a|, |b|) < width`).
 | `b` | [NoiseSettings](#noisesettings) | refused | The second one, with a salt of its own. |
 | `y_scale` | number | refused | Height scale of both noises: 0.25 to 4. |
 | `width` | number | refused | How near zero: 0 to 0.5 (wider tubes). |
+| `where` | text | allowed | A field: this term is only where it is above 0, read each 16 blocks and straight between. It may read the biomes and the provinces, not the courses. Left out, everywhere. |
 
 ### `noodles`
 
@@ -791,6 +793,7 @@ Thin tunnels in patches: tunnels where a third noise, `gate`, is above `gate_thr
 | `gate_threshold` | number | refused | -1 to 1. |
 | `y_scale` | number | refused | Height scale of the noises: 0.25 to 4. |
 | `width` | number | refused | How near zero both must be, above 0 to 0.5: more makes wider tunnels. |
+| `where` | text | allowed | A field: this term is only where it is above 0, read each 16 blocks and straight between. It may read the biomes and the provinces, not the courses. Left out, everywhere. |
 
 ### `chambers`
 
@@ -803,6 +806,7 @@ over the `taper` blocks below the band's top, so chambers shrink toward the surf
 | `y_scale` | number | refused | Height scale of the noise, 0.25 to 4: above 1, flatter cavities. |
 | `threshold` | number | refused | -1 to 1. |
 | `taper` | whole number | refused | 0 to 256 blocks. |
+| `where` | text | allowed | A field: this term is only where it is above 0, read each 16 blocks and straight between. It may read the biomes and the provinces, not the courses. Left out, everywhere. |
 
 ### `pillars`
 
@@ -813,6 +817,7 @@ Rock kept inside caves where a noise is above `threshold`: columns and ribs.
 | `noise` | [NoiseSettings](#noisesettings) | refused | Rock stays where it is high: its `period` is the pillars' size. |
 | `y_scale` | number | refused | Height scale of the noise, 0.25 to 4: below 1, taller pillars. |
 | `threshold` | number | refused | -1 to 1. |
+| `where` | text | allowed | A field: this term is only where it is above 0, read each 16 blocks and straight between. It may read the biomes and the provinces, not the courses. Left out, everywhere. |
 
 ## CaveBiome
 
@@ -821,8 +826,10 @@ One cave biome.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `name` | text | refused | `namespace:path`, unique among cave biomes. |
-| `climate` | [CaveClimate](#caveclimate) | refused | Of the biomes allowed at a depth, the one whose climate is nearest to the column's is taken. |
+| `climate` | [CaveClimate](#caveclimate) | refused | Of the biomes allowed at a place and a depth, the one whose climate is nearest to the column's is taken; those that say `within` or `provinces` come before the others. |
 | `depth` | [CaveDepth](#cavedepth) | refused | The blocks below the column's top where the biome may be: `min` to `max`. |
+| `within` | list of text | allowed | Only under these biomes, by name or by tag (`"#ns:tag"`); under every one when empty. |
+| `provinces` | list of text | allowed | Only in these provinces of the `geology`; in every one when empty. |
 | `floor` | [CaveCover](#cavecover) | allowed | The solid cell under cave air. |
 | `ceiling` | [CaveCover](#cavecover) | allowed | The solid cell over cave air. |
 | `scatter` | list of [CaveScatter](#cavescatter) | allowed | Blocks scattered over the floor or the ceiling, replacing the cover there. |
@@ -959,6 +966,7 @@ noise: (..), threshold: 0.3, rim: 0.2)`. Where two families meet, the first list
 | `bed` | whole number | refused | The rock kept under the fluid where a cave would open: 1 to 4 blocks. |
 | `noise` | [NoiseSettings](#noisesettings) | refused | Where the pools lie at each height; every height draws its own from this one's salt. |
 | `threshold` | number | refused | Pools where the noise is above this, -1 to 1. |
+| `where` | text | allowed | A field: these pools are only where it is above 0, read as a term's `where`. Left out, everywhere. |
 | `rim` | number | refused | How far above the threshold the noise rises before the bowl is `depth` deep: above 0, at most 2. |
 
 ## PoolSurfaces
@@ -1043,7 +1051,9 @@ an earlier one only if its `into` names that one's block.
 | `taper` | number | `0.6` | How much thinner its ends are: 0 as thick as the middle, 1 a point. |
 | `rise` | number | `1.0` | The steepest it runs, in blocks up for each block across, 0 to 8: 0 lies flat, 1 climbs at 45° at most. |
 | `y_scale` | number | `1.0` | How flat its section is, 0.25 to 4: 2 is half as thick up and down as across, a seam. |
-| `fill` | number | `1.0` | The share of its blocks that are there, above 0 to 1: less leaves rock in it. |
+| `fill` | number | `1.0` | The share of its blocks that are there, above 0 to 1: less leaves rock in it. Its shells are whole, and so is a `hollow` one: 1. |
+| `shells` | list of [VeinShell](#veinshell) | allowed | What lies around its block, from the outside in, at most 4: each takes its part of the `radius`. |
+| `hollow` | [VeinHollow](#veinhollow) | allowed | Air in its middle, its block being a wall around it. It opens nothing above nor under it: near the ground over it, a cave or what holds a fluid the wall is whole, and none is where a pool of the caves may be. A kind laid before it, in the order of the file, leaves its blocks inside. |
 | `region` | [VeinRegion](#veinregion) | allowed | Only where this noise is above its threshold: rich regions, and others without any; left out, everywhere. |
 | `where` | text | allowed | A field: only the veins whose middle is where it is above 0. It may read the biomes and the provinces (`province(..)`), not the courses. Left out, everywhere. |
 | `biomes` | list of text | allowed | Only under these biomes, by name or by tag (`"#ns:tag"`); every one when empty. |
@@ -1083,6 +1093,33 @@ The radius of a vein's middle, in blocks.
 |---|---|---|---|
 | `min` | number | refused | 0.5 or more. |
 | `max` | number | refused | `min` or more, 16 at most. |
+
+## VeinShell
+
+A layer around a vein's block.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `block` | text | refused | As the vein's own: a full solid block that needs no support. It is the same in every rock. |
+| `thick` | number | refused | 0.5 to 16 blocks. |
+
+## VeinHollow
+
+The air in the middle of a vein.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `lining` | number | refused | How thick the vein's block is around it, inside the shells: 0.5 to 16 blocks. Where the whole is no thicker than its walls, there is no air. |
+| `floor` | [VeinFloor](#veinfloor) | allowed | What stands on its floor. |
+
+## VeinFloor
+
+What stands on the floor of a hollow vein.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `block` | text | refused | Any block of one cell, in any of its states (`"ns:block[lit=true]"`), that holds on the vein's own and asks for nothing else; no fluid. |
+| `chance` | number | refused | The chance, above 0 to 1, of each cell of air over the floor. |
 
 ## VeinRegion
 

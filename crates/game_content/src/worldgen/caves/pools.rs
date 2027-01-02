@@ -7,8 +7,8 @@
 use game_voxel::{BlockRegistry, WORLD_MAX_Y, WORLD_MIN_Y};
 use serde::Deserialize;
 
-use super::super::validate::{check_noise, check_source};
-use super::NoiseSettings;
+use super::super::validate::{check_mask, check_noise, check_source};
+use super::{FieldGraph, NoiseSettings};
 use crate::ContentError;
 
 /// At most this many pool families.
@@ -41,6 +41,9 @@ pub struct CavePools {
     pub noise: NoiseSettings,
     /// Pools where the noise is above this, -1 to 1.
     pub threshold: f32,
+    /// A field: these pools are only where it is above 0, read as a term's `where`. Left out, everywhere.
+    #[serde(default, rename = "where")]
+    pub mask: Option<String>,
     /// How far above the threshold the noise rises before the bowl is `depth` deep: above 0, at
     /// most 2.
     pub rim: f32,
@@ -59,6 +62,23 @@ pub struct PoolSurfaces {
     pub every: i32,
 }
 
+impl CavePools {
+    /// The noise octaves that one block column of a box of `height` blocks asks of this family, at the most. Of
+    /// numbers out of their bounds too: another check refuses them.
+    pub(in crate::worldgen) fn octaves_in(&self, height: f32) -> f32 {
+        let PoolSurfaces {
+            lowest,
+            highest,
+            every,
+        } = self.surfaces;
+        let heights =
+            |over: f32| (over / every.max(MIN_POOL_SPACING) as f32).floor().max(0.0) + 1.0;
+        let all = heights(highest as f32 - lowest as f32);
+        let near = heights(height + self.depth as f32 + self.bed as f32);
+        all.min(near) * self.noise.octaves as f32
+    }
+}
+
 /// Every salt the pools hash into the seed, with its path.
 pub(super) fn salts(pools: &[CavePools]) -> impl Iterator<Item = (String, &String)> {
     pools
@@ -70,6 +90,7 @@ pub(super) fn salts(pools: &[CavePools]) -> impl Iterator<Item = (String, &Strin
 /// Pushes every violation of the pools' rules onto `errors`.
 pub(super) fn validate(
     pools: &[CavePools],
+    graph: Option<&FieldGraph>,
     registry: &BlockRegistry,
     errors: &mut Vec<ContentError>,
 ) {
@@ -80,6 +101,7 @@ pub(super) fn validate(
         let at = |what: &str| format!("caves.pools[{i}].{what}");
         check_source(errors, at("fluid"), &pool.fluid, registry);
         check_noise(errors, |what| at(&format!("noise.{what}")), &pool.noise);
+        check_mask(errors, at("where"), pool.mask.as_ref(), graph);
         let mut push = |what: &str, expected| super::push(errors, at(what), expected);
         let PoolSurfaces {
             lowest,

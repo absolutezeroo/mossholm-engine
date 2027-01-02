@@ -101,7 +101,7 @@ def skeleton(stage, clip, t, wide, text="", places=None):
     image, draw = _panel(wide, text)
     to = _flat(stage, wide)
     draw.line([(0, to((0, 0, 0))[1]), (wide[0], to((0, 0, 0))[1])], fill=PALE)
-    lines = stage.joints(places or stage.model.places(clip, t))
+    lines = stage.joints(stage.model.places(clip, t) if places is None else places)
     for name, points in sorted(lines.items(), key=lambda one: one[0].endswith("_r")):
         line = [to(p) for p in points]
         draw.line(line, fill=LEGS.get(name, INK), width=3 if name.endswith("_r") or name == "spine" else 2)

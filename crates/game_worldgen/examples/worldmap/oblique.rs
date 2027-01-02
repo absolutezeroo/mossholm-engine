@@ -9,7 +9,8 @@ use game_worldgen::{Generated, WorldGenerator};
 use image::{Rgb, RgbImage};
 
 use super::View;
-use super::drawing::{MISSING, SKY, WATER, mix};
+use super::cells::{MISSING, SKY, WATER};
+use super::drawing::mix;
 
 /// The blocks drawn, from the sea level: lower ones and higher ones are left out.
 const LOWEST: i32 = -150;

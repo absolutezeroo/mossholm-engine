@@ -46,7 +46,8 @@ def camera(yaw_deg, pitch_deg, dist, target):
 
 
 def render(model, W, H, yaw=0, pitch=8, dist=110, fov=24, target=(0, 14.5, 0), bg=(58, 61, 66), ss=1,
-           light=(-0.45, 0.75, -0.55)):
+           light=(-0.45, 0.75, -0.55), deep=False):
+    """`model`: `P`, its triangles, `UV` and `tex`; `N`, if there, the way each looks, as its file says, and not as its corners are. `deep`: also how far each pixel is."""
     W2, H2 = W * ss, H * ss
     pos, f, r, u = camera(yaw, pitch, dist, target)
     focal = (H2 / 2) / math.tan(math.radians(fov) / 2)
@@ -55,7 +56,8 @@ def render(model, W, H, yaw=0, pitch=8, dist=110, fov=24, target=(0, 14.5, 0), b
     L = np.array(light, float); L /= np.linalg.norm(L)
     tex = model["tex"]
     th, tw = tex.shape[:2]
-    for P, UV, flat in zip(model["P"], model["UV"], model.get("flat", [False] * len(model["P"]))):
+    told = model.get("N", [None] * len(model["P"]))
+    for P, UV, flat, says in zip(model["P"], model["UV"], model.get("flat", [False] * len(model["P"])), told):
         nrm = np.cross(P[1] - P[0], P[2] - P[0])
         ln = np.linalg.norm(nrm)
         if ln < 1e-9:
@@ -95,6 +97,8 @@ def render(model, W, H, yaw=0, pitch=8, dist=110, fov=24, target=(0, 14.5, 0), b
         tj = np.clip(np.floor(vv).astype(int), 0, th - 1)
         c = tex[tj, ti]
         ok &= c[..., 3] > 8
+        if says is not None:
+            nrm = says
         ndl = max(float(np.dot(nrm, L)), 0.0)
         sky = max(nrm[1], 0.0)
         shade = np.array([0.60, 0.62, 0.68]) + np.array([0.46, 0.43, 0.38]) * ndl + 0.06 * sky
@@ -102,7 +106,8 @@ def render(model, W, H, yaw=0, pitch=8, dist=110, fov=24, target=(0, 14.5, 0), b
         sub[ok] = zz[ok]
         color[y0:y1 + 1, x0:x1 + 1][ok] = col[ok]
     img = Image.fromarray(np.clip(color, 0, 255).astype(np.uint8))
-    return img.resize((W, H), Image.BOX) if ss > 1 else img
+    img = img.resize((W, H), Image.BOX) if ss > 1 else img
+    return (img, depth) if deep else img
 
 
 def label(img, text):
