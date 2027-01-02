@@ -10,25 +10,11 @@ const TOP_FILES: &[&str] = &["LICENSE", "THIRD_PARTY_NOTICES.md"];
 
 /// Files (from the repository's root) whose licence is not settled, and why: no archive to share
 /// holds one. A line leaves this list once the question is answered in the pack's `CREDITS.md`, or
-/// once the file is replaced.
-const UNSETTLED: &[(&str, &str)] = &[
-    (
-        "content/mossholm_survival/assets/textures/blocks/fan_front.png",
-        "a remake after a mod under the GPL version 2: does it bind the remake?",
-    ),
-    (
-        "content/mossholm_survival/assets/textures/blocks/fan_side.png",
-        "a remake after a mod under the GPL version 2: does it bind the remake?",
-    ),
-    (
-        "content/mossholm_survival/assets/textures/blocks/conveyor_belt_top.png",
-        "a remake after a mod whose licence asks for permission before its assets are copied",
-    ),
-    (
-        "content/mossholm_survival/assets/textures/blocks/conveyor_belt_side.png",
-        "a remake after a mod whose licence asks for permission before its assets are copied",
-    ),
-];
+/// once the file is replaced: none today.
+pub const UNSETTLED: Unsettled = &[];
+
+/// Files and why their licence is not settled.
+type Unsettled = &'static [(&'static str, &'static str)];
 
 /// A file of the archive that comes from the repository, at the same place in both.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,9 +110,9 @@ fn uncredited(tracked: &[String], read: impl Fn(&str) -> String) -> Vec<String> 
     found
 }
 
-/// The files of the archive whose licence is not settled, with the reason.
-pub fn unsettled(files: &[File]) -> Vec<(&'static str, &'static str)> {
-    UNSETTLED
+/// The files of the archive that are among `known` ([`UNSETTLED`]), with the reason.
+pub fn unsettled(files: &[File], known: Unsettled) -> Vec<(&'static str, &'static str)> {
+    known
         .iter()
         .filter(|(path, _)| files.iter().any(|file| file.path == *path))
         .copied()
@@ -147,10 +133,10 @@ mod tests {
 
     #[test]
     fn a_file_whose_licence_is_not_settled_is_told() {
-        let (path, why) = UNSETTLED[0];
-        let files = [file("content/a/pack.ron"), file(path)];
-        assert_eq!(unsettled(&files), [(path, why)]);
-        assert!(unsettled(&files[..1]).is_empty());
+        const KNOWN: Unsettled = &[("content/a/old.png", "whose is it?")];
+        let files = [file("content/a/pack.ron"), file("content/a/old.png")];
+        assert_eq!(unsettled(&files, KNOWN), KNOWN);
+        assert!(unsettled(&files[..1], KNOWN).is_empty());
     }
 
     /// A line whose file was renamed would let it through under its new name.

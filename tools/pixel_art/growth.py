@@ -58,6 +58,7 @@ class Growth:
 
 
 def painted(at, tones, there=None, alpha=255):
+    """The picture of a grid of numbers of tones."""
     rgb = np.array([[int(tone[k:k + 2], 16) for k in (1, 3, 5)] for tone in tones], np.uint8)[np.clip(np.round(at), 0, len(tones) - 1).astype(int)]
     cover = np.full(at.shape, alpha, np.uint8) if there is None else np.where(there, alpha, 0).astype(np.uint8)
     return Image.fromarray(np.dstack([np.where(cover[..., None] > 0, rgb, 0), cover]))

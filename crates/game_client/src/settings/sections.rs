@@ -15,10 +15,10 @@ use crate::character::looks::{
     AppearanceSettings, ColorChoices, LayerChoices, PartNames, ShapeName,
 };
 use crate::creatures::CreatureSettings;
-use crate::debug_options::DebugSettings;
 use crate::debug_options::free_camera::FreeCameraSettings;
 use crate::debug_options::remote_settings::RemoteSettings;
 use crate::debug_options::shown::{Shown, When};
+use crate::debug_options::{DebugSettings, LightRead};
 use crate::fields::read::{Any, Reader, Section, doc, section};
 use crate::fields::{
     Apply, FieldMeta, FieldType, FieldValue, Level, Page, Scale, SettingKey, checked, kind_of,
@@ -93,6 +93,15 @@ section! {
         merged_counts: usize = 1..=64,
         /// How wide the outlines of the merged faces are, in pixels.
         merged_line: f32 = 0.5..=16.0,
+        /// Blocks around the camera whose light is written on the ground.
+        light_radius: u32 = 2..=24,
+        /// Which light is written there: "brightest" (of the two others), "blocks" (what they give, the
+        /// strongest of its three colours) or "sky" (what falls from it, at noon).
+        light_read: LightRead = Any,
+        /// How tall the numbers of the light are, in blocks.
+        light_size: f32 = 0.1..=1.0,
+        /// How thick the lines of the numbers of the light are, in pixels.
+        light_line: f32 = 0.5..=16.0,
         /// Sounds listed by their panel at most, of those heard and of those that are not.
         sound_lines: usize = 1..=64,
         /// Particle effects listed by their panel at most, those with the most particles.
@@ -249,6 +258,12 @@ section! {
             page: Page::Debug,
             level: Level::Advanced,
         },
+        /// The light of the cell you aim at, where it comes from, what takes some of it on the way, and
+        /// the one that creatures go by there, in single player.
+        light: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
         /// What is heard, what is not, and why.
         sounds: When = Any => {
             page: Page::Debug,
@@ -277,6 +292,11 @@ section! {
         /// Each face drawn around you, its sides coloured by what stops it: the panel "Merged faces"
         /// says which colour is what.
         merged_faces: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// The light of each place around you where one can stand, from 0 to 15, written on the ground.
+        light_levels: When = Any => {
             page: Page::Debug,
             level: Level::Advanced,
         },

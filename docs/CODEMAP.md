@@ -82,10 +82,10 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `appearance`, `block_id`, `registry`, `shape`, `spatial::coords`
   - used by: `appearance::model`, `mesher::boxes`, `mesher::joins`, `mesher::mesh`, `mesher::models`, `game_content::appearance::entry`, `game_content::appearance::model::placed`, `game_content::appearance::moving::placed`, `game_content::appearance::pack`, `game_content::appearance::turned`, `game_client::character::held::shape`, `game_client::player::aim` and 5 more
 - **`block_id`** `crates/game_voxel/src/block_id.rs`: A block state's number, the one identity of a block that chunks store.
-  - used by: `appearance`, `appearance::model`, `appearance::moving`, `appearance::offset`, `cell`, `chunk::codec`, `chunk::connectivity`, `chunk::fluids`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far` and 211 more
+  - used by: `appearance`, `appearance::model`, `appearance::moving`, `appearance::offset`, `cell`, `chunk::codec`, `chunk::connectivity`, `chunk::fluids`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far` and 214 more
 - **`cell`** `crates/game_voxel/src/cell.rs`: Cells of two parts (ADR 0036 and its amendment of 2026-12-18): a cell holds one block, or two halves of different materials on opposite sides of it (one material's half below, another's above), each breakable on its own.
   - uses: `block_id`
-  - used by: `chunk::connectivity`, `chunk::fluids`, `chunk::supports`, `light::sky`, `light::world::cells`, `mesher`, `mesher::greedy`, `registry::behaviour`, `registry::cells`, `registry::geometry`, `registry::multi_cell`, `registry::signal` and 64 more
+  - used by: `chunk::connectivity`, `chunk::fluids`, `chunk::supports`, `light::sky`, `light::world::cells`, `mesher`, `mesher::greedy`, `registry::behaviour`, `registry::cells`, `registry::geometry`, `registry::linked`, `registry::multi_cell` and 65 more
 - **`chunk`** `crates/game_voxel/src/chunk.rs`: What a chunk holds: paletted block storage, its validated byte encoding, the compressed form of those bytes (zstd), which columns differ between two versions of a chunk, the rules its layers keep about fluids, the removal of missing content from its two layers, the support checks it owes, and which of its faces see each other (cave culling).
 - **`chunk::codec`** `crates/game_voxel/src/chunk/codec.rs`: Byte encoding of `ChunkStorage`, shared by the network and the disk (ADR 0005).
   - uses: `block_id`, `chunk::storage`, `spatial::coords`
@@ -112,7 +112,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `block_id`, `cell`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::face`
   - used by: `game_server::mechanisms::falls`, `game_server::mechanisms::pushes`, `game_server::mechanisms::updates`, `game_server::mechanisms::updates::chunks`, `game_server::opening::check`, `game_server::world::acquire::saved_blocks`
 - **`emission`** `crates/game_voxel/src/emission.rs`: What a block state emits, and what it takes from the light that enters it (ADR 0042), in levels per channel.
-  - used by: `appearance`, `light::hood`, `light::region`, `light::world`, `light::world::window`, `mesher`, `mesher::surface`, `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::appearance::entry`, `game_content::blocks::components::check` and 18 more
+  - used by: `appearance`, `light::hood`, `light::region`, `light::world`, `light::world::window`, `mesher`, `mesher::surface`, `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::appearance::entry`, `game_content::blocks::components::check` and 19 more
 - **`far`** `crates/game_voxel/src/far.rs`: The far view's data (ADR 0046): **surface tiles**, 32 × 32 samples of a level L, a sample every 2^L blocks, each the top height and top block of its block column and what is known `Under` it; keyed by `TileKey`, encoded by a bounded codec (heights, a palette of blocks, two indices per sample, what lies between them) and compressed with zstd.
   - uses: `block_id`, `chunk::compression`, `registry`, `spatial::coords`
   - used by: `mesher::surface`, `game_protocol::far`, `game_persistence::chunk::surface`, `game_worldgen::build`, `game_worldgen::far`, `game_worldgen::features::crowns`, `game_client::coords`, `game_client::terrain::far::camera`, `game_client::terrain::far::inbox`, `game_client::terrain::far::meshing`, `game_client::terrain::far::tiles`, `game_server::far::build` and 6 more
@@ -123,21 +123,25 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`item`** `crates/game_voxel/src/item.rs`: An item type's number (ADR 0023): here beside the block ids because the protocol will name it, and the protocol depends on this crate alone.
   - used by: `game_content::catalogue`, `game_content::improvements`, `game_content::items`, `game_content::items::tags`, `game_content::items::throws`, `game_content::recipes`, `game_content::recipes::fits`, `game_content::recipes::load`, `game_content::recipes::loops`, `game_content::recipes::pours`, `game_content::recipes::rivals`, `game_content::recipes::worked` and 93 more
 - **`light`** `crates/game_voxel/src/light.rs`: Light (ADR 0042): the light of a region of cells (`region.rs`), from what each block state emits.
+  - used by: `light::world::cells`
 - **`light::hood`** `crates/game_voxel/src/light/hood.rs`: The light around a chunk, as its mesh reads it (`LightHood`).
   - uses: `emission`, `light::region`, `light::world`, `spatial::coords`
   - used by: `mesher`, `game_client::terrain::chunks::build`, `game_client::terrain::light`
 - **`light::region`** `crates/game_voxel/src/light/region.rs`: The light of a box of cells (ADR 0042): pure, integer, the same on every machine.
   - uses: `emission`, `shape`, `spatial::face`
-  - used by: `light::hood`, `light::world`, `light::world::cells`, `light::world::window`, `mesher`, `mesher::fluid`, `mesher::greedy`, `mesher::greedy::fluid`, `mesher::moving`, `game_client::particles::air`, `game_client::particles::pool`, `game_client::sounds::acoustics::room` and 6 more
+  - used by: `light::hood`, `light::why`, `light::world`, `light::world::cells`, `light::world::window`, `mesher`, `mesher::fluid`, `mesher::greedy`, `mesher::greedy::fluid`, `mesher::moving`, `game_client::debug::lighting::numbers`, `game_client::debug::lighting::report` and 9 more
 - **`light::sky`** `crates/game_voxel/src/light/sky.rs`: What the server knows of the sky (ADR 0042, amendment of the open sky): which columns of a chunk hold a **blocker**, a cell the sky cannot fall through (it hides its top or its bottom face: a full opaque cube, a bottom or top half; not a thin connected post nor a transparent block).
   - uses: `block_id`, `cell`, `chunk::columns`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::face`
   - used by: `game_worldgen::build`, `game_worldgen::features`, `game_worldgen::features::scatter`, `game_server::mechanisms::timed`, `game_server::mechanisms::timed::arrival`, `game_server::opening::missing_content::removal`, `game_server::world::acquire::saved_blocks`, `game_server::world::generation`, `game_server::world::sky`
+- **`light::why`** `crates/game_voxel/src/light/why.rs`: Why a cell has the light it has (`LitCells`): what enters it by each side, the way the light came from where it begins, and whether the light kept is the one the rule gives.
+  - uses: `light::region`, `light::world::cells`, `registry`, `spatial::coords`, `spatial::face`
+  - used by: `game_client::debug::lighting`, `game_client::debug::lighting::report`, `game_client::debug::remote::light`
 - **`light::world`** `crates/game_voxel/src/light/world.rs`: The client's light, kept per chunk (ADR 0042 and its amendments of 2026-12-20): computed once when a chunk arrives and changed only where blocks or the sky change, always equal to `flood_light` over the loaded chunks (a cell of a chunk not loaded counts as `LightCell::BLOCKING`) with the sky's sources.
-  - uses: `chunk::columns`, `chunk::storage`, `emission`, `light::region`, `light::world::cells`, `registry`, `spatial::coords`, `spatial::face`
+  - uses: `chunk::columns`, `chunk::storage`, `emission`, `light::region`, `registry`, `spatial::coords`, `spatial::face`
   - used by: `light::hood`, `light::world::window`, `game_client::sounds::acoustics::room`, `game_client::terrain::light`, `game_client::terrain::light::engine`
 - **`light::world::cells`** `crates/game_voxel/src/light/world/cells.rs`: What light needs of each cell of a chunk, read from the game's blocks or given one at a time.
-  - uses: `block_id`, `cell`, `chunk::storage`, `light::region`, `registry`, `spatial::coords`
-  - used by: `light::world`, `light::world::window`, `mesher`, `game_client::terrain::light`, `game_client::terrain::light::engine`, `game_client::terrain::meshing`
+  - uses: `block_id`, `cell`, `chunk::storage`, `light`, `light::region`, `registry`, `spatial::coords`
+  - used by: `light::why`, `light::world::window`, `mesher`, `game_client::debug::lighting`, `game_client::terrain::light`, `game_client::terrain::light::engine`, `game_client::terrain::meshing`
 - **`light::world::window`** `crates/game_voxel/src/light/world/window.rs`: The increase's working set (the remedy ADR 0042's amendment named for the worst arrival, a chunk made only of emitters: 67 ms when every cell went through the chunk map): the chunks a spread reaches, each copied once into a plain array of levels with its cells beside it, slots found from a cell's neighbour by index arithmetic (a chunk's six face neighbours remembered), and every changed chunk written back once at the end.
   - uses: `emission`, `light::region`, `light::world`, `light::world::cells`, `spatial::coords`, `spatial::face`
 - **`mesher`** `crates/game_voxel/src/mesher.rs`: Chunk meshers, with 0fps per-vertex ambient occlusion and per-face texture coordinates (ADR 0022).
@@ -203,10 +207,10 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `mining`, `registry::build`, `registry::state::entry`, `registry::state_key`, `game_content::animations::load`, `game_content::appearance::particles`, `game_content::assets`, `game_content::blocks::components::check`, `game_content::blocks::components::collapse`, `game_content::blocks::components::fluid`, `game_content::blocks::components::matches`, `game_content::blocks::components::network` and 45 more
 - **`raycast`** `crates/game_voxel/src/raycast.rs`: Voxel raycast (Amanatides & Woo DDA), modeled on fenomas/fast-voxel-raycast.
   - uses: `shape`, `shape::ramp`, `spatial::coords`, `spatial::face`
-  - used by: `game_sim::edit::resolve`, `game_client::debug::inspector`, `game_client::debug::overlay::lines`, `game_client::debug::status`, `game_client::happened::players`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control::editing`, `game_client::terrain::chunks::cells`, `game_server::commands::why`, `game_server::creatures::senses`
+  - used by: `game_sim::edit::resolve`, `game_client::debug::inspector`, `game_client::debug::lighting`, `game_client::debug::overlay::lines`, `game_client::debug::status`, `game_client::happened::players`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control::editing`, `game_client::terrain::chunks::cells`, `game_server::commands::why`, `game_server::creatures::senses`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `block_id`, `fluid`, `registry::state::entry`, `spatial::face`
-  - used by: `appearance::offset`, `chunk::connectivity`, `chunk::fluids`, `chunk::supports`, `far`, `light::sky`, `light::world`, `light::world::cells`, `mesher`, `mesher::boxes`, `mesher::buried`, `mesher::cost` and 259 more
+  - used by: `appearance::offset`, `chunk::connectivity`, `chunk::fluids`, `chunk::supports`, `far`, `light::sky`, `light::why`, `light::world`, `light::world::cells`, `mesher`, `mesher::boxes`, `mesher::buried` and 264 more
 - **`registry::behaviour`** `crates/game_voxel/src/registry/behaviour.rs`: What a block does in the world, read by its state: its light, how it moves a body, its fluid, what a press or its removal makes of it.
   - uses: `block_id`, `cell`, `emission`, `fluid`, `interact`, `mining`, `motion`, `registry`, `registry::state`, `spatial::face`, `surface`
 - **`registry::build`** `crates/game_voxel/src/registry/build.rs`: Builds a registry from its definitions, its types and its tags, or says why it cannot.
@@ -216,6 +220,8 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `block_id`, `cell`, `registry`, `shape`, `spatial::face`
 - **`registry::geometry`** `crates/game_voxel/src/registry/geometry.rs`: What shape a block has where it stands: what it needs and offers, what a body collides with, and the variant its neighbours choose.
   - uses: `block_id`, `cell`, `registry`, `registry::build`, `registry::shapes`, `registry::state`, `registry::state::entry`, `shape`, `spatial::face`
+- **`registry::linked`** `crates/game_voxel/src/registry/linked.rs`: What a block drawn by its neighbours goes by: where a wire goes (ADR 0075), or the sides by which others carry things into one that carries (ADR 0051).
+  - uses: `block_id`, `cell`, `registry`, `registry::signal`, `spatial::face`
 - **`registry::multi_cell`** `crates/game_voxel/src/registry/multi_cell.rs`: Blocks of several cells (ADR 0056, the `multi_cell` component): each cell of one holds a state of its type, told apart by the reserved property `PART`, and the type knows where the cells of its parts lie.
   - uses: `block_id`, `cell`, `registry`, `registry::state`, `registry::state::entry`, `spatial::coords`, `spatial::face`
   - used by: `registry::state`, `registry::state::entry`, `game_content::blocks::components`, `game_content::blocks::components::multi_cell`, `game_content::blocks::components::responds::check`, `game_content::content_hash`, `game_content::report::types`, `game_content::snapshot::decode::types`
@@ -224,7 +230,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `registry::build`, `registry::geometry`, `game_content::content_hash`, `game_content::report::size`, `game_content::snapshot::shapes`
 - **`registry::signal`** `crates/game_voxel/src/registry/signal.rs`: Where a wire goes (ADR 0075): the blocks it is drawn towards, which are also those it gives its signal to.
   - uses: `block_id`, `cell`, `registry`, `registry::state`, `shape`, `spatial::face`
-  - used by: `appearance::model`, `mesher::models`, `registry::build`, `registry::state`, `registry::state::entry`, `game_content::appearance::model`, `game_content::appearance::model::check`, `game_content::blocks::components::signal`, `game_content::content_hash`, `game_content::snapshot::decode::types`, `game_client::character::held::shape`, `game_server::edit::frame::signals` and 1 more
+  - used by: `appearance::model`, `mesher::models`, `registry::build`, `registry::linked`, `registry::state`, `registry::state::entry`, `game_content::appearance::model`, `game_content::appearance::model::check`, `game_content::blocks::components::signal`, `game_content::content_hash`, `game_content::snapshot::decode::types`, `game_server::edit::frame::signals` and 1 more
 - **`registry::state`** `crates/game_voxel/src/registry/state.rs`: Block types and their states (ADR 0033): which block a state id belongs to, its properties, its default state, and how to change one property, all from tables built once when the registry is (struct-of-arrays, no string comparison after load).
   - uses: `emission`, `fluid`, `interact`, `mining`, `motion`, `registry`, `registry::multi_cell`, `registry::signal`, `registry::state_key`, `shape`, `surface`
   - used by: `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy::fluid`, `registry::behaviour`, `registry::build`, `registry::geometry`, `registry::multi_cell`, `registry::signal`, `registry::state::entry`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::components::becomes` and 65 more
@@ -236,17 +242,17 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `registry::build`, `registry::state`, `registry::state::entry`, `game_content::blocks::ids`, `game_content::report::stored`, `game_content::snapshot::decode::types`, `game_server::opening::scene`
 - **`shape`** `crates/game_voxel/src/shape.rs`: Block shapes (ADR 0034): boxes on a 1/16 grid of a cell, and the four shapes a state has, one per consumer: what stops a body (**collision**), what the aiming ray hits (**selection**), what each face offers a neighbour to stand on (**support**), and which faces fully hide a neighbour's face (**occlusion**).
   - uses: `spatial::coords`, `spatial::face`, `spatial::fixed`
-  - used by: `appearance`, `appearance::axes`, `appearance::moving`, `appearance::offset`, `chunk::connectivity`, `light::region`, `mesher`, `mesher::boxes`, `mesher::buried`, `mesher::cost`, `mesher::fluid`, `mesher::fluid::slope` and 68 more
+  - used by: `appearance`, `appearance::axes`, `appearance::moving`, `appearance::offset`, `chunk::connectivity`, `light::region`, `mesher`, `mesher::boxes`, `mesher::buried`, `mesher::cost`, `mesher::fluid`, `mesher::fluid::slope` and 69 more
 - **`shape::ramp`** `crates/game_voxel/src/shape/ramp.rs`: A ramp: the one shape that is no box (ADR 0008, amendment of 2026-12-25).
   - uses: `shape`, `spatial::face`, `spatial::fixed`
   - used by: `raycast`, `game_content::appearance::model::placed`, `game_sim::edit::resolve`, `game_sim::physics::collision::incline`, `game_client::player::aim`
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, the faces of a block, fixed-point sub-block positions and boxes.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::face`
-  - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::fluids`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `light::hood`, `light::sky` and 321 more
+  - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::fluids`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `light::hood`, `light::sky` and 326 more
 - **`spatial::face`** `crates/game_voxel/src/spatial/face.rs`: The six faces of a block.
   - uses: `spatial::coords`
-  - used by: `appearance`, `appearance::axes`, `appearance::model`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes`, `mesher::cost` and 105 more
+  - used by: `appearance`, `appearance::axes`, `appearance::model`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::why`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes` and 107 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `shape`, `shape::ramp`, `game_content::bodies`, `game_content::bodies::units`, `game_content::items::lying`, `game_content::items::places`, `game_content::items::strikes`, `game_content::modes`, `game_content::projectiles`, `game_content::statuses`, `game_protocol::creatures`, `game_protocol::flight` and 121 more
@@ -1560,13 +1566,13 @@ Deterministic simulation shared by the server (authority) and the client (predic
 - **`physics`** `crates/game_sim/src/physics.rs`: Player physics: the axis-by-axis AABB sweep, the integer trig table, the body it moves and how it comes from what a pack says of it (ADR 0055), the pure player controller and its ECS wiring (ADR 0008), the surfaces it walks on and the blocks that move it (ADR 0051), the fluids it swims in (ADR 0047), the solid blocks it holds on to (ADR 0097), the fields that draw it (ADR 0093), and the stacks of items that lie in the world (ADR 0091).
 - **`physics::body`** `crates/game_sim/src/physics/body.rs`: What a body is to the simulation (ADR 0055): its box, its eyes and its reach, and what it does in one tick, in the integers of `player.rs`.
   - uses: `game_voxel::spatial::fixed`, `game_content::bodies`, `game_content::bodies::load`, `physics::cling`, `physics::derive`, `physics::player`, `physics::swim`, `physics::trig`
-  - used by: `gauges`, `modes`, `physics::cling`, `physics::derive`, `physics::feels`, `physics::lying`, `physics::motion`, `physics::movement`, `physics::player`, `physics::statuses`, `physics::surface`, `physics::swim` and 67 more
+  - used by: `gauges`, `modes`, `physics::cling`, `physics::derive`, `physics::feels`, `physics::lying`, `physics::motion`, `physics::movement`, `physics::player`, `physics::statuses`, `physics::surface`, `physics::swim` and 68 more
 - **`physics::cling`** `crates/game_sim/src/physics/cling.rs`: Holding on to solid blocks: a body that can climbs their sides, goes along them and under them, and stays there at rest (ADR 0097's amendment on climbing).
   - uses: `game_voxel::registry`, `game_voxel::spatial::fixed`, `game_protocol::input`, `physics::body`, `physics::collision`, `physics::player`, `world`
   - used by: `physics::body`, `physics::derive`, `physics::player`, `game_client::character::creatures::clings`, `game_server::creatures::kept`, `game_server::creatures::mind::clings`
 - **`physics::collision`** `crates/game_sim/src/physics/collision.rs`: Axis-by-axis sweep of a box through the voxel world (ADR 0008, Minecraft method).
   - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `physics::collision::incline`, `world`
-  - used by: `edit::writes`, `flight`, `physics::cling`, `physics::collision::climb`, `physics::collision::incline`, `physics::edge`, `physics::lying`, `physics::movement`, `physics::player`, `physics::touch`, `strike`, `game_client::debug::inspector` and 12 more
+  - used by: `edit::writes`, `flight`, `physics::cling`, `physics::collision::climb`, `physics::collision::incline`, `physics::edge`, `physics::lying`, `physics::movement`, `physics::player`, `physics::touch`, `strike`, `game_client::debug::inspector` and 13 more
 - **`physics::collision::climb`** `crates/game_sim/src/physics/collision/climb.rs`: Walking up a ramp (ADR 0008, amendment of 2026-12-25): what `step_up` is for boxes.
   - uses: `game_voxel::registry`, `game_voxel::spatial::fixed`, `physics::collision`, `world`
   - used by: `physics::player`
@@ -1623,7 +1629,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `game_server::explain`, `game_server::mechanisms::timed`, `game_server::mechanisms::timed::arrival`, `game_server::mechanisms::timed::updates`
 - **`world`** `crates/game_sim/src/world.rs`: Voxel world as seen by the simulation.
   - uses: `game_voxel::block_id`, `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::gauges`, `game_content::items`, `game_content::recipes`, `game_content::skies::rules`, `world::chunks`, `world::fields`
-  - used by: `edit`, `edit::pours`, `edit::resolve`, `edit::worked`, `edit::writes`, `flight`, `gauges`, `physics::cling`, `physics::collision`, `physics::collision::climb`, `physics::edge`, `physics::fields` and 224 more
+  - used by: `edit`, `edit::pours`, `edit::resolve`, `edit::worked`, `edit::writes`, `flight`, `gauges`, `physics::cling`, `physics::collision`, `physics::collision::climb`, `physics::edge`, `physics::fields` and 227 more
 - **`world::chunks`** `crates/game_sim/src/world/chunks.rs`: The loaded chunks, each with all its layers in one entry of a hash table: a cell is read with one lookup, whatever it holds.
   - uses: `game_voxel::block_id`, `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::spatial::coords`
   - used by: `world`
@@ -1966,7 +1972,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::item`, `game_content::lying_looks`, `game_sim::world`, `character::held`, `coords`, `net::world_sync`, `particles`, `particles::looks`, `particles::pool`, `sounds::looks`, `sounds::voices`
   - used by: `character::held`, `character::held::lying`
 - **`character::held::shape`** `crates/game_client/src/character/held/shape.rs`: The meshes of the items made here: a picture given thickness, and a block as small as a hand holds it.
-  - uses: `game_voxel::appearance`, `game_voxel::appearance::axes`, `game_voxel::appearance::model`, `game_voxel::appearance::offset`, `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::registry::signal`, `game_voxel::spatial::face`, `game_content::item_looks`, `block_textures`, `character::held::shape::icon`, `content`, `shading::lighting`
+  - uses: `game_voxel::appearance`, `game_voxel::appearance::axes`, `game_voxel::appearance::model`, `game_voxel::appearance::offset`, `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::spatial::face`, `game_content::item_looks`, `block_textures`, `character::held::shape::icon`, `content`, `shading::lighting`
   - used by: `character::held`, `character::held::icons`, `character::held::lying`, `character::held::modelled`, `character::held::shape::icon`, `character::portrait`
 - **`character::held::shape::icon`** `crates/game_client/src/character/held/shape/icon.rs`: A block drawn for a slot as it is in the world, seen from above one of its corners.
   - uses: `game_content::item_looks`, `character::held::shape`, `character::raster`, `shading::lighting`
@@ -2034,7 +2040,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `net::inventory`, `player::control`, `player::control::consuming`, `player::control::editing`, `screens::slots`
 - **`coords`** `crates/game_client/src/coords.rs`: The grid's integer coordinates in Bevy's world space (`Vec3`, one unit = one block), for rendering, gizmos and aiming only: the simulation never reads them back.
   - uses: `game_voxel::far`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`
-  - used by: `character::creatures`, `character::held::moments`, `character::light`, `creatures`, `critters`, `critters::life`, `debug::merging`, `debug::triangles`, `debug::views`, `flying`, `happened::blocks`, `happened::players` and 21 more
+  - used by: `character::creatures`, `character::held::moments`, `character::light`, `creatures`, `critters`, `critters::life`, `debug::lighting`, `debug::merging`, `debug::triangles`, `debug::views`, `flying`, `happened::blocks` and 22 more
 - **`creatures`** `crates/game_client/src/creatures.rs`: The creatures near the player, as this client knows them (ADR 0096): what the server told of each (`CreaturesTold`), and the way it goes between two of its messages, by the function the server steps it with (`step_player`), its input held.
   - uses: `game_voxel::registry`, `game_voxel::spatial::fixed`, `game_protocol::creatures`, `game_protocol::input`, `game_protocol::names`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `coords`, `creatures::looks`, `net::creatures`, `schedule`, `session`, `turns`, `units`
   - used by: `(crate root)`, `character::creatures`, `character::creatures::gives`, `character::creatures::struck`, `creatures::looks`, `critters`, `happened`, `happened::creatures`, `player::aim`, `player::control::editing`, `player::control::striking`, `player::control::touching` and 2 more
@@ -2051,11 +2057,11 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::spatial::coords`, `game_content::between`, `game_content::critters`, `coords`, `particles::dice`
   - used by: `critters`
 - **`debug`** `crates/game_client/src/debug.rs`: Developer tools, mostly behind the F3 modifier (Minecraft style, `reports/Debug tooling.md`): a plain F3 tap toggles the text overlay, and the Debug page of the options (F3+F6) chooses each line, graph, panel and view apart, never, with F3 or always (`seen`).
-  - uses: `creatures::looks`, `critters::files`, `debug::block_reports`, `debug::capture`, `debug::diagnostics`, `debug::free_camera`, `debug::graph`, `debug::interface`, `debug::merging`, `debug::overlay`, `debug::particles`, `debug::profiler`, `debug::remote`, `debug::seen`, `debug::sounds`, `debug::triangles`, `debug::views`, `debug_options`, `debug_options::chord`, `particles::looks`, `schedule`, `screens::catalogue::files`, `skies::looks`, `sounds::looks`, `statuses::looks`
+  - uses: `creatures::looks`, `critters::files`, `debug::block_reports`, `debug::capture`, `debug::diagnostics`, `debug::free_camera`, `debug::graph`, `debug::interface`, `debug::lighting`, `debug::merging`, `debug::overlay`, `debug::particles`, `debug::profiler`, `debug::remote`, `debug::seen`, `debug::sounds`, `debug::triangles`, `debug::views`, `debug_options`, `debug_options::chord`, `particles::looks`, `schedule`, `screens::catalogue::files`, `skies::looks`, `sounds::looks`, `statuses::looks`
   - used by: `(crate root)`
 - **`debug::block_reports`** `crates/game_client/src/debug/block_reports.rs`: Why the block under the crosshair did what it did, as the integrated server says it (single player): the signals it hears, the rules that answered, what stops a push.
   - uses: `game_voxel::spatial::coords`, `app_state`, `debug::seen`, `debug_options::shown`, `player::aim`, `schedule`, `session`
-  - used by: `debug`, `debug::inspector`, `debug::status`, `game::integrated`, `game::integrated::metrics`
+  - used by: `debug`, `debug::inspector`, `debug::lighting`, `debug::remote::light`, `debug::status`, `game::integrated`, `game::integrated::metrics`
 - **`debug::capture`** `crates/game_client/src/debug/capture.rs`: The profiler's recordings of the game being played (`game_profiler`, ADR 0077), started and stopped by F3+P or by the debug channel (`remote::capture`).
   - uses: `game_profiler::capture`, `game_profiler::measure`, `debug::overlay`, `debug_options`, `debug_options::chord`, `debug_options::remote_settings`, `schedule`, `terrain::meshing`, `terrain::meshing::threads`, `terrain::places`, `video_options::view_distance`
   - used by: `debug`, `debug::remote::capture`, `debug::remote::screenshot`, `debug::remote::telemetry`
@@ -2070,13 +2076,22 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `debug`, `debug::overlay`, `debug::triangles`
 - **`debug::inspector`** `crates/game_client/src/debug/inspector.rs`: The block inspector: what the client knows of the block under the crosshair, and of the local player's last edits, in the F3 overlay and `game/status`.
   - uses: `game_voxel::block_id`, `game_voxel::cell`, `game_voxel::raycast`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::face`, `game_content::describe`, `game_protocol`, `game_protocol::edit`, `game_sim::edit::resolve`, `game_sim::edit::trace`, `game_sim::physics::collision`, `game_sim::world`, `debug::block_reports`, `net::edit_trace`, `player::aim`
-  - used by: `debug::overlay::lines`, `debug::remote::status`, `debug::status`
+  - used by: `debug::lighting::report`, `debug::overlay::lines`, `debug::remote::status`, `debug::status`
 - **`debug::interface`** `crates/game_client/src/debug/interface.rs`: The inspector of the interface (F3+I): the element under the pointer has a border, and a panel says what it is, which file and which component it is of, who said each property it is drawn with, its place and its state.
   - uses: `game_content::screens::provenance`, `debug_options`, `schedule`, `ui::origin`, `ui::responsive`
   - used by: `debug`
+- **`debug::lighting`** `crates/game_client/src/debug/lighting.rs`: The light around the camera: its level on the ground wherever one can stand, and a panel that says of the cell aimed at where its light comes from, what takes some of it on the way and what stops it at each side (`game_voxel`'s `LitCells`).
+  - uses: `game_voxel::block_id`, `game_voxel::light::why`, `game_voxel::light::world::cells`, `game_voxel::raycast`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::world`, `coords`, `debug::block_reports`, `debug::lighting::numbers`, `debug::lighting::report`, `debug::merging`, `debug::panel`, `debug::refresh`, `debug::seen`, `debug_options`, `debug_options::shown`, `player::aim`, `schedule`, `sounds::subtitles`, `terrain::chunks::entities`, `terrain::light`, `terrain::light::worker`
+  - used by: `debug`, `debug::remote::light`
+- **`debug::lighting::numbers`** `crates/game_client/src/debug/lighting/numbers.rs`: The levels of light written on the ground: where one can stand around a place, and the lines of the numbers.
+  - uses: `game_voxel::light::region`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::coords`, `game_sim::physics::collision`, `game_sim::world`, `debug_options`, `terrain::light`
+  - used by: `debug::lighting`
+- **`debug::lighting::report`** `crates/game_client/src/debug/lighting/report.rs`: What is told of the light of a cell (`CellLight`): written by the panel, and sent by `game/light`.
+  - uses: `game_voxel::block_id`, `game_voxel::light::region`, `game_voxel::light::why`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::world`, `debug::inspector`, `debug::overlay::lines`
+  - used by: `debug::lighting`, `debug::remote::light`
 - **`debug::merging`** `crates/game_client/src/debug/merging.rs`: What merging the faces of blocks does and what it cannot (`game_voxel`'s `merged_faces`), around the camera: the outline of every face drawn, each side coloured by what stops it there, and a panel that counts it for the chunk looked at and says it of the face aimed at.
-  - uses: `game_voxel::mesher::greedy::sides`, `game_voxel::spatial::coords`, `game_sim::world`, `coords`, `debug::merging::lines`, `debug::merging::report`, `debug::particles`, `debug::refresh`, `debug::seen`, `debug_options`, `debug_options::shown`, `player::aim`, `schedule`, `session`, `sounds::subtitles`, `terrain::chunks::count`, `terrain::chunks::entities`
-  - used by: `debug`
+  - uses: `game_voxel::mesher::greedy::sides`, `game_voxel::spatial::coords`, `game_sim::world`, `coords`, `debug::merging::lines`, `debug::merging::report`, `debug::panel`, `debug::particles`, `debug::refresh`, `debug::seen`, `debug_options`, `debug_options::shown`, `player::aim`, `schedule`, `session`, `sounds::subtitles`, `terrain::chunks::count`, `terrain::chunks::entities`
+  - used by: `debug`, `debug::lighting`
 - **`debug::merging::lines`** `crates/game_client/src/debug/merging/lines.rs`: The text of the panel of merging: pure formatting of a `ChunkMerging` and a `FaceMerging`.
   - uses: `game_voxel::spatial::face`, `debug::merging::report`, `debug::overlay::lines`, `debug_options`
   - used by: `debug::merging`
@@ -2088,9 +2103,12 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `debug`, `debug::capture`, `debug::seen`
 - **`debug::overlay::lines`** `crates/game_client/src/debug/overlay/lines.rs`: The text of the overlay, one function per line or group of lines: pure formatting of a `DebugStatus`, without a system.
   - uses: `game_voxel::raycast`, `game_voxel::spatial::face`, `game_voxel::spatial::fixed`, `game_protocol`, `game_sim::physics::body`, `game_sim::physics::player`, `debug::free_camera`, `debug::inspector`, `debug::server_metrics`, `debug::status`, `debug_options`, `debug_options::chord`, `debug_options::free_camera`, `debug_options::shown`, `skies::hour`, `units`
-  - used by: `debug::merging::lines`, `debug::merging::report`, `debug::overlay`, `debug::remote::status`, `debug::status`
+  - used by: `debug::lighting::report`, `debug::merging::lines`, `debug::merging::report`, `debug::overlay`, `debug::remote::status`, `debug::status`
+- **`debug::panel`** `crates/game_client/src/debug/panel.rs`: The box that a debug tool writes its text in (`panel`), the same for all.
+  - uses: `debug_options`
+  - used by: `debug::lighting`, `debug::merging`, `debug::particles`, `debug::sounds`, `debug::triangles`
 - **`debug::particles`** `crates/game_client/src/debug/particles.rs`: What each effect of the packs comes to: a panel, bottom right, of how many of its particles there are, how many come, how long they take to move, and how many did not come and why.
-  - uses: `debug::particles::lines`, `debug::seen`, `debug::sounds`, `debug_options`, `debug_options::shown`, `particle_options`, `particles::pool`, `schedule`, `sounds::subtitles`
+  - uses: `debug::panel`, `debug::particles::lines`, `debug::seen`, `debug::sounds`, `debug_options`, `debug_options::shown`, `particle_options`, `particles::pool`, `schedule`, `sounds::subtitles`
   - used by: `debug`, `debug::merging`
 - **`debug::particles::lines`** `crates/game_client/src/debug/particles/lines.rs`: The text of the particles' panel: pure formatting of a `ParticleReport`.
   - uses: `game_content::particles::file`, `particles::pool`
@@ -2099,10 +2117,10 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_profiler::capture`, `game_profiler::clock`, `game_profiler::measure`, `game_profiler_bevy`, `debug_options`, `net::world_sync::inbox`, `schedule`, `terrain::light::worker`, `terrain::meshing::queue`
   - used by: `debug`
 - **`debug::refresh`** `crates/game_client/src/debug/refresh.rs`: When the text of a debug panel is written again (`Refresh`): a few times a second.
-  - used by: `debug::graph`, `debug::merging`, `debug::overlay`
+  - used by: `debug::graph`, `debug::lighting`, `debug::merging`, `debug::overlay`
 - **`debug::remote`** `crates/game_client/src/debug/remote.rs`: Local debug channel for AI coding agents and scripts (feature `debug_remote`, ADR 0027): the Bevy Remote Protocol (JSON-RPC 2.0 over HTTP POST) on `127.0.0.1` only, with the method table pruned to read-only built-ins plus our `game/*` methods.
-  - uses: `debug::remote::camera`, `debug::remote::capture`, `debug::remote::fly`, `debug::remote::http`, `debug::remote::key`, `debug::remote::look`, `debug::remote::memory`, `debug::remote::menu`, `debug::remote::merging`, `debug::remote::offscreen`, `debug::remote::particles`, `debug::remote::profile`, `debug::remote::screenshot`, `debug::remote::sky`, `debug::remote::sounds`, `debug::remote::status`, `debug::remote::telemetry`
-  - used by: `debug`, `debug::remote::camera`, `debug::remote::capture`, `debug::remote::fly`, `debug::remote::key`, `debug::remote::look`, `debug::remote::memory`, `debug::remote::menu`, `debug::remote::merging`, `debug::remote::particles`, `debug::remote::profile`, `debug::remote::screenshot` and 4 more
+  - uses: `debug::remote::camera`, `debug::remote::capture`, `debug::remote::fly`, `debug::remote::http`, `debug::remote::key`, `debug::remote::light`, `debug::remote::look`, `debug::remote::memory`, `debug::remote::menu`, `debug::remote::merging`, `debug::remote::offscreen`, `debug::remote::particles`, `debug::remote::profile`, `debug::remote::screenshot`, `debug::remote::sky`, `debug::remote::sounds`, `debug::remote::status`, `debug::remote::telemetry`
+  - used by: `debug`, `debug::remote::camera`, `debug::remote::capture`, `debug::remote::fly`, `debug::remote::key`, `debug::remote::light`, `debug::remote::look`, `debug::remote::memory`, `debug::remote::menu`, `debug::remote::merging`, `debug::remote::particles`, `debug::remote::profile` and 5 more
 - **`debug::remote::camera`** `crates/game_client/src/debug/remote/camera.rs`: `game/camera`: places the free camera (F4), switching it on if needed, so an agent can look at a place and take a screenshot.
   - uses: `debug::free_camera`, `debug::remote`
   - used by: `debug::remote`
@@ -2117,6 +2135,9 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `debug::remote`
 - **`debug::remote::key`** `crates/game_client/src/debug/remote/key.rs`: `game/key`: presses physical keys as if typed, for repro steps and chords.
   - uses: `debug::remote`, `debug_options::remote_settings`, `input::pad`
+  - used by: `debug::remote`
+- **`debug::remote::light`** `crates/game_client/src/debug/remote/light.rs`: `game/light`: why a cell has its light, and whether the light around it is the one its blocks give, whatever F3 shows.
+  - uses: `game_voxel::light::why`, `game_voxel::spatial::coords`, `debug::block_reports`, `debug::lighting`, `debug::lighting::report`, `debug::remote`
   - used by: `debug::remote`
 - **`debug::remote::look`** `crates/game_client/src/debug/remote/look.rs`: `game/look`: turns the player's orbit camera, as the mouse does.
   - uses: `debug::remote`, `player::camera`
@@ -2159,12 +2180,12 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `debug::remote`
 - **`debug::seen`** `crates/game_client/src/debug/seen.rs`: Which elements of the debug screen are seen now (`Seen`): what the player chose of each (`Shown`), and whether F3 is open.
   - uses: `debug::overlay`, `debug_options`, `debug_options::shown`, `fields`, `schedule`, `settings::edit`
-  - used by: `debug`, `debug::block_reports`, `debug::graph`, `debug::merging`, `debug::overlay`, `debug::particles`, `debug::sounds`, `debug::triangles`, `debug::views`
+  - used by: `debug`, `debug::block_reports`, `debug::graph`, `debug::lighting`, `debug::merging`, `debug::overlay`, `debug::particles`, `debug::sounds`, `debug::triangles`, `debug::views`
 - **`debug::server_metrics`** `crates/game_client/src/debug/server_metrics.rs`: The integrated server's metrics (single player, step D4 of `reports/Debug tooling.md`): the `game` binary's server thread publishes one `ServerMetricsSample` per server tick into a latest-wins mailbox (`server_metrics_feed`), and the client reads it once per frame into Bevy diagnostics under `server/...` (a graph of F3 draws `server/tick/ms`; the agent channel's telemetry records them all) and into `LatestServerMetrics` (F3 overlay, `game/status`).
   - uses: `debug_options`
   - used by: `debug::graph`, `debug::overlay::lines`, `debug::remote::status`, `debug::status`, `game::integrated`, `game::integrated::metrics`, `game::integrated::thread`
 - **`debug::sounds`** `crates/game_client/src/debug/sounds.rs`: What is heard, and what is not: a panel, bottom left, of each sound with what makes it as loud as it is, and of those that were to start and did not, with why.
-  - uses: `debug::seen`, `debug::sounds::lines`, `debug::triangles`, `debug_options`, `debug_options::shown`, `schedule`, `sounds::options`, `sounds::places`, `sounds::speaker`, `sounds::subtitles`, `sounds::voices`, `sounds::voices::unheard`
+  - uses: `debug::panel`, `debug::seen`, `debug::sounds::lines`, `debug::triangles`, `debug_options`, `debug_options::shown`, `schedule`, `sounds::options`, `sounds::places`, `sounds::speaker`, `sounds::subtitles`, `sounds::voices`, `sounds::voices::unheard`
   - used by: `debug`, `debug::particles`
 - **`debug::sounds::lines`** `crates/game_client/src/debug/sounds/lines.rs`: The text of the sounds' panel: pure formatting of a `SoundReport`.
   - uses: `sounds::acoustics::walls`, `sounds::voices`, `sounds::voices::unheard`
@@ -2173,7 +2194,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::raycast`, `game_voxel::spatial::fixed`, `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `debug::block_reports`, `debug::inspector`, `debug::overlay::lines`, `debug::server_metrics`, `debug::triangles`, `debug::triangles::report`, `local_player`, `net::edit_trace`, `net::inventory`, `net::view_distance`, `player::aim`, `player::camera`, `player::control::editing`, `player::control::flight`, `player::control::hotbar`, `skies::hour`, `skies::weather`, `terrain::chunks::entities`, `terrain::far`, `terrain::far::tiles`, `terrain::meshing::queue`, `video_options::view_distance`
   - used by: `debug::overlay`, `debug::overlay::lines`, `debug::remote::status`, `debug::remote::telemetry`
 - **`debug::triangles`** `crates/game_client/src/debug/triangles.rs`: Where the triangles go: a panel of what is drawn, by distance, by pass and by block, what merging saves and what shading keeps from merging; and a heat map that colours each chunk by how much it draws, blue to red.
-  - uses: `game_voxel::spatial::coords`, `game_sim::world`, `coords`, `debug::graph`, `debug::seen`, `debug::triangles::lines`, `debug::triangles::report`, `debug_options`, `debug_options::shown`, `schedule`, `session`, `terrain::chunks`, `terrain::chunks::count`, `terrain::chunks::entities`, `terrain::far::tiles`, `terrain::material`
+  - uses: `game_voxel::spatial::coords`, `game_sim::world`, `coords`, `debug::graph`, `debug::panel`, `debug::seen`, `debug::triangles::lines`, `debug::triangles::report`, `debug_options`, `debug_options::shown`, `schedule`, `session`, `terrain::chunks`, `terrain::chunks::count`, `terrain::chunks::entities`, `terrain::far::tiles`, `terrain::material`
   - used by: `debug`, `debug::sounds`, `debug::status`
 - **`debug::triangles::lines`** `crates/game_client/src/debug/triangles/lines.rs`: The text of the triangles' panel: pure formatting of a `TriangleReport`.
   - uses: `debug::triangles::report`
@@ -2185,8 +2206,8 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::spatial::coords`, `game_sim::physics::body`, `game_sim::physics::movement`, `coords`, `debug::seen`, `debug_options`, `debug_options::shown`, `local_player`, `schedule`
   - used by: `debug`
 - **`debug_options`** `crates/game_client/src/debug_options.rs`: What the developer's tools are opened by and set with: the F3 key and what each key sends with it (`chord`, `DebugAction`), what F3 shows (`shown`), the free camera's key and settings (`free_camera`), and every tunable (`DebugSettings`, `remote_settings`).
-  - uses: `game_voxel::mesher::greedy::sides`, `game_sim`, `debug_options::shown`
-  - used by: `character::reload`, `debug`, `debug::capture`, `debug::diagnostics`, `debug::graph`, `debug::interface`, `debug::merging`, `debug::merging::lines`, `debug::overlay`, `debug::overlay::lines`, `debug::particles`, `debug::profiler` and 13 more
+  - uses: `game_voxel::emission`, `game_voxel::mesher::greedy::sides`, `game_sim`, `debug_options::shown`, `fields`
+  - used by: `character::reload`, `debug`, `debug::capture`, `debug::diagnostics`, `debug::graph`, `debug::interface`, `debug::lighting`, `debug::lighting::numbers`, `debug::merging`, `debug::merging::lines`, `debug::overlay`, `debug::overlay::lines` and 16 more
 - **`debug_options::chord`** `crates/game_client/src/debug_options/chord.rs`: The F3 modifier.
   - uses: `debug_options`
   - used by: `console`, `debug`, `debug::capture`, `debug::overlay::lines`, `input`, `menu::options`, `menu::options::keys`, `menu::pause`, `ui::escape`
@@ -2196,13 +2217,13 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `debug::capture`, `debug::remote::capture`, `debug::remote::http`, `debug::remote::key`, `debug::remote::offscreen`, `debug::remote::screenshot`, `debug::remote::telemetry`, `settings::layer`, `settings::sections`
 - **`debug_options::shown`** `crates/game_client/src/debug_options/shown.rs`: What F3 shows, element by element (`Entry`): never, while F3 is open, or always (`When`).
   - uses: `fields`
-  - used by: `debug::block_reports`, `debug::graph`, `debug::merging`, `debug::overlay::lines`, `debug::particles`, `debug::seen`, `debug::sounds`, `debug::triangles`, `debug::views`, `debug_options`, `menu::options`, `settings::layer` and 1 more
+  - used by: `debug::block_reports`, `debug::graph`, `debug::lighting`, `debug::merging`, `debug::overlay::lines`, `debug::particles`, `debug::seen`, `debug::sounds`, `debug::triangles`, `debug::views`, `debug_options`, `menu::options` and 2 more
 - **`emotes`** `crates/game_client/src/emotes.rs`: The emotes this client's player asks for (ADR 0074): a wheel shown while its key is held, that the mouse picks from and that lets go plays, `ClientIntent::Emote` (`net::emotes`).
   - uses: `game_protocol::names`, `game_net::seen`, `character::assets`, `input`, `input::action`, `local_player`, `looks`, `net::emotes`, `net::pre_game`, `player::input_gate`, `schedule`, `session`, `texts`, `ui::theme`
   - used by: `(crate root)`
 - **`fields`** `crates/game_client/src/fields.rs`: What the options menu knows of each setting (ADR 0048, stage O-2): its key, its kind and range, and how a change applies (`FieldMeta`); and its value whatever its type (`FieldValue`).
   - uses: `game_content::pack`, `fields::read`
-  - used by: `debug::seen`, `debug_options::shown`, `fields::read`, `menu::displays`, `menu::keep_display`, `menu::options`, `menu::options::keys`, `menu::options::rows`, `menu::solo`, `particle_options`, `settings`, `settings::edit` and 11 more
+  - used by: `debug::seen`, `debug_options`, `debug_options::shown`, `fields::read`, `menu::displays`, `menu::keep_display`, `menu::options`, `menu::options::keys`, `menu::options::rows`, `menu::solo`, `particle_options`, `settings` and 12 more
 - **`fields::locate`** `crates/game_client/src/fields/locate.rs`: Where a key is written in a RON file, for the warnings of a recovered setting: serde does not report the position of a value it read successfully, and `ron::Value` keeps none.
   - uses: `game_content::config::origin`
   - used by: `fields::read`
@@ -2455,7 +2476,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `(crate root)`, `debug::free_camera`, `player::camera`, `player::control`
 - **`player::aim`** `crates/game_client/src/player/aim.rs`: Block targeting in either view (first person or the orbit): the ray goes from the camera through the screen centre, but starts at the character's depth and the reach is measured from the character's eye (report "Local playable voxel loop", third-person targeting section).
   - uses: `game_voxel::appearance::offset`, `game_voxel::block_id`, `game_voxel::raycast`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::shape::ramp`, `game_voxel::spatial::coords`, `game_voxel::spatial::face`, `game_content::recipes::worked`, `game_protocol::creatures`, `game_protocol::edit`, `game_sim`, `game_sim::edit::resolve`, `game_sim::edit::worked`, `game_sim::edit::writes`, `game_sim::modes`, `game_sim::physics::body`, `game_sim::physics::statuses`, `game_sim::world`, `coords`, `creatures`, `local_player`, `player::camera`, `player::control::editing`, `player::control::hotbar`, `player::control::mining`, `player::control::mode`, `player::input_gate`, `schedule`, `session`, `terrain::chunks`, `units`
-  - used by: `debug::block_reports`, `debug::free_camera`, `debug::inspector`, `debug::merging`, `debug::status`, `happened::players`, `menu::pause`, `player`, `player::control::editing`, `player::control::picking`, `player::control::touching`
+  - used by: `debug::block_reports`, `debug::free_camera`, `debug::inspector`, `debug::lighting`, `debug::merging`, `debug::status`, `happened::players`, `menu::pause`, `player`, `player::control::editing`, `player::control::picking`, `player::control::touching`
 - **`player::camera`** `crates/game_client/src/player/camera.rs`: Hand-written player camera (no Bevy 0.20 crate offers one, see the "Local playable voxel loop" report): first person at the eyes, or a third-person orbit (F5 switches, the `orbit_camera.first_person` setting picks the start; the player sees its own body from its eyes, `character::animation`): mouse yaw/pitch, scroll zoom in third person (except while the local player flies: the wheel sets the fly speed then, `control::scroll_fly_speed`), pivot at eye height above the `CameraTarget`, voxel collision "fast in, slow out".
   - uses: `game_voxel::raycast`, `game_voxel::spatial::coords`, `game_sim::physics::body`, `game_sim::physics::player`, `game_sim::world`, `app_state`, `debug_options::free_camera`, `input`, `input::action`, `local_player`, `player`, `player::camera::eye`, `player::control::flight`, `player::input_gate`, `session`, `terrain::chunks`, `terrain::chunks::cells`, `units`
   - used by: `(crate root)`, `character::animation`, `character::from_eyes`, `character::held`, `character::own_view`, `character::statuses`, `console`, `debug::free_camera`, `debug::remote::look`, `debug::status`, `menu::death`, `menu::pause` and 11 more
@@ -2522,7 +2543,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `character::looks`, `character::material`, `character::skin_material`, `schedule`, `shading`, `shading::lighting`, `shading::particles`, `terrain::chunks`, `terrain::far`, `terrain::material`, `video_options`
   - used by: `scene_light`
 - **`schedule`** `crates/game_client/src/schedule.rs`: The stages of a client frame in `Update`, in order: every `Update` system of the client goes in one `ClientSet`, so the order between stages is written once, here: a system is ordered against what runs in another stage by its stage alone, never by naming that stage's systems.
-  - used by: `(crate root)`, `character`, `character::animation`, `character::assets`, `character::creatures`, `character::creatures::gives`, `character::creatures::struck`, `character::held`, `character::looks`, `character::own_view`, `character::particles`, `character::parts` and 93 more
+  - used by: `(crate root)`, `character`, `character::animation`, `character::assets`, `character::creatures`, `character::creatures::gives`, `character::creatures::struck`, `character::held`, `character::looks`, `character::own_view`, `character::particles`, `character::parts` and 94 more
 - **`screens`** `crates/game_client/src/screens.rs`: Mod screens drawn on the client (ADR 0071, `docs/specs/screens.md`): a pack's look becomes `bevy_ui` nodes.
   - uses: `game_content::screens`, `input`, `net::inventory`, `player::input_gate`, `schedule`, `screens::book`, `screens::catalogue`, `screens::catalogue::files`, `screens::figure`, `screens::hover`, `screens::inputs`, `screens::keys`, `screens::lists`, `screens::made`, `screens::pick`, `screens::pick::hand`, `screens::pictures`, `screens::preview`, `screens::room`, `screens::server`, `screens::slots`, `screens::tip`, `screens::view`, `session`, `skies::looks`, `texts`, `ui::button`, `ui::fade`, `ui::long`, `ui::rich`, `ui::search`
   - used by: `(crate root)`, `console`, `menu::crosshair`, `menu::loading`, `menu::pause`, `menu::saving`, `screens::book`, `screens::catalogue`, `screens::inputs`, `screens::keys`, `screens::lists`, `screens::made` and 11 more
@@ -2763,7 +2784,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `debug::remote::sounds`, `debug::sounds`, `sounds`
 - **`sounds::subtitles`** `crates/game_client/src/sounds/subtitles.rs`: What is heard, in words, for who does not hear it: a sound whose file `says` something is written over the game for a moment, with an arrow toward where it comes from.
   - uses: `game_content::sounds::file`, `looks`, `net::pre_game`, `sounds::voices`, `texts`, `ui::theme`
-  - used by: `debug::merging`, `debug::particles`, `debug::sounds`, `settings::layer`, `settings::sections`, `sounds`
+  - used by: `debug::lighting`, `debug::merging`, `debug::particles`, `debug::sounds`, `settings::layer`, `settings::sections`, `sounds`
 - **`sounds::voices`** `crates/game_client/src/sounds/voices.rs`: What is heard now (`Voices`): each sound started (`Plays`) becomes a voice, followed until it ends: how far it is, what is between it and the ear, what the place gives back of it.
   - uses: `game_voxel::block_id`, `game_voxel::spatial::coords`, `game_content::sounds`, `game_content::sounds::file`, `game_sim::world`, `coords`, `particles::dice`, `sounds::acoustics`, `sounds::acoustics::echo`, `sounds::acoustics::room`, `sounds::acoustics::walls`, `sounds::engine`, `sounds::options`, `sounds::recordings`
   - used by: `character::held::moments`, `character::sounds`, `debug::remote::sounds`, `debug::sounds`, `debug::sounds::lines`, `sounds`, `sounds::events`, `sounds::given`, `sounds::interface`, `sounds::places`, `sounds::subtitles`, `sounds::voices::unheard` and 1 more
@@ -2810,7 +2831,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `debug::merging`, `debug::remote::merging`, `debug::triangles`, `debug::triangles::report`
 - **`terrain::chunks::entities`** `crates/game_client/src/terrain/chunks/entities.rs`: The mesh entities of each chunk: found by chunk and bucket, with their columns and sizes.
   - uses: `game_voxel::spatial::coords`, `terrain::vertex`, `terrain::vertex::looks`
-  - used by: `debug::diagnostics`, `debug::merging`, `debug::remote::memory`, `debug::status`, `debug::triangles`, `debug::triangles::report`, `terrain::far::mask`, `terrain::far::tiles`, `terrain::sight`, `video::memory`
+  - used by: `debug::diagnostics`, `debug::lighting`, `debug::merging`, `debug::remote::memory`, `debug::status`, `debug::triangles`, `debug::triangles::report`, `terrain::far::mask`, `terrain::far::tiles`, `terrain::sight`, `video::memory`
 - **`terrain::covered`** `crates/game_client/src/terrain/covered.rs`: What hides behind the land is not drawn: the graphics card skips every mesh whose box is wholly behind what is nearer, so a hill saves the valley after it.
   - uses: `schedule`, `terrain::culling`, `video_options`
   - used by: `(crate root)`, `character::from_eyes`
@@ -2854,13 +2875,13 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `debug::diagnostics`, `debug::status`, `debug::triangles`, `terrain::culling`, `terrain::far`, `terrain::far::inbox`, `terrain::far::meshing`
 - **`terrain::light`** `crates/game_client/src/terrain/light.rs`: The light of the terrain (ADR 0042 and its amendments of 2026-12-20 and 2026-12-21): the client computes each loaded chunk's light from its blocks, on the light thread (`worker`, `engine`), told of every write of `VoxelWorld` by `LightWorker`; the frame keeps a read-only mirror of what it published, `TerrainLight`, read by the meshes (`TerrainLight::around`) and the characters.
   - uses: `game_profiler::measure`, `game_voxel::emission`, `game_voxel::light::hood`, `game_voxel::light::region`, `game_voxel::light::world`, `game_voxel::light::world::cells`, `game_voxel::spatial::coords`, `game_sim::world`, `schedule`, `session`, `terrain::chunks`, `terrain::meshing`, `terrain::meshing::attempts`, `terrain::moving::passages`, `terrain::places`, `texts`
-  - used by: `(crate root)`, `character::light`, `happened`, `happened::blocks`, `net::world_sync`, `particles`, `particles::air`, `particles::pool`, `sounds::acoustics::room`, `sounds::places`, `terrain::chunks`, `terrain::chunks::count` and 4 more
+  - used by: `(crate root)`, `character::light`, `debug::lighting`, `debug::lighting::numbers`, `happened`, `happened::blocks`, `net::world_sync`, `particles`, `particles::air`, `particles::pool`, `sounds::acoustics::room`, `sounds::places` and 6 more
 - **`terrain::light::engine`** `crates/game_client/src/terrain/light/engine.rs`: The light engine as one pure step (ADR 0042 amendment of 2026-12-21): the light of every held chunk and a replica of the blocks it is computed from, changed by `LightEvent`s in the main world's order, each batch summed up as a `LightResult`.
   - uses: `game_profiler`, `game_profiler::measure`, `game_voxel::block_id`, `game_voxel::cell`, `game_voxel::chunk::columns`, `game_voxel::chunk::storage`, `game_voxel::light::world`, `game_voxel::light::world::cells`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::world`, `terrain::light`
   - used by: `terrain::light::worker`
 - **`terrain::light::worker`** `crates/game_client/src/terrain/light/worker.rs`: The light's worker (ADR 0042 amendment of 2026-12-21): every write of the client's world goes through `LightWorker`, which writes it and numbers the event the light needs; once a frame the events go to the engine, inline (headless tests: deterministic, in the frame) or on the light thread (the game: never on the frame), and its results come back without waiting.
   - uses: `game_profiler::clock`, `game_profiler::journey`, `game_profiler::measure`, `game_voxel::block_id`, `game_voxel::cell`, `game_voxel::chunk::columns`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_work`, `game_sim::world`, `terrain::light::engine`, `terrain::meshing::together`, `terrain::moving::passages`, `terrain::places`
-  - used by: `(crate root)`, `debug::profiler`, `net::world_sync`, `net::world_sync::arrivals`, `player::control::editing`, `terrain::fall::columns`
+  - used by: `(crate root)`, `debug::lighting`, `debug::profiler`, `net::world_sync`, `net::world_sync::arrivals`, `player::control::editing`, `terrain::fall::columns`
 - **`terrain::material`** `crates/game_client/src/terrain/material.rs`: The terrain material: Bevy's `StandardMaterial` (its fog and alpha mode) extended with the block texture array (ADR 0022) and the shared shading's `ShadingLook` (ADR 0044, `crate::shading::lighting`).
   - uses: `block_textures`, `block_textures::animation`, `shading::frame_light`, `shading::lighting`, `terrain::chunks`, `terrain::far`, `terrain::far::mask`, `terrain::models::table`, `terrain::moving`, `terrain::ready`, `terrain::respecialize`, `terrain::vertex`, `terrain::vertex::looks`
   - used by: `(crate root)`, `debug::diagnostics`, `debug::triangles`, `scene_light::materials`, `server_content`, `terrain::chunks`, `terrain::fall`, `terrain::fall::copies`, `terrain::far`, `terrain::far::tiles`, `terrain::ready`, `terrain::respecialize`
@@ -3213,7 +3234,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `(crate root)`, `drawing`, `emotes`, `intents`, `item_use`, `mode_switch`, `scripts`, `striking`
 - **`creatures`** `crates/game_server/src/creatures.rs`: The creatures of the world (ADR 0096): where each is, what it is doing, and how it moves.
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::dangers`, `game_protocol::creatures`, `game_protocol::input`, `game_protocol::lying`, `game_protocol::names`, `game_protocol::player`, `game_persistence::creature`, `game_sim`, `game_sim::day`, `game_sim::gauges`, `game_sim::modes`, `game_sim::physics::body`, `game_sim::physics::collision`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::physics::statuses`, `game_sim::world`, `creatures::blows`, `creatures::brings`, `creatures::calls`, `creatures::harmed`, `creatures::kept`, `creatures::mind`, `creatures::mind::route`, `creatures::over`, `creatures::paths`, `creatures::scripted`, `creatures::senses`, `creatures::spawns`, `creatures::statuses`, `creatures::suffers`, `creatures::tell`, `creatures::traits`, `creatures::way`, `creatures::ways`, `creatures::yields`, `danger`, `edit::frame::creatures`, `gauges`, `gauges::by_creatures`, `gauges::death`, `gauges::harm`, `inventory`, `inventory::data`, `inventory::requests`, `lying`, `lying::tell`, `protected`, `realm`, `realm::blocks`, `round_robin`, `schedule`, `session::sessions`, `skies::day`, `streaming::stream`, `trail`, `world::clock`, `world::save`, `world::unload`
-  - used by: `(crate root)`, `commands::creature`, `commands::why`, `config::settings`, `config::settings::limits`, `creatures::blows`, `creatures::breeds`, `creatures::brings`, `creatures::calls`, `creatures::eats`, `creatures::grown`, `creatures::harmed` and 37 more
+  - used by: `(crate root)`, `commands::creature`, `commands::why`, `config::settings`, `config::settings::limits`, `creatures::blows`, `creatures::breeds`, `creatures::brings`, `creatures::calls`, `creatures::eats`, `creatures::grown`, `creatures::harmed` and 38 more
 - **`creatures::blows`** `crates/game_server/src/creatures/blows.rs`: The blows of creatures (ADR 0097, ADR 0101): a mind says that one lands, and on whom; once all have thought and their bodies moved, each strikes, or is missed, by where both are then.
   - uses: `game_voxel::spatial::fixed`, `game_protocol::creatures`, `game_sim::strike`, `creatures`, `creatures::harmed`, `creatures::kinds`, `creatures::mind::attack`, `creatures::rules`, `creatures::senses`, `creatures::way`, `gauges::by_creatures`, `mechanisms::touch`
   - used by: `creatures`
@@ -3282,7 +3303,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::item`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_protocol::input`, `game_protocol::player`, `game_persistence::creature`, `creatures`, `creatures::mind`, `creatures::mind::steps`, `creatures::rules`, `creatures::senses`
 - **`creatures::over`** `crates/game_server/src/creatures/over.rs`: What is over and around the creatures at a tick: the hour, the weather and the sky, the light that reaches them, and what lies on the ground.
   - uses: `game_voxel::emission`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::skies::load`, `game_sim`, `game_sim::world`, `creatures`, `creatures::light`, `lying`, `skies::day`, `skies::weather`, `world::clock`, `world::sky`
-  - used by: `commands::why`, `creatures`, `creatures::breeds`, `creatures::grown`, `creatures::lab`, `creatures::lab::load`, `creatures::mind`, `creatures::touched`
+  - used by: `commands::why`, `creatures`, `creatures::breeds`, `creatures::grown`, `creatures::lab`, `creatures::lab::load`, `creatures::mind`, `creatures::touched`, `explain`
 - **`creatures::paths`** `crates/game_server/src/creatures/paths.rs`: The way a body finds round what stands before it: a search (A*) over the places it can stand on, made of the same steps as it walks by (`Around::reaches`).
   - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `creatures::way`
   - used by: `creatures`, `creatures::lab::load`, `creatures::mind::attack`, `creatures::mind::clings`, `creatures::mind::flight`, `creatures::mind::route`, `creatures::mind::steps`, `creatures::mind::strokes`, `creatures::ways`
@@ -3428,7 +3449,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_content::emotes`, `game_protocol::command`, `game_protocol::names`, `game_protocol::world`, `game_sim`, `game_sim::physics::player`, `game_net::protocol`, `game_net::seen`, `consuming`, `gauges::death`, `item_use`, `session::sessions`, `streaming::stream`, `ticks`
   - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `flights`, `intents`, `scripts`, `scripts::run`, `startup`
 - **`explain`** `crates/game_server/src/explain.rs`: Why a block did what it did, in words: what it hears and waits for now, and its last decisions (`MechanismTrace`).
-  - uses: `game_voxel::block_id`, `game_voxel::spatial::coords`, `game_voxel::spatial::face`, `game_content::describe`, `game_sim`, `game_sim::timed`, `game_sim::world`, `mechanisms::around`, `mechanisms::matches`, `mechanisms::pushes`, `mechanisms::responses`, `mechanisms::signals`, `mechanisms::trace`, `mechanisms::updates`, `protected`, `realm`, `realm::blocks`, `schedule`, `world::block_fluid`, `world::clock`
+  - uses: `game_voxel::block_id`, `game_voxel::spatial::coords`, `game_voxel::spatial::face`, `game_content::describe`, `game_sim`, `game_sim::physics::body`, `game_sim::timed`, `game_sim::world`, `creatures`, `creatures::over`, `mechanisms::around`, `mechanisms::matches`, `mechanisms::pushes`, `mechanisms::responses`, `mechanisms::signals`, `mechanisms::trace`, `mechanisms::updates`, `protected`, `realm`, `realm::blocks`, `schedule`, `world::block_fluid`, `world::clock`
   - used by: `(crate root)`, `commands::why`, `explain::fluids`, `game::integrated::metrics`, `game::integrated::thread`
 - **`explain::fluids`** `crates/game_server/src/explain/fluids.rs`: What a block holds of a fluid (ADR 0098), when it next moves some, and where that may go: the way through the blocks after it, what stops it, a round nothing leaves.
   - uses: `game_voxel::block_id`, `game_voxel::spatial::coords`, `explain`, `mechanisms::reservoirs`, `mechanisms::reservoirs::circuit`
