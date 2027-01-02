@@ -68,8 +68,8 @@ worldmap -- --help`.
   intended generation change updates the copy and the goldens together. The sea, the courses, the
   entrances and the pools have theirs in `tests/generate/water.rs`, blocks and fluids, and what the
   courses make of the land in `rivers.rs` beside it: a new kind of water gets its settings in
-  `worldgen_water.ron` or `worldgen_rivers.ron` and its place in the test. Only update goldens for an
-  **intended** change in generation or format, and flag it for human review. A mismatch on a
+  `worldgen_water.ron` or `worldgen_rivers.ron` and its place in the test; what lies in the rock has
+  `worldgen_rocks.ron` and `rocks.rs`. Only update goldens for an **intended** change in generation or format, and flag it for human review. A mismatch on a
   single OS is float drift: investigate it, never copy it over.
 - Work counts (`src/work.rs`, `WORK_GOLDEN`) are pinned like a golden: a change is either
   intended, with its reason in the commit, or a regression. A new expensive step gets its counter

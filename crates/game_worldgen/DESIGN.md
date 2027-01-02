@@ -46,6 +46,8 @@ Procedural world generation: `WorldGenerator::new(seed, &settings, &registry)` t
 
 **Goldens of the rivers' work** (`tests/generate/rivers.rs`; frozen file `tests/data/worldgen_rivers.ron`, under the same rules, by the ways of the water's): a valley cut in a hill, a dyke, a place beside a river and one along its end, a meander, an arm with the land it lays in the sea, a pool without a river, and the pass with its fans and lone pools. What the rivers did is told by a second generator whose rivers do nothing to the land and do not wind. A file of its own, so that the hashes of the other water stay as they are.
 
+**Goldens of the rocks** (`tests/generate/rocks.rs`; frozen file `tests/data/worldgen_rocks.ron`: the water's world with a `geology`, the ground `"rock"`, caves, pools and a cave biome told where, a plain vein and a hollow one). A file of its own for the same reason.
+
 ## Terrain
 
 **Terrain**: the pack's 2D fields give the climate, the surface height and the overhangs' amplitude (**Fields**) → 3D density in a band around that height (`src/density.rs`, band derivation in its module doc), 3D noise sampled on a 4×8×4 lattice then trilinearly interpolated. The biome (nearest climate point, or since forests stage F7 the nearest climate box: a biome's optional `spread` half widths make a box, at distance 0 inside, `biome::nearest`; a box of no width is its point bit for bit, test `a_box_of_no_width_is_its_point`, so a pack without boxes generates as before) chooses **only** the surface layers, never the shape, to stay seamless at borders. `Column::height` is the actual highest solid block (after density). Surface layers: a solid block right below air gets the biome's top block, those with air 2 to `surface_depth` blocks above get the filler, including under an overhang.
@@ -95,6 +97,10 @@ A biome, its shore or a surface rule may be made of `"rock"` (`ground::Matter`):
 
 Each vein writes what the rock it crosses makes of its block (`RockSettings::veins`), so one that crosses two rocks wears both; it goes round a rock that is written in `rocks` and says nothing of it. `where` is asked at a vein's middle alone, after its region: whoever asks, a vein is there or not as a whole.
 
+### Told where
+
+A vein, a kind of cave, a family of pools, a head, a mouth is where a field is above 0 (`fields::Mask`). `caves::places` reads it for the caves at the corners of squares of 16 blocks, straight between, as `rocks.rs` does: `held` over a chunk column, or one block wider for the pools, whose cells ask those beside them.
+
 ### Blocks by name
 
 **Blocks by name**, all from `worldgen.ron`, resolved once in `new` after the `game_content` validation re-run there: an unknown block or any other invalid setting gives `WorldGenError::Invalid` (`MissingBlock` stays as a defensive fallback), a land higher than the world included (`ContentError::LandOutOfWorld`), never a panic or a hard-coded id. Only `BlockId::AIR` is fixed.
@@ -128,6 +134,8 @@ Each vein writes what the rock it crosses makes of its block (`RockSettings::vei
 **Veins** (`src/veins.rs`, `docs/specs/veins.md`): from `worldgen.ron`'s `veins` (`Veins`, `None` without any: chunks exactly as before). Each kind cuts space in cubes and tries one vein in each: its chance, middle, length, radius and way are draws of a hash of the seed, the kind's salt and the cube (`hash::cell`), each by its own number. `Veins::near` asks the cubes whose vein may reach a chunk (`VeinSettings::reach`, at most 32 blocks) and `Near::lay` writes the chunk's own cells: pull, never push. Tests are asked from the cheapest: the chance, the share at that height, the region's noise, and last the column above (`ColumnSampler::estimate`), for the kinds that count depths or name biomes.
 
 **What they may write**: a full cube in the place of another (`into`, `default_block` when left out), after the caves and before the fluids. So they open no cave, hold what stood on the rock and keep what holds a pool. The top block of a column always stays (`Column::height`): column tops, features, the sky and the far view need no change.
+
+**Hollow ones** (`VeinSettings::hollow`, `shells`): `Vein::part` says from the shape alone what a cell is, a shell, the vein's own block or air; a cell is air only if its six sides are in the wall or deeper, so no chunk asks another whether it is closed. Then `Over::may_open` leaves wall where air would be wrong: under the ground's deepest layers and the seal of the fluid, and over and under cave air (`Carved`, what `Caves::apply` gives back), which a chunk knows past its own cells as far as the caves' decorations reach. A hollow near a bowl of `caves.pools` is not there at all (`Caves::may_pool`). What stands on a floor is left out where another hollow, laid first, has its air under it.
 
 **Deep chunks**: `WorldGenerator::deep` fills a chunk proved to be plain rock with it and lays the veins, reading no noise and no block column (work counter `veined`); without a vein in it, it is uniform as before. A kind whose heights are out of reach is skipped before any draw (`Heights::may_hold`).
 

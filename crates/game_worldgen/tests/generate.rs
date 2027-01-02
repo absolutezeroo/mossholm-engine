@@ -3,6 +3,8 @@
 
 #[path = "generate/rivers.rs"]
 mod rivers;
+#[path = "generate/rocks.rs"]
+mod rocks;
 #[path = "generate/terrain.rs"]
 mod terrain;
 #[path = "generate/water.rs"]
@@ -268,10 +270,15 @@ fn cave_golden_chunk_hashes() {
     assert_eq!(CAVE_GOLDEN, actual.as_slice());
 }
 
-/// FNV-1a 64 of every golden hash, `water` and `rivers` those of the two wet worlds.
-fn fingerprint(water: impl Iterator<Item = u64>, rivers: impl Iterator<Item = u64>) -> u64 {
+/// FNV-1a 64 of every golden hash, `water`, `rivers` and `rocks` those of the three wet worlds.
+fn fingerprint(
+    water: impl Iterator<Item = u64>,
+    rivers: impl Iterator<Item = u64>,
+    rocks: impl Iterator<Item = u64>,
+) -> u64 {
     let dry = [GOLDEN, TREE_GOLDEN, CAVE_GOLDEN].into_iter().flatten();
     let hashes = dry.map(|&(_, hash)| hash).chain(water).chain(rivers);
+    let hashes = hashes.chain(rocks);
     fnv::fnv1a_64(&hashes.flat_map(u64::to_le_bytes).collect::<Vec<u8>>())
 }
 
@@ -281,9 +288,9 @@ fn fingerprint(water: impl Iterator<Item = u64>, rivers: impl Iterator<Item = u6
 /// land already generated.
 #[test]
 fn moved_goldens_ask_for_a_new_generator_version() {
-    let water = water::GOLDEN.iter().map(|&(.., hash)| hash);
-    let rivers = rivers::GOLDEN.iter().map(|&(.., hash)| hash);
-    let pinned = (GENERATOR_VERSION, fingerprint(water, rivers));
+    let [water, rivers, rocks] =
+        [water::GOLDEN, rivers::GOLDEN, rocks::GOLDEN].map(water::hashes_of);
+    let pinned = (GENERATOR_VERSION, fingerprint(water, rivers, rocks));
     assert_eq!(
         pinned,
         (3, 0x25C3_F056_E520_ADBD),
