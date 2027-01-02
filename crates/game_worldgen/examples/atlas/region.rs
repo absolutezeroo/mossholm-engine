@@ -40,10 +40,6 @@ pub(super) fn region(
 }
 
 /// The chunks of the region of block column `(x, z)`, each column from the lowest, and the microseconds they took.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a measuring tool: it reads the clock"
-)]
 fn timed(fresh: &WorldGenerator, (x, z): (i32, i32)) -> (Vec<Generated>, u64) {
     let first = |c: i32| c.div_euclid(SIDE * CHUNK_SIZE) * SIDE;
     let (cx, cz) = (first(x), first(z));

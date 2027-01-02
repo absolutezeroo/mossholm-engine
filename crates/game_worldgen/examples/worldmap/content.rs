@@ -33,35 +33,11 @@ pub(super) struct Fragment {
 /// `worldgen.ron` checked against their registry; then the `world/worldgen/` fragments of the game pack and of
 /// those of `with`, in load order: a world has the others only when it is made with them.
 pub(super) fn load_content(content: &Path, with: &[String]) -> Result<Content, Box<dyn Error>> {
-    let read = |path: &Path| {
-        std::fs::read_to_string(path).map_err(|e| format!("reading {}: {e}", path.display()))
-    };
-    let ids = game_content::listing::pack_folders(folder_entries(content)?).map_err(|errors| {
-        let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
-        format!("{}:{list}", content.display())
-    })?;
+    let ids = pack_ids(content)?;
     let mut files = Vec::with_capacity(ids.len());
     for id in &ids {
         let dir = content.join(id);
-        let optional = |folder: &str| {
-            let path = dir.join(folder);
-            if path.is_dir() {
-                read_block_files(&path)
-            } else {
-                Ok(Vec::new())
-            }
-        };
-        let file = |name: &str| {
-            let path = dir.join(name);
-            path.is_file().then(|| read(&path)).transpose()
-        };
-        let manifest = read(&dir.join("pack.ron"))?;
-        files.push(PackTexts::read(
-            dir.display().to_string(),
-            manifest,
-            optional,
-            file,
-        )?);
+        files.push(pack_texts(&dir)?);
     }
     let sources: Vec<_> = files.iter().map(PackTexts::source).collect();
     let loaded = game_content::blocks::load_packs(&sources)?;
@@ -95,6 +71,42 @@ pub(super) fn load_content(content: &Path, with: &[String]) -> Result<Content, B
     })
 }
 
+/// The packs of `content`, each the name of its folder.
+pub(super) fn pack_ids(content: &Path) -> Result<Vec<String>, String> {
+    game_content::listing::pack_folders(folder_entries(content)?).map_err(|errors| {
+        let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
+        format!("{}:{list}", content.display())
+    })
+}
+
+/// What the pack in `dir` holds to load its blocks and items.
+pub(super) fn pack_texts(dir: &Path) -> Result<PackTexts, String> {
+    let file = |name: &str| {
+        let path = dir.join(name);
+        path.is_file().then(|| read(&path)).transpose()
+    };
+    PackTexts::read(
+        dir.display().to_string(),
+        read(&dir.join("pack.ron"))?,
+        |folder| pack_folder(dir, folder),
+        file,
+    )
+}
+
+/// The files of a folder of the pack in `dir`, none where it has no such folder.
+pub(super) fn pack_folder(dir: &Path, folder: &str) -> Result<Vec<(String, String)>, String> {
+    let path = dir.join(folder);
+    if path.is_dir() {
+        read_block_files(&path)
+    } else {
+        Ok(Vec::new())
+    }
+}
+
+fn read(path: &Path) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|e| format!("reading {}: {e}", path.display()))
+}
+
 /// `base` with the packs' fragments, as a new world is made with.
 pub(super) fn merged(
     base: &WorldgenSettings,
@@ -118,8 +130,7 @@ pub(super) fn merged_from(
     fragments: &[Fragment],
     registry: &BlockRegistry,
 ) -> Result<WorldgenSettings, String> {
-    let text =
-        std::fs::read_to_string(path).map_err(|e| format!("reading {}: {e}", path.display()))?;
+    let text = read(path)?;
     game_content::worldgen::load_worldgen(&text, registry)
         .and_then(|base| merged(&base, fragments, registry))
         .map_err(|e| format!("{}: {e}", path.display()))
@@ -150,9 +161,7 @@ pub(super) fn read_block_files(dir: &Path) -> Result<Vec<(String, String)>, Stri
                 return Ok((name, String::new()));
             }
             let path = dir.join(&name);
-            let contents = std::fs::read_to_string(&path)
-                .map_err(|e| format!("reading {}: {e}", path.display()))?;
-            Ok((name, contents))
+            Ok((name, read(&path)?))
         })
         .collect()
 }

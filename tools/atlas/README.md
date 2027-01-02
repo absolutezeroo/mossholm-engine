@@ -70,6 +70,21 @@ of the engine or of Atlas itself.
   marked at the open column nearest their middle. The list, nearest first, says how many
   columns are open, with a + when the opening goes on past the 25 chunks. They are the
   openings `worldmap --entrances` counts. A scan replaces the last.
+- Search the whole world lists what it has few of: the highest land, the deepest sea, the
+  steepest side, where most biomes or provinces meet, the rarest biomes and those seen
+  nowhere, the loneliest lands, the longest, widest and steepest watercourses, the mouths
+  with most arms, the largest lakes, and the pools that stand alone. Click a place to go
+  there. It reads one place every 64 blocks, a few seconds, and the courses' own pass: a
+  biome narrower than that may be said to be nowhere, and areas are right within it.
+- Creatures dims the land that is not theirs and marks where the land gives some, by the
+  files of `world/spawns/` of the packs loaded. First those meant to be alone in their
+  region, such as a boss, then the others. The squares are the regions their number is
+  counted in. A place is drawn from the seed as the server draws it, and its biome and
+  height are checked. Its blocks, its light and the room it has are not: nobody comes
+  where these do not suit, or comes at the next of the four places tried. A server that
+  limits `creature_groups_per_100_pieces` leaves some out. The land gives without counting
+  those of the region: the text says how many regions have more places than they are meant
+  for. What comes in a fluid, in caves or over time has no places here.
 - Cut W – E and Cut N – S, in the card of a place, open a cut through the land there:
   the real blocks, fluids and caves of the generated chunks. Drag it, scroll to zoom,
   turn it, move it by 8 blocks, or click in it to bring the map there. The line on the
@@ -87,7 +102,7 @@ of the engine or of Atlas itself.
   and packs running. Pins are private to the browser. PNG exports the map canvas,
   including its marks. The sidebar is excluded.
 - Navigation centres are limited to ±15 million blocks per axis. This viewer does
-  not map structures, creature spawns or saved modifications.
+  not map structures or saved modifications.
 
 ## Engineering notes
 
@@ -95,11 +110,12 @@ The launcher's loopback-only server accepts fixed asset paths and validated nume
 requests. The Rust worker loads worldmap's content once and keeps one active seed.
 One locked pipe serializes generation. The browser requests at most three tiles at
 once, nearest first. Both caches are bounded and memory-only. Restart to invalidate.
-No simulation or voxel crate source is changed.
+The draws of the creatures are `game_worldgen::Draws`, which the server uses too.
 
-The worker first says one line, tab-separated: the format (`atlas3`), the generator
+The worker first says one line, tab-separated: the format (`atlas4`), the generator
 version, the sea level, the lowest and the highest Y, then the biome, the province and
-the ore IDs, each comma-separated. The host refuses another format: a change of what follows
+the ore IDs, and the files of creatures as `name|most|region` (0 and 0 when nobody counts
+them), each comma-separated. The host refuses another format: a change of what follows
 takes a new one, in atlas.rs and atlas.py. Each stdin line is a request, its seed and
 its numbers. Replies have a little-endian u32 byte length.
 
@@ -111,6 +127,8 @@ its numbers. Replies have a little-endian u32 byte length.
 | `cut seed x y z plane` | the 32 by 32 cells of the chunk of that block, on the plane of one z (0) or of one x (1): a u16 count of things, each its colour (3 bytes) and its name (u16 length, UTF-8), then a u16 a cell, from the top row down |
 | `region seed x z` | of the 4 by 4 chunk columns around, in u32: microseconds, chunks filled, chunk columns sampled, columns read for features, cave fields, draws of veins; then for each ore its blocks in each layer of chunks, from the lowest |
 | `sheds seed` | the blocks between two nodes of the courses' grid (u32, 0 without courses) and how many there are (u32); of each, row by row from the north-west, the node it drains to (u32, all ones in the sea); then 20 bytes a piece of watercourse: its two ends, four i32, and its width f32 |
+| `finds seed` | UTF-8 lines of four, tab-separated: what was sought, what it is there, x and z, both empty for what is nowhere |
+| `lives seed which` | of the creatures at that place of the first line's list: what is known of their places (u8: 0 given here, 1 in a fluid, 2 under something, 3 only over time), how many biomes are theirs (u8), these, a u8 each, then the places, x i32 and z i32 |
 
 The host asks the first land or the second by the first number of its `/map/` URLs. The
 openings, the ores and the look of a cut come from `examples/support/`, shared with worldmap.
@@ -129,7 +147,8 @@ of the atlas example and repeat that command. For example in PowerShell
 
 The integration tests compare neighbouring tile halos across x = 0, a negative
 coordinate with the exact column, the returned cave markers, the two planes of a cut
-where they meet, a region measured twice, and the watercourses with their watersheds. Also compare
+where they meet, a region measured twice, the watercourses with their watersheds, the
+heights of the rare places and the biomes of the creatures' places. Also compare
 a seed in the game with the same packs, and check the map after switching seeds.
 
 ## Clairière skin

@@ -7,10 +7,11 @@ import subprocess
 from types import SimpleNamespace
 import unittest
 
-from atlas import (COST, CUT_CELLS, Engine, FORMAT, MOST_CUT, MOST_MOUTHS, MOUTH, REACH, ROOT,
-                   SPOT_BYTES, TILE_BYTES, parse, workers)
+from atlas import (COST, CUT_CELLS, Engine, FORMAT, LIVES, MOST_CUT, MOST_FINDS, MOST_MOUTHS, MOUTH,
+                   PLACE, REACH, ROOT, SPOT_BYTES, TILE_BYTES, parse, workers)
 
-HELLO = f"{FORMAT}\t3\t0\t-512\t512\tbase:forest,base:sea\tbase:chalk\tbase:tin,base:lead\n".encode()
+HELLO = (f"{FORMAT}\t3\t0\t-512\t512\tbase:forest,base:sea\tbase:chalk\tbase:tin,base:lead\t"
+         "base:elder|1|1024,base:bat|0|0\n").encode()
 
 
 def saying(*answers):
@@ -26,12 +27,15 @@ class Requests(unittest.TestCase):
         self.assertEqual(parse("/map/1/mouths/0/-1/19"), (1, ("mouths", 0, -1, 19)))
         self.assertEqual(parse("/map/0/cut/7/-1/-512/19/1"), (0, ("cut", 7, -1, -512, 19, 1)))
         self.assertEqual(parse("/map/0/sheds/7"), (0, ("sheds", 7)))
+        self.assertEqual(parse("/map/1/finds/7"), (1, ("finds", 7)))
+        self.assertEqual(parse("/map/0/lives/7/12"), (0, ("lives", 7, 12)))
 
     def test_rejects_what_the_worker_would_stop_on(self):
         for part in ["tile/1/1/1/1", "tile/-1/0/0/1", "tile/18446744073709551616/0/0/1",
                      "tile/4/0/0/3", "tile/0/0/0/0", "tile/0/0/0/2048", "spot/1/16000001/0",
                      "spot/1/0", "spot/1/0/0/0", "spot/1/0/1_0", "spot/1/0/ 1", "spot/1/0/\u0661",
-                     "cut/1/0/0/0/2", "region/1/0/0%0A", "sheds/1/0", "other/1/0/0", "spot", ""]:
+                     "cut/1/0/0/0/2", "region/1/0/0%0A", "sheds/1/0",
+                     "finds/1/0", "lives/1", "lives/1/-1", "other/1/0/0", "spot", ""]:
             with self.subTest(part=part), self.assertRaises(ValueError):
                 parse("/map/0/" + part)
         for path in ("/map/2/spot/1/0/0", "/map/-1/spot/1/0/0", "/map/spot/1/0/0"):
@@ -53,7 +57,8 @@ class Requests(unittest.TestCase):
     def test_refuses_an_answer_of_another_size(self):
         for kind, size in [("mouths", 8), ("mouths", (MOST_MOUTHS + 1) * MOUTH.size),
                            ("cut", CUT_CELLS), ("cut", MOST_CUT + 1), ("spot", SPOT_BYTES - 1),
-                           ("region", COST.size), ("sheds", 4), ("sheds", 9), ("tile", 0)]:
+                           ("region", COST.size), ("sheds", 4), ("sheds", 9), ("tile", 0),
+                           ("finds", MOST_FINDS + 1), ("lives", LIVES.size - 1)]:
             with self.subTest(kind=kind, size=size), self.assertRaises(RuntimeError):
                 saying(bytes(size)).fetch(kind, 42, 0, 0)
 
@@ -73,9 +78,13 @@ class Requests(unittest.TestCase):
                 Engine(SimpleNamespace(stdin=BytesIO(), stdout=BytesIO(line)), [])
 
     def test_a_world_without_provinces(self):
-        line = f"{FORMAT}\t3\t0\t-512\t512\tbase:forest\t\t\n".encode()
+        line = f"{FORMAT}\t3\t0\t-512\t512\tbase:forest\t\t\t\n".encode()
         engine = Engine(SimpleNamespace(stdin=BytesIO(), stdout=BytesIO(line)), [])
-        self.assertEqual((engine.meta["provinces"], engine.meta["ores"]), ([], []))
+        self.assertEqual([engine.meta[of] for of in ("provinces", "ores", "creatures")], [[], [], []])
+
+    def test_the_creatures_say_how_many_share_a_region(self):
+        self.assertEqual(saying().meta["creatures"],
+                         [dict(name="base:elder", most=1, region=1024), dict(name="base:bat", most=0, region=0)])
 
 
 class Lands(unittest.TestCase):
@@ -166,6 +175,31 @@ class Worldgen(unittest.TestCase):
         for x, z, to_x, to_z, width in REACH.iter_unpack(data[8 + 4 * count:]):
             self.assertIn(node(to_x, to_z), (node(x, z), 2**32 - 1))
             self.assertGreater(width, 0)
+
+    def test_what_is_rare_is_where_it_says(self):
+        lines = [line.split("\t") for line in self.engine.fetch("finds", 42).decode().splitlines()]
+        self.assertTrue(all(len(line) == 4 for line in lines))
+        ground = lambda line: struct.unpack_from("<i", self.engine.fetch("spot", 42, *map(int, line[2:])), 2)[0]
+        high, deep = (next(line for line in lines if line[0] == sought)
+                      for sought in ("Highest land", "Deepest sea"))
+        self.assertGreater(ground(high), self.engine.meta["sea"])
+        self.assertLess(ground(deep), self.engine.meta["sea"])
+
+    def test_creatures_come_to_their_own_biomes(self):
+        given = 0
+        for which, creature in enumerate(self.engine.meta["creatures"]):
+            data = self.engine.fetch("lives", 42, which)
+            known, count = LIVES.unpack_from(data)
+            home = data[LIVES.size:LIVES.size + count]
+            places = list(PLACE.iter_unpack(data[LIVES.size + count:]))
+            with self.subTest(creature=creature["name"]):
+                self.assertTrue(known == 0 or not places)
+                # One at most for each piece of land.
+                self.assertEqual(len({(x // 64, z // 64) for x, z in places}), len(places))
+                for x, z in places[:5]:
+                    self.assertIn(self.engine.fetch("spot", 42, x, z)[0], home)
+            given += len(places)
+        self.assertGreater(given, 0)
 
 
 class Clairiere(unittest.TestCase):

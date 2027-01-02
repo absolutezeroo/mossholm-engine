@@ -35,7 +35,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 3k. **Atlas** (`python tools/atlas/atlas.py`, `tools/atlas/README.md`), once it builds: the layer Rock provinces, its five colours; click a
     place, then Cut W – E: bands of rock, caves and ores as one digs them; Measure around, then each ore of the list: how long 81 regions
     take, and whether each country has the ore it is good for. The layer Watersheds: each river is whole in one colour. With
-    `--against` an older `worldgen.ron`, Compare, What changed.
+    `--against` an older `worldgen.ron`, Compare, What changed. Search the whole world: how long it takes, and whether a few of its places
+    are what they say. Creatures, Elder: go to a place marked in a new world of the same seed, one is there if the ground is grass.
 4. **Water.** A river, a fall, the sea's edge. Dig a bank: the water flows. Pour and drain it with
    `/pour` and `/drain`.
 5. **Caves.** Go down an entrance: size of the rooms, stalactites and stalagmites, cave biomes.

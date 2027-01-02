@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 ASSETS = {"/": ("index.html", "text/html"), "/atlas.css": ("atlas.css", "text/css"),
           **{f"/{name}.js": (f"{name}.js", "text/javascript")
-             for name in ("atlas", "cut", "regions", "sheds", "change")}}
+             for name in ("atlas", "cut", "regions", "sheds", "change", "finds", "lives")}}
 # Only expose the named menu assets. Never turn a URL into a filesystem path.
 GUI = ROOT / "content/mossholm_survival/assets/textures/gui"
 FONT = ROOT / "crates/game_client/assets/fonts/FiraMono-Medium.ttf"
@@ -36,7 +36,7 @@ def pack_assets(gui, font):
 
 ASSETS.update(pack_assets(GUI, FONT))
 # The first word of a worker that speaks as this host does. Another one is to be built again.
-FORMAT = "atlas3"
+FORMAT = "atlas4"
 LIMIT = 16_000_000
 SIDE = 64
 TILE_BYTES = (SIDE + 2) ** 2 * 13
@@ -52,8 +52,16 @@ MOST_CUT = 1 << 20
 # A piece of watercourse: its two ends, and its width.
 REACH = struct.Struct("<4if")
 MOST_SHEDS = 1 << 27
+# Lines of text: a few for each thing looked for, and one for each biome seen nowhere.
+MOST_FINDS = 1 << 20
+# What is known of the places, and how many biomes; then the biomes, a byte each, and the places.
+LIVES = struct.Struct("<BB")
+PLACE = struct.Struct("<ii")
+# One for each piece of 64 x 64 blocks.
+MOST_PLACES = 1024 ** 2
 # What may be asked, and how many numbers each takes after the seed.
-KINDS = {"tile": 3, "spot": 2, "mouths": 2, "cut": 4, "region": 2, "sheds": 0}
+KINDS = {"tile": 3, "spot": 2, "mouths": 2, "cut": 4, "region": 2, "sheds": 0,
+         "finds": 0, "lives": 1}
 
 
 def parse(path):
@@ -70,11 +78,19 @@ def parse(path):
         raise ValueError
     if kind == "cut" and numbers[3] not in (0, 1):
         raise ValueError
+    if kind == "lives" and numbers[0] < 0:
+        raise ValueError
     if kind == "tile":
         x, z, step = numbers
         if not 1 <= step <= 1024 or step & (step - 1) or x % (SIDE * step) or z % (SIDE * step):
             raise ValueError
     return int(land), (kind, int(seed), *numbers)
+
+
+def living(told):
+    """Of a file of creatures, its name, how many a region is meant for, and the blocks a side that has."""
+    name, most, region = told.split("|")
+    return dict(name=name, most=int(most), region=int(region))
 
 
 class Engine:
@@ -84,13 +100,15 @@ class Engine:
         line = process.stdout.readline(65536).decode().rstrip("\r\n").split("\t")
         if line == [""]:
             raise RuntimeError("Nothing from the Atlas worker. See its error above.")
-        if line[0] != FORMAT or len(line) != 8:
+        if line[0] != FORMAT or len(line) != 9:
             raise RuntimeError("This Atlas worker is of another version. Build it again.")
         version, sea, low, high = map(int, line[1:5])
-        biomes, provinces, ores = ([name for name in names.split(",") if name] for names in line[5:])
+        biomes, provinces, ores, creatures = (
+            [name for name in names.split(",") if name] for names in line[5:])
         self.region_bytes = COST.size + len(ores) * (high - low) // 32 * 4
         self.meta = dict(version=version, sea=sea, low=low, high=high, biomes=biomes,
-                         provinces=provinces, ores=ores, packs=packs, name=name)
+                         provinces=provinces, ores=ores, creatures=[living(told) for told in creatures],
+                         packs=packs, name=name)
 
     @functools.lru_cache(maxsize=768)
     def fetch(self, *request):
@@ -103,6 +121,10 @@ class Engine:
             return CUT_CELLS < size <= MOST_CUT
         if kind == "sheds":
             return 8 <= size <= MOST_SHEDS and size % 4 == 0
+        if kind == "finds":
+            return size <= MOST_FINDS
+        if kind == "lives":
+            return LIVES.size <= size <= LIVES.size + 255 + MOST_PLACES * PLACE.size
         return size == {"tile": TILE_BYTES, "spot": SPOT_BYTES, "region": self.region_bytes}[kind]
 
     def ask(self, kind, *numbers):
