@@ -1,6 +1,6 @@
 //! What a block is said to have done, in words, and to whom it is told.
 
-use crate::realm::{MainState as _, RealmBlocks};
+use crate::realm::{Main, MainState as _, RealmBlocks};
 use std::sync::{Arc, Mutex};
 
 use bevy::ecs::system::RunSystemOnce;
@@ -53,10 +53,10 @@ pub(super) fn app(game: Game) -> App {
     let mut app = App::new();
     app.insert_main(RealmBlocks(game.world))
         .insert_resource(Blocks(game.registry))
-        .insert_resource(game.updates)
+        .insert_main(game.updates)
         .insert_main(game.fluids)
         .insert_resource(game.areas)
-        .insert_resource(game.trace)
+        .insert_main(game.trace)
         .insert_resource(WorldClock::at(game.clock))
         .insert_resource(Tick(game.now));
     app
@@ -64,7 +64,7 @@ pub(super) fn app(game: Game) -> App {
 
 pub(super) fn lines(app: &mut App, pos: BlockPos) -> Vec<String> {
     let said = app.world_mut().run_system_once(
-        move |explains: Explains<'_, '_>, trace: Res<'_, MechanismTrace>| {
+        move |explains: Explains<'_, '_>, trace: Main<'_, '_, MechanismTrace>| {
             explains.lines(&trace, Watcher::Host, pos)
         },
     );
@@ -134,7 +134,7 @@ fn reports_go_to_the_host_while_it_asks() {
     let watches = |app: &mut App| {
         // As a fifth would be told: one place is taken or not.
         let world = app.world_mut();
-        let mut trace = world.resource_mut::<MechanismTrace>();
+        let mut trace = world.main_state_mut::<MechanismTrace>().unwrap();
         let others = (1..=4).filter(|&id| {
             let who = Watcher::Player(game_protocol::PlayerId::new(id).unwrap());
             trace.watch(who, PRESS, 0)

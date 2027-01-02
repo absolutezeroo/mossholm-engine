@@ -97,8 +97,8 @@ impl Bench {
             .init_resource::<WorldLimits>()
             .init_resource::<MechanismLimits>()
             .init_resource::<ChunkSaves>()
-            .init_resource::<BlockUpdates>()
-            .init_resource::<MechanismTrace>();
+            .init_main::<BlockUpdates>()
+            .init_main::<MechanismTrace>();
         let [first, second] = [(1, 0), (2, 2)].map(|(raw, z)| join(&mut app, raw, z));
         Self {
             app,

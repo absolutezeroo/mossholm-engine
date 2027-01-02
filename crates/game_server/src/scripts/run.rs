@@ -308,7 +308,7 @@ pub(super) fn run_scripts(
         Option<Res<'_, Items>>,
         Option<Res<'_, BlockScripts>>,
         BlockWrites<'_, '_>,
-        Option<Res<'_, Networks>>,
+        Option<Main<'_, '_, Networks>>,
     ),
     mut present: Present<'_, '_>,
     mut inventories: ItemSystem<'_, '_>,

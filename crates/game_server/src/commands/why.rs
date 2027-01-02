@@ -8,6 +8,7 @@
 //!
 //! It changes nothing, but tells of a cell however far: a right of its own, an admin's.
 
+use crate::realm::MainMut;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_protocol::{MAX_REPLY_ARG_BYTES, MAX_REPLY_ARGS, MoveInput, ReplyText};
@@ -49,7 +50,7 @@ pub(super) fn register(app: &mut App) {
 fn stop_watching(
     left: On<'_, '_, Remove<SessionPlayer>>,
     players: Query<'_, '_, &SessionPlayer>,
-    trace: Option<ResMut<'_, MechanismTrace>>,
+    trace: Option<MainMut<'_, '_, MechanismTrace>>,
 ) {
     if let (Ok(session), Some(mut trace)) = (players.get(left.entity), trace) {
         trace.leave(Watcher::Player(session.player));
@@ -110,7 +111,7 @@ fn why(
     (bodies, modes): (Option<Res<'_, Bodies>>, PlayModes<'_>),
     explains: Explains<'_, '_>,
     mut living: Living<'_, '_>,
-    mut trace: ResMut<'_, MechanismTrace>,
+    mut trace: MainMut<'_, '_, MechanismTrace>,
 ) -> CommandResult {
     let refused = |key: &str| ReplyText::new(key, &[]);
     let player = own.of(&call).and_then(|player| players.get(player).ok());

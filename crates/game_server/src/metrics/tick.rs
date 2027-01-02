@@ -200,7 +200,7 @@ pub(super) struct WorldCounts<'w, 's> {
     clock: Option<Res<'w, WorldClock>>,
     voxels: Option<Main<'w, 's, RealmBlocks>>,
     generation: Option<Res<'w, ChunkGeneration>>,
-    updates: Option<Res<'w, BlockUpdates>>,
+    updates: Option<Main<'w, 's, BlockUpdates>>,
     collapses: Option<Res<'w, CollapseRules>>,
     lying: Option<Res<'w, Lying>>,
     creatures: Option<Res<'w, Creatures>>,

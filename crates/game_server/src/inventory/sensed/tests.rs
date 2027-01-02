@@ -1,6 +1,6 @@
 //! What containers hold, as the blocks beside them are told: after each change, whatever is not read yet.
 
-use crate::realm::{MainState as _, RealmBlocks};
+use crate::realm::{MainMut, MainState as _, RealmBlocks};
 use std::num::NonZeroU16;
 
 use game_content::blocks::{LoadedPacks, PackSource, load_packs, load_sensed};
@@ -97,7 +97,7 @@ impl Room {
             .insert_resource(Blocks(loaded.registry.clone()))
             .insert_resource(Items(loaded.items.clone()))
             .insert_main(RealmBlocks(world))
-            .insert_resource(updates)
+            .insert_main(updates)
             .init_resource::<EditHolds>()
             .init_resource::<Containers>()
             .init_resource::<ContainerBlocks>()
@@ -133,7 +133,7 @@ impl Room {
     /// The step its sensor would show, and whether nothing is missing of what it counted.
     fn shows(&mut self) -> (u8, bool) {
         self.app.update();
-        let updates = self.app.world().resource::<BlockUpdates>();
+        let updates = self.app.world().main_state::<BlockUpdates>().unwrap();
         let tally = updates.senses.tally(HERE).unwrap();
         let block = updates.senses.state(HERE).unwrap();
         let sensor = updates.senses.rules.sensor(block).unwrap();
@@ -142,7 +142,7 @@ impl Room {
 }
 
 /// What the blocks that move stacks do of it for those that count.
-fn tell(mut containers: ResMut<'_, Containers>, mut updates: ResMut<'_, BlockUpdates>) {
+fn tell(mut containers: ResMut<'_, Containers>, mut updates: MainMut<'_, '_, BlockUpdates>) {
     updates.senses.contents(containers.take_stirred());
 }
 
@@ -162,7 +162,12 @@ fn what_the_containers_around_hold_is_counted_together() {
         // Nothing changed: nothing is counted.
         assert_eq!(room.shows(), (steps[3], true));
         assert_eq!(
-            room.app.world().resource::<BlockUpdates>().senses.len(),
+            room.app
+                .world()
+                .main_state::<BlockUpdates>()
+                .unwrap()
+                .senses
+                .len(),
             1,
             "only to be shown"
         );
@@ -204,7 +209,11 @@ fn a_container_in_a_chunk_not_loaded_is_missing() {
         .main_state_mut::<RealmBlocks>()
         .unwrap();
     world.remove_chunk(ChunkPos::new(0, 0, 0));
-    let mut updates = room.app.world_mut().resource_mut::<BlockUpdates>();
+    let mut updates = room
+        .app
+        .world_mut()
+        .main_state_mut::<BlockUpdates>()
+        .unwrap();
     updates.senses.contents([WEST]);
     assert_eq!(room.shows(), (0, false), "nothing is taken off for it");
 }

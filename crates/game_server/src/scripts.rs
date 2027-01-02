@@ -32,7 +32,7 @@ pub(crate) use game_script::CommandsTypedEvent;
 pub use reload::watch_scripts;
 pub(crate) use reload::{Modding, Unable};
 
-use crate::realm::{Main, RealmBlocks};
+use crate::realm::{Main, MainState as _, RealmBlocks};
 use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
 use std::sync::{Arc, Mutex};
@@ -212,11 +212,9 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
     }
     app.insert_resource(areas);
     // The same networks as the tick keeps, for scripts to read and be told of.
-    let networks = (app.world_mut())
-        .get_resource_or_init::<BlockUpdates>()
-        .networks
-        .clone();
-    app.insert_resource(networks);
+    let updates = app.take_main::<BlockUpdates>();
+    let networks = updates.networks.clone();
+    app.insert_main(updates).insert_main(networks);
     // Compiled here, before the first tick: it takes a second or two (INV-09).
     let allowed = allowed_experimental(settings.experimental);
     let host =
@@ -375,7 +373,7 @@ fn hear_blocks(
     blocks: Res<'_, Blocks>,
     world: Main<'_, '_, RealmBlocks>,
     scripted: Option<Res<'_, BlockScripts>>,
-    networks: Res<'_, Networks>,
+    networks: Main<'_, '_, Networks>,
     mut heard: ResMut<'_, Heard>,
 ) {
     let changed = frame.take_changed();

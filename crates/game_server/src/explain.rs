@@ -5,7 +5,7 @@
 //! It is a tool for who makes a pack or runs a server: like the F3 overlay's, its words are English
 //! and written here. Rules are counted from 1, as one counts them in the file.
 
-use crate::realm::{Main, RealmBlocks};
+use crate::realm::{Main, MainMut, RealmBlocks};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::describe::FACE_NAMES;
@@ -78,7 +78,7 @@ pub(crate) fn plugin(app: &mut App) {
 
 fn report_blocks(
     mut reports: ResMut<'_, BlockReports>,
-    mut trace: ResMut<'_, MechanismTrace>,
+    mut trace: MainMut<'_, '_, MechanismTrace>,
     explains: Explains<'_, '_>,
 ) {
     let now = explains.tick.0;
@@ -107,7 +107,7 @@ fn report_blocks(
 pub(crate) struct Explains<'w, 's> {
     pub world: Main<'w, 's, RealmBlocks>,
     pub blocks: Res<'w, Blocks>,
-    updates: Res<'w, BlockUpdates>,
+    updates: Main<'w, 's, BlockUpdates>,
     clock: Res<'w, WorldClock>,
     held: Option<Main<'w, 's, BlockFluids>>,
     areas: Option<Res<'w, Areas>>,

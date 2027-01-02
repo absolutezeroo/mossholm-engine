@@ -47,6 +47,7 @@
 // replaceable cell behind one, is possible); add a DDA from the server eye to the aimed cell
 // if it is abused.
 
+use crate::realm::MainState as _;
 use std::collections::BTreeSet;
 
 use crate::mechanisms::signals::HeardSignal;
@@ -136,9 +137,9 @@ pub(crate) fn bump_cached_chunk(
 /// `intents::read_intents` queues.
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<EditLimits>()
-        .init_resource::<BlockUpdates>()
+        .init_main::<BlockUpdates>()
         .init_resource::<MechanismLimits>()
-        .init_resource::<MechanismTrace>()
+        .init_main::<MechanismTrace>()
         .add_plugins(systems::plugin);
 }
 

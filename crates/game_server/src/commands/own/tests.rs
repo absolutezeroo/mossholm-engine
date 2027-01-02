@@ -51,11 +51,11 @@ fn playing() -> (App, Entity, Entity) {
         ..
     } = shipped();
     let body = bodies.players();
-    app.init_resource::<BlockUpdates>()
+    app.init_main::<BlockUpdates>()
         .init_resource::<CreatureLimits>()
         .init_resource::<Creatures>()
         .init_resource::<InventoryLimits>()
-        .init_resource::<MechanismTrace>()
+        .init_main::<MechanismTrace>()
         .init_resource::<ParticlesAsked>()
         .init_resource::<SoundsAsked>()
         .insert_resource(ItemIds::default())
@@ -108,7 +108,7 @@ fn a_second_link_of_an_online_identity_acts_with_no_command() {
     }
     let world = app.world();
     assert_eq!(world.get::<Inventory>(player).unwrap().iter().count(), 0);
-    assert_eq!(world.resource::<BlockUpdates>().flow.writes(), 0);
+    assert_eq!(world.main_state::<BlockUpdates>().unwrap().flow.writes(), 0);
     assert_eq!(world.resource::<Creatures>().counts().0, 0);
     // It is the second link that was refused, not what was asked.
     for line in COMMANDS {
