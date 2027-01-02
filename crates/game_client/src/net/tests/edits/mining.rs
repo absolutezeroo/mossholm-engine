@@ -3,10 +3,10 @@
 
 use game_protocol::Edit;
 use game_server::EditLimits;
-use game_sim::{Items, VoxelWorld};
+use game_sim::Items;
 use game_voxel::{BlockId, BlockPos, BlockRegistry};
 
-use super::game::{Game, NEAR};
+use super::game::{Game, NEAR, set_block};
 
 /// Ticks a break takes with a tool of the block's class at a hand's speed; three times that by
 /// hand.
@@ -85,9 +85,7 @@ fn a_block_that_takes_time_breaks_only_once_mined_with_what_is_held() {
 
     // The same block back in its place is mined from the start again.
     for app in [&mut game.server, &mut game.clients[0].0] {
-        app.world_mut()
-            .resource_mut::<VoxelWorld>()
-            .set_block(NEAR, stone);
+        set_block(app, NEAR, stone);
     }
     wait(&mut game, game_sim::EDIT_COOLDOWN_TICKS + 2);
     assert!(!broke(&mut game));
