@@ -663,6 +663,7 @@ fn first_place(
     site: Site<'_>,
     draws: &mut Draws,
 ) -> Ground {
+    // Atlas takes these places one after the other: for those of the land, nothing else is drawn between two.
     for _ in 0..PIECE_TRIES {
         let at = draws.place_in(piece);
         match site.ground(kind, place, at, draws) {

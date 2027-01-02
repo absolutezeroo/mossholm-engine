@@ -5,27 +5,28 @@ const SAID = [
  '',
  'They come in water or another fluid: where depends on the world as it stands.',
  'They live under something, or in caves: not on this map.',
- 'None comes with the land: they come around players, over time.'
+ 'None comes with the land: they come around players, over time.',
+ 'No biome of this land is theirs.'
 ];
 // More than this in view are dots.
 const FEW = 60;
 
 export function readLives(data) {
- const known=data.getUint8(0), count=data.getUint8(1), home=new Set(), places=[];
- for(let i=0;i<count;i++) home.add(data.getUint8(2+i));
- for(let p=2+count;p<data.byteLength;p+=8) places.push({x:data.getInt32(p,true),z:data.getInt32(p+4,true)});
+ const known=data.getUint8(0), count=data.getUint16(1,true), home=new Set(), places=[];
+ for(let i=0;i<count;i++) home.add(data.getUint8(3+i));
+ for(let p=3+count;p<data.byteLength;p+=8) places.push({x:data.getInt32(p,true),z:data.getInt32(p+4,true)});
  return {known,home,places};
 }
 
 // The land gives some without counting those of the region: only what died is made up for, up to that many.
-function crowding(places,most,region) {
+function crowding(places,{most,region,least}) {
  const held=new Map();
  for(const {x,z} of places) {
   const key=Math.floor(x/region)+','+Math.floor(z/region);
   held.set(key,(held.get(key)||0)+1);
  }
- const over=[...held.values()].filter(n=>n>most).length;
- return 'Meant for '+most+' in a region of '+region+' blocks'+(over?': '+over+(over===1?' has':' have')+' more places than that.':'.');
+ const over=[...held.values()].filter(n=>n*least>most).length;
+ return 'Meant for '+most+' in a region of '+region+' blocks'+(over?': '+over+(over===1?' has':' have')+' places for more than that.':'.');
 }
 
 // sample(kind, …) and creatures() are of the land shown.
@@ -47,9 +48,9 @@ export function makeLives({sample, creatures, view, pretty, changed, marker, go}
    const data=await sample('lives',which);
    if(run!==own) return;
    found=readLives(data);chosen=all[which];
-   const {most,region}=chosen, {known,places}=found;
+   const {known,places}=found;
    const lines=known?[SAID[known]]:[grouped(places.length)+(places.length===1?' place':' places')+' where some come with the land, if the ground there suits them.'];
-   if(region) lines.push(crowding(places,most,region));
+   if(chosen.region) lines.push(crowding(places,chosen));
    $('livesaid').textContent=lines.join(' ');
    $('nearest').hidden=!places.length;
    changed();

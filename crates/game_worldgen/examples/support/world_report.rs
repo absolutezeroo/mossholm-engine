@@ -12,6 +12,7 @@ use game_content::worldgen::WorldgenSettings;
 use game_worldgen::{Courses, LEVEL_PARTS, Overview, Reach, WorldGenerator, shade};
 
 use super::patches::{components, neighbours};
+use super::ways::descent;
 
 /// Samples along the world's side.
 const SIDE: u32 = 1024;
@@ -320,9 +321,7 @@ fn course_lines(
             let known = longest_above.entry(reach.to.node).or_default();
             *known = known.max(whole);
         }
-        drops.push(
-            reach.from.level.div_euclid(LEVEL_PARTS) - reach.to.level.div_euclid(LEVEL_PARTS),
-        );
+        drops.push(descent(reach));
         let ground = generator.estimate(reach.from.x, reach.from.z).surface;
         over.push(ground * LEVEL_PARTS - reach.from.level);
     }

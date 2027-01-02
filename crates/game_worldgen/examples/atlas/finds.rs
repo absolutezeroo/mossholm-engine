@@ -2,10 +2,10 @@
 //! lands, its watercourses. From the 2D noises, a place every 64 blocks: what is smaller may be missed.
 
 use game_content::worldgen::{WorldgenSettings, course_pools};
-use game_worldgen::{ColumnEstimate, Courses, LEVEL_PARTS, Overview, Reach, WorldGenerator};
+use game_worldgen::{ColumnEstimate, Courses, Overview, Reach, WorldGenerator};
 
 use super::patches::{components, neighbours};
-use super::ways::{down_to_the_sea, length};
+use super::ways::{descent, down_to_the_sea, length};
 
 /// Samples along the world's side.
 const SIDE: u32 = 1024;
@@ -185,11 +185,15 @@ impl Land {
 
     fn biomes(&self, settings: &WorldgenSettings, told: &mut Told) {
         const SOUGHT: &str = "Rarest biomes";
+        // A biome of the land goes on under the shallows, where it is not seen.
+        let of = |cell: usize| {
+            let own = usize::from(self.samples[cell].biome.0);
+            let biome = settings.biomes.get(own)?;
+            (biome.depth.is_some() || self.is_dry(cell)).then_some(own)
+        };
         let mut counts = vec![0_usize; settings.biomes.len()];
-        for sample in &self.samples {
-            if let Some(count) = counts.get_mut(usize::from(sample.biome.0)) {
-                *count += 1;
-            }
+        for biome in (0..self.samples.len()).filter_map(of) {
+            counts[biome] += 1;
         }
         let name = |biome: usize| settings.biomes[biome].name.as_str();
         let mut found: Vec<(usize, usize)> = counts.into_iter().enumerate().collect();
@@ -199,11 +203,8 @@ impl Land {
         }
         let there = found.iter().filter(|&&(_, count)| count > 0);
         for &(biome, count) in there.take(RARE) {
-            let kind: Vec<bool> = self
-                .samples
-                .iter()
-                .map(|sample| usize::from(sample.biome.0) == biome)
-                .collect();
+            let cells = 0..self.samples.len();
+            let kind: Vec<bool> = cells.map(|cell| of(cell) == Some(biome)).collect();
             if let Some((_, cell)) = largest(&kind, SIDE as usize).first() {
                 let what = format!("{}, {:.2} km² in all", name(biome), self.area(count));
                 told.at(SOUGHT, &what, self.place(*cell));
@@ -306,7 +307,7 @@ fn watercourses(courses: &Courses, told: &mut Told) {
     ways.sort_by(|a, b| length(b).total_cmp(&length(a)));
     for way in ways.iter().take(TOLD) {
         if let Some(spring) = way.first() {
-            let what = format!("{:.1} km, from where it begins", length(way) / 1000.0);
+            let what = format!("{:.1} km, by its largest branch", length(way) / 1000.0);
             told.at("Longest watercourses", &what, (spring.x, spring.z));
         }
     }
@@ -316,11 +317,10 @@ fn watercourses(courses: &Courses, told: &mut Told) {
         let what = format!("{:.0} blocks at its mouth", mouth.from.width);
         told.at("Widest watercourses", &what, (mouth.from.x, mouth.from.z));
     }
-    let drop = |reach: &Reach| (reach.from.level - reach.to.level) / LEVEL_PARTS;
     let mut steep: Vec<&Reach> = courses.reaches().iter().collect();
-    steep.sort_by_key(|reach| std::cmp::Reverse(drop(reach)));
+    steep.sort_by_key(|reach| std::cmp::Reverse(descent(reach)));
     for reach in steep.into_iter().take(TOLD) {
-        let what = format!("{} blocks down in {}", drop(reach), courses.grid());
+        let what = format!("{} blocks down in {}", descent(reach), courses.grid());
         told.at("Steepest watercourses", &what, (reach.from.x, reach.from.z));
     }
     let mut fans: Vec<_> = courses.fans().iter().collect();

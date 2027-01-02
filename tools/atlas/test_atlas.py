@@ -11,7 +11,7 @@ from atlas import (COST, CUT_CELLS, Engine, FORMAT, LIVES, MOST_CUT, MOST_FINDS,
                    PLACE, REACH, ROOT, SPOT_BYTES, TILE_BYTES, parse, workers)
 
 HELLO = (f"{FORMAT}\t3\t0\t-512\t512\tbase:forest,base:sea\tbase:chalk\tbase:tin,base:lead\t"
-         "base:elder|1|1024,base:bat|0|0\n").encode()
+         "base:elder|1|1024|1,base:bat|0|0|2\n").encode()
 
 
 def saying(*answers):
@@ -66,6 +66,17 @@ class Requests(unittest.TestCase):
         data = bytes(COST.size + 2 * 32 * 4)
         self.assertEqual(saying(data).ask("region", 42, 0, 0), data)
 
+    def test_creatures_that_are_not_there_are_not_asked_for(self):
+        engine = saying()
+        self.assertTrue(engine.has("lives", 42, 1))
+        self.assertFalse(engine.has("lives", 42, 2))
+
+    def test_the_places_of_creatures_are_whole(self):
+        answer = LIVES.pack(0, 2) + b"\0\1" + PLACE.pack(-5, 7)
+        self.assertEqual(saying(answer).fetch("lives", 42, 0), answer)
+        with self.assertRaises(RuntimeError):
+            saying(answer[:-1]).fetch("lives", 42, 0)
+
     def test_refuses_a_truncated_frame(self):
         source = BytesIO(HELLO + struct.pack("<I", SPOT_BYTES) + b"x")
         engine = Engine(SimpleNamespace(stdin=BytesIO(), stdout=source), [])
@@ -84,7 +95,7 @@ class Requests(unittest.TestCase):
 
     def test_the_creatures_say_how_many_share_a_region(self):
         self.assertEqual(saying().meta["creatures"],
-                         [dict(name="base:elder", most=1, region=1024), dict(name="base:bat", most=0, region=0)])
+                         [dict(name="base:elder", most=1, region=1024, least=1), dict(name="base:bat", most=0, region=0, least=2)])
 
 
 class Lands(unittest.TestCase):

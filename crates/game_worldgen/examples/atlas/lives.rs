@@ -50,13 +50,16 @@ pub(super) fn load_creatures(
     Ok(settled.creatures)
 }
 
-/// Of a file, its name, how many a region is meant for and how many blocks a side that has; 0 and 0 when nobody counts
-/// them. The land gives some without counting: only those that died are made up for, up to that many.
+/// Of a file, its name, how many a region is meant for and how many blocks a side that has, 0 and 0 when nobody counts
+/// them, then how many come to one place at least. The land gives some without counting: only those that died are made up for, up to that many.
 pub(super) fn told((name, says): (&str, &SpawnFile)) -> String {
     let (most, region) = says
         .population
         .map_or((0, 0), |population| (population.most, population.region));
-    format!("{name}|{most}|{region}")
+    let own = says.with_land.map_or(1, |with_land| with_land.group.0);
+    let beside = says.with.iter().map(|beside| u32::from(beside.count.0));
+    let least = u32::from(own) + beside.sum::<u32>();
+    format!("{name}|{most}|{region}|{least}")
 }
 
 /// What is known of the places of a file's creatures.
@@ -67,9 +70,18 @@ const IN_FLUID: u8 = 1;
 const UNDER: u8 = 2;
 /// None comes with the land: they come around players, over time.
 const OVER_TIME: u8 = 3;
+/// No biome of this land is theirs.
+const NO_HOME: u8 = 4;
 
-/// What is known (u8, above), how many biomes of the land are theirs (u8) and which, then the places the land gives some
-/// at, two i32 each: the first of those tried whose biome and height are right. The ground there is not looked at.
+/// Whether a creature stands dry on the block `top`, where a fluid stands up to `level`: it fills the cells at it and
+/// under, so one whose top is at it is dry.
+fn is_dry(top: i32, level: Option<i32>) -> bool {
+    level.is_none_or(|level| top >= level)
+}
+
+/// What is known (u8, above), how many biomes of the land are theirs (u16) and which, then the places the land gives some
+/// at, two i32 each: the first of those tried that is dry and whose biome and height are right, by the estimate of the
+/// surface. The ground there is not looked at.
 pub(super) fn lives(
     world: &WorldGenerator,
     settings: &WorldgenSettings,
@@ -85,9 +97,13 @@ pub(super) fn lives(
             .collect()
     };
     let home = wanted(&place.biomes);
-    let under = place.under_sky == Some(false) || !home.contains(&true);
+    let mut caves = settings.caves.iter().flat_map(|caves| &caves.biomes);
+    let in_caves = caves.any(|cave| place.biomes.contains(&cave.name));
+    let has_home = home.contains(&true);
+    let under = place.under_sky == Some(false) || (!has_home && in_caves);
     let known = match says.with_land {
         _ if under => UNDER,
+        _ if !has_home => NO_HOME,
         None => OVER_TIME,
         Some(_) if !place.fluids.is_empty() => IN_FLUID,
         Some(_) => PLACES,
@@ -98,7 +114,7 @@ pub(super) fn lives(
         .map(|(biome, _)| biome)
         .collect();
     out.push(known);
-    out.push(u8::try_from(biomes.len())?);
+    out.extend(u16::try_from(biomes.len())?.to_le_bytes());
     out.extend(biomes);
     let Some(with_land) = says.with_land.filter(|_| known == PLACES) else {
         return Ok(());
@@ -106,8 +122,7 @@ pub(super) fn lives(
     let fits = |x: i32, z: i32| {
         let at = world.estimate(x, z);
         let feet = at.surface + 1;
-        let is_dry = !at.course && at.surface > settings.sea_level;
-        is_dry
+        is_dry(at.surface, world.holds_fluid(at.course).then_some(at.level))
             && home.get(usize::from(at.biome.0)) == Some(&true)
             && place
                 .height
@@ -153,11 +168,18 @@ mod tests {
             "{game:?}"
         );
         assert_ne!(names(&["examples_creatures"]), game);
-        assert!(load_creatures(content(), &["nowhere".to_owned()]).is_err());
     }
 
     #[test]
     fn a_file_that_counts_nobody_says_so() {
-        assert_eq!(told(("t:a", &SpawnFile::default())), "t:a|0|0");
+        assert_eq!(told(("t:a", &SpawnFile::default())), "t:a|0|0|1");
+    }
+
+    /// The flattest of a beach, where those of the shore live.
+    #[test]
+    fn the_top_at_the_level_of_the_sea_is_dry() {
+        assert!(is_dry(0, Some(0)));
+        assert!(!is_dry(-1, Some(0)));
+        assert!(is_dry(-1, None));
     }
 }

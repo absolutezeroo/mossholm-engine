@@ -54,8 +54,8 @@ REACH = struct.Struct("<4if")
 MOST_SHEDS = 1 << 27
 # Lines of text: a few for each thing looked for, and one for each biome seen nowhere.
 MOST_FINDS = 1 << 20
-# What is known of the places, and how many biomes; then the biomes, a byte each, and the places.
-LIVES = struct.Struct("<BB")
+# What is known of the places, and how many biomes; then these, a byte each, and the places.
+LIVES = struct.Struct("<BH")
 PLACE = struct.Struct("<ii")
 # One for each piece of 64 x 64 blocks.
 MOST_PLACES = 1024 ** 2
@@ -88,16 +88,18 @@ def parse(path):
 
 
 def living(told):
-    """Of a file of creatures, its name, how many a region is meant for, and the blocks a side that has."""
-    name, most, region = told.split("|")
-    return dict(name=name, most=int(most), region=int(region))
+    """Of a file of creatures, its name, how many a region is meant for, the blocks a side that has, and how
+    many come to one place at least."""
+    name, *numbers = told.split("|")
+    most, region, least = map(int, numbers)
+    return dict(name=name, most=most, region=region, least=least)
 
 
 class Engine:
     def __init__(self, process, packs, name=""):
         self.process = process
         self.lock = threading.Lock()
-        line = process.stdout.readline(65536).decode().rstrip("\r\n").split("\t")
+        line = process.stdout.readline(1 << 20).decode().rstrip("\r\n").split("\t")
         if line == [""]:
             raise RuntimeError("Nothing from the Atlas worker. See its error above.")
         if line[0] != FORMAT or len(line) != 9:
@@ -124,7 +126,7 @@ class Engine:
         if kind == "finds":
             return size <= MOST_FINDS
         if kind == "lives":
-            return LIVES.size <= size <= LIVES.size + 255 + MOST_PLACES * PLACE.size
+            return LIVES.size <= size <= LIVES.size + 256 + MOST_PLACES * PLACE.size
         return size == {"tile": TILE_BYTES, "spot": SPOT_BYTES, "region": self.region_bytes}[kind]
 
     def ask(self, kind, *numbers):
@@ -138,7 +140,13 @@ class Engine:
             data = stream.read(size)
             if len(data) != size:
                 raise EOFError
+            if kind == "lives" and (size - LIVES.size - LIVES.unpack_from(data)[1]) % PLACE.size:
+                raise RuntimeError("Atlas worker protocol mismatch")
             return data
+
+    def has(self, kind, *numbers):
+        """Whether the worker can answer: what it has no answer to stops it."""
+        return kind != "lives" or numbers[1] < len(self.meta["creatures"])
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -160,7 +168,7 @@ class Handler(BaseHTTPRequestHandler):
                 mime, data = "application/json", json.dumps([of.meta for of in engines]).encode()
             elif path.startswith("/map/"):
                 land, request = parse(path)
-                if land >= len(engines):
+                if land >= len(engines) or not engines[land].has(*request):
                     return self.send_error(404)
                 # A region is measured anew each time it is asked.
                 answer = engines[land].ask if request[0] == "region" else engines[land].fetch

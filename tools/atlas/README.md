@@ -61,7 +61,7 @@ of the engine or of Atlas itself.
 - Compare, when there is another land, shows this one, the other, or what changed: what
   is not the same has this land's colour, or blue where it is lower here and red where
   it is higher. The list says which became which. Measures are then of both, and say how much
-  more this land has. Cuts, scans and pins are of the land shown, this one under What changed.
+  more this land has. Cuts, scans, pins, rare places and creatures are of the land shown, this one under What changed.
 - Choose a biome, or a province, to dim other cells. The list shows the share of visible samples,
   not the whole world. Nearest visible sample searches from the crosshair. Zoom to
   one block per sample for a fine search. Narrow regions can be missed when zoomed out.
@@ -80,11 +80,11 @@ of the engine or of Atlas itself.
   files of `world/spawns/` of the packs loaded. First those meant to be alone in their
   region, such as a boss, then the others. The squares are the regions their number is
   counted in. A place is drawn from the seed as the server draws it, and its biome and
-  height are checked. Its blocks, its light and the room it has are not: nobody comes
+  its estimated height are checked: overhangs may move the real one. Its blocks, its light and the room it has are not: nobody comes
   where these do not suit, or comes at the next of the four places tried. A server that
   limits `creature_groups_per_100_pieces` leaves some out. The land gives without counting
-  those of the region: the text says how many regions have more places than they are meant
-  for. What comes in a fluid, in caves or over time has no places here.
+  those of the region: the text says how many regions have places for more than they are
+  meant for. What comes in a fluid, in caves or over time has no places here.
 - Cut W – E and Cut N – S, in the card of a place, open a cut through the land there:
   the real blocks, fluids and caves of the generated chunks. Drag it, scroll to zoom,
   turn it, move it by 8 blocks, or click in it to bring the map there. The line on the
@@ -114,8 +114,8 @@ The draws of the creatures are `game_worldgen::Draws`, which the server uses too
 
 The worker first says one line, tab-separated: the format (`atlas4`), the generator
 version, the sea level, the lowest and the highest Y, then the biome, the province and
-the ore IDs, and the files of creatures as `name|most|region` (0 and 0 when nobody counts
-them), each comma-separated. The host refuses another format: a change of what follows
+the ore IDs, and the files of creatures as `name|most|region|least`: how many a region
+is meant for and its blocks a side, 0 and 0 when nobody counts them, and how many come to one place at least, each comma-separated. The host refuses another format: a change of what follows
 takes a new one, in atlas.rs and atlas.py. Each stdin line is a request, its seed and
 its numbers. Replies have a little-endian u32 byte length.
 
@@ -128,7 +128,7 @@ its numbers. Replies have a little-endian u32 byte length.
 | `region seed x z` | of the 4 by 4 chunk columns around, in u32: microseconds, chunks filled, chunk columns sampled, columns read for features, cave fields, draws of veins; then for each ore its blocks in each layer of chunks, from the lowest |
 | `sheds seed` | the blocks between two nodes of the courses' grid (u32, 0 without courses) and how many there are (u32); of each, row by row from the north-west, the node it drains to (u32, all ones in the sea); then 20 bytes a piece of watercourse: its two ends, four i32, and its width f32 |
 | `finds seed` | UTF-8 lines of four, tab-separated: what was sought, what it is there, x and z, both empty for what is nowhere |
-| `lives seed which` | of the creatures at that place of the first line's list: what is known of their places (u8: 0 given here, 1 in a fluid, 2 under something, 3 only over time), how many biomes are theirs (u8), these, a u8 each, then the places, x i32 and z i32 |
+| `lives seed which` | of the creatures at that place of the first line's list: what is known of their places (u8: 0 given here, 1 in a fluid, 2 under something, 3 only over time, 4 no biome of this land is theirs), how many biomes are theirs (u16), these, a u8 each, then the places, x i32 and z i32 |
 
 The host asks the first land or the second by the first number of its `/map/` URLs. The
 openings, the ores and the look of a cut come from `examples/support/`, shared with worldmap.
