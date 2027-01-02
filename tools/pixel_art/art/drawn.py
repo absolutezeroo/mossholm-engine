@@ -28,7 +28,7 @@ ANTLERS = {
     # The one the pack has, and its kin: a straight beam that leans, a tine to each side.
     "elder": dict(points=[(6, 27), (9, 21), (15, 15), (19, 9), (20, 2)], widths=[6.4, 5.8, 5.4, 4.6, 1],
                   forks=[(0.24, [(6, 17), (3, 12)], LONG), (0.47, [(12, 11), (9, 5)], LONG), (0.72, [(24, 9), (28, 4)], LONG)]),
-    # A stag's: one bow, every tine on its outer side, a crown.
+    # A stag's, chosen by the owner for the pack (`art/antler.py`): one bow, every tine on its outer side, a crown.
     "royal": dict(points=[(12, 27), (7, 21), (6, 14), (11, 7), (17, 5)], widths=[6, 5.6, 5.2, 4.8, 4.4],
                   forks=[(0.1, [(17, 25), (23, 24), (26, 19)], (4.4, 4, 3.2, 1)), (0.34, [(13, 18), (19, 17), (22, 12)], (4.4, 3.8, 3.2, 1)),
                          (0.99, [(23, 7), (29, 5)], (4.2, 3.4, 1)), (0.98, [(20, 4), (23, 1)], (4, 2.6, 1)), (0.78, [(9, 5), (11, 1)], SHORT)]),
@@ -77,5 +77,5 @@ def axe(head="broad", bend=1.4, wood=matter.DARK_WOOD, metal=matter.STEEL, rivet
 
 THREE = (Excuse("excessive_palette", "wood, leather and steel: three matters, each with its own tones", most=20),)
 AXES = {"broad": {}, "bearded": dict(head="bearded", bend=2.2), "hatchet": dict(head="hatchet", bend=-1.2, rivets=1), "double": dict(head="double", bend=0, eye=0.68)}
-PICTURES = {f"study_antler_{name}": of_parts(lambda said=said: antler(**said), beside=among("antler", "feather", "leather", "stick", "egg")) for name, said in ANTLERS.items()} | {
+PICTURES = {f"study_antler_{name}": of_parts(lambda said=said: antler(**said), beside=among("antler", "feather", "leather", "stick", "egg")) for name, said in ANTLERS.items() if name != "royal"} | {
     f"study_axe_{name}": of_parts(lambda said=said: axe(**said), beside=among("iron_axe", "stone_axe", "iron_sword", "iron_pickaxe", "wooden_hammer"), excused=THREE) for name, said in AXES.items()}

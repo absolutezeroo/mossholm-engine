@@ -84,12 +84,12 @@ State: *written*, *tested*, *seen* (its pictures were opened), *by the owner*.
 |---|---|---|
 | DRAW-01 | Audit, libraries, BlockPixel Artist, this page | written |
 | DRAW-02 | Shapes, lines, canvas | tested |
-| DRAW-03 | Curves, widths, forks; **five antlers** (`study_antler_*`) against the one in the pack | tested, seen, waits for the owner |
+| DRAW-03 | Curves, widths, forks; **five antlers** against the one in the pack | done: the owner chose the royal stag's (2027-01-02), it is in the pack; the four others stay studies |
 | DRAW-04 | Layers, masks, held pixels, grids over what is computed; `studio.py layers NAME` | tested, seen. Left: groups, when a picture has more than five layers |
 | DRAW-05 | Outlines, light, bevels | begun: round, bevelled, relief. Left: glow, glass, shade of one part on another |
 | DRAW-06 | Brushes: marks laid along a grain (cracks, scratches, rust, moss, stitches, fur), and the correction of one place | not begun |
 | DRAW-07 | Matters: bronze, gold, bone, cloth, rope, glass, crystal; those of `art/` that serve twice | begun: horn, wood, leather, steel |
-| DRAW-08 | Weapons and tools: **four axes** (`study_axe_*`), then a sword, the bow in its four states; families, what must touch what | begun: the axes, seen, wait for the owner |
+| DRAW-08 | Weapons and tools: **four axes** (`study_axe_*`), then a sword, the bow in its four states; families, what must touch what | begun: the owner likes the axes; the whole family is being drawn in their manner |
 | DRAW-09 | A plant, an ore in several rocks, the gravity crystal with its glow | not begun |
 | DRAW-10 | Variants of one thing (what changes, what does not), the sheet to choose from; the catalogue of the tools in pictures | not begun |
 | DRAW-11 | The brief of a picture, families on the sheets, parts that must touch | begun: `profiles.py`, the rule `enlarged` |

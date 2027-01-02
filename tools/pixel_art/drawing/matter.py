@@ -31,10 +31,12 @@ def horn(layer, limb, grain, burr=6.5, worn=5.0, pearls=0):
     if burr:
         foot, way = limb.at(0.0), limb.way(0.02)
         middle, side = foot + 1.5 * way, np.array((way[1], -way[0])) * burr / 2
-        ring = Limb([tuple(middle + side), tuple(middle - side)], [3.6, 4.2, 3.6]).drawn(sheet)
+        ring = Limb([tuple(middle + side), tuple(middle - side)], [3.6, 4.2, 3.6], sawn=True).drawn(sheet)
         layer.shift(ring.shape.halo() & shape & sheet.where(grain.far > 1.5), -1)
         layer.paint(ring.shape, np.select([ring.far % 3 < 1.5, ring.far % 3 < 2.3], (5, 3), 2))
-        whole = shape | ring.shape
+        # Nothing of the beam goes past it.
+        layer.clear(shape & sheet.where((grain.limb == 0) & (grain.far < 0.5)) - ring.shape)
+        whole = layer.shape
     layer.outlined(but=point)
     away = shape.edge(1, 0) | shape.edge(0, 1)
     layer.paint(point, 6).paint(point & sheet.where(left < worn * 0.35), 7).paint(point & away & sheet.where(left > 1.2), 4)
