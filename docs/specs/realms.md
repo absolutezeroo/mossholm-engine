@@ -181,7 +181,7 @@ R2 in detail; the others are in the ADR.
 4. The commit is pushed alone; the next waits for its green run.
 5. Every fourth domain: `perf gate`, and the load test of 100 bots against `crowd-100` (tick p99 9.7 ms on 2026-12-25).
 
-Order, each line one commit or more: (1) the parameter of `game_sim` for the blocks, and `VoxelWorld`; (2) messages, stale, residency, sky, spawn; (3) generation, acquire, saves; (4) block data, work, fluids; (5) each queue of `mechanisms/`; (6) edits; (7) containers, lying stacks, owed; (8) creatures; (9) flights, effects; (10) far view, streaming, interest; (11) skies, danger, players' harm, areas; (12) scripts.
+Order, each line one commit or more: (1) **written 2027-01-02** (`game_server::realm`: the parameters `Main` and `MainMut`; `RealmBlocks`, and `game_sim::OneWorldPlugin` for the apps with one world); (2) messages, stale, residency, sky, spawn; (3) generation, acquire, saves; (4) block data, work, fluids; (5) each queue of `mechanisms/`; (6) edits; (7) containers, lying stacks, owed; (8) creatures; (9) flights, effects; (10) far view, streaming, interest; (11) skies, danger, players' harm, areas; (12) scripts.
 
 ## Load tests
 

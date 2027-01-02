@@ -6,7 +6,8 @@ use game_content::loot::PackLoot;
 use game_content::test_support::shipped;
 use game_protocol::{ClientIntent, Edit, EditResult, WorldToClient};
 use game_server::AsksNoInventory;
-use game_sim::{Items, VoxelWorld};
+use game_server::{MainState as _, RealmBlocks};
+use game_sim::Items;
 use game_voxel::{BlockId, BlockPos};
 use serde_json::json;
 
@@ -76,7 +77,11 @@ fn put_down(net: &mut Net) -> [BlockPos; 2] {
     let under = floor(net, 1);
     let beside = BlockPos::new(under.x, under.y, under.z + 1);
     let whole = server_block(net, under).unwrap();
-    let mut world = net.server.world_mut().resource_mut::<VoxelWorld>();
+    let mut world = net
+        .server
+        .world_mut()
+        .main_state_mut::<RealmBlocks>()
+        .unwrap();
     world.set_block(beside, whole).unwrap();
     let above = BlockPos::new(beside.x, beside.y + 1, beside.z);
     world.set_block(above, BlockId::AIR).unwrap();

@@ -5,9 +5,10 @@
 //! (`joining::follow_rights`). Not saved: a player that comes back has the players' body, lifted
 //! if it only fitted there in a smaller one.
 
+use crate::realm::{Main, RealmBlocks};
 use bevy::prelude::*;
 use game_protocol::ReplyText;
-use game_sim::{Blocks, Bodies, BodyState, SimPos, VoxelWorld};
+use game_sim::{Blocks, Bodies, BodyState, SimPos};
 
 use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
@@ -35,7 +36,7 @@ fn body(
     In(call): In<CommandCall>,
     own: OwnPlayer<'_, '_>,
     mut players: Query<'_, '_, Held<'_>>,
-    (world, blocks, bodies): (Res<'_, VoxelWorld>, Res<'_, Blocks>, Res<'_, Bodies>),
+    (world, blocks, bodies): (Main<'_, '_, RealmBlocks>, Res<'_, Blocks>, Res<'_, Bodies>),
 ) -> CommandResult {
     let (next, reply) = match call.args.first() {
         Some(ArgValue::Word(name)) => (

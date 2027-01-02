@@ -5,6 +5,7 @@
 //! What a block brings to a slot in a tick is taken from there by no other block in that tick: a row of them
 //! carries a thing one block at a time, whatever the order they are gone through.
 
+use crate::realm::{Main, RealmBlocks};
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 use std::ops::{Range, RangeInclusive};
@@ -209,7 +210,7 @@ struct Turn<'a> {
 /// time has come make a move each, as many as the tick has room for.
 pub(super) fn run_movers(
     (clock, limits): (Res<'_, WorldClock>, Res<'_, MoversLimits>),
-    (world, blocks): (Option<Res<'_, VoxelWorld>>, Option<Res<'_, Blocks>>),
+    (world, blocks): (Option<Main<'_, '_, RealmBlocks>>, Option<Res<'_, Blocks>>),
     kept: Res<'_, ContainerBlocks>,
     (works, areas): (Option<Res<'_, BlockWorks>>, Option<Res<'_, Areas>>),
     updates: Option<ResMut<'_, BlockUpdates>>,

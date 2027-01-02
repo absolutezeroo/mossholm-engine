@@ -6,6 +6,7 @@
 //! leaves the memory, and every `creature_save_interval_ticks` while it lives: one that waits costs nothing. A
 //! row that cannot be brought back, for its kind is no pack's any more or its place is taken, stays as it is.
 
+use crate::realm::{Main, RealmBlocks};
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
@@ -486,7 +487,7 @@ pub(super) enum Reading {
 
 /// Brings back the creatures of the chunks that came, and records what is to be written.
 pub(super) fn keep_creatures(
-    (world, blocks, bodies): (Res<'_, VoxelWorld>, Res<'_, Blocks>, Res<'_, Bodies>),
+    (world, blocks, bodies): (Main<'_, '_, RealmBlocks>, Res<'_, Blocks>, Res<'_, Bodies>),
     (kinds, limits, rules): (Res<'_, Kinds>, Res<'_, CreatureLimits>, Res<'_, BodyRules>),
     loads: Option<Res<'_, WorldLoads>>,
     mut creatures: ResMut<'_, Creatures>,
@@ -542,7 +543,7 @@ pub(super) fn keep_creatures(
 
 /// The final save's: every creature as it is.
 pub(super) fn keep_creatures_on_stop(
-    (world, kinds): (Res<'_, VoxelWorld>, Res<'_, Kinds>),
+    (world, kinds): (Main<'_, '_, RealmBlocks>, Res<'_, Kinds>),
     mut creatures: ResMut<'_, Creatures>,
     mut saves: ResMut<'_, ChunkSaves>,
 ) {

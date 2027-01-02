@@ -1,11 +1,13 @@
 //! Items used in a headless app: what is told, and what a client may not do.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use game_content::blocks::{PackSource, load_packs};
 use game_content::pack::parse_manifest;
 use game_content::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST};
 use game_content::worn::{WornSlotSource, load_worn_slots};
 use game_persistence::{IdentityProvider, ItemOp, PlayerSession, StoredGrants, StoredStack};
 use game_protocol::{FIRST_WORN_SLOT, ItemId, PlayerId};
+use game_sim::VoxelWorld;
 use game_voxel::{BlockPos, SubBlockPos};
 use lightyear::prelude::Lifetime;
 
@@ -505,7 +507,7 @@ fn what_may_not_be_worn_or_is_not_yet_stays_in_the_hand() {
     let ring = hold(&mut game, "m:ring");
     game.app
         .insert_resource(WornJudge(Some(Box::new(Refuses))))
-        .init_resource::<VoxelWorld>();
+        .init_main::<RealmBlocks>();
     game.use_it(ring, None, 1);
     assert!(in_hand(&game));
     assert!(game.told().is_empty());

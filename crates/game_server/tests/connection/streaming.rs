@@ -9,7 +9,8 @@ use game_server::{
     ChunkGeneration, ChunkHolders, ChunkMessages, ChunkResidency, ChunkStream, Interest,
     SpawnPoint, StreamingLimits, TileStream, WorldLimits, message_cost,
 };
-use game_sim::{SimPos, VoxelWorld};
+use game_server::{MainState as _, RealmBlocks};
+use game_sim::SimPos;
 use game_voxel::{ChunkPos, ChunkStorage, LocalPos, SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::connection::ConnectionSystems;
 use lightyear::prelude::{Link, MessageRegistry, NetworkTarget, Replicate, ReplicationSender};
@@ -59,7 +60,13 @@ fn client_receives_its_chunks_nearest_first_and_its_own_player() {
     };
     net.step_until(|net| world_messages(net).len() >= expected.len());
 
-    let server_world = net.server.world().resource::<VoxelWorld>().clone();
+    let server_world = net
+        .server
+        .world()
+        .main_state::<RealmBlocks>()
+        .unwrap()
+        .0
+        .clone();
     let received = &world_messages(&net);
     assert_eq!(received.len(), expected.len(), "one message per chunk");
     let mut positions: Vec<ChunkPos> = Vec::new();

@@ -1,6 +1,7 @@
 //! Blocks that work alone: what they make and burn and when, and that one whose chunk was away ends as one
 //! that stayed.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use std::num::NonZeroU16;
 use std::sync::{Arc, LazyLock};
 
@@ -212,7 +213,7 @@ impl Shop {
         .insert_resource(Blocks(content.registry.clone()))
         .insert_resource(Items(content.items.clone()))
         .insert_resource(Recipes(CONTENT.recipes.clone()))
-        .insert_resource(world)
+        .insert_main(RealmBlocks(world))
         .insert_resource(containers)
         .init_resource::<ItemIds>()
         .init_resource::<InventoryLimits>()
@@ -304,7 +305,7 @@ impl Shop {
         let world = self.app.world_mut();
         world.resource_scope(|world, mut kept: Mut<'_, BlockWork>| {
             world.resource_scope(|world, mut saves: Mut<'_, ChunkSaves>| {
-                let voxels = world.resource::<VoxelWorld>();
+                let voxels = world.main_state::<RealmBlocks>().unwrap();
                 let registry = &CONTENT.loaded.registry;
                 kept.arrived(cell.chunk(), stored, voxels, registry, &mut saves);
             });
@@ -601,7 +602,11 @@ fn one_that_stops_is_forgotten_once_its_block_shows_it() {
     shop.puts(press, &[(IN, "bar", 1)]);
     shop.goes(1);
     let shows = |shop: &mut Shop, block| {
-        let mut world = shop.app.world_mut().resource_mut::<VoxelWorld>();
+        let mut world = shop
+            .app
+            .world_mut()
+            .main_state_mut::<RealmBlocks>()
+            .unwrap();
         world.set_block(press, block);
     };
     shows(&mut shop, lit);
@@ -649,7 +654,11 @@ fn a_press_works_without_fire_and_shows_it() {
         [(press, idle, lit)],
         "asked until it is done"
     );
-    let mut world = shop.app.world_mut().resource_mut::<VoxelWorld>();
+    let mut world = shop
+        .app
+        .world_mut()
+        .main_state_mut::<RealmBlocks>()
+        .unwrap();
     world.set_block(press, lit);
     shop.goes(1);
     assert_eq!(shop.turned(), []);
@@ -690,7 +699,11 @@ fn a_block_that_goes_stops() {
     let oven = cell(0);
     shop.puts(oven, &[(IN, "ore", 2), (FIRE, "coal", 1)]);
     shop.goes(2);
-    let mut world = shop.app.world_mut().resource_mut::<VoxelWorld>();
+    let mut world = shop
+        .app
+        .world_mut()
+        .main_state_mut::<RealmBlocks>()
+        .unwrap();
     world.set_block(oven, BlockId::AIR);
     shop.goes(BURNS);
     shop.check(oven, &[(IN, "ore", 2)]);

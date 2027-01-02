@@ -1,6 +1,7 @@
 //! Who else is asked before a player draws an item, and before what it lets go of leaves: the mods' scripts, which may
 //! refuse it.
 
+use crate::realm::{MainMut, RealmBlocks};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_sim::VoxelWorld;
@@ -43,7 +44,7 @@ pub(crate) struct DrawJudge(pub Option<Box<dyn LetsDraw>>);
 #[derive(SystemParam)]
 pub(crate) struct AsksToDraw<'w, 's> {
     judge: Option<ResMut<'w, DrawJudge>>,
-    world: Option<ResMut<'w, VoxelWorld>>,
+    world: Option<MainMut<'w, 's, RealmBlocks>>,
     players: Query<'w, 's, PlayerParts>,
 }
 

@@ -13,6 +13,7 @@
 
 mod asked;
 
+use crate::realm::{MainMut, RealmBlocks};
 use std::cell::OnceCell;
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher as _;
@@ -21,9 +22,7 @@ use std::num::NonZeroU16;
 use bevy::prelude::*;
 use game_persistence::{ItemOp, ItemOwner, Stack as SavedStack};
 use game_protocol::LyingEnd;
-use game_sim::{
-    Blocks, LyingBody, PlayModes, PlayerMode, TICK_HZ, Tick, VoxelWorld, mining_outcome,
-};
+use game_sim::{Blocks, LyingBody, PlayModes, PlayerMode, TICK_HZ, Tick, mining_outcome};
 use game_voxel::{BlockPos, ChunkPos, ItemTypeId, mining::Mining};
 
 use super::super::actions::apply;
@@ -61,7 +60,7 @@ pub(crate) fn give_blocks(
     mut frame: ResMut<'_, FrameEdits>,
     (tick, world, blocks): (
         Res<'_, Tick>,
-        Option<ResMut<'_, VoxelWorld>>,
+        Option<MainMut<'_, '_, RealmBlocks>>,
         Option<Res<'_, Blocks>>,
     ),
     (rules, generator, mut judge): (

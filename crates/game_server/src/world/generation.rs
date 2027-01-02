@@ -44,6 +44,7 @@ mod generator;
 mod limits;
 mod progress;
 
+use crate::realm::{Main, MainMut, RealmBlocks};
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap};
 
@@ -200,7 +201,7 @@ type Wanted = (u64, ChunkPos, Option<usize>);
 /// its chunk column.
 pub(crate) fn spawn_generation(
     mut streams: Query<'_, '_, (Entity, &mut ChunkStream)>,
-    world: Res<'_, VoxelWorld>,
+    world: Main<'_, '_, RealmBlocks>,
     mut generation: ResMut<'_, ChunkGeneration>,
     limits: Res<'_, WorldLimits>,
     residency: Res<'_, ChunkResidency>,
@@ -342,7 +343,7 @@ pub(crate) fn spawn_generation(
 /// for a task.
 pub(crate) fn collect_generated(
     mut generation: ResMut<'_, ChunkGeneration>,
-    mut world: ResMut<'_, VoxelWorld>,
+    mut world: MainMut<'_, '_, RealmBlocks>,
     mut messages: ResMut<'_, ChunkMessages>,
     limits: Res<'_, WorldLimits>,
     mechanisms: Res<'_, MechanismLimits>,

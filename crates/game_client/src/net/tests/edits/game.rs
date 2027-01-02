@@ -11,8 +11,8 @@ use bevy::time::TimeUpdateStrategy;
 use game_net::IntentChannel;
 use game_protocol::{ClientIntent, Edit};
 use game_server::{
-    ChunkGenerator, ChunkMessages, EditLimits, Interest, ServerPlugin, ServerWorld, SkyFacts,
-    SpawnPoint, StreamingLimits, chunk_data,
+    ChunkGenerator, ChunkMessages, EditLimits, Interest, MainState as _, RealmBlocks, ServerPlugin,
+    ServerWorld, SkyFacts, SpawnPoint, StreamingLimits, chunk_data,
 };
 use game_sim::{SimPos, TICK_DURATION, Tick, VoxelWorld};
 use game_voxel::{
@@ -120,6 +120,24 @@ pub(in crate::net::tests) struct Game {
     /// Once the links are conditioned ([`Game::condition_links`]): the wall-clock start of the
     /// last step, so that each step lasts at least one tick of wall time.
     paced: Option<Instant>,
+}
+
+/// The blocks of `app`: those of its main realm for the server, its only world for a client.
+pub(in crate::net::tests) fn blocks_of(app: &App) -> &VoxelWorld {
+    match app.main_state::<RealmBlocks>() {
+        Some(realm) => realm,
+        None => app.world().resource::<VoxelWorld>(),
+    }
+}
+
+/// `pos` set to `block` in [`blocks_of`] `app`, with nobody told.
+pub(in crate::net::tests) fn set_block(app: &mut App, pos: BlockPos, block: BlockId) {
+    if let Some(mut realm) = app.main_state_mut::<RealmBlocks>() {
+        realm.set_block(pos, block);
+    } else {
+        let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+        world.set_block(pos, block);
+    }
 }
 
 impl Game {
@@ -358,11 +376,11 @@ impl Game {
     }
 
     pub(in crate::net::tests) fn block(app: &App, pos: BlockPos) -> Option<BlockId> {
-        app.world().resource::<VoxelWorld>().block(pos)
+        blocks_of(app).block(pos)
     }
 
     pub(in crate::net::tests) fn cell(app: &App, pos: BlockPos) -> Option<game_voxel::Cell> {
-        app.world().resource::<VoxelWorld>().cell(pos)
+        blocks_of(app).cell(pos)
     }
 
     /// Client `i` predicts `edit` (what a click does) and sends it.

@@ -3,6 +3,8 @@
 //! The simulation never touches `Transform`: it writes [`SimPos`]. The client renders by
 //! interpolating between [`PrevSimPos`] and [`SimPos`] with the fixed-step overstep fraction.
 
+use bevy::ecs::query::QueryItem;
+use bevy::ecs::system::ScheduleSystem;
 use bevy::prelude::*;
 use game_protocol::MoveInput;
 use game_voxel::SubBlockPos;
@@ -47,13 +49,17 @@ pub fn player_bundle(feet: SubBlockPos) -> impl Bundle {
     )
 }
 
-/// Registers the movement systems in `SimSet::Movement`.
+/// The bodies, and the players' places before they move. What moves them is added with [`add_movement`].
 pub(crate) fn plugin(app: &mut App) {
-    app.init_resource::<Bodies>().add_systems(
+    app.init_resource::<Bodies>()
+        .add_systems(FixedUpdate, save_prev_pos.in_set(crate::SimSet::Movement));
+}
+
+/// Adds `system`, which moves the players ([`move_player`]), at its place in `SimSet::Movement`.
+pub(crate) fn add_movement<M>(app: &mut App, system: impl IntoScheduleConfigs<ScheduleSystem, M>) {
+    app.add_systems(
         FixedUpdate,
-        (save_prev_pos, move_players)
-            .chain()
-            .in_set(crate::SimSet::Movement),
+        system.in_set(crate::SimSet::Movement).after(save_prev_pos),
     );
 }
 
@@ -63,10 +69,10 @@ fn save_prev_pos(mut players: Query<'_, '_, (&SimPos, &mut PrevSimPos)>) {
     }
 }
 
-/// The simulated components of one player, as [`move_players`] reads them. A missing
+/// The simulated components of one player, as [`move_player`] reads them. A missing
 /// [`MoveAbilities`] means none, a missing [`BodyState`] the players' body, standing, missing
 /// [`Statuses`] none.
-type PlayerQueryData = (
+pub type MovingPlayer = (
     &'static PlayerInput,
     Option<&'static Statuses>,
     Option<&'static MoveAbilities>,
@@ -78,51 +84,64 @@ type PlayerQueryData = (
 
 /// Players do not interact with each other yet, so the (unspecified) query order does not
 /// matter. Sort by a stable id here once they do (pushing, placing blocks on each other).
-fn move_players(
+pub(crate) fn move_players(
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
     bodies: Res<'_, Bodies>,
     tick: Res<'_, Tick>,
-    mut players: Query<'_, '_, PlayerQueryData>,
+    mut players: Query<'_, '_, MovingPlayer>,
 ) {
-    for (input, statuses, abilities, body, mut pos, mut vel, mut movement) in &mut players {
-        let named = body.as_deref().copied();
-        let mut state = PlayerState {
-            pos: pos.0,
-            vel: vel.0,
-            movement: *movement,
-            abilities: abilities.copied().unwrap_or_default(),
-            posture: named.map_or_else(Posture::default, |named| named.posture),
-        };
-        let own = bodies.motion(named.as_ref());
-        let mut change = statuses.map_or_else(BodyChange::default, |statuses| statuses.body(*tick));
-        // No status leaves a body in the blocks it goes through (ADR 0031): there it flies as its own
-        // does, until it is out of them.
-        if change.changes_flight()
-            && state.movement.noclipping()
-            && overlaps_solid(&world, &blocks, own.held(state.posture).aabb(state.pos))
-        {
-            change = change.without_flight();
-        }
-        // Worked out only for one that something changes.
-        let changed = (change != BodyChange::default()).then(|| change.on(own));
-        step_player(
-            &mut state,
-            changed.as_ref().unwrap_or(own),
-            input.0,
-            &world,
-            &blocks,
-        );
-        // `set_if_neq`: a frozen or resting player does not trigger change detection.
-        pos.set_if_neq(SimPos(state.pos));
-        vel.set_if_neq(SimVel(state.vel));
-        movement.set_if_neq(state.movement);
-        if let (Some(mut body), Some(named)) = (body, named) {
-            body.set_if_neq(BodyState {
-                posture: state.posture,
-                ..named
-            });
-        }
+    for player in &mut players {
+        move_player(player, (&world, &blocks, &bodies), *tick);
+    }
+}
+
+/// One step of a player through the blocks of the world it is in.
+pub fn move_player(
+    (input, statuses, abilities, body, mut pos, mut vel, mut movement): QueryItem<
+        '_,
+        '_,
+        MovingPlayer,
+    >,
+    (world, blocks, bodies): (&VoxelWorld, &Blocks, &Bodies),
+    tick: Tick,
+) {
+    let named = body.as_deref().copied();
+    let mut state = PlayerState {
+        pos: pos.0,
+        vel: vel.0,
+        movement: *movement,
+        abilities: abilities.copied().unwrap_or_default(),
+        posture: named.map_or_else(Posture::default, |named| named.posture),
+    };
+    let own = bodies.motion(named.as_ref());
+    let mut change = statuses.map_or_else(BodyChange::default, |statuses| statuses.body(tick));
+    // No status leaves a body in the blocks it goes through (ADR 0031): there it flies as its own
+    // does, until it is out of them.
+    if change.changes_flight()
+        && state.movement.noclipping()
+        && overlaps_solid(world, blocks, own.held(state.posture).aabb(state.pos))
+    {
+        change = change.without_flight();
+    }
+    // Worked out only for one that something changes.
+    let changed = (change != BodyChange::default()).then(|| change.on(own));
+    step_player(
+        &mut state,
+        changed.as_ref().unwrap_or(own),
+        input.0,
+        world,
+        blocks,
+    );
+    // `set_if_neq`: a frozen or resting player does not trigger change detection.
+    pos.set_if_neq(SimPos(state.pos));
+    vel.set_if_neq(SimVel(state.vel));
+    movement.set_if_neq(state.movement);
+    if let (Some(mut body), Some(named)) = (body, named) {
+        body.set_if_neq(BodyState {
+            posture: state.posture,
+            ..named
+        });
     }
 }
 

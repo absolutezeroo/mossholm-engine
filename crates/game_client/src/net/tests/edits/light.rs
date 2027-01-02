@@ -3,8 +3,7 @@
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use game_protocol::Edit;
-use game_server::{ChunkMessages, SkyFacts, chunk_data};
-use game_sim::VoxelWorld;
+use game_server::{ChunkMessages, MainState as _, RealmBlocks, SkyFacts, chunk_data};
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkStorage, Face};
 
 use super::{FAR, Game, NEAR};
@@ -154,7 +153,8 @@ fn a_roof_above_the_held_chunks_darkens_them_through_the_servers_sky() {
                 let chunk = ChunkStorage::Uniform(block);
                 let message = chunk_data(pos, &chunk).unwrap();
                 world.resource_mut::<ChunkMessages>().0.insert(pos, message);
-                world.resource_mut::<VoxelWorld>().insert_chunk(pos, chunk);
+                let mut blocks = world.main_state_mut::<RealmBlocks>().unwrap();
+                blocks.insert_chunk(pos, chunk);
                 let blockers = if block == BlockId::AIR {
                     game_voxel::chunk::ColumnMask::EMPTY
                 } else {

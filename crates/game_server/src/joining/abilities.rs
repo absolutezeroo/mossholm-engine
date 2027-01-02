@@ -21,11 +21,12 @@
 //! body again in the same pass, in the posture that fits where it is; where none does, it is
 //! rescued as above.
 
+use crate::realm::{Main, RealmBlocks};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_sim::{
     Blocks, Bodies, BodyState, MoveAbilities, MoveState, PlayModes, PlayerMode, PrevSimPos, SimPos,
-    SimVel, Tick, VoxelWorld, abilities_in, overlaps_solid,
+    SimVel, Tick, abilities_in, overlaps_solid,
 };
 use game_voxel::SubBlockPos;
 use lightyear::prelude::ControlledBy;
@@ -83,8 +84,8 @@ fn needs_rescue(
 /// point, the players' bodies, the rise allowed and the tick. Each optional: a server always has them; without one
 /// (a test), the player is marked [`Placing`] and left to `place_players`.
 #[derive(SystemParam)]
-pub(crate) struct Rescue<'w> {
-    world: Option<Res<'w, VoxelWorld>>,
+pub(crate) struct Rescue<'w, 's> {
+    world: Option<Main<'w, 's, RealmBlocks>>,
     blocks: Option<Res<'w, Blocks>>,
     bodies: Option<Res<'w, Bodies>>,
     generation: Option<Res<'w, ChunkGeneration>>,
@@ -93,7 +94,7 @@ pub(crate) struct Rescue<'w> {
     tick: Option<Res<'w, Tick>>,
 }
 
-impl Rescue<'_> {
+impl Rescue<'_, '_> {
     /// What is left of `abilities` in a player of `body`.
     fn within(&self, body: Option<&BodyState>, abilities: MoveAbilities) -> MoveAbilities {
         self.bodies
@@ -183,7 +184,7 @@ pub(crate) fn follow_rights(
     modes: PlayModes<'_>,
     links: Query<'_, '_, Ref<'_, Rights>>,
     server: Option<Res<'_, ServerRights>>,
-    rescue: Rescue<'_>,
+    rescue: Rescue<'_, '_>,
     mut players: Query<
         '_,
         '_,

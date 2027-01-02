@@ -1,6 +1,7 @@
 //! The containers as scripts ask for them and change them, without a database: a shipped chest
 //! beside a player holding ten blocks.
 
+use crate::realm::{Main, MainState as _, RealmBlocks};
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
@@ -48,7 +49,7 @@ fn look(
     mut containers: ScriptContainers<'_, '_>,
     mut items: ItemSystem<'_, '_>,
     types: Res<'_, Items>,
-    world: Res<'_, VoxelWorld>,
+    world: Main<'_, '_, RealmBlocks>,
     players: Query<'_, '_, Entity, With<SessionPlayer>>,
 ) -> Looked {
     let told = containers.news();
@@ -101,7 +102,7 @@ impl Server {
             .insert_resource(Blocks(shipped.registry))
             .insert_resource(Items(shipped.items))
             .insert_resource(Bodies::default())
-            .insert_resource(world)
+            .insert_main(RealmBlocks(world))
             .insert_resource(ItemIds::default())
             .insert_resource(InventoryLimits {
                 slots: 36,
@@ -165,7 +166,7 @@ impl Server {
 
     fn may_break(&mut self) -> bool {
         let world = self.app.world_mut();
-        let block = world.resource::<VoxelWorld>().cell(chest());
+        let block = world.main_state::<RealmBlocks>().unwrap().cell(chest());
         let block = block.expect("loaded").first;
         world.resource_mut::<EditHolds>().may_break(block, chest())
     }

@@ -12,6 +12,7 @@
 //! sight of all. The cost follows the players, never the world (INV-30). Of a file with a `population`, as many as the region
 //! has for them ([`super::stocks`]).
 
+use crate::realm::{Main, RealmBlocks};
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
@@ -21,7 +22,7 @@ use game_content::skies::Daylight;
 use game_content::worldgen::WorldgenSettings;
 use game_persistence::{ColumnKey, LandGiven};
 use game_protocol::{CreatureId, PlayerId};
-use game_sim::{Blocks, Bodies, BodyState, PlayerInput, SimPos, TICK_HZ, VoxelWorld};
+use game_sim::{Blocks, Bodies, BodyState, PlayerInput, SimPos, TICK_HZ};
 use game_voxel::registry::BlockType;
 use game_voxel::{BlockPos, BlockRegistry, CHUNK_SIZE, SUB_BLOCK_UNITS, SubBlockPos};
 use game_worldgen::splitmix64;
@@ -694,7 +695,7 @@ type Playing = (
 );
 
 pub(super) fn make_spawns(
-    (world, blocks, bodies): (Res<'_, VoxelWorld>, Res<'_, Blocks>, Res<'_, Bodies>),
+    (world, blocks, bodies): (Main<'_, '_, RealmBlocks>, Res<'_, Blocks>, Res<'_, Bodies>),
     (kinds, limits, spawns): (Res<'_, Kinds>, Res<'_, CreatureLimits>, Res<'_, Spawns>),
     (sky, generator): (Option<Res<'_, ServerSky>>, Option<Res<'_, ChunkGenerator>>),
     (day, clock, daylight): (

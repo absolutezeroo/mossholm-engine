@@ -9,6 +9,7 @@ mod layers;
 mod scheduler;
 
 use crate::mechanisms::EditRecord;
+use crate::realm::{MainState as _, RealmBlocks};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -280,7 +281,7 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
         .add_plugins(crate::opening::plugin)
         .init_resource::<WorldLimits>()
         .init_resource::<Tick>()
-        .init_resource::<VoxelWorld>()
+        .init_main::<RealmBlocks>()
         .init_resource::<StaleChunks>()
         .insert_resource(WorldDatabase(client))
         .insert_resource(messages_with(pos, 1, 4));

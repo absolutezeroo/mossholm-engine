@@ -2,6 +2,7 @@
 //! blocks placed since, stuck past the rise allowed, unknown while a chunk is missing, outside
 //! the world, and at a spawn point built over.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkStorage, WORLD_MAX_Y};
 
 use super::*;
@@ -283,7 +284,7 @@ fn a_restored_noclipper_stays_in_blocks_but_never_next_to_a_missing_chunk() {
 /// A server running `place_players` alone over `world`, at tick 5, its spawn point at `spawn`.
 fn placing_app(world: VoxelWorld, registry: BlockRegistry, spawn: SubBlockPos) -> App {
     let mut app = App::new();
-    app.insert_resource(world)
+    app.insert_main(RealmBlocks(world))
         .insert_resource(Blocks(registry))
         .init_resource::<Bodies>()
         .insert_resource(ChunkGeneration::default())

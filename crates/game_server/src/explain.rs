@@ -5,10 +5,11 @@
 //! It is a tool for who makes a pack or runs a server: like the F3 overlay's, its words are English
 //! and written here. Rules are counted from 1, as one counts them in the file.
 
+use crate::realm::{Main, RealmBlocks};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::describe::FACE_NAMES;
-use game_sim::{Blocks, Bodies, FULL_SPEED, TICK_HZ, Tick, VoxelWorld};
+use game_sim::{Blocks, Bodies, FULL_SPEED, TICK_HZ, Tick};
 use game_voxel::{BlockId, BlockPos, ChunkPos, Face};
 
 use crate::creatures::{Above, Land};
@@ -83,7 +84,7 @@ pub(crate) fn plugin(app: &mut App) {
 fn report_blocks(
     mut reports: ResMut<'_, BlockReports>,
     mut trace: ResMut<'_, MechanismTrace>,
-    explains: Explains<'_>,
+    explains: Explains<'_, '_>,
     (mut above, bodies): (Above<'_, '_>, Option<Res<'_, Bodies>>),
 ) {
     let now = explains.tick.0;
@@ -111,8 +112,8 @@ fn report_blocks(
 
 /// What a text about a block is made from.
 #[derive(SystemParam)]
-pub(crate) struct Explains<'w> {
-    pub world: Res<'w, VoxelWorld>,
+pub(crate) struct Explains<'w, 's> {
+    pub world: Main<'w, 's, RealmBlocks>,
     pub blocks: Res<'w, Blocks>,
     updates: Res<'w, BlockUpdates>,
     clock: Res<'w, WorldClock>,
@@ -163,7 +164,7 @@ fn signal(comes: Comes) -> String {
     }
 }
 
-impl Explains<'_> {
+impl Explains<'_, '_> {
     /// The blocks as what creatures live in.
     pub(crate) fn land<'a>(&'a self, bodies: &'a Bodies) -> Land<'a> {
         Land {

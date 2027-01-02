@@ -8,6 +8,7 @@
 
 crate game_server
 
+domain realm
 domain round_robin
 domain rate
 domain ticks
