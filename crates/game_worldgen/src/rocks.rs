@@ -12,12 +12,10 @@ use game_content::worldgen::{AxesBox, FieldGraph, GeologySettings};
 use game_voxel::{BlockId, BlockRegistry, CHUNK_SIZE};
 
 use crate::column::COLUMNS;
-use crate::density::lerp;
+use crate::density::{SQUARE, between};
 use crate::fields::{Program, outside};
 use crate::{WorldGenError, block_id};
 
-/// Side of a square, in blocks; a chunk's is a multiple of it.
-const SQUARE: i32 = 16;
 /// Corners along a chunk column's side.
 const CORNERS: usize = (CHUNK_SIZE / SQUARE) as usize + 1;
 
@@ -58,6 +56,13 @@ pub(crate) struct Pile<'a> {
     lowest: i32,
 }
 
+impl RockColumn {
+    /// The province of block column `i` (`x + 32 z`).
+    pub(crate) fn province(&self, i: usize) -> Option<u8> {
+        self.columns.get(i).map(|&(province, _)| province)
+    }
+}
+
 impl Pile<'_> {
     /// `block` alone, however deep.
     pub(crate) fn of_one(block: BlockId) -> Self {
@@ -82,15 +87,11 @@ impl Pile<'_> {
 }
 
 impl Corner {
-    /// What they are worth in a square whose corners are `[north-west, north-east, south-west, south-east]`, `dx`
-    /// and `dz` blocks from its north-west.
-    fn inside([a, b, c, d]: [Self; 4], dx: i32, dz: i32) -> Self {
+    /// What they are worth in a square whose corners are as [`between`]'s, `dx` and `dz` blocks from its north-west.
+    fn inside(corners: [Self; 4], dx: i32, dz: i32) -> Self {
         // Sixteenths: exact.
-        let (tx, tz) = (dx as f32 / SQUARE as f32, dz as f32 / SQUARE as f32);
-        let mixed = |of: fn(&Self) -> f32| {
-            let (north, south) = (lerp(of(&a), of(&b), tx), lerp(of(&c), of(&d), tx));
-            lerp(north, south, tz)
-        };
+        let across = (dx as f32 / SQUARE as f32, dz as f32 / SQUARE as f32);
+        let mixed = |of: fn(&Self) -> f32| between(corners.map(|corner| of(&corner)), across);
         Self {
             axes: [
                 mixed(|corner| corner.axes[0]),

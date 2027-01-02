@@ -689,11 +689,16 @@ fn the_example_land_joins_the_game() {
         "examples_land/world/worldgen/red_pools.ron",
         include_str!("../../../../../content/examples_land/world/worldgen/red_pools.ron"),
     );
+    let rock = source(
+        "examples_land",
+        "examples_land/world/worldgen/red_rock.ron",
+        include_str!("../../../../../content/examples_land/world/worldgen/red_rock.ron"),
+    );
     let glade = source("mymod", "mymod/world/worldgen/glade.ron", GLADE);
     for fragments in [
-        &[land, water][..],
-        &[land, water, glade],
-        &[glade, land, water],
+        &[land, rock, water][..],
+        &[land, rock, water, glade],
+        &[glade, land, rock, water],
     ] {
         let merged = merge_worldgen(&base, fragments, &registry()).unwrap();
         assert_eq!(merged.biomes[..base.biomes.len()], base.biomes);
@@ -711,6 +716,22 @@ fn the_example_land_joins_the_game() {
         );
         assert_ne!(merged.shape.height.value, base.shape.height.value);
         assert_eq!(merged.shape.height.range, base.shape.height.range);
+
+        // Its country lies after the game's, its halls, its geodes and its caves too.
+        let (rocks, before) = (
+            merged.geology.as_ref().unwrap(),
+            base.geology.as_ref().unwrap(),
+        );
+        assert_eq!(rocks.provinces[..before.provinces.len()], before.provinces);
+        assert_eq!(
+            rocks.provinces.last().unwrap().name,
+            "examples_land:red_rock"
+        );
+        assert_eq!(rocks.rocks.len(), before.rocks.len() + 1);
+        assert_eq!(merged.veins.len(), base.veins.len() + 1);
+        let (caves, before) = (merged.caves.as_ref().unwrap(), base.caves.as_ref().unwrap());
+        assert_eq!(caves.terms.len(), before.terms.len() + 1);
+        assert_eq!(caves.biomes.len(), before.biomes.len() + 1);
 
         let wet = merged.biomes.iter();
         let mut wet = wet.filter(|biome| biome.is_named("#mossholm_survival:wet"));

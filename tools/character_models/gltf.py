@@ -85,8 +85,8 @@ def packed(doc, buf):
 def glb_bytes(bones, meshes, limbs, skin, clips, smooth, bright=(), sheet=None):
     """bones: [(name, parent, pivot in BB units)]; meshes: [(name, bone, [(4 corners relative to the
     bone's pivot in BB units, 4 uv in texels)])], counter-clockwise seen from outside; limbs: [(name, [bones that hold it], quads)] with the corners
-    from the model's origin and, third in each quad, the bone that holds each corner; skin: PIL RGBA
-    image; clips: [(name, length, loop, tracks)] with tracks {bone: {"rotation"|"position": [(t, xyz)]}}, or "quat" with (t, xyzw);
+    from the model's origin and, third in each quad, the bone that holds each corner, or {bone: how much} of four at most, and fourth, if there, the way it
+    looks; a quad may have three corners; skin: PIL RGBA image; clips: [(name, length, loop, tracks)] with tracks {bone: {"rotation"|"position": [(t, xyz)]}}, or "quat" with (t, xyzw);
     smooth: names of the clips resampled with Catmull-Rom; bright: names of the meshes that are as bright in the dark;
     sheet: the size the uv are counted in, when the skin has more pixels than that."""
     buf = Buffer()
@@ -107,19 +107,19 @@ def glb_bytes(bones, meshes, limbs, skin, clips, smooth, bright=(), sheet=None):
 
     def primitive(quads, material=0):
         pos, nrm, uv, idx = [], [], [], []
-        for corners, uvs, *_ in quads:
+        for corners, uvs, *more in quads:
             a, b, c = corners[0], corners[1], corners[2]
             u = [b[k] - a[k] for k in range(3)]
             v = [c[k] - a[k] for k in range(3)]
             n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
             ln = math.sqrt(sum(x * x for x in n)) or 1.0
-            n = [x / ln for x in n]
+            n = more[1] if len(more) > 1 else [x / ln for x in n]
             base = len(pos)
             for p, t in zip(corners, uvs):
                 pos.append(tuple(x / BB for x in p))
                 nrm.append(tuple(n))
                 uv.append((t[0] / w, t[1] / h))
-            idx += [base, base + 1, base + 2, base, base + 2, base + 3]
+            idx += [base, base + 1, base + 2, base, base + 2, base + 3][:3 * (len(corners) - 2)]
         return {"attributes": {"POSITION": buf.add("f", pos, 5126, "VEC3", 34962, True),
                                "NORMAL": buf.add("f", nrm, 5126, "VEC3", 34962),
                                "TEXCOORD_0": buf.add("f", uv, 5126, "VEC2", 34962)},
@@ -133,9 +133,10 @@ def glb_bytes(bones, meshes, limbs, skin, clips, smooth, bright=(), sheet=None):
     roots = [node_of[b] for b, p, _ in bones if p is None]
     for name, joints, quads in limbs:
         prim = primitive(quads)
-        holds = [joints.index(bone) for _, _, held in quads for bone in held]
-        prim["attributes"]["JOINTS_0"] = buf.add("B", [(j, 0, 0, 0) for j in holds], 5121, "VEC4", 34962)
-        prim["attributes"]["WEIGHTS_0"] = buf.add("f", [(1.0, 0.0, 0.0, 0.0)] * len(holds), 5126, "VEC4", 34962)
+        # The bone that holds a corner most comes first: what is measured of a clip goes by that one.
+        holds = [sorted({held: 1.0}.items() if isinstance(held, str) else held.items(), key=lambda one: -one[1]) for _, _, by, *_ in quads for held in by]
+        prim["attributes"]["JOINTS_0"] = buf.add("B", [tuple([joints.index(b) for b, _ in held] + [0] * (4 - len(held))) for held in holds], 5121, "VEC4", 34962)
+        prim["attributes"]["WEIGHTS_0"] = buf.add("f", [tuple([float(w) for _, w in held] + [0.0] * (4 - len(held))) for held in holds], 5126, "VEC4", 34962)
         gl_meshes.append({"name": name, "primitives": [prim]})
         if tuple(joints) not in held_by:
             # From the model's origin to the bone, column by column.

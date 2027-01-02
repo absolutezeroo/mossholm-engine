@@ -16,10 +16,15 @@ crouched like a lizard: only the sheet showed it. So the loop is that of `pixel-
 2. `python tools/creature_models/stage.py sheet NAME`, then **open `target/creature_models/motion_NAME.png` with Read**.
    Several names: two lines each, for a change that touches many.
 3. Write down what is wrong. Mend, and go back to 2.
-4. `film NAME [CLIP...]` makes films at its speed and at a quarter of it: for the owner, who sees them move.
+   Then `studio.py sheet NAME`, and **open `journeys_NAME.png`**: a clip without a fault slides or jolts as it gives way to the next
+   one, and only there is it seen over ground that does not move. `studio.py numbers` sets the pack's beside yours.
+   A motion the owner has not seen yet goes into `TRIED` (`behaviors.py`), which the studio shows and nothing installs
+   (`docs/specs/animation-studio.md`, "On trial"); seen and approved, into `MANNERS`.
+4. `film NAME [CLIP...]` makes films at its speed and at a quarter of it: for the owner, who sees them move. Many at once: `studio.py family NAME...`,
+   a column each, the pack above and yours below.
 5. `stage.py seen NAME... --seen CODE --notes "..."`: the code is on the sheet alone, and changes with any key of any clip.
 6. `gallery.py sheet` and `install` (skill `pixel-art`): they write the model, and refuse one whose motion was not seen. They
-   write the strides and the `fidgets` of its look too; the rest of that file is by hand.
+   write the strides, the clips of its leap and the `fidgets` of its look too; the rest of that file is by hand.
 7. `stage.py check`, `gallery.py check`, `python -m unittest discover tools/animation`.
 
 ## What to ask of the sheet
@@ -32,6 +37,7 @@ crouched like a lizard: only the sheet showed it. So the loop is that of `pixel-
 - **Footfalls**: a walk is hind, front of the same side, hind, front; a trot by diagonals.
 - **The back**: not a seesaw (`SEESAW`): the young, whose backs are short, show it first.
 - **Lying, asleep**: the head level, the legs under it, the eyes shut.
+- **The journeys**: red under a foot is a slide. Does it go up a step with its legs folded (`leaps.py`), or as it stands?
 - **Is it its kind?** A cow is not a brown horse: cover the head and name it.
 
 ## How it works
@@ -45,7 +51,10 @@ bellies out of the ground) → `validation` (read back from the `.glb`) → `pre
 - At most 32 bones moved in one creature, clips of 10 seconds, a bone a block from its place (two in an act).
 - Anything solved must be continuous: a step in the solver (a loop that adds 0.02 until it fits) is a tremor on the screen. Look for the
   least by halves (`foot_ik._least`).
-- Close keys where a foot lands and leaves: between two keys the game goes straight, and a knee does not.
+- Close keys where a foot lands and leaves: between two keys the game goes straight, and a knee does not. A few poses joined by straight
+  lines look like a machine: `curves.flowing` goes through them, each at its moment, so a blow still lands when it did (`LANDS`).
+- What is heavy has no corner in its way: `waves` of a `Style`, few. Look at `body_jolt` and `head_jolt` of `studio.py numbers`.
+- A back of two boxes opens as it bends: `arch` slides the rear into the chest. Past 20 degrees between them, it shows.
 - The game goes from how it stands to an act by the shortest way, each frame anew, over an `idle` that breathes. A joint a half turn away
   goes by one side, then by the other, and the leg is seen to jump: no act turns one by more than 166 degrees from any moment of `idle`
   (`half_turn`), and what lies folds by 158 at most (`clips.FOLDS`).

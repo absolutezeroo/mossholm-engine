@@ -8,6 +8,9 @@ use game_content::animations::BodySlot;
 use super::clips::Pose;
 use super::slots::{Slots, loops};
 
+/// Under this share of the pose, what the gaits that show say of their stride is no number to go by.
+const SHOWS: f32 = 1e-4;
+
 /// A clip on its way in, or all the way in.
 #[derive(Clone, Copy, Debug)]
 struct Playing {
@@ -32,6 +35,19 @@ pub struct Fades {
     /// How far the gaits are in their cycle, from 0 to 1: one for them all, so that a walk turns
     /// into a run on the same foot.
     step: f32,
+}
+
+impl Playing {
+    /// How far in it is `seconds` from now, from 0 to 1.
+    fn shown_in(&self, seconds: f32) -> f32 {
+        if self.fade > 0.0 {
+            (self.shown + seconds / self.fade).min(1.0)
+        } else if seconds > 0.0 {
+            1.0
+        } else {
+            self.shown
+        }
+    }
 }
 
 impl Fades {
@@ -68,7 +84,7 @@ impl Fades {
 
     /// Starts `anim`, over what plays, in `fade`.
     pub fn start(&mut self, anim: BodySlot, fade: Duration, clips: &Slots) {
-        if self.stride(clips).is_none() {
+        if self.stride(0.0, clips).is_none() {
             // Off on the right foot.
             self.step = 0.0;
         }
@@ -87,17 +103,29 @@ impl Fades {
         self.top.speed = speed;
     }
 
-    /// The stride of the last gait to start, of those still showing.
-    fn stride(&self, clips: &Slots) -> Option<f32> {
-        let playing = self.under.iter().chain([&self.top]);
-        playing
+    /// How far a cycle goes, `seconds` from now: the strides of the gaits that show, each by as much as it does. A foot that is down in
+    /// two of them goes back as fast as the body goes on, all along the change from one to the other.
+    fn stride(&self, seconds: f32, clips: &Slots) -> Option<f32> {
+        let playing = || self.under.iter().chain([&self.top]);
+        let last = playing()
             .rev()
-            .find_map(|playing| clips.of(playing.anim).stride)
+            .find_map(|playing| clips.of(playing.anim).stride)?;
+        let (stride, shown) = playing().fold((0.0, 0.0), |(stride, shown), playing| {
+            let (own, steps) = (clips.of(playing.anim).stride).map_or((0.0, 0.0), |own| (own, 1.0));
+            let part = playing.shown_in(seconds);
+            (
+                stride + (own - stride) * part,
+                shown + (steps - shown) * part,
+            )
+        });
+        // One that has only just started shows nothing yet.
+        Some(if shown > SHOWS { stride / shown } else { last })
     }
 
     /// Goes on by `seconds`, in which the body went `travelled` blocks (negative: backward).
     pub fn advance(&mut self, seconds: f32, travelled: f32, clips: &Slots) {
-        if let Some(stride) = self.stride(clips) {
+        // That of its middle stands for the whole frame: that of its beginning would make the step depend on how long a frame is.
+        if let Some(stride) = self.stride(seconds / 2.0, clips) {
             self.step = (self.step + travelled / stride).rem_euclid(1.0);
         }
         for playing in self.under.iter_mut().chain([&mut self.top]) {
@@ -109,7 +137,7 @@ impl Fades {
                 time.min(length)
             };
             playing.shown = if playing.fade > 0.0 {
-                (playing.shown + seconds / playing.fade).min(1.0)
+                playing.shown_in(seconds)
             } else {
                 1.0
             };

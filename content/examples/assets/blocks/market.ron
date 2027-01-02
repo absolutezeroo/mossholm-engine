@@ -1,5 +1,4 @@
-// Appearance of `examples:market`: a plate painted in the colour it has on maps.
+// Appearance of `examples:market`: crates of everything under an awning, the same from its four sides.
 (
-    textures: all("painted_plate"),
-    tint: (faces: [up, down, north, south, east, west], color: "#468c6e"),
+    textures: top_bottom_side(top: "market_top", bottom: "stall_bottom", side: "market_side"),
 )

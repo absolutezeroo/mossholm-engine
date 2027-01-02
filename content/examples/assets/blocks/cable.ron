@@ -1,5 +1,4 @@
-// Appearance of `examples:cable`: a plate painted in the colour it has on maps.
+// Appearance of `examples:cable`: its copper crosses each side and goes on in the next block.
 (
-    textures: all("painted_plate"),
-    tint: (faces: [up, down, north, south, east, west], color: "#3c3c3c"),
+    textures: all("cable"),
 )
