@@ -3,13 +3,13 @@
 //! client is told, since a press of its break button depends on it: where players harm nobody, one that stands in the
 //! way is mined through.
 
-use crate::realm::{Main, MainState as _};
 use bevy::prelude::*;
 use game_net::WorldChannel;
 use game_persistence::MetaKey;
 use game_protocol::WorldToClient;
 use lightyear::prelude::MessageSender;
 
+use crate::realm::{InRealm, MainState as _, Realms};
 use crate::schedule::{ServerSet, Step};
 use crate::streaming::ChunkStream;
 use crate::world::ChunkSaves;
@@ -46,7 +46,7 @@ impl PlayersHarmPlayers {
     }
 }
 
-/// What this link was last told; one without it takes it that they do not.
+/// What this link was last told, of whatever realm; one without it takes it that they do not.
 #[derive(Component)]
 pub(crate) struct Told(bool);
 
@@ -61,10 +61,10 @@ pub(crate) fn plugin(app: &mut App) {
     );
 }
 
-/// Tells each link in game (it has a chunk stream) that knows otherwise, but one cut off
+/// Tells each link in game (it has a chunk stream) that knows otherwise of the realm it is shown, but one cut off
 /// ([`ChunkStream::cut_off`]).
 pub(crate) fn tell(
-    harm: Main<'_, '_, PlayersHarmPlayers>,
+    rules: Realms<'_, '_, &'static PlayersHarmPlayers>,
     mut links: Query<
         '_,
         '_,
@@ -73,11 +73,15 @@ pub(crate) fn tell(
             &ChunkStream,
             &mut MessageSender<WorldToClient>,
             Option<&Told>,
+            &InRealm,
         ),
     >,
     mut commands: Commands<'_, '_>,
 ) {
-    for (link, stream, mut sender, told) in &mut links {
+    for (link, stream, mut sender, told, shown) in &mut links {
+        let Some(harm) = rules.get(shown.0) else {
+            continue;
+        };
         if told.is_some_and(|told| told.0) == harm.0 || stream.cut_off() {
             continue;
         }

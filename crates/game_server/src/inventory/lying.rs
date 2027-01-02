@@ -119,7 +119,7 @@ type Ground = (
 /// What the item system needs of the stacks that lie somewhere; none of it where no stack can (tests).
 #[derive(SystemParam)]
 pub(super) struct Grounds<'w, 's> {
-    realms: Option<Realms<'w, 's, Ground>>,
+    realms: Realms<'w, 's, Ground>,
     limits: Option<Res<'w, LyingLimits>>,
     rules: Option<Res<'w, LyingRules>>,
     clock: Option<Res<'w, WorldClock>>,
@@ -128,7 +128,7 @@ pub(super) struct Grounds<'w, 's> {
 impl Grounds<'_, '_> {
     /// The ground of `realm`.
     pub(super) fn open(&mut self, realm: RealmId) -> Option<Floor<'_>> {
-        let (lying, stacks, rested) = self.realms.as_mut()?.get_mut(realm)?;
+        let (lying, stacks, rested) = self.realms.get_mut(realm)?;
         Some(Floor {
             realm,
             lying: lying?.into_inner(),
@@ -143,16 +143,14 @@ impl Grounds<'_, '_> {
 
     /// Takes the stacks that lie in `realm`, to be given back: scripts read them in between.
     fn lend(&mut self, realm: RealmId) -> (Lying, LyingStacks) {
-        let ground = (self.realms.as_mut()).and_then(|realms| realms.get_mut(realm));
-        let Some((lying, stacks, _)) = ground else {
+        let Some((lying, stacks, _)) = self.realms.get_mut(realm) else {
             return Default::default();
         };
         (taken(lying), taken(stacks))
     }
 
     fn give_back(&mut self, realm: RealmId, lent: Lying, lent_stacks: LyingStacks) {
-        let ground = (self.realms.as_mut()).and_then(|realms| realms.get_mut(realm));
-        let Some((lying, stacks, _)) = ground else {
+        let Some((lying, stacks, _)) = self.realms.get_mut(realm) else {
             return;
         };
         if let Some(mut lying) = lying {

@@ -1,9 +1,15 @@
 use std::collections::HashMap;
 
+use game_persistence::RealmId;
+
 use super::*;
 
 fn cell(x: i32) -> Cell {
-    Cell { x, z: 0 }
+    Cell {
+        realm: RealmId::MAIN,
+        x,
+        z: 0,
+    }
 }
 
 /// A tick: every player notes its cell, then `budget` crossings are handled (the player's
@@ -81,8 +87,8 @@ fn a_player_oscillating_while_its_turn_waits_has_one_entry() {
     // indexed cell and back, again and again.
     let mut queue = CrossingQueue::default();
     for t in 0..100 {
-        let cell = if t % 2 == 0 { cell(1) } else { cell(0) };
-        queue.note(7_u32, cell, Cell { x: 0, z: 0 });
+        let at = if t % 2 == 0 { cell(1) } else { cell(0) };
+        queue.note(7_u32, at, cell(0));
         assert!(queue.len() <= 1, "{} entries after {t} steps", queue.len());
     }
     assert_eq!(queue.waiting(), 1);

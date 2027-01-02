@@ -27,7 +27,6 @@
 // and `Stuck` sends to the spawn point; once areas can be protected (claims), require the
 // cells between the feet and the free place to be filled, or push sideways first.
 
-use crate::realm::{Main, RealmBlocks, RealmChunk};
 use game_persistence::RealmId;
 use std::ops::RangeInclusive;
 
@@ -41,6 +40,7 @@ use game_voxel::{
 
 use super::limits::JoinLimits;
 use super::sessions::SessionPlayer;
+use crate::realm::{InRealm, RealmBlocks, RealmChunk, Realms};
 use crate::world::{ChunkGeneration, SpawnPoint};
 
 #[cfg(test)]
@@ -325,7 +325,7 @@ pub(crate) fn settle(placement: Placement, timed_out: bool) -> Settle {
     }
 }
 
-/// Places every player marked [`Placing`] whose cells are known: left where it is if its box is
+/// Places every player marked [`Placing`] whose cells are known, in its realm: left where it is if its box is
 /// free, lifted out of blocks placed there, or moved to the spawn point (one `warn` naming the
 /// player) when stuck or not placed within the join timeout, and placed there at once if its
 /// chunks are loaded. Runs after the chunks of the tick are integrated and the joins spawned,
@@ -343,38 +343,47 @@ pub(crate) fn place_players(
             &mut SimPos,
             &mut PrevSimPos,
             &mut SimVel,
+            &InRealm,
         ),
     >,
-    world: Main<'_, '_, RealmBlocks>,
+    lands: Realms<'_, '_, (&'static RealmBlocks, &'static SpawnPoint)>,
     blocks: Res<'_, Blocks>,
     bodies: Res<'_, Bodies>,
     generation: Res<'_, ChunkGeneration>,
-    spawn: Main<'_, '_, SpawnPoint>,
     limits: Res<'_, JoinLimits>,
     tick: Res<'_, Tick>,
     mut commands: Commands<'_, '_>,
 ) {
-    let missing = |pos: ChunkPos| generation.missing(RealmChunk::new(RealmId::MAIN, pos));
-    let decide = |body: &BodyMotion, mark: Placing, feet: SubBlockPos| {
+    let decide = |realm: RealmId, body: &BodyMotion, mark: Placing, feet: SubBlockPos| {
+        let missing = |pos: ChunkPos| generation.missing(RealmChunk::new(realm, pos));
+        let world = lands.get(realm).map(|(world, _)| world)?;
         let (posture, placement) = if mark.noclip {
-            first_fit(body, |body| place_noclipper(&world, body, missing, feet))
+            first_fit(body, |body| place_noclipper(world, body, missing, feet))
         } else if mark.at_spawn {
             // Onto what was built there, not into a gap of it.
-            let placement = place(&world, &blocks.0, body, missing, feet, u32::MAX);
+            let placement = place(world, &blocks.0, body, missing, feet, u32::MAX);
             (Posture::Standing, placement)
         } else {
             let max_rise = limits.max_rise_blocks;
-            place_held(&world, &blocks.0, body, missing, feet, max_rise)
+            place_held(world, &blocks.0, body, missing, feet, max_rise)
         };
         let timed_out = tick.0.wrapping_sub(mark.since.0) >= limits.load_timeout_ticks;
-        (posture, placement, settle(placement, timed_out))
+        Some((posture, placement, settle(placement, timed_out)))
     };
-    for (entity, session, state, mut placing, mut pos, mut prev, mut vel) in &mut players {
+    for (entity, session, state, mut placing, mut pos, mut prev, mut vel, &InRealm(realm)) in
+        &mut players
+    {
         let player_id = session.player.get();
         let body = bodies.motion(state.as_deref());
         let (mut mark, mut feet) = (*placing, pos.0);
-        let (mut posture, mut placement, mut settled) = decide(body, mark, feet);
-        if settled == Settle::ToSpawn && !mark.at_spawn {
+        let Some((mut posture, mut placement, mut settled)) = decide(realm, body, mark, feet)
+        else {
+            continue;
+        };
+        if settled == Settle::ToSpawn
+            && !mark.at_spawn
+            && let Some((_, spawn)) = lands.get(realm)
+        {
             warn!(
                 player_id,
                 ?placement,
@@ -382,7 +391,8 @@ pub(crate) fn place_players(
                  blocks): moved to the spawn point"
             );
             (mark, feet) = (Placing::at_spawn(*tick), spawn.0);
-            (posture, placement, settled) = decide(body, mark, feet);
+            (posture, placement, settled) =
+                decide(realm, body, mark, feet).unwrap_or((posture, placement, settled));
         }
         match settled {
             Settle::Wait | Settle::Stay => {}

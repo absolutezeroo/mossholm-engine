@@ -21,7 +21,6 @@
 //! body again in the same pass, in the posture that fits where it is; where none does, it is
 //! rescued as above.
 
-use crate::realm::{Main, RealmBlocks, RealmChunk};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_persistence::RealmId;
@@ -33,6 +32,7 @@ use game_voxel::SubBlockPos;
 use lightyear::prelude::ControlledBy;
 
 use crate::gauges::PlayerGauges;
+use crate::realm::{InRealm, RealmBlocks, RealmChunk, Realms};
 use crate::rights::{Rights, ServerRights};
 use crate::roles::{BODY, FLY, NOCLIP};
 use crate::session::placement::{Settle, place, settle};
@@ -81,21 +81,28 @@ fn needs_rescue(
     state.noclipping() && !(abilities.noclip && abilities.fly) && inside()
 }
 
-/// What the rescue reads: the world, its blocks, which chunks will never load, the spawn
+/// What the rescue reads: the blocks of each realm, which chunks will never load, its spawn
 /// point, the players' bodies, the rise allowed and the tick. Each optional: a server always has them; without one
 /// (a test), the player is marked [`Placing`] and left to `place_players`.
 #[derive(SystemParam)]
 pub(crate) struct Rescue<'w, 's> {
-    world: Option<Main<'w, 's, RealmBlocks>>,
+    lands: Realms<'w, 's, (Option<&'static RealmBlocks>, Option<&'static SpawnPoint>)>,
     blocks: Option<Res<'w, Blocks>>,
     bodies: Option<Res<'w, Bodies>>,
     generation: Option<Res<'w, ChunkGeneration>>,
-    spawn: Option<Main<'w, 's, SpawnPoint>>,
     limits: Option<Res<'w, JoinLimits>>,
     tick: Option<Res<'w, Tick>>,
 }
 
 impl Rescue<'_, '_> {
+    fn world(&self, realm: RealmId) -> Option<&RealmBlocks> {
+        self.lands.get(realm)?.0
+    }
+
+    fn spawn(&self, realm: RealmId) -> Option<SubBlockPos> {
+        Some(self.lands.get(realm)?.1?.0)
+    }
+
     /// What is left of `abilities` in a player of `body`.
     fn within(&self, body: Option<&BodyState>, abilities: MoveAbilities) -> MoveAbilities {
         self.bodies
@@ -104,15 +111,19 @@ impl Rescue<'_, '_> {
     }
 
     /// The players' body for one at `feet` that holds another; `None` when it has it already.
-    fn players_own(&self, held: Option<&BodyState>, feet: SubBlockPos) -> Option<BodyState> {
+    fn players_own(
+        &self,
+        realm: RealmId,
+        held: Option<&BodyState>,
+        feet: SubBlockPos,
+    ) -> Option<BodyState> {
         let bodies = self.bodies.as_ref()?;
         let own = bodies.players();
         if held?.body == own.body {
             return None;
         }
         let posture = self
-            .world
-            .as_ref()
+            .world(realm)
             .zip(self.blocks.as_ref())
             .and_then(|(world, blocks)| {
                 posture_at(world, &blocks.0, bodies.motion(Some(&own)), feet)
@@ -125,8 +136,8 @@ impl Rescue<'_, '_> {
 
     /// Whether a player of `body` at `feet` overlaps a solid or unknown cell (without the world,
     /// assumed inside).
-    fn inside(&self, body: Option<&BodyState>, feet: SubBlockPos) -> bool {
-        match (&self.world, &self.blocks, &self.bodies) {
+    fn inside(&self, realm: RealmId, body: Option<&BodyState>, feet: SubBlockPos) -> bool {
+        match (self.world(realm), &self.blocks, &self.bodies) {
             (Some(world), Some(blocks), Some(bodies)) => {
                 overlaps_solid(world, &blocks.0, bodies.of(body).aabb(feet))
             }
@@ -136,9 +147,9 @@ impl Rescue<'_, '_> {
 
     /// Where a player of `body` at `feet` goes now: placement's rule, never timed out here (an unknown
     /// cell waits, marked [`Placing`]).
-    fn settle(&self, body: Option<&BodyState>, feet: SubBlockPos) -> Settle {
+    fn settle(&self, realm: RealmId, body: Option<&BodyState>, feet: SubBlockPos) -> Settle {
         let (Some(world), Some(blocks), Some(bodies), Some(generation), Some(limits)) = (
-            &self.world,
+            self.world(realm),
             &self.blocks,
             &self.bodies,
             &self.generation,
@@ -146,7 +157,7 @@ impl Rescue<'_, '_> {
         ) else {
             return Settle::Wait;
         };
-        let missing = |pos| generation.missing(RealmChunk::new(RealmId::MAIN, pos));
+        let missing = |pos| generation.missing(RealmChunk::new(realm, pos));
         let placement = place(
             world,
             &blocks.0,
@@ -191,7 +202,7 @@ pub(crate) fn follow_rights(
         '_,
         (
             Entity,
-            &SessionPlayer,
+            (&SessionPlayer, &InRealm),
             &ControlledBy,
             &mut MoveAbilities,
             Option<Body<'_>>,
@@ -208,7 +219,9 @@ pub(crate) fn follow_rights(
     let Some(server) = server else {
         return;
     };
-    for (entity, session, owner, mut abilities, body, mode, gauges) in &mut players {
+    for (entity, (session, &InRealm(realm)), owner, mut abilities, body, mode, gauges) in
+        &mut players
+    {
         let Ok(rights) = links.get(owner.owner) else {
             continue;
         };
@@ -227,7 +240,7 @@ pub(crate) fn follow_rights(
         };
         // `/body` alone gives another body today: whoever may not run it has the players'.
         let own = (!holds(&server, &rights, BODY))
-            .then(|| rescue.players_own(held.as_deref(), pos.0))
+            .then(|| rescue.players_own(realm, held.as_deref(), pos.0))
             .flatten();
         // Written only when it changes: a write is replicated.
         if let Some(own) = own
@@ -243,7 +256,7 @@ pub(crate) fn follow_rights(
         {
             gauges.spare_fall();
         }
-        let inside = || rescue.inside(held, pos.0);
+        let inside = || rescue.inside(realm, held, pos.0);
         let stuck = if own.is_some() {
             // Its box may have grown into blocks, unless it still goes through them.
             !(state.noclipping() && within.noclip && within.fly) && inside()
@@ -258,12 +271,12 @@ pub(crate) fn follow_rights(
                 noclip: false,
                 ..*placing
             });
-            let (feet, mark) = match rescue.settle(held, pos.0) {
+            let (feet, mark) = match rescue.settle(realm, held, pos.0) {
                 Settle::Stay => (pos.0, ordinary),
                 Settle::MoveTo(feet) => (feet, ordinary),
                 // Without the spawn point (a test), left to placement where it is.
                 Settle::ToSpawn => (
-                    rescue.spawn.as_ref().map_or(pos.0, |spawn| spawn.0),
+                    rescue.spawn(realm).unwrap_or(pos.0),
                     Some(Placing::at_spawn(rescue.tick())),
                 ),
                 // An existing mark keeps its start: its timeout never restarts.

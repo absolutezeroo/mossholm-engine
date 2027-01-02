@@ -107,7 +107,7 @@ impl Game {
             .insert_resource(GaugeRules(Gauges::new(&loaded.gauges)))
             .insert_resource(names)
             .init_main::<PlayersHarmPlayers>()
-            .init_main::<PlayerInterest>()
+            .init_resource::<PlayerInterest>()
             .init_resource::<ItemIds>()
             .init_resource::<InventoryLimits>()
             .init_resource::<ChunkSaves>()
@@ -128,7 +128,7 @@ impl Game {
     fn other(&mut self, x: i32, z: i32) -> Entity {
         let world = self.app.world_mut();
         let other = fighter(world, self.link, (2, (x, z), 1 << 15));
-        let mut interest = world.main_state_mut::<PlayerInterest>().unwrap();
+        let mut interest = world.resource_mut::<PlayerInterest>();
         interest.meet(&[self.player, other]);
         other
     }
@@ -806,7 +806,7 @@ fn a_blow_spares_the_players_that_it_may_not_harm() {
     });
     assert_eq!(gone, 0);
     let unseen = struck(&|game, _| {
-        game.app.insert_main(PlayerInterest::default());
+        game.app.insert_resource(PlayerInterest::default());
     });
     assert_eq!(unseen, 0, "one that its attacker's client was not told of");
     let spared = struck(&|game, other| {

@@ -85,7 +85,8 @@ struct Beginnings(Vec<(TypeId, Begin)>);
 /// derives `QueryData`.
 #[derive(SystemParam)]
 pub(crate) struct Realms<'w, 's, D: QueryData + 'static> {
-    open: Res<'w, OpenRealms>,
+    /// `None` in an app where nothing was put in any: there is none.
+    open: Option<Res<'w, OpenRealms>>,
     states: Query<'w, 's, D, With<Realm>>,
 }
 
@@ -93,12 +94,16 @@ impl<'s, D: QueryData> Realms<'_, 's, D> {
     /// The open realms, in the order they are gone through. It borrows nothing: each is then changed in turn
     /// ([`Self::get_mut`]).
     pub(crate) fn numbers(&self) -> Arc<[RealmId]> {
-        Arc::clone(&self.open.numbers)
+        (self.open.as_ref()).map_or_else(Arc::default, |open| Arc::clone(&open.numbers))
+    }
+
+    fn entity(&self, realm: RealmId) -> Option<Entity> {
+        self.open.as_ref()?.entities.get(&realm).copied()
     }
 
     /// The state of `realm`; `None` if it is not open.
     pub(crate) fn get(&self, realm: RealmId) -> Option<ROQueryItem<'_, 's, D>> {
-        let state = self.states.get(*self.open.entities.get(&realm)?);
+        let state = self.states.get(self.entity(realm)?);
         debug_assert!(state.is_ok(), "{}", lacks::<D>(realm));
         state.ok()
     }
@@ -106,12 +111,12 @@ impl<'s, D: QueryData> Realms<'_, 's, D> {
     /// How many there are of something in all of them, `of` saying how many are in one.
     pub(crate) fn sum(&self, of: impl Fn(ROQueryItem<'_, 's, D>) -> usize) -> usize {
         let of = |&realm: &RealmId| self.get(realm).map_or(0, &of);
-        self.open.numbers.iter().map(of).sum()
+        self.numbers().iter().map(of).sum()
     }
 
     /// As [`Self::get`], to change.
     pub(crate) fn get_mut(&mut self, realm: RealmId) -> Option<D::Item<'_, 's>> {
-        let state = self.states.get_mut(*self.open.entities.get(&realm)?);
+        let state = self.states.get_mut(self.entity(realm)?);
         debug_assert!(state.is_ok(), "{}", lacks::<D>(realm));
         state.ok()
     }

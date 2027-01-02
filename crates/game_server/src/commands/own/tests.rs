@@ -1,8 +1,8 @@
 //! Each command that acts on whoever typed it, typed by the player's own link and by a second link of the same identity.
 
-use crate::realm::{MainState as _, RealmBlocks};
+use crate::realm::{InRealm, MainState as _, RealmBlocks, open_realm};
 use bevy::prelude::*;
-use game_persistence::{IdentityKey, PlayerSession};
+use game_persistence::{IdentityKey, PlayerSession, RealmId};
 use game_protocol::{CommandFailure, CommandOutcome, MoveInput, PlayerId};
 use game_sim::{Blocks, Items, PlayerInput, SimPos};
 use game_voxel::{BlockPos, SubBlockPos};
@@ -114,4 +114,28 @@ fn a_second_link_of_an_online_identity_acts_with_no_command() {
     for line in COMMANDS {
         assert!(!has_no_player(&mut app, link, line), "{line}");
     }
+}
+
+/// What a command makes is made where its player is, not at the same place of the main realm.
+#[test]
+fn a_command_acts_in_the_realm_of_its_player() {
+    let (mut app, link, player) = playing();
+    let number = RealmId::new(3).unwrap();
+    let other = open_realm(app.world_mut(), number);
+    app.world_mut()
+        .entity_mut(other)
+        .insert(RealmBlocks(field()));
+    app.world_mut().entity_mut(player).insert(InRealm(number));
+    let rights = app.world().get::<Rights>(link).unwrap().clone();
+    for line in ["creature cow", "pour water"] {
+        let outcome = run(app.world_mut(), link, &rights, line, 256);
+        assert!(matches!(outcome, CommandOutcome::Done(_)), "{outcome:?}");
+    }
+    let world = app.world();
+    let here = world.get::<Creatures>(other).unwrap();
+    let main = world.main_state::<Creatures>().unwrap();
+    assert_eq!((here.counts().0, main.counts().0), (1, 0));
+    let here = world.get::<BlockUpdates>(other).unwrap();
+    let main = world.main_state::<BlockUpdates>().unwrap();
+    assert_eq!((here.flow.writes(), main.flow.writes()), (1, 0));
 }

@@ -4,26 +4,30 @@
 //! weather (`WorldToClient::Weather`, ADR 0081): to each when it enters, then to all when a spell begins or
 //! a person asks for another.
 
-use crate::realm::Main;
+use std::collections::{BTreeMap, BTreeSet};
+
 use bevy::prelude::*;
 use game_net::WorldChannel;
+use game_persistence::RealmId;
 use game_protocol::{DayTime, WeatherNow, WorldToClient};
 use game_sim::{Skies, Tick};
 use lightyear::prelude::MessageSender;
 
 use super::{WorldDay, WorldWeather};
+use crate::realm::{InRealm, Realms};
 use crate::session::{Sessions, time_passes};
 use crate::streaming::ChunkStream;
 use crate::world::{WorldClock, WorldLimits};
 
-/// This link was told the hour.
+/// This link was told the hour of that realm.
 #[derive(Component)]
-pub(super) struct ToldDay;
+pub(super) struct ToldDay(RealmId);
 
 /// Tells each link in game (it has a chunk stream) that does not know, but one cut off
 /// ([`ChunkStream::cut_off`]). `ran`: whether the clock ran when this last looked.
 pub(super) fn tell_day(
-    (day, clock, tick): (Main<'_, '_, WorldDay>, Res<'_, WorldClock>, Res<'_, Tick>),
+    days: Realms<'_, '_, Ref<'static, WorldDay>>,
+    (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
     limits: Res<'_, WorldLimits>,
     sessions: Res<'_, Sessions>,
     mut links: Query<
@@ -33,40 +37,42 @@ pub(super) fn tell_day(
             Entity,
             &ChunkStream,
             &mut MessageSender<WorldToClient>,
-            Has<ToldDay>,
+            Option<&ToldDay>,
+            &InRealm,
         ),
     >,
     mut ran: Local<'_, Option<bool>>,
     mut commands: Commands<'_, '_>,
 ) {
     let running = time_passes(limits, sessions);
-    let news = ran.replace(running) != Some(running) || day.is_changed();
-    for (link, stream, mut sender, told) in &mut links {
-        if stream.cut_off() || (told && !news) {
+    let news = ran.replace(running) != Some(running);
+    for (link, stream, mut sender, told, &InRealm(realm)) in &mut links {
+        let Some(day) = days.get(realm) else {
+            continue;
+        };
+        let told = told.is_some_and(|told| told.0 == realm);
+        if stream.cut_off() || (told && !news && !day.is_changed()) {
             continue;
         }
         sender.send::<WorldChannel>(WorldToClient::DayTime(at(&day, *clock, *tick, running)));
         if !told {
-            commands.entity(link).insert(ToldDay);
+            commands.entity(link).insert(ToldDay(realm));
         }
     }
 }
 
-/// This link was told the weather.
+/// This link was told the weather of that realm.
 #[derive(Component)]
-pub(crate) struct ToldWeather;
+pub(crate) struct ToldWeather(RealmId);
 
-/// What was last told of the weather, and the tick from which it is something else.
+/// What was last told of the weather of a realm, and the tick from which it is something else.
 type Last = Option<(WeatherNow, Option<u64>)>;
 
 /// Tells each link in game that does not know, as [`tell_day`]. Drawn again only when the spell ends or
 /// the weather is changed: a comparison the other ticks.
 pub(crate) fn tell_weather(
-    (weather, skies, clock): (
-        Main<'_, '_, WorldWeather>,
-        Option<Res<'_, Skies>>,
-        Res<'_, WorldClock>,
-    ),
+    weathers: Realms<'_, '_, Ref<'static, WorldWeather>>,
+    (skies, clock): (Option<Res<'_, Skies>>, Res<'_, WorldClock>),
     mut links: Query<
         '_,
         '_,
@@ -74,10 +80,11 @@ pub(crate) fn tell_weather(
             Entity,
             &ChunkStream,
             &mut MessageSender<WorldToClient>,
-            Has<ToldWeather>,
+            Option<&ToldWeather>,
+            &InRealm,
         ),
     >,
-    mut last: Local<'_, Last>,
+    mut all: Local<'_, BTreeMap<RealmId, Last>>,
     mut commands: Commands<'_, '_>,
 ) {
     let Some((_, rules)) = skies.as_deref().and_then(|skies| skies.world()) else {
@@ -87,22 +94,35 @@ pub(crate) fn tell_weather(
         let until = last.as_ref().and_then(|(_, until)| *until);
         until.is_some_and(|until| until <= clock.ticks())
     };
-    let mut news = false;
-    if last.is_none() || weather.is_changed() || ended(&last) {
-        let present = weather.told(rules, clock.ticks());
-        news = *last != present;
-        *last = present;
+    let numbers = weathers.numbers();
+    if all.len() > numbers.len() {
+        all.retain(|realm, _| numbers.contains(realm));
     }
-    let Some((now, _)) = *last else {
-        return;
-    };
-    for (link, stream, mut sender, told) in &mut links {
-        if stream.cut_off() || (told && !news) {
+    // Those it changed for in this tick.
+    let mut news = BTreeSet::new();
+    for &realm in &*numbers {
+        let (Some(weather), last) = (weathers.get(realm), all.entry(realm).or_default()) else {
+            continue;
+        };
+        if last.is_none() || weather.is_changed() || ended(last) {
+            let present = weather.told(rules, clock.ticks());
+            if *last != present {
+                news.insert(realm);
+            }
+            *last = present;
+        }
+    }
+    for (link, stream, mut sender, told, &InRealm(realm)) in &mut links {
+        let told = told.is_some_and(|told| told.0 == realm);
+        if stream.cut_off() || (told && !news.contains(&realm)) {
             continue;
         }
+        let Some((now, _)) = all.get(&realm).copied().flatten() else {
+            continue;
+        };
         sender.send::<WorldChannel>(WorldToClient::Weather(now));
         if !told {
-            commands.entity(link).insert(ToldWeather);
+            commands.entity(link).insert(ToldWeather(realm));
         }
     }
 }

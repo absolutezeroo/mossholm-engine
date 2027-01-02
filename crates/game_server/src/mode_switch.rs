@@ -3,7 +3,6 @@
 //! are exchanged for those of the new mode's set in the tick's transaction, and the abilities follow in the same
 //! tick (`joining::follow_rights`). Nothing of that asks what a mode is called.
 
-use crate::realm::{Main, RealmBlocks};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::modes::ModeTable;
@@ -16,6 +15,7 @@ use crate::drawing::Drawing;
 use crate::edit::EditLimiter;
 use crate::inventory::{GridsBack, ItemSystem, NotExchanged};
 use crate::joining::{KeptMode, set_of};
+use crate::realm::{RealmBlocks, Realms};
 use crate::screens::ScreenSession;
 use crate::session::SessionPlayer;
 
@@ -56,7 +56,7 @@ pub(crate) struct ModeChanger<'w, 's> {
     switch: ModeSwitch<'w, 's>,
     screens: Query<'w, 's, &'static mut ScreenSession>,
     items: ItemSystem<'w, 's>,
-    world: Option<Main<'w, 's, RealmBlocks>>,
+    worlds: Realms<'w, 's, Option<&'static RealmBlocks>>,
 }
 
 impl ModeChanger<'_, '_> {
@@ -73,7 +73,8 @@ impl ModeChanger<'_, '_> {
     /// As [`ModeSwitch::change`], which whoever listens is told. Whether the player was in another mode.
     pub(crate) fn change(&mut self, player: Entity, to: u8) -> Result<bool, NotChanged> {
         let screen = self.screens.get_mut(player).ok();
-        let world = self.world.as_deref().map(|world| &world.0);
+        let world = self.worlds.get(self.items.realm_of(player)).flatten();
+        let world = world.map(|world| &world.0);
         let changed = (self.switch).change(player, to, screen, &mut self.items, world)?;
         if let Some(changed) = changed {
             self.switch.commands.trigger(changed);

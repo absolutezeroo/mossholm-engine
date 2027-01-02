@@ -207,10 +207,16 @@ fn a_snapshot_carries_the_modes_in_effect() {
         prev_modes: MoveInput::NOCLIP,
         ..MoveState::default()
     };
-    let saved = snapshot(&SimPos(feet(3)), &input, &state);
+    let elsewhere = InRealm(RealmId::new(7).unwrap());
+    let saved = snapshot((&elsewhere, &SimPos(feet(3))), &input, &state);
     assert!(saved.flying && saved.noclip);
+    assert_eq!(saved.realm, RealmId::new(7).unwrap(), "where it stands");
     assert_eq!(saved.yaw, 9);
-    let walking = snapshot(&SimPos(feet(3)), &input, &MoveState::default());
+    let walking = snapshot(
+        (&elsewhere, &SimPos(feet(3))),
+        &input,
+        &MoveState::default(),
+    );
     assert!(!walking.flying && !walking.noclip);
 }
 

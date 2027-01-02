@@ -3,7 +3,6 @@
 //! only ask: the edit systems write the cells, within the flow's budget and through its one
 //! path (`mechanisms::FlowUpdates`), and what is poured flows like any fluid.
 
-use crate::realm::{Main, MainMut, RealmBlocks};
 use bevy::prelude::*;
 use game_protocol::ReplyText;
 use game_sim::{Blocks, SimPos};
@@ -12,6 +11,7 @@ use game_voxel::{BlockId, BlockPos, fluid::FluidState};
 use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::mechanisms::BlockUpdates;
+use crate::realm::{RealmBlocks, Realms};
 use crate::roles::FLUID;
 
 /// The widest cube `/drain` empties around the issuer's cell: 17 cells a side.
@@ -86,8 +86,7 @@ fn pour(
     own: OwnPlayer<'_, '_>,
     players: Query<'_, '_, &SimPos>,
     blocks: Res<'_, Blocks>,
-    world: Main<'_, '_, RealmBlocks>,
-    mut updates: MainMut<'_, '_, BlockUpdates>,
+    mut realms: Realms<'_, '_, (&'static RealmBlocks, &'static mut BlockUpdates)>,
 ) -> CommandResult {
     let Some(ArgValue::Word(name)) = call.args.first() else {
         return Err(ReplyText::new("mossholm.fluid.unknown", &[""]));
@@ -95,11 +94,13 @@ fn pour(
     let source = source_named(&blocks, name)
         .ok_or_else(|| ReplyText::new("mossholm.fluid.unknown", &[name]))?;
     let pos = feet(&call, &own, &players, "mossholm.fluid.no_player")?;
+    let no_room = || ReplyText::new("mossholm.fluid.no_room", &[]);
+    let (world, mut updates) = realms.get_mut(own.realm(&call)).ok_or_else(no_room)?;
     let fits = world
         .cell(pos)
         .is_some_and(|cell| pos.is_in_world() && blocks.fits_fluid(cell, source));
     if !fits || updates.flow.writes() >= MAX_WAITING_WRITES {
-        return Err(ReplyText::new("mossholm.fluid.no_room", &[]));
+        return Err(no_room());
     }
     updates.flow.write(pos, source);
     Ok(ReplyText::new("mossholm.fluid.poured", &[name]))
@@ -109,8 +110,7 @@ fn drain(
     In(call): In<CommandCall>,
     own: OwnPlayer<'_, '_>,
     players: Query<'_, '_, &SimPos>,
-    world: Main<'_, '_, RealmBlocks>,
-    mut updates: MainMut<'_, '_, BlockUpdates>,
+    mut realms: Realms<'_, '_, (&'static RealmBlocks, &'static mut BlockUpdates)>,
 ) -> CommandResult {
     let radius = match call.args.first() {
         Some(&ArgValue::Integer(radius)) => i32::try_from(radius)
@@ -119,6 +119,8 @@ fn drain(
         _ => 0,
     };
     let feet = feet(&call, &own, &players, "mossholm.fluid.no_player")?;
+    let no_room = || ReplyText::new("mossholm.fluid.no_room", &[]);
+    let (world, mut updates) = realms.get_mut(own.realm(&call)).ok_or_else(no_room)?;
     let around = || -radius..=radius;
     let cells: Vec<BlockPos> = around()
         .flat_map(|dy| {
@@ -131,7 +133,7 @@ fn drain(
         })
         .collect();
     if updates.flow.writes() + cells.len() > MAX_WAITING_WRITES {
-        return Err(ReplyText::new("mossholm.fluid.no_room", &[]));
+        return Err(no_room());
     }
     let count = cells.len().to_string();
     for pos in cells {

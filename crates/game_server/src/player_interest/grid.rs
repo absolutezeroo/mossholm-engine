@@ -9,26 +9,34 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
+use game_persistence::RealmId;
 use game_voxel::ChunkPos;
 
-/// A chunk column: the horizontal part of a `ChunkPos` (interest ignores height, ADR 0032).
+/// A chunk column of a realm: the horizontal part of a `ChunkPos` (interest ignores height, ADR
+/// 0032).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Cell {
+    pub realm: RealmId,
     pub x: i32,
     pub z: i32,
 }
 
 impl Cell {
-    /// The column a chunk belongs to.
-    pub fn of(chunk: ChunkPos) -> Self {
+    /// The column a chunk of `realm` belongs to.
+    pub fn of(realm: RealmId, chunk: ChunkPos) -> Self {
         Self {
+            realm,
             x: chunk.x,
             z: chunk.z,
         }
     }
 
-    /// Chebyshev distance in cells, without overflow whatever the cells.
+    /// Chebyshev distance in cells, without overflow whatever the cells; `u32::MAX` between two
+    /// realms, whatever their columns.
     pub fn distance(self, other: Self) -> u32 {
+        if self.realm != other.realm {
+            return u32::MAX;
+        }
         self.x.abs_diff(other.x).max(self.z.abs_diff(other.z))
     }
 
@@ -43,7 +51,7 @@ impl Cell {
             (i32::try_from(lo).unwrap_or(i32::MIN))..=(i32::try_from(hi).unwrap_or(i32::MAX))
         };
         let zs = range(self.z);
-        range(self.x).flat_map(move |x| zs.clone().map(move |z| Self { x, z }))
+        range(self.x).flat_map(move |x| zs.clone().map(move |z| Self { x, z, ..self }))
     }
 }
 

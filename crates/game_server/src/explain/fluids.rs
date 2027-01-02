@@ -3,14 +3,14 @@
 
 use game_voxel::{BlockId, BlockPos};
 
-use super::{Explains, place, seconds};
+use super::{ExplainsIn, place, seconds};
 use crate::mechanisms::reservoirs::circuit::{Around, Circuit, End, MAX_FOLLOWED, follow};
 use crate::mechanisms::reservoirs::{Reservoir, SOURCE_AMOUNT, Way};
 
 /// How many of the places that stop a fluid are told, the nearest first.
 const STOPS_TOLD: usize = 2;
 
-impl Explains<'_, '_> {
+impl ExplainsIn<'_> {
     /// What the block `state` of `at` holds and does of it, if it keeps a fluid.
     pub(super) fn fluids(&self, at: BlockPos, state: BlockId, lines: &mut Vec<String>) {
         let rules = &self.updates.reservoirs.rules;
@@ -18,7 +18,7 @@ impl Explains<'_, '_> {
             return;
         };
         let held = |pos: BlockPos| {
-            let held = self.held.as_deref()?.get(pos)?;
+            let held = self.held?.get(pos)?;
             Some((held.fluid.as_str(), held.amount.get()))
         };
         let here = held(at);
@@ -37,11 +37,11 @@ impl Explains<'_, '_> {
         }
         // No block followed is farther than there are blocks followed, nor what is beside it than one more.
         let reach = i32::try_from(MAX_FOLLOWED).unwrap_or(i32::MAX);
-        let areas = self.areas.as_deref().map(|areas| areas.near(at, reach));
+        let areas = self.areas.map(|areas| areas.near(at, reach));
         let areas = areas.unwrap_or_default();
         let around = Around {
-            world: &self.world,
-            registry: &self.blocks,
+            world: self.world,
+            registry: self.blocks,
             rules,
             held: &held,
             lets_through: &|from, to| areas.lets_through(from, to),

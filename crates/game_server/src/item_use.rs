@@ -24,12 +24,12 @@
 //! One of an item that holds stacks and names a `screen` opens it on what is inside (`inventory::opened`), at the
 //! same moment and in the same way: no script is told of it as a use.
 
-use crate::realm::{Main, MainMut, RealmBlocks};
 use std::num::NonZeroU16;
 
 use bevy::log::debug;
 use bevy::prelude::*;
 use game_net::PlayerAction;
+use game_persistence::RealmId;
 use game_protocol::ItemId;
 use game_sim::{
     Bodies, BodyState, Items, PlayModes, PlayerMode, SimPos, Statuses, TICK_HZ, Tick, body_in,
@@ -47,6 +47,7 @@ use crate::inventory::{
 };
 use crate::lying::LyingTurn;
 use crate::protected::Areas;
+use crate::realm::{InRealm, RealmBlocks, Realms};
 use crate::rights::edit_rights;
 use crate::rights::{Rights, ServerRights};
 use crate::schedule::ServerSet;
@@ -152,7 +153,7 @@ type User = (
     &'static mut UsingItem,
     &'static mut PlayerAction,
     &'static mut Cooldowns,
-    &'static SimPos,
+    (&'static SimPos, &'static InRealm),
     Option<&'static BodyState>,
     (&'static SessionPlayer, Option<&'static ControlledBy>),
     (Option<&'static Inventory>, Option<&'static mut OwedUses>),
@@ -165,7 +166,10 @@ fn answer_uses(
     tick: Res<'_, Tick>,
     kinds: Option<Res<'_, Items>>,
     (bodies, modes): (Res<'_, Bodies>, PlayModes<'_>),
-    (areas, limits): (Option<Main<'_, '_, Areas>>, Option<Res<'_, EditLimits>>),
+    (areas, limits): (
+        Realms<'_, '_, Option<&'static Areas>>,
+        Option<Res<'_, EditLimits>>,
+    ),
     (worn, holders): (Option<Res<'_, WornItems>>, Option<Res<'_, Holders>>),
     mut saves: Option<ResMut<'_, ChunkSaves>>,
     server: Option<Res<'_, ServerRights>>,
@@ -181,7 +185,7 @@ fn answer_uses(
         mut using,
         mut action,
         mut cooldowns,
-        pos,
+        (pos, shown),
         body,
         (session, link),
         (inventory, mut all_owed),
@@ -254,7 +258,7 @@ fn answer_uses(
                 if !reaches(pos.0, &body, at) {
                     return Err("the block is out of reach");
                 }
-                let kept = (areas.as_deref())
+                let kept = (areas.get(shown.0).flatten())
                     .is_some_and(|areas| areas.forbids(Some(session.player), at, true));
                 if kept {
                     return Err("the block is in an area that keeps it out");
@@ -306,23 +310,25 @@ fn take_owed(
     mut players: Query<'_, '_, Owing>,
     mut items: ItemSystem<'_, '_>,
     mut judge: Option<ResMut<'_, WornJudge>>,
-    mut world: Option<MainMut<'_, '_, RealmBlocks>>,
+    mut worlds: Realms<'_, '_, Option<&'static mut RealmBlocks>>,
     (screens, mut sessions): (
         Option<Res<'_, PackScreens>>,
         Query<'_, '_, &mut ScreenSession>,
     ),
 ) {
-    let mut lets = |wearing: &Wearing<'_>| {
+    let mut lets = |realm: RealmId, wearing: &Wearing<'_>| {
         let Some(judge) = judge.as_mut().and_then(|judge| judge.0.as_mut()) else {
             return true;
         };
         // Without the world it reads, who decides cannot be asked.
-        (world.as_mut())
-            .is_some_and(|world| judge.lets_wear(world.bypass_change_detection(), wearing))
+        (worlds.get_mut(realm).flatten())
+            .is_some_and(|mut world| judge.lets_wear(world.bypass_change_detection(), wearing))
     };
     for mut owing in &mut players {
         // Read first: a mutable access marks it changed.
         if owing.1.puts_on() {
+            let realm = items.realm_of(owing.0);
+            let mut lets = |wearing: &Wearing<'_>| lets(realm, wearing);
             for what in std::mem::take(&mut owing.1.puts_on) {
                 items.put_on(owing.0, what, &mut lets);
             }

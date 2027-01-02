@@ -171,7 +171,7 @@ impl Game {
             .insert_resource(names)
             .insert_resource(ItemIds::of(1000..2000))
             .init_main::<PlayersHarmPlayers>()
-            .init_main::<PlayerInterest>()
+            .init_resource::<PlayerInterest>()
             .init_resource::<InventoryLimits>()
             .init_resource::<ChunkSaves>()
             .init_resource::<EditLimits>()

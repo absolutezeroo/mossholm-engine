@@ -9,6 +9,10 @@
 //! `PostUpdate` before `ReplicationSystems::Send`, so a pair is never sent for one tick it
 //! should not be.
 //!
+//! The realms share the grid, its cap and its bounds (ADR 0109): a cell names its realm, and two cells of
+//! two realms are farther apart than any radius. A player that goes to another is placed in the same
+//! frame, outside the budget of crossings: what it left would be sent to it for a tick otherwise.
+//!
 //! Guarded pairs (each by a test): a player is never hidden from its own link (lightyear
 //! would despawn its predicted copy); a player that appears is hidden from every link not
 //! receiving it, and every player its link does not receive from that link, in the frame it
@@ -33,7 +37,6 @@ pub mod cap;
 pub mod grid;
 pub mod queue;
 
-use crate::realm::{MainMut, MainState as _};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ops::RangeInclusive;
 
@@ -41,6 +44,7 @@ use bevy::prelude::*;
 use game_sim::SimPos;
 use lightyear::prelude::{ControlledBy, ReplicationSender, ReplicationSystems, VisibilityExt};
 
+use crate::realm::InRealm;
 use crate::session::SessionPlayer;
 use cap::{SeenChange, VisibleCap};
 use grid::{Cell, InterestGrid, PairChange};
@@ -88,9 +92,9 @@ impl Default for PlayerInterestLimits {
 }
 
 /// The server's interest state: the grid of candidates, the cap, each player's link and feet,
-/// and the work waiting for a later tick. Player entities are in-memory keys only (never sent
-/// nor saved).
-#[derive(Component, Debug)]
+/// and the work waiting for a later tick. One for all the realms: players of two are never near
+/// (`Cell::distance`). Player entities are in-memory keys only (never sent nor saved).
+#[derive(Resource, Debug)]
 pub struct PlayerInterest {
     grid: InterestGrid<Entity>,
     cap: VisibleCap<Entity>,
@@ -254,7 +258,7 @@ fn max_visible(limits: &PlayerInterestLimits) -> usize {
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<PlayerInterestLimits>()
-        .init_main::<PlayerInterest>()
+        .init_resource::<PlayerInterest>()
         .add_systems(
             PostUpdate,
             update_player_interest.before(ReplicationSystems::Send),
@@ -262,14 +266,14 @@ pub(crate) fn plugin(app: &mut App) {
 }
 
 /// The interest cell of a player's feet.
-fn cell_of(pos: &SimPos) -> Cell {
-    Cell::of(pos.0.block().chunk())
+fn cell_of(pos: &SimPos, realm: InRealm) -> Cell {
+    Cell::of(realm.0, pos.0.block().chunk())
 }
 
 fn update_player_interest(
-    mut interest: MainMut<'_, '_, PlayerInterest>,
+    mut interest: ResMut<'_, PlayerInterest>,
     limits: Res<'_, PlayerInterestLimits>,
-    players: Query<'_, '_, (Entity, &SimPos, &ControlledBy), With<SessionPlayer>>,
+    players: Query<'_, '_, (Entity, &SimPos, &ControlledBy, &InRealm), With<SessionPlayer>>,
     mut removed: RemovedComponents<'_, '_, SessionPlayer>,
     admitted: Query<'_, '_, Entity, Added<ReplicationSender>>,
     mut commands: Commands<'_, '_>,
@@ -303,16 +307,25 @@ fn update_player_interest(
     }
     // New players are placed now (a pair must not be sent for one tick); a player whose cell
     // changed is queued with its latest cell.
-    let mut joined = Vec::new();
-    for (player, pos, owner) in &players {
-        let cell = cell_of(pos);
+    let (mut joined, mut passed) = (Vec::new(), Vec::new());
+    for (player, pos, owner, &realm) in &players {
+        let cell = cell_of(pos, realm);
         let block = pos.0.block();
         interest.link_of.insert(player, owner.owner);
         interest.feet.insert(player, (block.x, block.z));
         match interest.grid.cell_of(player) {
             None => joined.push((player, cell)),
+            Some(indexed) if indexed.realm != cell.realm => passed.push((player, cell)),
             Some(indexed) => interest.crossings.note(player, cell, indexed),
         }
+    }
+    // To another realm: now too, for none of those it was among may be sent where it is there.
+    for (player, cell) in passed {
+        changes.clear();
+        interest.crossings.forget(player);
+        interest.grid.place(player, cell, &mut changes);
+        interest.follow(&changes, &mut commands);
+        interest.recompute(player, &mut commands);
     }
     for (player, cell) in joined {
         changes.clear();

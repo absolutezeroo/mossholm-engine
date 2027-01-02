@@ -5,7 +5,6 @@
 //! `/creature_region <kind> [missing]` says how many live in the region of the issuer (ADR 0105), or sets how many are
 //! missing there.
 
-use crate::realm::{Main, MainMut, RealmBlocks};
 use bevy::prelude::*;
 use game_content::creatures::POPULATION_MOST_RANGE;
 use game_protocol::ReplyText;
@@ -16,6 +15,7 @@ use super::fluid::feet;
 use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::creatures::{CreatureLimits, Creatures, Kinds, Land, NotMade, Spawns, floor_near};
+use crate::realm::{RealmBlocks, Realms};
 use crate::roles::CREATURE;
 use crate::world::ChunkGenerator;
 
@@ -89,8 +89,7 @@ fn creature_region(
     own: OwnPlayer<'_, '_>,
     players: Query<'_, '_, &SimPos>,
     (kinds, spawns): (Res<'_, Kinds>, Option<Res<'_, Spawns>>),
-    generator: Option<Main<'_, '_, ChunkGenerator>>,
-    mut creatures: MainMut<'_, '_, Creatures>,
+    mut realms: Realms<'_, '_, (Option<&'static ChunkGenerator>, &'static mut Creatures)>,
 ) -> CommandResult {
     let word = match call.args.first() {
         Some(ArgValue::Word(word)) => word.as_str(),
@@ -104,7 +103,10 @@ fn creature_region(
     };
     let none = "mossholm.creature.no_player";
     let at = feet(&call, &own, &players, none)?;
-    let biomes = (generator.as_ref()).map_or_else(Default::default, |land| land.biomes_at(at));
+    let (generator, mut creatures) = realms
+        .get_mut(own.realm(&call))
+        .ok_or_else(|| ReplyText::new(none, &[]))?;
+    let biomes = generator.map_or_else(Default::default, |land| land.biomes_at(at));
     let name = kinds.get(id).map_or(word, |kind| kind.name.as_str());
     let stock = (spawns.as_ref())
         .and_then(|spawns| creatures.region_stock((id, at), spawns, biomes, missing))
@@ -120,7 +122,7 @@ fn creature_remove(
     own: OwnPlayer<'_, '_>,
     players: Query<'_, '_, &SimPos>,
     kinds: Res<'_, Kinds>,
-    mut creatures: MainMut<'_, '_, Creatures>,
+    mut realms: Realms<'_, '_, &'static mut Creatures>,
 ) -> CommandResult {
     let mut within = 0;
     let mut only = None;
@@ -136,6 +138,9 @@ fn creature_remove(
     }
     let none = "mossholm.creature.no_player";
     let at = feet(&call, &own, &players, none)?;
+    let mut creatures = realms
+        .get_mut(own.realm(&call))
+        .ok_or_else(|| ReplyText::new(none, &[]))?;
     match creatures.remove_around(at, within, only) {
         0 => Err(ReplyText::new("mossholm.creature.none_near", &[])),
         gone => Ok(ReplyText::new(
@@ -161,13 +166,9 @@ fn creature(
     In(call): In<CommandCall>,
     own: OwnPlayer<'_, '_>,
     players: Query<'_, '_, &SimPos>,
-    (world, blocks, bodies): (
-        Option<Main<'_, '_, RealmBlocks>>,
-        Option<Res<'_, Blocks>>,
-        Option<Res<'_, Bodies>>,
-    ),
+    (blocks, bodies): (Option<Res<'_, Blocks>>, Option<Res<'_, Bodies>>),
     (kinds, limits): (Res<'_, Kinds>, Res<'_, CreatureLimits>),
-    mut creatures: MainMut<'_, '_, Creatures>,
+    mut realms: Realms<'_, '_, (Option<&'static RealmBlocks>, &'static mut Creatures)>,
 ) -> CommandResult {
     let word = match call.args.first() {
         Some(ArgValue::Word(word)) => word.as_str(),
@@ -195,21 +196,25 @@ fn creature(
         }
     };
     let no_room = || ReplyText::new("mossholm.creature.no_room", &[]);
-    let (Some(world), Some(blocks), Some(bodies)) = (world, blocks, bodies) else {
+    let all = realms.sum(|(_, creatures)| creatures.counts().0);
+    let here = realms.get_mut(own.realm(&call));
+    let (Some((Some(world), mut creatures)), Some(blocks), Some(bodies)) = (here, blocks, bodies)
+    else {
         return Err(no_room());
     };
     let kind = kinds.get(id).ok_or_else(no_room)?;
     let land = Land {
-        world: &world,
+        world,
         blocks: &blocks,
         bodies: &bodies,
     };
+    let most = creatures.most_here(all, limits.most);
     let mut made = 0;
     for which in 0..count {
         let Some(floor) = floor_near(land, kind, spread(at, which)) else {
             continue;
         };
-        match creatures.make((id, kind), floor, land, limits.most) {
+        match creatures.make((id, kind), floor, land, most) {
             Ok(_) => made += 1,
             Err(NotMade::NoRoom) => {}
             Err(NotMade::TooMany) if made == 0 => {

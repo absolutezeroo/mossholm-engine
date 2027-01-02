@@ -5,13 +5,13 @@
 //! (`joining::follow_rights`). Not saved: a player that comes back has the players' body, lifted
 //! if it only fitted there in a smaller one.
 
-use crate::realm::{Main, RealmBlocks};
 use bevy::prelude::*;
 use game_protocol::ReplyText;
 use game_sim::{Blocks, Bodies, BodyState, SimPos};
 
 use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
+use crate::realm::{RealmBlocks, Realms};
 use crate::roles::BODY;
 use crate::session::{Placing, posture_at};
 
@@ -36,7 +36,8 @@ fn body(
     In(call): In<CommandCall>,
     own: OwnPlayer<'_, '_>,
     mut players: Query<'_, '_, Held<'_>>,
-    (world, blocks, bodies): (Main<'_, '_, RealmBlocks>, Res<'_, Blocks>, Res<'_, Bodies>),
+    worlds: Realms<'_, '_, &'static RealmBlocks>,
+    (blocks, bodies): (Res<'_, Blocks>, Res<'_, Bodies>),
 ) -> CommandResult {
     let (next, reply) = match call.args.first() {
         Some(ArgValue::Word(name)) => (
@@ -63,8 +64,9 @@ fn body(
         ..BodyState::default()
     };
     let posture = (!placing)
-        .then(|| posture_at(&world, &blocks, bodies.motion(Some(&taken)), pos.0))
+        .then(|| worlds.get(own.realm(&call)))
         .flatten()
+        .and_then(|world| posture_at(world, &blocks, bodies.motion(Some(&taken)), pos.0))
         .ok_or_else(|| ReplyText::new("mossholm.body.no_room", &[]))?;
     *held = BodyState { posture, ..taken };
     Ok(reply)

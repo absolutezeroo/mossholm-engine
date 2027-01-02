@@ -5,12 +5,11 @@
 //! It is a tool for who makes a pack or runs a server: like the F3 overlay's, its words are English
 //! and written here. Rules are counted from 1, as one counts them in the file.
 
-use crate::realm::{Main, MainMut, RealmBlocks};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::describe::FACE_NAMES;
 use game_persistence::RealmId;
-use game_sim::{Blocks, Bodies, FULL_SPEED, TICK_HZ, Tick};
+use game_sim::{Blocks, Bodies, FULL_SPEED, TICK_HZ, Tick, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, ChunkPos, Face};
 
 use crate::creatures::{Above, Land};
@@ -22,6 +21,7 @@ use crate::mechanisms::responses::Event;
 use crate::mechanisms::signals::{Asks, COMPARES, Comes, WAYS};
 use crate::mechanisms::trace::{Cause, Entry, Hindrance, MechanismTrace, Outcome, Watcher};
 use crate::protected::Areas;
+use crate::realm::{RealmBlocks, Realms};
 use crate::schedule::{ServerSet, Step};
 use crate::world::{BlockFluids, WorldClock};
 
@@ -84,10 +84,15 @@ pub(crate) fn plugin(app: &mut App) {
 
 fn report_blocks(
     mut reports: ResMut<'_, BlockReports>,
-    mut trace: MainMut<'_, '_, MechanismTrace>,
+    mut traces: Realms<'_, '_, &'static mut MechanismTrace>,
     explains: Explains<'_, '_>,
     (mut above, bodies): (Above<'_, '_>, Option<Res<'_, Bodies>>),
 ) {
+    // The host names no realm: the block is taken to be in the main one.
+    let realm = RealmId::MAIN;
+    let (Some(explains), Some(mut trace)) = (explains.of(realm), traces.get_mut(realm)) else {
+        return;
+    };
     let now = explains.tick.0;
     let reports = &mut *reports;
     let Some(pos) = (reports.wanted)() else {
@@ -107,20 +112,53 @@ fn report_blocks(
         vec!["too many watch the blocks at once".to_owned()]
     };
     let land = bodies.as_deref().map(|bodies| explains.land(bodies));
-    let light = land.and_then(|land| above.light_on(RealmId::MAIN, land, pos));
+    let light = land.and_then(|land| above.light_on(realm, land, pos));
     (reports.sink)(BlockReport { pos, lines, light });
 }
 
 /// What a text about a block is made from.
 #[derive(SystemParam)]
 pub(crate) struct Explains<'w, 's> {
-    pub world: Main<'w, 's, RealmBlocks>,
+    realms: Realms<'w, 's, ExplainedLand>,
     pub blocks: Res<'w, Blocks>,
-    updates: Main<'w, 's, BlockUpdates>,
     clock: Res<'w, WorldClock>,
-    held: Option<Main<'w, 's, BlockFluids>>,
-    areas: Option<Main<'w, 's, Areas>>,
     pub tick: Res<'w, Tick>,
+}
+
+/// What of a realm explains its blocks.
+type ExplainedLand = (
+    &'static RealmBlocks,
+    &'static BlockUpdates,
+    Option<&'static BlockFluids>,
+    Option<&'static Areas>,
+);
+
+impl Explains<'_, '_> {
+    /// Those of `realm`; `None` if it is not open.
+    pub(crate) fn of(&self, realm: RealmId) -> Option<ExplainsIn<'_>> {
+        let (world, updates, held, areas) = self.realms.get(realm)?;
+        Some(ExplainsIn {
+            world,
+            blocks: &self.blocks,
+            updates,
+            clock: *self.clock,
+            held,
+            areas,
+            tick: *self.tick,
+        })
+    }
+}
+
+/// What a text about a block of a realm is made from.
+#[derive(Clone, Copy)]
+pub(crate) struct ExplainsIn<'a> {
+    pub world: &'a VoxelWorld,
+    pub blocks: &'a Blocks,
+    updates: &'a BlockUpdates,
+    clock: WorldClock,
+    held: Option<&'a BlockFluids>,
+    areas: Option<&'a Areas>,
+    pub tick: Tick,
 }
 
 fn place(BlockPos { x, y, z }: BlockPos) -> String {
@@ -165,12 +203,12 @@ fn signal(comes: Comes) -> String {
     }
 }
 
-impl Explains<'_, '_> {
+impl ExplainsIn<'_> {
     /// The blocks as what creatures live in.
     pub(crate) fn land<'a>(&'a self, bodies: &'a Bodies) -> Land<'a> {
         Land {
-            world: &self.world,
-            blocks: &self.blocks,
+            world: self.world,
+            blocks: self.blocks,
             bodies,
         }
     }
@@ -188,7 +226,7 @@ impl Explains<'_, '_> {
         let mut lines = Vec::new();
         let here = self.world.cell(pos);
         let mut at = pos;
-        match here.map(|here| standing(&self.world, &self.blocks, here.first, pos)) {
+        match here.map(|here| standing(self.world, self.blocks, here.first, pos)) {
             None => lines.push("not loaded now".to_owned()),
             Some(Err(at)) => lines.push(format!("a part of it is not loaded ({})", chunk(at))),
             // On its way out.
@@ -207,7 +245,7 @@ impl Explains<'_, '_> {
         let &Standing { at, state, .. } = block;
         let signals = &self.updates.signals.rules;
         for way in WAYS.chain([COMPARES]) {
-            let comes = signals.comes(&self.world, &self.blocks, at, way);
+            let comes = signals.comes(self.world, self.blocks, at, way);
             lines.extend(comes.map(signal));
         }
         if let Some(owed) = self.updates.scheduled.owed(at) {
@@ -220,7 +258,7 @@ impl Explains<'_, '_> {
         let progress = timed
             .held(at)
             .filter(|held| held.id == state)
-            .and_then(|held| timed.rules.progress(&self.blocks, held));
+            .and_then(|held| timed.rules.progress(self.blocks, held));
         if let Some(progress) = progress {
             let speed = match progress.speed {
                 None => "its speed not judged yet".to_owned(),
@@ -252,7 +290,7 @@ impl Explains<'_, '_> {
     /// Where the structure around the core at `at` is at, if it is one: how it stands, or what the form
     /// nearest to stand misses first.
     fn structure(&self, at: BlockPos, lines: &mut Vec<String>) {
-        let Some(told) = self.updates.matches.told(&self.world, at) else {
+        let Some(told) = self.updates.matches.told(self.world, at) else {
             return;
         };
         let name = &told.plan.name;

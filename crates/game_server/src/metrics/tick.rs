@@ -7,7 +7,6 @@
 //! miss whatever runs before or after it. The replication sub-phase is the one exception: two
 //! systems in `PostUpdate`, ordered around lightyear's `ReplicationSystems::Send` set.
 
-use crate::realm::{Main, RealmBlocks};
 use std::time::Instant;
 
 use bevy::app::MainScheduleOrder;
@@ -30,6 +29,7 @@ use crate::far::{FarWorks, ServerSurface, TileStream};
 use crate::lying::Lying;
 use crate::mechanisms::{BlockCounters, BlockUpdates, CollapseRules};
 use crate::player_interest::PlayerInterest;
+use crate::realm::{Main, RealmBlocks};
 use crate::schedule::TickEnd;
 use crate::session::Sessions;
 use crate::streaming::ChunkStream;
@@ -258,7 +258,7 @@ pub(super) struct LinkCounts<'w, 's> {
     rejected_inputs: Query<'w, 's, &'static RejectedInputs>,
     /// Optional as in [`WorldCounts`].
     sessions: Option<Res<'w, Sessions>>,
-    interest: Option<Main<'w, 's, PlayerInterest>>,
+    interest: Option<Res<'w, PlayerInterest>>,
 }
 
 impl LinkCounts<'_, '_> {

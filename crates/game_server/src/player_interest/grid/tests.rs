@@ -5,7 +5,8 @@ use proptest::prelude::*;
 use super::*;
 
 fn cell(x: i32, z: i32) -> Cell {
-    Cell { x, z }
+    let realm = RealmId::MAIN;
+    Cell { realm, x, z }
 }
 
 fn shown(a: u32, b: u32) -> PairChange<u32> {
@@ -33,7 +34,8 @@ fn place(grid: &mut InterestGrid<u32>, key: u32, at: Cell) -> Vec<PairChange<u32
 
 #[test]
 fn a_cell_is_a_chunk_column() {
-    assert_eq!(Cell::of(ChunkPos { x: 3, y: -7, z: -2 }), cell(3, -2));
+    let chunk = ChunkPos { x: 3, y: -7, z: -2 };
+    assert_eq!(Cell::of(RealmId::MAIN, chunk), cell(3, -2));
     assert_eq!(cell(0, 0).distance(cell(-3, 2)), 3);
     assert_eq!(cell(i32::MIN, 0).distance(cell(i32::MAX, 0)), u32::MAX);
 }
@@ -108,6 +110,27 @@ fn removing_a_player_hides_its_pairs_and_forgets_it() {
     assert_eq!(grid.len(), 2);
 }
 
+/// The same column of two realms is two cells, as far apart as can be: going from one to the other
+/// hides everybody left behind and shows who is there, whatever the radius.
+#[test]
+fn players_at_the_same_place_of_two_realms_do_not_see_each_other() {
+    let there = |x, z| Cell {
+        realm: RealmId::new(1).unwrap(),
+        ..cell(x, z)
+    };
+    let mut grid = InterestGrid::new(2, 1);
+    place(&mut grid, 1, cell(0, 0));
+    assert!(place(&mut grid, 2, there(0, 0)).is_empty());
+    assert!(!grid.is_visible(1, 2));
+    place(&mut grid, 3, cell(1, 0));
+    // Without a step: the cell has the same numbers.
+    assert_eq!(
+        place(&mut grid, 3, there(1, 0)),
+        vec![hidden(3, 1), shown(3, 2)]
+    );
+    assert_eq!(grid.visible_count(1), 0);
+}
+
 #[test]
 fn placing_a_player_in_its_own_cell_changes_nothing() {
     let mut grid = InterestGrid::new(2, 1);
@@ -128,10 +151,15 @@ fn op() -> impl Strategy<Value = Op> {
     // moves are teleports.
     let key = 0u32..8;
     let near = (-6i32..=6, -6i32..=6).prop_map(|(x, z)| cell(x, z));
+    let elsewhere = (-6i32..=6, -6i32..=6).prop_map(|(x, z)| Cell {
+        realm: RealmId::new(1).unwrap(),
+        ..cell(x, z)
+    });
     let far = (-200i32..=200, -200i32..=200).prop_map(|(x, z)| cell(x, z));
     prop_oneof![
         6 => (key.clone(), near).prop_map(|(k, c)| Op::Place(k, c)),
         1 => (key.clone(), far).prop_map(|(k, c)| Op::Place(k, c)),
+        2 => (key.clone(), elsewhere).prop_map(|(k, c)| Op::Place(k, c)),
         1 => key.prop_map(Op::Remove),
     ]
 }

@@ -2,7 +2,6 @@
 //! the issuer or from the block asked for. The sounds are in the looks of the packs, which the server does
 //! not read: a client whose packs lack it hears nothing.
 
-use crate::realm::MainMut;
 use bevy::prelude::*;
 use game_protocol::{ReplyText, SoundName, SoundStarted};
 use game_sim::SimPos;
@@ -11,6 +10,7 @@ use super::particle::{name_and_place, place};
 use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgValue, CommandSpec};
 use crate::effects::SoundsAsked;
+use crate::realm::Realms;
 use crate::roles::SOUNDS;
 
 pub(super) fn register(app: &mut App) {
@@ -29,7 +29,7 @@ fn sound(
     In(call): In<CommandCall>,
     own: OwnPlayer<'_, '_>,
     players: Query<'_, '_, &SimPos>,
-    mut asked: MainMut<'_, '_, SoundsAsked>,
+    mut asked: Realms<'_, '_, &'static mut SoundsAsked>,
 ) -> CommandResult {
     let word = match call.args.first() {
         Some(ArgValue::Word(word)) => word.as_str(),
@@ -38,7 +38,9 @@ fn sound(
     let sound =
         SoundName::new(word).ok_or_else(|| ReplyText::new("mossholm.sound.unknown", &[word]))?;
     let at = place(&call, &own, &players)?;
-    if !asked.ask(SoundStarted { sound, at }) {
+    let started = (asked.get_mut(own.realm(&call)))
+        .is_some_and(|mut asked| asked.ask(SoundStarted { sound, at }));
+    if !started {
         return Err(ReplyText::new("mossholm.sound.too_many", &[]));
     }
     Ok(ReplyText::new("mossholm.sound.started", &[word]))

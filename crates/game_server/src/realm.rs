@@ -53,13 +53,6 @@ pub(crate) struct Main<'w, 's, T: Component> {
     state: Single<'w, 's, Ref<'static, T>, With<MainRealm>>,
 }
 
-impl<T: Component> Main<'_, '_, T> {
-    /// Whether it was put in or changed since the system last ran.
-    pub(crate) fn is_changed(&self) -> bool {
-        self.state.is_changed()
-    }
-}
-
 impl<T: Component> Deref for Main<'_, '_, T> {
     type Target = T;
 
@@ -79,7 +72,7 @@ pub(crate) struct MainMut<'w, 's, T: Component<Mutability = Mutable>> {
 }
 
 impl<T: Component<Mutability = Mutable>> MainMut<'_, '_, T> {
-    /// As [`Main::is_changed`].
+    /// Whether it was put in or changed since the system last ran.
     pub(crate) fn is_changed(&self) -> bool {
         self.state.is_changed()
     }

@@ -248,7 +248,11 @@ one realm it is today's order to the bit.
 7. Creatures, spawns, flights, effects (**written**), with what flights strike: blows, where nothing harms, the harms of
    the gauges. What a tick does for the creatures is one share for all realms (`TickShare`), as are how many there may be
    and how many fly. The number of a creature's row is counted for the server: the database finds it by that alone.
-8. Players: who sees whom, death, placing, joining, commands.
+8. Players (**written**): who sees whom (one grid for the server, whose cells name their realm; who goes to another realm
+   is placed there in the same frame), death, placing, joining, commands, `/why`, the hour and the weather told. A player
+   saved in a realm that is open comes back in it. Still of the main realm alone: what `/time`, `/weather`, `/danger` and
+   `/pvp` change, for it is saved in `world_meta`, which has one line for the world (R4 gives each realm its own); and
+   the block the host looks at, until the client names its realm (R5).
 9. Scripts: what has no realm is the main one's (ADR 0109, 5); they hear of no other until R6.
 10. `Main` and `MainMut` go. What opens the main realm alone keeps `MainState`.
 

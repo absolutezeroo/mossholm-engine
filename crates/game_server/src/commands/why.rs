@@ -9,7 +9,6 @@
 //!
 //! It changes nothing, but tells of a cell however far: a right of its own, an admin's.
 
-use crate::realm::{Main, MainMut};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_persistence::RealmId;
@@ -23,8 +22,9 @@ use game_voxel::{BlockPos, SUB_BLOCK_UNITS, raycast::raycast_cells};
 use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::creatures::{Above, Creatures, Kinds};
-use crate::explain::Explains;
+use crate::explain::{Explains, ExplainsIn};
 use crate::mechanisms::trace::{MechanismTrace, Watcher};
+use crate::realm::Realms;
 use crate::roles::TRACE;
 use crate::session::SessionPlayer;
 
@@ -52,10 +52,16 @@ pub(super) fn register(app: &mut App) {
 fn stop_watching(
     left: On<'_, '_, Remove<SessionPlayer>>,
     players: Query<'_, '_, &SessionPlayer>,
-    trace: Option<MainMut<'_, '_, MechanismTrace>>,
+    mut traces: Realms<'_, '_, &'static mut MechanismTrace>,
 ) {
-    if let (Ok(session), Some(mut trace)) = (players.get(left.entity), trace) {
-        trace.leave(Watcher::Player(session.player));
+    let Ok(session) = players.get(left.entity) else {
+        return;
+    };
+    // It may have asked in others than the one it leaves from.
+    for &realm in &*traces.numbers() {
+        if let Some(mut trace) = traces.get_mut(realm) {
+            trace.leave(Watcher::Player(session.player));
+        }
     }
 }
 
@@ -72,7 +78,7 @@ type Asking = (
 /// The creatures and what they live by, where there are any.
 #[derive(SystemParam)]
 struct Living<'w, 's> {
-    creatures: Option<Main<'w, 's, Creatures>>,
+    creatures: Realms<'w, 's, Option<&'static Creatures>>,
     kinds: Option<Res<'w, Kinds>>,
     above: Above<'w, 's>,
 }
@@ -82,15 +88,15 @@ impl Living<'_, '_> {
     fn why(
         &mut self,
         (eyes, way, reach): ([f32; 3], [f32; 3], f32),
-        explains: &Explains<'_, '_>,
+        (realm, explains): (RealmId, &ExplainsIn<'_>),
         bodies: &Bodies,
     ) -> Option<String> {
-        let (creatures, kinds) = (self.creatures.as_deref()?, self.kinds.as_deref()?);
+        let (creatures, kinds) = (self.creatures.get(realm)??, self.kinds.as_deref()?);
         let (id, _) = creatures.aimed_at((eyes, way), reach, (kinds, bodies))?;
         let creature = creatures.get(id)?;
         let name = &kinds.get(creature.kind)?.name;
         let land = explains.land(bodies);
-        let lines = creatures.why(id, kinds, land, self.above.over(RealmId::MAIN))?;
+        let lines = creatures.why(id, kinds, land, self.above.over(realm))?;
         Some(format!("{}: {}", name.as_str(), lines.join("; ")))
     }
 }
@@ -109,9 +115,12 @@ fn why(
     (bodies, modes): (Option<Res<'_, Bodies>>, PlayModes<'_>),
     explains: Explains<'_, '_>,
     mut living: Living<'_, '_>,
-    mut trace: MainMut<'_, '_, MechanismTrace>,
+    mut traces: Realms<'_, '_, &'static mut MechanismTrace>,
 ) -> CommandResult {
     let refused = |key: &str| ReplyText::new(key, &[]);
+    let realm = own.realm(&call);
+    let (explains, mut trace) = (explains.of(realm).zip(traces.get_mut(realm)))
+        .ok_or_else(|| refused("mossholm.why.not_loaded"))?;
     let player = own.of(&call).and_then(|player| players.get(player).ok());
     let axes: Vec<i32> = (call.args.iter())
         .filter_map(|arg| match arg {
@@ -127,17 +136,18 @@ fn why(
             let bodies = bodies
                 .as_deref()
                 .ok_or_else(|| refused("mossholm.why.no_player"))?;
-            let hands = hands_of(statuses, *explains.tick);
+            let hands = hands_of(statuses, explains.tick);
             let body = hands.on(body_in(modes.rules(mode), bodies.of(body)));
             let input = input.map_or_else(MoveInput::default, |input| input.0);
             let units = |axis: i32| axis as f32 / SUB_BLOCK_UNITS as f32;
             let eyes = [at.0.x, at.0.y.saturating_add(body.eyes), at.0.z].map(units);
             let reach = units(body.reach);
             let hit = raycast_cells(eyes, look(input), reach, |pos| {
-                ray_cell(&explains.world, &explains.blocks, pos)
+                ray_cell(explains.world, explains.blocks, pos)
             });
             let before = hit.map_or(reach, |hit| hit.distance);
-            if let Some(text) = living.why((eyes, look(input), before), &explains, bodies) {
+            if let Some(text) = living.why((eyes, look(input), before), (realm, &explains), bodies)
+            {
                 return reply(&text);
             }
             hit.ok_or_else(|| refused("mossholm.why.nothing"))?.block
@@ -163,7 +173,7 @@ fn why(
     }
     let light = bodies.as_deref().and_then(|bodies| {
         let land = explains.land(bodies);
-        living.above.light_on(RealmId::MAIN, land, pos)
+        living.above.light_on(realm, land, pos)
     });
     if let Some((BlockPos { x, y, z }, level)) = light {
         text.push_str(&format!("; light for creatures at {x} {y} {z}: {level}"));

@@ -2,6 +2,7 @@
 //! have their own tests, and `game_client`'s `net/tests/interest.rs` the whole.
 
 use bevy::ecs::world::CommandQueue;
+use game_persistence::RealmId;
 use game_voxel::BlockPos;
 
 use super::*;
@@ -14,7 +15,7 @@ fn player(raw: u32) -> Entity {
 /// Puts `player` at block `x`, as a join does.
 fn join(interest: &mut PlayerInterest, commands: &mut Commands<'_, '_>, player: Entity, x: i32) {
     let mut changes = Vec::new();
-    let cell = Cell::of(BlockPos::new(x, 0, 0).chunk());
+    let cell = Cell::of(RealmId::MAIN, BlockPos::new(x, 0, 0).chunk());
     interest.feet.insert(player, (x, 0));
     interest.grid.place(player, cell, &mut changes);
     interest.follow(&changes, commands);

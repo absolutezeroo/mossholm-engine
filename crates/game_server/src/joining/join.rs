@@ -23,14 +23,13 @@
 mod steps;
 
 use crate::appearance::PlayerLooks;
-use crate::realm::Main;
 use std::net::IpAddr;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_persistence::{
-    IdentityKey, PendingPlayerLoad, PlayerSession, PlayerSnapshot, StoredCooldown, StoredGauge,
-    StoredGrants, StoredStatus,
+    IdentityKey, PendingPlayerLoad, PlayerSession, PlayerSnapshot, RealmId, StoredCooldown,
+    StoredGauge, StoredGrants, StoredStatus,
 };
 use game_protocol::{PlayerId, PreGameToClient};
 use game_sim::{Bodies, GaugeNames, Items, PlayModes, Tick};
@@ -42,6 +41,7 @@ use super::pre_game::{LinkPhase, Refusal};
 use crate::edit::EditLimits;
 use crate::gauges::{BodyRules, GaugeRules};
 use crate::inventory::{Improves, Inventory, InventoryLimits, WornItems};
+use crate::realm::Realms;
 use crate::rights::ServerRights;
 use crate::session::{JoinLimits, JoinRefusal, PlayerIds, SessionPlayer, Sessions};
 use crate::streaming::StreamingLimits;
@@ -89,6 +89,8 @@ impl Joining {
 struct Joined {
     player: PlayerId,
     session: PlayerSession,
+    /// The realm it comes in, which is open.
+    realm: RealmId,
     feet: SubBlockPos,
     /// Spawned at the spawn point, not at its saved feet: `placement::place_players` checks it
     /// either way, but lifts it there as far as it takes.
@@ -123,6 +125,8 @@ enum Step {
     Spawn {
         player: PlayerId,
         session: PlayerSession,
+        /// The realm it comes in, which is open.
+        realm: RealmId,
         feet: SubBlockPos,
         /// Spawned at the spawn point, not at its saved feet (S4c-6).
         at_spawn: bool,
@@ -148,7 +152,8 @@ enum Step {
 pub(crate) struct JoinContext<'w, 's> {
     tick: Res<'w, Tick>,
     limits: Res<'w, JoinLimits>,
-    spawn: Main<'w, 's, SpawnPoint>,
+    /// Of each open realm.
+    spawns: Realms<'w, 's, &'static SpawnPoint>,
     bodies: Res<'w, Bodies>,
     /// This run's roles (`None` in apps without commands: no rights, fail closed).
     rights: Option<Res<'w, ServerRights>>,
@@ -213,6 +218,7 @@ pub(crate) fn advance_joins(
             Step::Spawn {
                 player,
                 session,
+                realm,
                 feet,
                 at_spawn,
                 saved,
@@ -227,6 +233,7 @@ pub(crate) fn advance_joins(
                 let joined = Joined {
                     player,
                     session,
+                    realm,
                     feet,
                     at_spawn,
                     saved,

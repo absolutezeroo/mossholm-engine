@@ -5,7 +5,6 @@
 //!
 //! Nothing of it is saved but the empty gauge: a player who leaves dead dies again as it enters.
 
-use crate::realm::Main;
 use bevy::prelude::*;
 use game_net::{Act, PlayerAction};
 use game_protocol::{BoundedList, BoundedText, DeathLine, MAX_DEATH_LINES};
@@ -13,6 +12,7 @@ use game_sim::{Bodies, BodyState, MoveAbilities, PrevSimPos, SimPos, SimVel, TIC
 use game_voxel::{Aabb, SubBlockPos};
 
 use super::{GaugeRules, PlayerGauges};
+use crate::realm::{InRealm, Realms};
 use crate::screens::ScreenSession;
 use crate::session::{Placing, Teleported};
 use crate::world::{SpawnPoint, WorldClock};
@@ -118,24 +118,28 @@ type ComingBack = (
     &'static mut PrevSimPos,
     &'static mut SimVel,
     Option<&'static mut MoveAbilities>,
+    &'static InRealm,
 );
 
-/// Puts each dead player that asked for it at the spawn point, alive, with what its gauges say one
+/// Puts each dead player that asked for it at the spawn point of its realm, alive, with what its gauges say one
 /// comes back with.
 pub(crate) fn come_back(
     rules: Option<Res<'_, GaugeRules>>,
-    spawn: Option<Main<'_, '_, SpawnPoint>>,
+    spawns: Realms<'_, '_, Option<&'static SpawnPoint>>,
     (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
     mut players: Query<'_, '_, ComingBack>,
     mut commands: Commands<'_, '_>,
 ) {
-    let (Some(rules), Some(spawn)) = (rules, spawn) else {
+    let Some(rules) = rules else {
         return;
     };
-    for (entity, dead, mut gauges, mut pos, mut prev, mut vel, abilities) in &mut players {
+    for (entity, dead, mut gauges, mut pos, mut prev, mut vel, abilities, shown) in &mut players {
         if !dead.asked_back {
             continue;
         }
+        let Some(spawn) = spawns.get(shown.0).flatten() else {
+            continue;
+        };
         gauges.come_back(&rules, clock.ticks());
         pos.0 = spawn.0;
         prev.0 = spawn.0;

@@ -1,7 +1,7 @@
 //! The pure parts of joins. The joins themselves run
 //! against the real server and client in `tests/connection/players.rs`.
 
-use crate::realm::MainState as _;
+use crate::realm::{InRealm, MainState as _, open_realm};
 use game_persistence::{DbError, PlayerLookup, RealmId, StoredPlayer};
 use game_protocol::{MoveInput, RefusalReason};
 use game_sim::{MoveAbilities, MoveState};
@@ -809,6 +809,55 @@ fn a_player_saved_flying_by_a_status_comes_back_flying_with_it() {
     assert!(comes_back(Some("mossholm_survival:winged")));
     assert!(!comes_back(None));
     assert!(!comes_back(Some("other:winged")), "of a pack that is gone");
+}
+
+/// A player saved in a realm comes back in it, and its link is shown that one, while it is open; else it comes to
+/// the spawn point of the main one, never to the same numbers there.
+#[test]
+fn a_player_comes_back_in_its_realm_while_it_is_open() {
+    use crate::session::Placing;
+    use game_sim::SimPos;
+
+    let number = RealmId::new(3).unwrap();
+    let saved = SubBlockPos::new(900, 80 << 12, 5);
+    for (is_open, comes_back) in [
+        (true, (number, saved, false)),
+        (false, (RealmId::MAIN, SubBlockPos::new(0, 0, 0), true)),
+    ] {
+        let (mut app, manual, link) = joining_app(&IdentityKey::dev_client(1));
+        if is_open {
+            let other = open_realm(app.world_mut(), number);
+            let spawn = SpawnPoint(SubBlockPos::new(1, 1, 1));
+            app.world_mut().entity_mut(other).insert(spawn);
+        }
+        app.update();
+        manual
+            .next()
+            .unwrap()
+            .answer(Ok(PlayerLookup::Found(StoredPlayer {
+                items: Vec::new(),
+                player: PlayerId::new(5).unwrap(),
+                session: PlayerSession::FIRST,
+                snapshot: PlayerSnapshot {
+                    realm: number,
+                    pos: saved,
+                    yaw: 0,
+                    flying: false,
+                    noclip: false,
+                },
+                grants: StoredGrants::default(),
+                gauges: Vec::new(),
+                statuses: Vec::new(),
+                cooldowns: Vec::new(),
+                mode: None,
+            })));
+        app.update();
+        let world = app.world_mut();
+        let mut players = world.query::<(&InRealm, &SimPos, &Placing)>();
+        let (&InRealm(realm), pos, placing) = players.single(world).unwrap();
+        assert_eq!((realm, pos.0, placing.at_spawn), comes_back);
+        assert_eq!(world.get::<InRealm>(link), Some(&InRealm(realm)));
+    }
 }
 
 /// ADR 0055: a player enters the world with the body players get, named in what is replicated.

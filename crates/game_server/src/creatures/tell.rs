@@ -249,8 +249,8 @@ fn corners(centre: ChunkPos, radius: i32) -> (ChunkPos, ChunkPos) {
 /// Tells every client what happened near its player since the last tick, in the realm it is shown.
 pub(crate) fn tell_creatures(
     (limits, kinds): (Res<'_, CreatureLimits>, Res<'_, Kinds>),
-    sessions: Res<'_, Sessions>,
-    mut realms: Realms<'_, '_, (&'static mut Creatures, &'static PlayerInterest)>,
+    (sessions, interest): (Res<'_, Sessions>, Res<'_, PlayerInterest>),
+    mut realms: Realms<'_, '_, &'static mut Creatures>,
     mut links: Query<
         '_,
         '_,
@@ -264,7 +264,7 @@ pub(crate) fn tell_creatures(
     >,
 ) {
     for (mut stream, mut known, mut sender, controls, shown) in &mut links {
-        let Some((creatures, interest)) = realms.get(shown.0) else {
+        let Some(creatures) = realms.get(shown.0) else {
             continue;
         };
         // There are none, and there were none: a world without creatures costs nothing.
@@ -299,7 +299,7 @@ pub(crate) fn tell_creatures(
     }
     for &realm in &*realms.numbers() {
         // Read first: a write would mark it changed at every tick.
-        let creatures = realms.get_mut(realm).map(|(creatures, _)| creatures);
+        let creatures = realms.get_mut(realm);
         if let Some(mut creatures) = creatures.filter(|creatures| creatures.has_news()) {
             creatures.changed.clear();
             creatures.acted.clear();

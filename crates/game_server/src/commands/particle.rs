@@ -2,7 +2,6 @@
 //! particles start, over the issuer or in the block asked for. The effects are in the looks of the
 //! packs, which the server does not read: a client whose packs lack it shows nothing.
 
-use crate::realm::MainMut;
 use bevy::prelude::*;
 use game_protocol::{EffectName, ParticlesStarted, ReplyText, StartsAt};
 use game_sim::SimPos;
@@ -12,6 +11,7 @@ use super::fluid::feet;
 use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::effects::ParticlesAsked;
+use crate::realm::Realms;
 use crate::roles::PARTICLES;
 
 /// The farthest a block may be, on each axis: past any world.
@@ -72,7 +72,7 @@ fn particle(
     In(call): In<CommandCall>,
     own: OwnPlayer<'_, '_>,
     players: Query<'_, '_, &SimPos>,
-    mut asked: MainMut<'_, '_, ParticlesAsked>,
+    mut asked: Realms<'_, '_, &'static mut ParticlesAsked>,
 ) -> CommandResult {
     let word = match call.args.first() {
         Some(ArgValue::Word(word)) => word.as_str(),
@@ -81,7 +81,9 @@ fn particle(
     let effect = EffectName::new(word)
         .ok_or_else(|| ReplyText::new("mossholm.particle.unknown", &[word]))?;
     let at = place(&call, &own, &players)?;
-    if !asked.ask(ParticlesStarted { effect, at }) {
+    let started = (asked.get_mut(own.realm(&call)))
+        .is_some_and(|mut asked| asked.ask(ParticlesStarted { effect, at }));
+    if !started {
         return Err(ReplyText::new("mossholm.particle.too_many", &[]));
     }
     Ok(ReplyText::new("mossholm.particle.started", &[word]))

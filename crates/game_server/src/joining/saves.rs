@@ -24,10 +24,11 @@
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_persistence::{GaugeSave, PlayerSave, PlayerSnapshot, RealmId, StatusSave};
+use game_persistence::{GaugeSave, PlayerSave, PlayerSnapshot, StatusSave};
 use game_sim::{GaugeNames, MoveState, PlayerInput, SimPos, Statuses, Tick};
 
 use crate::gauges::{BodyRules, GaugeRules, Moment, PlayerGauges};
+use crate::realm::InRealm;
 use crate::session::{Cooldowns, JoinLimits, Placing, SessionPlayer, Teleported};
 use crate::world::{ChunkSaves, WorldClock};
 
@@ -40,9 +41,13 @@ mod tests;
 pub struct LastSaved(pub PlayerSnapshot);
 
 /// A player's state as its save carries it.
-pub(crate) fn snapshot(pos: &SimPos, input: &PlayerInput, state: &MoveState) -> PlayerSnapshot {
+pub(crate) fn snapshot(
+    (realm, pos): (&InRealm, &SimPos),
+    input: &PlayerInput,
+    state: &MoveState,
+) -> PlayerSnapshot {
     PlayerSnapshot {
-        realm: RealmId::MAIN,
+        realm: realm.0,
         pos: pos.0,
         yaw: input.0.yaw,
         flying: state.flying(),
@@ -148,7 +153,7 @@ pub(crate) fn save_on_leave(
         '_,
         (
             &SessionPlayer,
-            &SimPos,
+            (&InRealm, &SimPos),
             &PlayerInput,
             &MoveState,
             &mut LastSaved,
@@ -189,7 +194,7 @@ pub(crate) fn save_players_on_interval(
         '_,
         (
             &SessionPlayer,
-            &SimPos,
+            (&InRealm, &SimPos),
             &PlayerInput,
             &MoveState,
             &mut LastSaved,
@@ -228,7 +233,7 @@ pub(crate) fn save_players_on_stop(
         '_,
         (
             &SessionPlayer,
-            &SimPos,
+            (&InRealm, &SimPos),
             &PlayerInput,
             &MoveState,
             &mut LastSaved,

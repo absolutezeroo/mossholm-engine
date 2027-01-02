@@ -54,7 +54,8 @@ pub(crate) struct Hit {
 /// The players in the realms, alive, as blows find them.
 #[derive(SystemParam)]
 pub(crate) struct Struck<'w, 's> {
-    realms: Realms<'w, 's, (&'static PlayersHarmPlayers, &'static PlayerInterest)>,
+    harm_each_other: Realms<'w, 's, &'static PlayersHarmPlayers>,
+    interest: Res<'w, PlayerInterest>,
     modes: PlayModes<'w>,
     rules: Option<Res<'w, GaugeRules>>,
     clock: Res<'w, WorldClock>,
@@ -71,11 +72,11 @@ impl Struck<'_, '_> {
         landing: &Landing,
         bodies: &Bodies,
     ) -> Vec<(Met, Aabb)> {
-        let Some((PlayersHarmPlayers(true), interest)) = self.realms.get(realm) else {
+        if !self.harm_each_other(realm) {
             return Vec::new();
-        };
+        }
         let tick = self.clock.ticks().saturating_sub(landing.back.players);
-        (interest.seen_by(landing.player))
+        (self.interest.seen_by(landing.player))
             .filter(|&other| other != landing.player)
             .filter_map(|other| {
                 let (_, (session, shown), (feet, state, trail), mode, ..) =
@@ -142,7 +143,7 @@ impl Struck<'_, '_> {
 
     /// Whether players may harm one another in `realm`.
     pub fn harm_each_other(&self, realm: RealmId) -> bool {
-        (self.realms.get(realm)).is_some_and(|(harm_each_other, _)| harm_each_other.0)
+        (self.harm_each_other.get(realm)).is_some_and(|harm| harm.0)
     }
 
     /// Gives `player` the statuses `gives`, each for so many ticks or as long as its file says.

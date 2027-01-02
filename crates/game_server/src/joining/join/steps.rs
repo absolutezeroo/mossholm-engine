@@ -23,9 +23,11 @@ use crate::inventory::{Inventory, given_by, settle_worn};
 use crate::joining::modes::KeptMode;
 use crate::joining::move_abilities;
 use crate::joining::saves::LastSaved;
+use crate::realm::InRealm;
 use crate::rights::{SessionGrants, StoredRights};
 use crate::session::{Cooldowns, Placing, any_in_world};
 use crate::streaming::ChunkStream;
+use game_voxel::SubBlockPos;
 
 /// What a load's answer leads to: a step, or another load after the back-off.
 #[expect(
@@ -41,6 +43,11 @@ enum Answered {
 }
 
 impl JoinContext<'_, '_> {
+    /// Where a player comes that is nowhere yet.
+    fn main_spawn(&self) -> SubBlockPos {
+        (self.spawns.get(RealmId::MAIN)).map_or_else(SubBlockPos::default, |spawn| spawn.0)
+    }
+
     /// Starts the join of `link` (identity `identity`, netcode peer `peer`, the view
     /// distance its client asked for before `Ready`, the `address` a new player is counted for):
     /// refused (counted and logged here, told to the client by the caller), done at once (no world
@@ -75,10 +82,11 @@ impl JoinContext<'_, '_> {
                 return Err(self.refuse(&identity, JoinRefusal::NoPlayerIds));
             };
             self.sessions.know(identity.clone(), player);
-            let feet = self.spawn.0;
+            let feet = self.main_spawn();
             let joined = Joined {
                 player,
                 session: PlayerSession::FIRST,
+                realm: RealmId::MAIN,
                 feet,
                 at_spawn: true,
                 // Nothing is saved without a world database: never differs.
@@ -239,7 +247,7 @@ impl JoinContext<'_, '_> {
             }
             return Step::Refuse(JoinRefusal::NoPlayerIds);
         };
-        let feet = self.spawn.0;
+        let feet = self.main_spawn();
         let saved = PlayerSnapshot {
             realm: RealmId::MAIN,
             pos: feet,
@@ -266,6 +274,7 @@ impl JoinContext<'_, '_> {
         Step::Spawn {
             player,
             session: PlayerSession::FIRST,
+            realm: RealmId::MAIN,
             feet,
             at_spawn: true,
             saved,
@@ -297,14 +306,14 @@ impl JoinContext<'_, '_> {
             return Step::Wait;
         }
         self.sessions.know(identity.clone(), stored.player);
-        // A saved position outside the world goes to the spawn point, and so does one of a realm that is
-        // not open: at the same coordinates of the main one there is another place. Any other is checked
+        // A saved position outside the world goes to the spawn point of the main realm, and so does one of a realm
+        // that is not open: at the same coordinates of the main one there is another place. Any other is checked
         // once its chunks are in the world (`placement.rs`).
         // ponytail: S4c-8 restores the flying mode.
         let PlayerSnapshot {
             realm, pos: saved, ..
         } = stored.snapshot;
-        let lost = if !realm.is_main() {
+        let lost = if self.spawns.get(realm).is_none() {
             Some("in a realm that is not open")
         } else if any_in_world(self.bodies.motion(None), saved) {
             None
@@ -318,9 +327,9 @@ impl JoinContext<'_, '_> {
                 "a returning player was saved {lost}: moved to the spawn point"
             );
         }
-        let (feet, at_spawn) = match lost {
-            Some(_) => (self.spawn.0, true),
-            None => (saved, false),
+        let (realm, feet, at_spawn) = match lost {
+            Some(_) => (RealmId::MAIN, self.main_spawn(), true),
+            None => (realm, saved, false),
         };
         let mut inventory = Inventory::from_stored(stored.items);
         let whose = SessionPlayer {
@@ -341,6 +350,7 @@ impl JoinContext<'_, '_> {
         Step::Spawn {
             player: stored.player,
             session: join.to(),
+            realm,
             feet,
             at_spawn,
             saved: stored.snapshot,
@@ -384,6 +394,7 @@ impl JoinContext<'_, '_> {
         let Joined {
             player,
             session,
+            realm,
             feet,
             at_spawn,
             saved,
@@ -452,7 +463,7 @@ impl JoinContext<'_, '_> {
                 player_bundle(feet),
                 self.bodies.players(),
                 replicated_player(link, peer),
-                SessionPlayer { player, session },
+                (SessionPlayer { player, session }, InRealm(realm)),
                 LastSaved(saved),
                 AppearanceRequest::default(),
                 PlayerGaze::default(),
@@ -530,7 +541,7 @@ impl JoinContext<'_, '_> {
         // replication when it gains the sender, and then sends what already exists).
         commands.entity(link).insert((
             EditLimiter::new(*self.tick, &self.edit_limits),
-            stream,
+            (stream, InRealm(realm)),
             ReplicationSender,
         ));
         // Its rights, and what the world database holds of it kept on the link for the

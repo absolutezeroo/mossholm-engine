@@ -65,6 +65,7 @@ pub(super) fn app(game: Game) -> App {
 pub(super) fn lines(app: &mut App, pos: BlockPos) -> Vec<String> {
     let said = app.world_mut().run_system_once(
         move |explains: Explains<'_, '_>, trace: Main<'_, '_, MechanismTrace>| {
+            let explains = explains.of(RealmId::MAIN).expect("the main realm is open");
             explains.lines(&trace, Watcher::Host, pos)
         },
     );

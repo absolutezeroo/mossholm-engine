@@ -2,7 +2,7 @@
 //! blocks placed since, stuck past the rise allowed, unknown while a chunk is missing, outside
 //! the world, and at a spawn point built over.
 
-use crate::realm::{MainState as _, RealmBlocks};
+use crate::realm::{MainState as _, RealmBlocks, open_realm};
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkStorage, WORLD_MAX_Y};
 
 use super::*;
@@ -350,6 +350,29 @@ fn a_player_at_a_spawn_point_built_over_stands_on_the_build() {
     let player = marked(&mut app, feet(3), Placing::at_spawn(Tick(5)));
     app.update();
     assert_eq!(standing(&app, player), (feet(40), None));
+}
+
+/// The blocks and the spawn point are those of the realm a player is in, and it stays in it: lifted out of what was
+/// built there, where the main realm has room, and sent to its spawn point when stuck.
+#[test]
+fn a_player_is_placed_among_the_blocks_of_its_realm() {
+    let (registry, stone) = registry();
+    for (from, to) in [(feet(10), feet(14)), (feet(0), feet(20))] {
+        let mut app = placing_app(world(stone, 0), registry.clone(), feet(1));
+        app.insert_resource(JoinLimits {
+            max_rise_blocks: 5,
+            ..JoinLimits::default()
+        });
+        let number = RealmId::new(3).unwrap();
+        let other = open_realm(app.world_mut(), number);
+        let land = (RealmBlocks(world(stone, 14)), SpawnPoint(feet(20)));
+        app.world_mut().entity_mut(other).insert(land);
+        let player = marked(&mut app, from, SAVED);
+        app.world_mut().entity_mut(player).insert(InRealm(number));
+        app.update();
+        assert_eq!(standing(&app, player), (to, None));
+        assert_eq!(app.world().get::<InRealm>(player), Some(&InRealm(number)));
+    }
 }
 
 /// A returning player sent to the spawn point is placed there in the same tick, before anything
