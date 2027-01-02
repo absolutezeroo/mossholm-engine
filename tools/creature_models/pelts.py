@@ -2,7 +2,8 @@
 
 `PELTS` are those the animals of the packs wear. `TRIED` are on trial, shown under the coat the animal has (`gallery.py trial NAME...`), and enter no pack before the
 owner chooses; then the line goes up into `PELTS`."""
-from fur import Lay, pelt
+from fur import GLEAM, Lay, pelt, sleek, strands
+from tufts import mixed
 
 # Most of a coat lies flat; on a face and a leg, all of it.
 FACE = {"head": Lay(1.1, 0.55, 0.0, 0, 0, 0.0)}
@@ -24,7 +25,11 @@ PELTS = {
     (CLOSE, 14, "roebuck roe doe ibex ibex_doe"), (THICK, 16, "arctic_fox marmot badger"), (SHAGGY, 20, "bear polar_bear boar moose reindeer"),
     (YOUNG, 16, "wolf_pup bear_cub polar_cub"))
     for name in names.split()}
-# Left as they were: the cow, whose patches it tears; the horse and the donkey, smooth enough as they are; the rabbit, the raccoon, the lynx and the goat, which gain nothing.
+# So short that one sees the body: cattle, those that are brushed, and asses. What hangs on them is in strands.
+HANGS = ("mane", "forelock", "dock", "tassel", "tuft")
+CATTLE, BRUSHED, ASS = mixed(HANGS, strands(4), sleek(0.9, long=0.9, wide=0.8)), mixed(HANGS, strands(), sleek(1.1, 0.03, 12, muscles=GLEAM)), mixed(HANGS, strands(3), sleek(0.85, 0.06, 12, 1.5))
+PELTS |= {"cow": CATTLE, "bull": CATTLE, "calf": CATTLE, "horse": BRUSHED, "foal": BRUSHED, "donkey": ASS, "donkey_foal": ASS}
+# Left as they were: the rabbit, the raccoon, the lynx and the goat, which gain nothing from locks laid over locks.
 # The female of the moose is built on the male, and takes its hair from it. Of the other females and the young, those whose body is large enough to show it; on the fawns,
 # the boarlet, the calves of the moose and the reindeer, the ibex kid and the cubs of the foxes, the badger and the marmot it gains nothing, or loses a white tail or a clean cheek.
 TRIED = {}

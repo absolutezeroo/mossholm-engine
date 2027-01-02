@@ -396,12 +396,12 @@ def equine(name, ramps, k, ear, long_mane):
 
     def coat(t):
         y, z = t.y / k, t.z / k
-        if t.face == "down" or not fine and t.face != "up" and y < 17.6 + ragged(t, 2):
+        if t.face == "down" or not fine and t.face != "up" and y < 17.6 + ragged(t, 1):
             return ("deep" if fine else "white"), 0.6
         if not fine and t.face == "up" and abs(t.x) < 0.8 or not fine and side(t) and -6.5 < z < -5 and y > 19.5:
             return "mane", 0.6
-        if fine and t.face != "up" and y < 18 + ragged(t, 2):
-            return "deep", 0.72
+        if fine and t.face != "up" and y < 16.6 + ragged(t, 1):
+            return "deep", 0.62
         return "coat", 0.57
     a.box("chest", "body", s(-4.4, 4.4, 16, 27, -10, 1), coat)
     a.box("rump", "body", s(-4.8, 4.8, 16.5, 27.6, 1, 11), coat)

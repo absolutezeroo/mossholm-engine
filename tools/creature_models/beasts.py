@@ -274,7 +274,7 @@ def cow():
         if t.face != "north" and white(t):
             return "white", 0.6
         # The spine and the shoulders are deeper.
-        if t.face == "up" and abs(t.x) < 1.6 or side(t) and t.y > 23 or side(t) and t.z < -7 + ragged(t, 2):
+        if t.face == "up" and abs(t.x) < 1.6 or side(t) and t.z < -7 + ragged(t, 2):
             return "deep", 0.66
         return "coat", 0.55
     a.box("trunk", "body", (-6, 6, 12, 24, -10, 3), coat)
