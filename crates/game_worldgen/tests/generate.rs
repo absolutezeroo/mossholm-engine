@@ -293,7 +293,7 @@ fn moved_goldens_ask_for_a_new_generator_version() {
     let pinned = (GENERATOR_VERSION, fingerprint(water, rivers, rocks));
     assert_eq!(
         pinned,
-        (3, 0x25C3_F056_E520_ADBD),
+        (3, 0x0520_A03B_2DE3_2C05),
         "the goldens moved (now {:#018X}): bump GENERATOR_VERSION too, unless only the frozen \
          settings, a chunk's encoding or the list of goldens changed",
         pinned.1

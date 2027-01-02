@@ -335,7 +335,8 @@ fn another_pack_has_its_country() {
     assert!(ours.len() > 30, "{found:?}");
     let name = |block: BlockId| registry.name(block).unwrap();
     let mut met: BTreeMap<&str, usize> = BTreeMap::new();
-    for pos in ours.iter().take(60) {
+    // From one end of its lands to the other: a geode is in one column of thirty or so.
+    for pos in ours.iter().step_by(ours.len().div_ceil(240)) {
         for cy in [-1, 0] {
             let chunk = generator.generate_chunk(ChunkPos::new(pos.x, cy, pos.z));
             for at in LocalPos::all() {
@@ -346,6 +347,10 @@ fn another_pack_has_its_country() {
     let count = |block: &str| met.get(&*format!("mossholm_survival:{block}")).copied();
     let rock = count("red_sandstone").unwrap_or(0);
     let coal = count("coal_ore").unwrap_or(0);
-    let wall = count("glow_crystal").unwrap_or(0);
-    assert!(rock > 500_000 && coal > 300 && wall > 100, "{met:?}");
+    // Not its wall: the same crystal grows in the game's caves.
+    let crust = count("calcite").unwrap_or(0);
+    let grown = count("crystal_bud[stage=3]").unwrap_or(0);
+    println!("{rock} of red rock, {coal} of coal, {crust} of crust, {grown} crystals");
+    assert!(rock > 500_000 && coal > 300, "{met:?}");
+    assert!(crust > 300 && grown > 3, "{crust}, {grown}: {met:?}");
 }

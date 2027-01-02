@@ -13,7 +13,59 @@ use super::{
 ///
 /// `cargo nextest run -p game_worldgen --test generate rocks` fails with the lines to write here and
 /// the fingerprint to write in [`super::moved_goldens_ask_for_a_new_generator_version`].
-pub(super) const GOLDEN: &[Pinned] = &[];
+pub(super) const GOLDEN: &[Pinned] = &[
+    (
+        "every course of the world",
+        (0, 0, 0),
+        0x18AB_883E_61C7_2C48,
+    ),
+    (
+        "a border of two countries",
+        (2, -2, -10),
+        0xB2A2_2303_B526_5A82,
+    ),
+    (
+        "a border of two countries",
+        (-2, -2, -9),
+        0x137B_8B2C_F2E9_0806,
+    ),
+    (
+        "layers of rock, lifted by the fold",
+        (3, -1, -10),
+        0x6D05_1A7E_2D6C_5ED0,
+    ),
+    (
+        "layers of rock, lifted by the fold",
+        (4, -1, -10),
+        0x6E2A_8403_54EA_6030,
+    ),
+    (
+        "a ground made of the rock",
+        (2, 1, -10),
+        0x65E2_3540_A6D1_DCA5,
+    ),
+    (
+        "a ground made of the rock",
+        (3, 1, -10),
+        0xB6FA_334F_3761_3071,
+    ),
+    (
+        "a vein that wears two rocks",
+        (3, -3, -10),
+        0xC27B_FB02_117F_A4CD,
+    ),
+    (
+        "a vein that wears two rocks",
+        (3, -3, -9),
+        0x0E51_76C6_D7A3_1EB7,
+    ),
+    ("a hollow vein", (-8, -10, -10), 0x2FDD_EBE9_E13D_2407),
+    ("a hollow vein", (-3, -10, -10), 0x01F1_4746_01E8_8768),
+    ("caves of one country", (-8, -2, -10), 0x353C_D5B4_FD2E_9023),
+    ("caves of one country", (-7, -2, -10), 0x8FF0_3AFD_24C5_8805),
+    ("a pool of one country", (0, -5, -10), 0xEB30_6879_2144_164D),
+    ("a pool of one country", (1, -5, -10), 0xD7BC_CE90_1FDB_7304),
+];
 
 /// The frozen file's own blocks, after the ids of the wet world's.
 const BLOCKS: [&str; 8] = [
