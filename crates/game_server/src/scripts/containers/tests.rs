@@ -166,7 +166,7 @@ impl Server {
 
     fn may_break(&mut self) -> bool {
         let world = self.app.world_mut();
-        let block = world.main_state::<RealmBlocks>().cell(chest());
+        let block = world.main_state::<RealmBlocks>().unwrap().cell(chest());
         let block = block.expect("loaded").first;
         world.resource_mut::<EditHolds>().may_break(block, chest())
     }

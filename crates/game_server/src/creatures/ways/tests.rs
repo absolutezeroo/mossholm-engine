@@ -72,7 +72,7 @@ fn a_way_is_looked_for_aside_and_told_to_who_asked() {
     assert!(!waits(&world));
     let told = world.resource_scope(|world, creatures: Mut<'_, Creatures>| {
         let land = Land {
-            world: world.main_state::<RealmBlocks>(),
+            world: world.main_state::<RealmBlocks>().unwrap(),
             blocks: world.resource::<Blocks>(),
             bodies: world.resource::<Bodies>(),
         };

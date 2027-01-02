@@ -204,7 +204,11 @@ fn one_becomes_another_where_it_has_room() {
     assert!(large > over * game_voxel::SUB_BLOCK_UNITS, "a larger one");
     let ceiling = BlockPos::new(0, over, 0);
     let set = |game: &mut Game, block| {
-        let mut world = game.app.world_mut().main_state_mut::<RealmBlocks>();
+        let mut world = game
+            .app
+            .world_mut()
+            .main_state_mut::<RealmBlocks>()
+            .unwrap();
         world.set_block(ceiling, block);
     };
     set(&mut game, stone);

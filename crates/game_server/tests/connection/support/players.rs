@@ -110,7 +110,11 @@ pub(crate) fn send_break_at(net: &mut Net, seq: u32, block: game_voxel::BlockPos
 
 /// Server: the block at `pos`, if its chunk is loaded.
 pub(crate) fn server_block(net: &Net, pos: game_voxel::BlockPos) -> Option<game_voxel::BlockId> {
-    net.server.world().main_state::<RealmBlocks>().block(pos)
+    net.server
+        .world()
+        .main_state::<RealmBlocks>()
+        .unwrap()
+        .block(pos)
 }
 
 /// Breaks `block` from the client and waits until the server applied it and the world

@@ -1,13 +1,13 @@
 //! The realms of the server (ADR 0109): each is an entity that carries its own state as components. There is one
 //! so far, the main one ([`MainRealm`]), and what reads its state asks for it here.
 //!
-//! [`Main`] and [`MainMut`] are to a realm's component what `Res` and `ResMut` are to a resource: the system
-//! asks for a state that is always there, and its absence stops the program. Bevy's `Single` skips the system
-//! instead, without a word, so a state that nobody put in would pass for a system with nothing to do. Where
-//! the state may be missing (an app of a test that does not need it), the system asks for [`MaybeMain`] or
-//! [`MaybeMainMut`], and says what it does without.
+//! [`Main`] and [`MainMut`] are to a realm's component what `Res` and `ResMut` are to a resource. A system that
+//! asks for a state nobody put in does not start, and the failure is told, as for a missing resource; where the
+//! state may be missing (an app of a test that does not need it), it asks for an `Option` of them. Never Bevy's
+//! `Single` by itself: it skips the system without a word, so a forgotten state would pass for a system with
+//! nothing to do.
 
-use std::any::type_name;
+use std::marker::PhantomData;
 use std::ops::{Deref, DerefMut};
 
 use bevy::ecs::component::Mutable;
@@ -24,42 +24,49 @@ pub(crate) use blocks::plugin;
 
 /// On the entity of the realm every world has. There is one, made by the first state put in it ([`MainState`]).
 #[derive(Component, Debug)]
-pub struct MainRealm;
+struct MainRealm;
 
 /// The entity that has [`MainRealm`].
 #[derive(Resource)]
 struct MainRealmEntity(Entity);
 
-/// A state of the main realm that is always there, as `Res` is for a resource.
+/// There since `T` was put in the main realm. A missing resource is a failure, where an entity that is not found
+/// is a system to skip: [`Main`] asks for this first.
+#[derive(Resource)]
+struct InMain<T: Component>(PhantomData<fn() -> T>);
+
+/// A state of the main realm, as `Res` is for a resource.
 #[derive(SystemParam)]
 pub(crate) struct Main<'w, 's, T: Component> {
-    state: Option<IfMain<'w, 's, T>>,
+    #[system_param(
+        validation_message = "No plugin put this state in the main realm: `init_main`, `insert_main`"
+    )]
+    _there: Res<'w, InMain<T>>,
+    state: Single<'w, 's, &'static T, With<MainRealm>>,
 }
 
 impl<T: Component> Deref for Main<'_, '_, T> {
     type Target = T;
 
     fn deref(&self) -> &T {
-        match &self.state {
-            Some(state) => state,
-            None => missing::<T>(),
-        }
+        &self.state
     }
 }
 
-/// A state of the main realm that is always there, to change, as `ResMut` is for a resource.
+/// A state of the main realm, to change, as `ResMut` is for a resource.
 #[derive(SystemParam)]
 pub(crate) struct MainMut<'w, 's, T: Component<Mutability = Mutable>> {
-    state: Option<IfMainMut<'w, 's, T>>,
+    #[system_param(
+        validation_message = "No plugin put this state in the main realm: `init_main`, `insert_main`"
+    )]
+    _there: Res<'w, InMain<T>>,
+    state: Single<'w, 's, &'static mut T, With<MainRealm>>,
 }
 
 impl<T: Component<Mutability = Mutable>> MainMut<'_, '_, T> {
     /// The state, to lend to who gives it back as it was: it is not marked as changed.
     pub(crate) fn bypass_change_detection(&mut self) -> &mut T {
-        match &mut self.state {
-            Some(state) => state.bypass_change_detection(),
-            None => missing::<T>(),
-        }
+        self.state.bypass_change_detection()
     }
 }
 
@@ -67,71 +74,18 @@ impl<T: Component<Mutability = Mutable>> Deref for MainMut<'_, '_, T> {
     type Target = T;
 
     fn deref(&self) -> &T {
-        match &self.state {
-            Some(state) => state,
-            None => missing::<T>(),
-        }
+        &self.state
     }
 }
 
 impl<T: Component<Mutability = Mutable>> DerefMut for MainMut<'_, '_, T> {
-    fn deref_mut(&mut self) -> &mut T {
-        match &mut self.state {
-            Some(state) => state,
-            None => missing::<T>(),
-        }
-    }
-}
-
-/// A state of the main realm that may be missing, as `Option<Res>` is for a resource.
-pub(crate) type MaybeMain<'w, 's, T> = Option<IfMain<'w, 's, T>>;
-
-/// A state of the main realm that may be missing, to change, as `Option<ResMut>` is for a resource.
-pub(crate) type MaybeMainMut<'w, 's, T> = Option<IfMainMut<'w, 's, T>>;
-
-/// What [`MaybeMain`] holds. Never a parameter by itself: its system would be skipped without the state.
-#[derive(SystemParam)]
-pub(crate) struct IfMain<'w, 's, T: Component> {
-    state: Single<'w, 's, &'static T, With<MainRealm>>,
-}
-
-impl<T: Component> Deref for IfMain<'_, '_, T> {
-    type Target = T;
-
-    fn deref(&self) -> &T {
-        &self.state
-    }
-}
-
-/// What [`MaybeMainMut`] holds. Never a parameter by itself, as [`IfMain`].
-#[derive(SystemParam)]
-pub(crate) struct IfMainMut<'w, 's, T: Component<Mutability = Mutable>> {
-    state: Single<'w, 's, &'static mut T, With<MainRealm>>,
-}
-
-impl<T: Component<Mutability = Mutable>> IfMainMut<'_, '_, T> {
-    /// As [`MainMut::bypass_change_detection`].
-    pub(crate) fn bypass_change_detection(&mut self) -> &mut T {
-        self.state.bypass_change_detection()
-    }
-}
-
-impl<T: Component<Mutability = Mutable>> Deref for IfMainMut<'_, '_, T> {
-    type Target = T;
-
-    fn deref(&self) -> &T {
-        &self.state
-    }
-}
-
-impl<T: Component<Mutability = Mutable>> DerefMut for IfMainMut<'_, '_, T> {
     fn deref_mut(&mut self) -> &mut T {
         &mut self.state
     }
 }
 
 /// The state of the main realm outside a system: what an app is built with, and what a test looks at. What
-/// `insert_resource`, `init_resource`, `resource` and `resource_mut` are to a resource.
+/// `insert_resource`, `init_resource`, `get_resource` and `get_resource_mut` are to a resource.
 pub trait MainState {
     /// Puts `state` in the main realm, in place of the one it had.
     fn insert_main<T: Component>(&mut self, state: T) -> &mut Self;
@@ -139,40 +93,35 @@ pub trait MainState {
     /// Puts the default state in the main realm, unless it has one.
     fn init_main<T: Component + Default>(&mut self) -> &mut Self;
 
-    /// The state of the main realm, which is there: as `World::resource`, it stops the program otherwise.
-    fn main_state<T: Component>(&self) -> &T;
+    /// The state of the main realm, if it was put in.
+    fn main_state<T: Component>(&self) -> Option<&T>;
 
     /// As [`Self::main_state`], to change.
-    fn main_state_mut<T: Component<Mutability = Mutable>>(&mut self) -> Mut<'_, T>;
+    fn main_state_mut<T: Component<Mutability = Mutable>>(&mut self) -> Option<Mut<'_, T>>;
 }
 
 impl MainState for World {
     fn insert_main<T: Component>(&mut self, state: T) -> &mut Self {
         let realm = main_realm(self);
         self.entity_mut(realm).insert(state);
+        self.insert_resource(InMain::<T>(PhantomData));
         self
     }
 
     fn init_main<T: Component + Default>(&mut self) -> &mut Self {
-        let realm = main_realm(self);
-        self.entity_mut(realm).insert_if_new(T::default());
+        if self.main_state::<T>().is_none() {
+            self.insert_main(T::default());
+        }
         self
     }
 
-    fn main_state<T: Component>(&self) -> &T {
-        let realm = self.get_resource::<MainRealmEntity>();
-        match realm.and_then(|realm| self.get::<T>(realm.0)) {
-            Some(state) => state,
-            None => missing::<T>(),
-        }
+    fn main_state<T: Component>(&self) -> Option<&T> {
+        self.get::<T>(self.get_resource::<MainRealmEntity>()?.0)
     }
 
-    fn main_state_mut<T: Component<Mutability = Mutable>>(&mut self) -> Mut<'_, T> {
-        let realm = main_realm(self);
-        match self.get_mut::<T>(realm) {
-            Some(state) => state,
-            None => missing::<T>(),
-        }
+    fn main_state_mut<T: Component<Mutability = Mutable>>(&mut self) -> Option<Mut<'_, T>> {
+        let realm = self.get_resource::<MainRealmEntity>()?.0;
+        self.get_mut::<T>(realm)
     }
 }
 
@@ -187,11 +136,11 @@ impl MainState for App {
         self
     }
 
-    fn main_state<T: Component>(&self) -> &T {
+    fn main_state<T: Component>(&self) -> Option<&T> {
         self.world().main_state()
     }
 
-    fn main_state_mut<T: Component<Mutability = Mutable>>(&mut self) -> Mut<'_, T> {
+    fn main_state_mut<T: Component<Mutability = Mutable>>(&mut self) -> Option<Mut<'_, T>> {
         self.world_mut().main_state_mut()
     }
 }
@@ -204,17 +153,4 @@ fn main_realm(world: &mut World) -> Entity {
     let realm = world.spawn(MainRealm).id();
     world.insert_resource(MainRealmEntity(realm));
     realm
-}
-
-/// What a missing `Res` does. Nothing a peer sends leads here: a state is missing because no plugin put it in.
-#[expect(
-    clippy::panic,
-    reason = "as Bevy's `Res`: a server that goes on without the state of its realm would only look well"
-)]
-#[cold]
-fn missing<T>() -> ! {
-    panic!(
-        "the main realm has no `{}`: a plugin puts it in with `init_main` or `insert_main`",
-        type_name::<T>()
-    )
 }

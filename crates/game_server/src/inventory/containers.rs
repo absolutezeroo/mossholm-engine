@@ -3,7 +3,7 @@
 //! to whoever has its screen open. A tick works on the reads that wait and the screens open,
 //! never on the world nor on everything held.
 
-use crate::realm::{MaybeMain, RealmBlocks};
+use crate::realm::{Main, RealmBlocks};
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound;
@@ -291,7 +291,7 @@ pub(crate) fn serve_containers(
         ),
     >,
     kept: Res<'_, ContainerBlocks>,
-    world: MaybeMain<'_, '_, RealmBlocks>,
+    world: Option<Main<'_, '_, RealmBlocks>>,
     (bodies, modes): (Option<Res<'_, Bodies>>, PlayModes<'_>),
     loads: Option<Res<'_, WorldLoads>>,
     tick: Option<Res<'_, Tick>>,

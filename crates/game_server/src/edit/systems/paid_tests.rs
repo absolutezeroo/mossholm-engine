@@ -121,7 +121,11 @@ impl Bench {
     }
 
     fn put(&mut self, pos: BlockPos, block: BlockId) {
-        let mut world = self.app.world_mut().main_state_mut::<RealmBlocks>();
+        let mut world = self
+            .app
+            .world_mut()
+            .main_state_mut::<RealmBlocks>()
+            .unwrap();
         world.set_block(pos, block).unwrap();
     }
 
@@ -129,6 +133,7 @@ impl Bench {
         self.app
             .world()
             .main_state::<RealmBlocks>()
+            .unwrap()
             .block(pos)
             .unwrap()
     }
@@ -137,6 +142,7 @@ impl Bench {
         self.app
             .world()
             .main_state::<RealmBlocks>()
+            .unwrap()
             .fluid(pos)
             .unwrap()
     }
@@ -547,7 +553,7 @@ fn a_block_placed_with_its_data_follows_what_was_there() {
     assert_eq!(gone, [(ABOVE, old)]);
     let world = bench.app.world();
     let kept = (world.resource::<BlockData>()).get(
-        world.main_state::<RealmBlocks>(),
+        world.main_state::<RealmBlocks>().unwrap(),
         &bench.packs.registry,
         ABOVE,
     );
@@ -600,7 +606,11 @@ fn a_fluid_taken_is_heard_and_paid() {
     let water = bench.block(WATER);
     let full = bench.item("mossholm_survival:water_bucket");
     bench.hold(0, "mossholm_survival:bucket", 2, None);
-    let mut world = bench.app.world_mut().main_state_mut::<RealmBlocks>();
+    let mut world = bench
+        .app
+        .world_mut()
+        .main_state_mut::<RealmBlocks>()
+        .unwrap();
     world.set_fluid(ABOVE, water).unwrap();
     let scoop = Edit::Scoop {
         cell: ABOVE,
@@ -742,7 +752,14 @@ fn what_a_break_brings_down_comes_after_it() {
     let cut = (ABOVE, Way::Broken, bench.breaker(Some(tool), false));
     assert_eq!(gone, [cut, (over, Way::Unsupported, None)]);
     let empty = Cell::single(BlockId::AIR);
-    let left = [ABOVE, over].map(|pos| bench.app.world().main_state::<RealmBlocks>().cell(pos));
+    let left = [ABOVE, over].map(|pos| {
+        bench
+            .app
+            .world()
+            .main_state::<RealmBlocks>()
+            .unwrap()
+            .cell(pos)
+    });
     assert_eq!(left, [Some(empty); 2]);
     assert_eq!(frame.tools_used, [(bench.players[0], tool)]);
     assert_eq!(bench.of::<PlayerAction>(0).broken, 1);

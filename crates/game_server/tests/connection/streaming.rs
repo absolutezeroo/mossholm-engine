@@ -60,7 +60,13 @@ fn client_receives_its_chunks_nearest_first_and_its_own_player() {
     };
     net.step_until(|net| world_messages(net).len() >= expected.len());
 
-    let server_world = net.server.world().main_state::<RealmBlocks>().0.clone();
+    let server_world = net
+        .server
+        .world()
+        .main_state::<RealmBlocks>()
+        .unwrap()
+        .0
+        .clone();
     let received = &world_messages(&net);
     assert_eq!(received.len(), expected.len(), "one message per chunk");
     let mut positions: Vec<ChunkPos> = Vec::new();

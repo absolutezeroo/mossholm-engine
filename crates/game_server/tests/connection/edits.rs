@@ -248,7 +248,7 @@ fn an_edit_opening_a_column_stores_its_chunks_sky_row() {
     let spawn = net.spawn_chunk();
     let (chunk, x, z, filled) = {
         let world = net.server.world();
-        let voxels = world.main_state::<RealmBlocks>();
+        let voxels = world.main_state::<RealmBlocks>().unwrap();
         let registry = &world.resource::<Blocks>().0;
         let filled = |chunk: ChunkPos, x: u16, z: u16| -> Option<u16> {
             let at = |y: u16| chunk.block(LocalPos::new(x, y, z).unwrap());

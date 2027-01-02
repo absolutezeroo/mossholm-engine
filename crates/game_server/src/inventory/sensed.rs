@@ -2,7 +2,7 @@
 //! these blocks have to count, and what they show for it, is `mechanisms::senses`'; here the stacks are gone
 //! through, the item system alone knowing them.
 
-use crate::realm::{MaybeMain, RealmBlocks};
+use crate::realm::{Main, RealmBlocks};
 use std::sync::Arc;
 
 use bevy::prelude::*;
@@ -25,7 +25,7 @@ const WHOLE: u64 = 1 << 16;
 /// in one (`moves_per_tick`). They show it at the next tick.
 pub(super) fn count_held(
     limits: Res<'_, MoversLimits>,
-    world: MaybeMain<'_, '_, RealmBlocks>,
+    world: Option<Main<'_, '_, RealmBlocks>>,
     (kept, screens): (Res<'_, ContainerBlocks>, Res<'_, PackScreens>),
     items: Option<Res<'_, Items>>,
     updates: Option<ResMut<'_, BlockUpdates>>,

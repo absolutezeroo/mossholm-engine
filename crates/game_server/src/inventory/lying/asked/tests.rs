@@ -166,7 +166,7 @@ fn what_lies_behind_a_wall_is_not_asked_about() {
     let (mut app, keeper) = kept(&[]);
     packs_say(&mut app, "(taken_within: Some(4))");
     for pos in wall {
-        (app.world_mut().main_state_mut::<RealmBlocks>()).set_block(pos, stone);
+        (app.world_mut().main_state_mut::<RealmBlocks>().unwrap()).set_block(pos, stone);
     }
     let player = join(&mut app, 1, 5 * U, &[]);
     let thrower = join(&mut app, 2, 25 * U, &[(0, BLOCK, 9)]);
@@ -174,7 +174,7 @@ fn what_lies_behind_a_wall_is_not_asked_about() {
     ticks(&mut app, TAKEN_AFTER + 40);
     assert_eq!((taken(&keeper), held(&app, player)), (vec![], vec![]));
     for pos in wall {
-        (app.world_mut().main_state_mut::<RealmBlocks>()).set_block(pos, BlockId::AIR);
+        (app.world_mut().main_state_mut::<RealmBlocks>().unwrap()).set_block(pos, BlockId::AIR);
     }
     ticks(&mut app, 40);
     assert_eq!(taken(&keeper), [(1, 9, false)]);

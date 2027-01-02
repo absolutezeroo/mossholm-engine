@@ -21,7 +21,7 @@
 //! body again in the same pass, in the posture that fits where it is; where none does, it is
 //! rescued as above.
 
-use crate::realm::{MaybeMain, RealmBlocks};
+use crate::realm::{Main, RealmBlocks};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_sim::{
@@ -85,7 +85,7 @@ fn needs_rescue(
 /// (a test), the player is marked [`Placing`] and left to `place_players`.
 #[derive(SystemParam)]
 pub(crate) struct Rescue<'w, 's> {
-    world: MaybeMain<'w, 's, RealmBlocks>,
+    world: Option<Main<'w, 's, RealmBlocks>>,
     blocks: Option<Res<'w, Blocks>>,
     bodies: Option<Res<'w, Bodies>>,
     generation: Option<Res<'w, ChunkGeneration>>,

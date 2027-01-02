@@ -57,7 +57,7 @@ pub use physics::collision::{
 pub use physics::derive::{BodyError, MAX_BODY_SWEEP};
 pub use physics::lying::{LYING_HALF, LyingBody, step_lying};
 pub use physics::movement::{
-    MovingPlayer, PlayerInput, PrevSimPos, SimPos, SimVel, add_movement, move_player, player_bundle,
+    MovingPlayer, PlayerInput, PrevSimPos, SimPos, SimVel, move_player, player_bundle,
 };
 pub use physics::player::{
     FLY_SPEED_FACTORS, FLY_SPEED_MAX, FLY_SPEED_MIN, MoveAbilities, MoveState, PlayerState,
@@ -84,6 +84,7 @@ use std::time::Duration;
 
 use bevy::app::PluginGroupBuilder;
 use bevy::ecs::message::MessageUpdateSystems;
+use bevy::ecs::system::ScheduleSystem;
 use bevy::prelude::*;
 
 /// Simulation rate in ticks per second (ADR 0002). Gameplay constants are expressed per tick:
@@ -155,24 +156,38 @@ pub struct OneWorldPlugin;
 
 impl Plugin for OneWorldPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<VoxelWorld>()
-            // Before anything of the frame asks what draws a body, and after Bevy's message swap: it
-            // touches no message, but an exclusive system without an order would leave which runs
-            // first to the executor.
-            .add_systems(
-                First,
-                follow_fields
-                    .run_if(resource_exists::<Blocks>)
-                    .after(MessageUpdateSystems),
-            )
-            .add_plugins(physics::movement::one_world_plugin);
+        app.init_resource::<VoxelWorld>();
+        add_world_systems(app, follow_fields, physics::movement::move_players);
     }
 }
 
-/// Tells the world which blocks have a field (ADR 0093): once, and again when its blocks are others or it is
-/// another world (a client that left one).
+/// Adds, each at its place, the two systems that go through the loaded blocks: `follow`, which tells them which
+/// have a field when [`fields_are_due`], and `moves`, which steps each player ([`move_player`]).
+pub fn add_world_systems<F, M>(
+    app: &mut App,
+    follow: impl IntoScheduleConfigs<ScheduleSystem, F>,
+    moves: impl IntoScheduleConfigs<ScheduleSystem, M>,
+) {
+    // Before anything of the frame asks what draws a body, and after Bevy's message swap: it
+    // touches no message, but an exclusive system without an order would leave which runs
+    // first to the executor.
+    app.add_systems(
+        First,
+        follow
+            .run_if(resource_exists::<Blocks>)
+            .after(MessageUpdateSystems),
+    );
+    physics::movement::add_movement(app, moves);
+}
+
+/// Whether `world` has to be told which of its `blocks` have a field (ADR 0093, [`VoxelWorld::follow_fields`]):
+/// once, and again when its blocks are others or it is another world (a client that left one).
+pub fn fields_are_due(world: &VoxelWorld, blocks: &Res<'_, Blocks>) -> bool {
+    blocks.is_changed() || !world.follows_fields()
+}
+
 fn follow_fields(blocks: Res<'_, Blocks>, mut world: ResMut<'_, VoxelWorld>) {
-    if blocks.is_changed() || !world.follows_fields() {
+    if fields_are_due(&world, &blocks) {
         world.follow_fields(&blocks);
     }
 }

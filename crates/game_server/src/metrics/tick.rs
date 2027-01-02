@@ -7,7 +7,7 @@
 //! miss whatever runs before or after it. The replication sub-phase is the one exception: two
 //! systems in `PostUpdate`, ordered around lightyear's `ReplicationSystems::Send` set.
 
-use crate::realm::{MaybeMain, RealmBlocks};
+use crate::realm::{Main, RealmBlocks};
 use std::time::Instant;
 
 use bevy::app::MainScheduleOrder;
@@ -198,7 +198,7 @@ pub(super) fn track_host_biomes(
 pub(super) struct WorldCounts<'w, 's> {
     tick: Option<Res<'w, Tick>>,
     clock: Option<Res<'w, WorldClock>>,
-    voxels: MaybeMain<'w, 's, RealmBlocks>,
+    voxels: Option<Main<'w, 's, RealmBlocks>>,
     generation: Option<Res<'w, ChunkGeneration>>,
     updates: Option<Res<'w, BlockUpdates>>,
     collapses: Option<Res<'w, CollapseRules>>,

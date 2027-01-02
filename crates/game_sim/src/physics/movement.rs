@@ -55,13 +55,8 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(FixedUpdate, save_prev_pos.in_set(crate::SimSet::Movement));
 }
 
-/// Moves the players through the app's only world.
-pub(crate) fn one_world_plugin(app: &mut App) {
-    add_movement(app, move_players);
-}
-
 /// Adds `system`, which moves the players ([`move_player`]), at its place in `SimSet::Movement`.
-pub fn add_movement<M>(app: &mut App, system: impl IntoScheduleConfigs<ScheduleSystem, M>) {
+pub(crate) fn add_movement<M>(app: &mut App, system: impl IntoScheduleConfigs<ScheduleSystem, M>) {
     app.add_systems(
         FixedUpdate,
         system.in_set(crate::SimSet::Movement).after(save_prev_pos),
@@ -89,7 +84,7 @@ pub type MovingPlayer = (
 
 /// Players do not interact with each other yet, so the (unspecified) query order does not
 /// matter. Sort by a stable id here once they do (pushing, placing blocks on each other).
-fn move_players(
+pub(crate) fn move_players(
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
     bodies: Res<'_, Bodies>,

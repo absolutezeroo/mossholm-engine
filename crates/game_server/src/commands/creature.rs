@@ -5,7 +5,7 @@
 //! `/creature_region <kind> [missing]` says how many live in the region of the issuer (ADR 0105), or sets how many are
 //! missing there.
 
-use crate::realm::{MaybeMain, RealmBlocks};
+use crate::realm::{Main, RealmBlocks};
 use bevy::prelude::*;
 use game_content::creatures::POPULATION_MOST_RANGE;
 use game_protocol::ReplyText;
@@ -162,7 +162,7 @@ fn creature(
     own: OwnPlayer<'_, '_>,
     players: Query<'_, '_, &SimPos>,
     (world, blocks, bodies): (
-        MaybeMain<'_, '_, RealmBlocks>,
+        Option<Main<'_, '_, RealmBlocks>>,
         Option<Res<'_, Blocks>>,
         Option<Res<'_, Bodies>>,
     ),

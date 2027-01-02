@@ -294,7 +294,11 @@ impl Game {
             let blocks = self.app.world().resource::<Blocks>();
             blocks.id_of("mossholm_survival:stone").unwrap()
         };
-        let mut world = self.app.world_mut().main_state_mut::<RealmBlocks>();
+        let mut world = self
+            .app
+            .world_mut()
+            .main_state_mut::<RealmBlocks>()
+            .unwrap();
         for (x, y) in (-3..=3).flat_map(|x| (0..5).map(move |y| (x, y))) {
             world.set_block(BlockPos::new(x, y, -ahead), stone);
         }

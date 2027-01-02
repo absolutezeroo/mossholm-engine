@@ -4,7 +4,7 @@
 //! One whose gauge that kills is empty is noted ([`Creatures::dying`]) and goes at the end of the tick, however many struck
 //! it in it: it dies once. Its row in the world's database and what it gives are in one batch.
 
-use crate::realm::{MaybeMainMut, RealmBlocks};
+use crate::realm::{MainMut, RealmBlocks};
 use bevy::prelude::*;
 use game_content::blocks::Way;
 use game_protocol::{ContentName, CreatureId, MoveInput, PlayerId};
@@ -318,7 +318,7 @@ pub(super) fn die(
     mut tables: Tables<'_, '_>,
     (mut judge, mut world, players): (
         Option<ResMut<'_, LeftJudge>>,
-        MaybeMainMut<'_, '_, RealmBlocks>,
+        Option<MainMut<'_, '_, RealmBlocks>>,
         Query<'_, '_, (PlayerParts, &Inventory)>,
     ),
     saves: Option<Res<'_, ChunkSaves>>,

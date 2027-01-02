@@ -198,7 +198,11 @@ fn a_container_in_a_chunk_not_loaded_is_missing() {
     room.read();
     room.put(WEST, 0, "ore", 3);
     assert_eq!(room.shows(), (3, true));
-    let mut world = room.app.world_mut().main_state_mut::<RealmBlocks>();
+    let mut world = room
+        .app
+        .world_mut()
+        .main_state_mut::<RealmBlocks>()
+        .unwrap();
     world.remove_chunk(ChunkPos::new(0, 0, 0));
     let mut updates = room.app.world_mut().resource_mut::<BlockUpdates>();
     updates.senses.contents([WEST]);

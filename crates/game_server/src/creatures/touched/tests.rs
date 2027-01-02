@@ -126,7 +126,7 @@ impl Game {
         let Self { app, shipped, .. } = self;
         app.world_mut()
             .resource_scope(|world, mut creatures: Mut<'_, Creatures>| {
-                let land = shipped.land(world.main_state::<RealmBlocks>());
+                let land = shipped.land(world.main_state::<RealmBlocks>().unwrap());
                 creatures.tick(&shipped.kinds, land, MORNING, 100);
             });
     }
@@ -287,7 +287,11 @@ fn what_a_client_may_not_do_is_refused() {
         }),
         ("hidden", |game| {
             let stone = game.shipped.stone();
-            let mut world = game.app.world_mut().main_state_mut::<RealmBlocks>();
+            let mut world = game
+                .app
+                .world_mut()
+                .main_state_mut::<RealmBlocks>()
+                .unwrap();
             for (y, z) in (0..3).flat_map(|y| (-1..=1).map(move |z| (y, z))) {
                 world.set_block(BlockPos::new(1, y, z), stone);
             }

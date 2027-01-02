@@ -125,7 +125,7 @@ fn a_fluid_is_poured_by_its_name_or_the_end_of_it() {
 fn a_drain_empties_what_is_near() {
     let (mut app, owner) = owner_app(true);
     let source = source_named(app.world().resource::<Blocks>(), "water").unwrap();
-    let mut world = app.world_mut().main_state_mut::<RealmBlocks>();
+    let mut world = app.world_mut().main_state_mut::<RealmBlocks>().unwrap();
     for at in [
         BlockPos::new(1, 2, 1),
         BlockPos::new(1, 2, 3),

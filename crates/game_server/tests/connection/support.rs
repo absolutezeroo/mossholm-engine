@@ -206,6 +206,7 @@ impl Net {
         self.server
             .world()
             .main_state::<RealmBlocks>()
+            .unwrap()
             .chunk(pos)
             .is_some()
     }

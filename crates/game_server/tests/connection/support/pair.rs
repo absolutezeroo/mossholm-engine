@@ -139,7 +139,11 @@ pub(crate) fn floor(net: &mut Net, height: i32) -> BlockPos {
     let feet = net.server_players()[0].1.0.block();
     let floor = BlockPos::new(feet.x + 2, feet.y - 1, feet.z);
     let block = registry().id_of("mossholm_survival:oak_planks").unwrap();
-    let mut world = net.server.world_mut().main_state_mut::<RealmBlocks>();
+    let mut world = net
+        .server
+        .world_mut()
+        .main_state_mut::<RealmBlocks>()
+        .unwrap();
     world.set_block(floor, block).unwrap();
     for up in 1..=height {
         let cell = BlockPos::new(floor.x, floor.y + up, floor.z);

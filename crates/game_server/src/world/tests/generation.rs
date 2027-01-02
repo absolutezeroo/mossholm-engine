@@ -184,7 +184,7 @@ fn a_cut_column_is_dropped_with_the_player_who_leaves() {
     gate.open();
     let wanted: Vec<ChunkPos> = interest.wanted(there).into_iter().collect();
     tick_until(&mut app, |app| {
-        let world = app.world().main_state::<RealmBlocks>();
+        let world = app.world().main_state::<RealmBlocks>().unwrap();
         wanted.iter().all(|&pos| world.chunk(pos).is_some())
     });
     // The tasks running when the player left end; nothing more starts there.
@@ -234,6 +234,7 @@ fn a_late_result_never_replaces_a_loaded_chunk() {
     let message = chunk_data_at(origin, &edited.clone().into(), ChunkRevision(3)).unwrap();
     app.world_mut()
         .main_state_mut::<RealmBlocks>()
+        .unwrap()
         .insert_chunk(origin, edited.clone());
     app.world_mut()
         .resource_mut::<ChunkMessages>()
@@ -245,7 +246,10 @@ fn a_late_result_never_replaces_a_loaded_chunk() {
     });
     tick_until(&mut app, |app| in_progress(app) == 0);
     assert_eq!(
-        app.world().main_state::<RealmBlocks>().chunk(origin),
+        app.world()
+            .main_state::<RealmBlocks>()
+            .unwrap()
+            .chunk(origin),
         Some(&edited)
     );
     assert_eq!(
@@ -331,7 +335,7 @@ fn a_chunk_no_player_wants_any_more_is_cancelled_and_frees_its_slot() {
     for _ in 0..10 {
         tick(&mut app);
     }
-    let world = app.world().main_state::<RealmBlocks>();
+    let world = app.world().main_state::<RealmBlocks>().unwrap();
     let messages = app.world().resource::<ChunkMessages>();
     for &pos in &old {
         assert!(world.chunk(pos).is_none(), "{pos:?} loaded");

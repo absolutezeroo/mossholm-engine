@@ -299,7 +299,11 @@ fn a_returning_player_inside_blocks_is_lifted_out() {
 fn build_over_the_spawn_point(net: &mut Net) -> SubBlockPos {
     let spawn = net.server.world().resource::<SpawnPoint>().0;
     let ground = spawn.block();
-    let mut world = net.server.world_mut().main_state_mut::<RealmBlocks>();
+    let mut world = net
+        .server
+        .world_mut()
+        .main_state_mut::<RealmBlocks>()
+        .unwrap();
     let block = world
         .block(BlockPos::new(ground.x, ground.y - 1, ground.z))
         .unwrap();

@@ -13,7 +13,7 @@
 
 mod asked;
 
-use crate::realm::{MaybeMainMut, RealmBlocks};
+use crate::realm::{MainMut, RealmBlocks};
 use std::cell::OnceCell;
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher as _;
@@ -60,7 +60,7 @@ pub(crate) fn give_blocks(
     mut frame: ResMut<'_, FrameEdits>,
     (tick, world, blocks): (
         Res<'_, Tick>,
-        MaybeMainMut<'_, '_, RealmBlocks>,
+        Option<MainMut<'_, '_, RealmBlocks>>,
         Option<Res<'_, Blocks>>,
     ),
     (rules, generator, mut judge): (

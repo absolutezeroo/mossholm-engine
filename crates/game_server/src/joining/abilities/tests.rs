@@ -350,7 +350,7 @@ fn a_taller_body_is_lifted_higher() {
     for (body, y) in [(BodyMotion::DEFAULT, 4), (tall, 7)] {
         let mut app = rescue_app(3);
         app.insert_resource(Bodies::with_players(body));
-        let mut world = app.world_mut().main_state_mut::<RealmBlocks>();
+        let mut world = app.world_mut().main_state_mut::<RealmBlocks>().unwrap();
         let stone = world.block(BlockPos::new(5, 0, 8)).unwrap();
         world.set_block(BlockPos::new(5, 6, 8), stone);
         let (link, player) = admin_player(&mut app, 5, MoveInput::NOCLIP);
@@ -506,6 +506,7 @@ fn a_player_losing_the_right_to_its_body_has_the_players_again() {
         let mut app = rescue_app(3);
         app.world_mut()
             .main_state_mut::<RealmBlocks>()
+            .unwrap()
             .set_block(BlockPos::new(5, 1, 8), game_voxel::BlockId::AIR);
         let (link, player) = small_player(&mut app, at, 0);
         app.world_mut().entity_mut(link).insert(guest_rights());

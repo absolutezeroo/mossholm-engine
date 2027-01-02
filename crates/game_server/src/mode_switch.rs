@@ -3,7 +3,7 @@
 //! are exchanged for those of the new mode's set in the tick's transaction, and the abilities follow in the same
 //! tick (`joining::follow_rights`). Nothing of that asks what a mode is called.
 
-use crate::realm::{MaybeMain, RealmBlocks};
+use crate::realm::{Main, RealmBlocks};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::modes::ModeTable;
@@ -56,7 +56,7 @@ pub(crate) struct ModeChanger<'w, 's> {
     switch: ModeSwitch<'w, 's>,
     screens: Query<'w, 's, &'static mut ScreenSession>,
     items: ItemSystem<'w, 's>,
-    world: MaybeMain<'w, 's, RealmBlocks>,
+    world: Option<Main<'w, 's, RealmBlocks>>,
 }
 
 impl ModeChanger<'_, '_> {

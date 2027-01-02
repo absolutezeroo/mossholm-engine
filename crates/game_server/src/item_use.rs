@@ -24,7 +24,7 @@
 //! One of an item that holds stacks and names a `screen` opens it on what is inside (`inventory::opened`), at the
 //! same moment and in the same way: no script is told of it as a use.
 
-use crate::realm::{MaybeMainMut, RealmBlocks};
+use crate::realm::{MainMut, RealmBlocks};
 use std::num::NonZeroU16;
 
 use bevy::log::debug;
@@ -306,7 +306,7 @@ fn take_owed(
     mut players: Query<'_, '_, Owing>,
     mut items: ItemSystem<'_, '_>,
     mut judge: Option<ResMut<'_, WornJudge>>,
-    mut world: MaybeMainMut<'_, '_, RealmBlocks>,
+    mut world: Option<MainMut<'_, '_, RealmBlocks>>,
     (screens, mut sessions): (
         Option<Res<'_, PackScreens>>,
         Query<'_, '_, &mut ScreenSession>,

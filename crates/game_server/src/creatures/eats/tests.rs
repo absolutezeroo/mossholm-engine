@@ -129,7 +129,7 @@ impl Meadow {
             .resource_scope(|world, mut creatures: Mut<'_, Creatures>| {
                 shipped.put(
                     &mut creatures,
-                    world.main_state::<RealmBlocks>(),
+                    world.main_state::<RealmBlocks>().unwrap(),
                     name,
                     x,
                     0,
@@ -159,7 +159,7 @@ impl Meadow {
                         lying: Some(world.resource::<Lying>()),
                         ..MORNING
                     };
-                    let land = shipped.land(world.main_state::<RealmBlocks>());
+                    let land = shipped.land(world.main_state::<RealmBlocks>().unwrap());
                     creatures.tick(&shipped.kinds, land, over, 100);
                     creatures.look_now(&shipped.kinds, land, 4000);
                 });
@@ -255,7 +255,11 @@ fn nothing_is_eaten_once_the_saves_are_halted() {
 fn one_it_cannot_reach_does_not_keep_it_from_another() {
     let mut meadow = Meadow::new();
     let stone = meadow.shipped.stone();
-    let mut world = meadow.app.world_mut().main_state_mut::<RealmBlocks>();
+    let mut world = meadow
+        .app
+        .world_mut()
+        .main_state_mut::<RealmBlocks>()
+        .unwrap();
     for (x, z) in (-1..=1).flat_map(|x| (-1..=1).map(move |z| (x, z))) {
         for y in (0..3).filter(|_| (x, z) != (0, 0)) {
             world.set_block(BlockPos::new(3 + x, y, z), stone);

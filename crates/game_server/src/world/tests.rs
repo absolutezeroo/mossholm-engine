@@ -131,6 +131,7 @@ fn tick(app: &mut App) {
 fn loaded(app: &App) -> Vec<ChunkPos> {
     app.world()
         .main_state::<RealmBlocks>()
+        .unwrap()
         .chunk_positions()
         .collect()
 }

@@ -148,7 +148,11 @@ fn with_planks(net: &mut Net) -> BlockPos {
     let beside = BlockPos::new(feet.x + 1, feet.y, feet.z);
     let block = shipped.registry.id_of(PLANKS).unwrap();
     net.step_until(|net| server_block(net, beside).is_some());
-    let mut world = net.server.world_mut().main_state_mut::<RealmBlocks>();
+    let mut world = net
+        .server
+        .world_mut()
+        .main_state_mut::<RealmBlocks>()
+        .unwrap();
     world.set_block(beside, block).unwrap();
     beside
 }

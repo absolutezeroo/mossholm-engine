@@ -303,7 +303,7 @@ fn a_container_not_read_yet_spills_once_it_is() {
 fn a_container_put_back_keeps_its_stacks() {
     let mut app = giving();
     holding(&mut app, AT);
-    let mut world = app.world_mut().main_state_mut::<RealmBlocks>();
+    let mut world = app.world_mut().main_state_mut::<RealmBlocks>().unwrap();
     world.set_block(AT, id(CHEST));
     goes(&mut app, AT, CHEST, Way::Broken, None);
     ticks(&mut app, 2);
@@ -503,13 +503,13 @@ fn what_a_stop_left_is_made_once_by_the_next_run() {
 fn what_a_stop_left_waits_for_its_chunk() {
     let mut app = giving();
     opened_with(&mut app, vec![gives(AT, OTHER, 3)]);
-    let mut world = app.world_mut().main_state_mut::<RealmBlocks>();
+    let mut world = app.world_mut().main_state_mut::<RealmBlocks>().unwrap();
     world.remove_chunk(HERE);
     ticks(&mut app, 2);
     app.insert_resource(Tick(1_000_000));
     ticks(&mut app, 1);
     assert_eq!(lying(&app), []);
-    let mut world = app.world_mut().main_state_mut::<RealmBlocks>();
+    let mut world = app.world_mut().main_state_mut::<RealmBlocks>().unwrap();
     world.insert_chunk(HERE, ChunkStorage::default());
     ticks(&mut app, 1);
     assert_eq!(lying(&app), [here(OTHER, 3)]);
@@ -599,12 +599,12 @@ fn what_lies_past_the_limit_makes_no_room() {
 fn a_chunk_that_left_is_owed_until_it_is_back() {
     let mut app = giving();
     goes(&mut app, AT, STONE, Way::Unsupported, None);
-    let mut world = app.world_mut().main_state_mut::<RealmBlocks>();
+    let mut world = app.world_mut().main_state_mut::<RealmBlocks>().unwrap();
     world.remove_chunk(HERE);
     ticks(&mut app, 1);
     assert_eq!(lying(&app), []);
     assert_eq!(owed(&app), Some(&[gives(AT, COBBLE, 1)][..]));
-    let mut world = app.world_mut().main_state_mut::<RealmBlocks>();
+    let mut world = app.world_mut().main_state_mut::<RealmBlocks>().unwrap();
     world.insert_chunk(HERE, ChunkStorage::default());
     ticks(&mut app, 2);
     assert_eq!(lying(&app), [here(COBBLE, 1)]);

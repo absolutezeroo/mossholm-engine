@@ -960,7 +960,11 @@ fn a_box_of_blocks_is_what_each_cell_says() {
         first: id("mossholm_survival:oak_planks"),
         second: id("mossholm_survival:amethyst_block"),
     };
-    let mut world = net.server.world_mut().main_state_mut::<RealmBlocks>();
+    let mut world = net
+        .server
+        .world_mut()
+        .main_state_mut::<RealmBlocks>()
+        .unwrap();
     world.set_cell(west, two).expect("loaded");
     let before = server_block(&net, cell).expect("loaded");
     send_break(&mut net, 0, cell);

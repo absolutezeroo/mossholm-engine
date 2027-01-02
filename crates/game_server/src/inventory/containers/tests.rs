@@ -185,6 +185,7 @@ fn a_chest_closes_out_of_reach_and_with_its_block() {
     assert!(open(&app, player).is_some());
     app.world_mut()
         .main_state_mut::<RealmBlocks>()
+        .unwrap()
         .set_block(cell, BlockId::AIR);
     app.update();
     assert_eq!(open(&app, player), None);
@@ -198,6 +199,7 @@ fn an_open_chest_is_checked_while_another_is_read() {
     let other = BlockPos::new(0, 1, 2);
     app.world_mut()
         .main_state_mut::<RealmBlocks>()
+        .unwrap()
         .set_block(other, chest);
     // Held and not pending: its read never answers.
     app.world_mut()
@@ -208,6 +210,7 @@ fn an_open_chest_is_checked_while_another_is_read() {
     assert_eq!(open(&app, player).map(|(_, at)| at), Some(cell));
     app.world_mut()
         .main_state_mut::<RealmBlocks>()
+        .unwrap()
         .set_block(cell, BlockId::AIR);
     app.update();
     assert_eq!(open(&app, player), None);
@@ -380,7 +383,7 @@ fn at_a_lamp() -> (App, Entity, BlockPos) {
         "mossholm_survival:inventory".to_owned(),
     )];
     app.insert_resource(BlockScreens(Arc::new(opens.into())));
-    let mut world = app.world_mut().main_state_mut::<RealmBlocks>();
+    let mut world = app.world_mut().main_state_mut::<RealmBlocks>().unwrap();
     world.set_block(cell, lamp).expect("in the loaded chunk");
     app.update();
     (app, player, cell)
@@ -426,7 +429,7 @@ fn the_screen_of_a_block_closes_out_of_reach_and_with_it() {
     *app.world_mut().get_mut::<SimPos>(player).unwrap() = feet(0);
     used(&mut app, player, cell);
     assert!(shown(&app, player).is_some());
-    let mut world = app.world_mut().main_state_mut::<RealmBlocks>();
+    let mut world = app.world_mut().main_state_mut::<RealmBlocks>().unwrap();
     world.set_block(cell, BlockId::AIR);
     app.update();
     assert_eq!(shown(&app, player), None);

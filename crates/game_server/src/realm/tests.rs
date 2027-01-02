@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 
-use super::{Main, MainMut, MainRealm, MainState as _, MaybeMain};
+use super::{Main, MainMut, MainRealm, MainState as _};
 
 #[derive(Component, Default, PartialEq, Debug)]
 struct Count(u32);
@@ -27,8 +27,8 @@ fn a_system_reads_and_changes_the_state_of_the_main_realm() {
     app.update();
     app.update();
     assert_eq!(app.world().resource::<Seen>().0, [Some(6), Some(7)]);
-    app.main_state_mut::<Count>().0 = 1;
-    assert_eq!(app.main_state::<Count>(), &Count(1));
+    app.main_state_mut::<Count>().unwrap().0 = 1;
+    assert_eq!(app.main_state::<Count>(), Some(&Count(1)));
 }
 
 /// Whatever puts its state in, and however often, there is one main realm; and a default never takes the place of
@@ -41,9 +41,9 @@ fn every_state_is_put_in_the_same_realm() {
     app.insert_main(Count(5))
         .init_main::<Count>()
         .init_main::<Other>();
-    assert_eq!(app.main_state::<Count>(), &Count(5));
+    assert_eq!(app.main_state::<Count>(), Some(&Count(5)));
     app.insert_main(Count(6));
-    assert_eq!(app.main_state::<Count>(), &Count(6));
+    assert_eq!(app.main_state::<Count>(), Some(&Count(6)));
     let world = app.world_mut();
     let mut realms = world.query_filtered::<(&Count, &Other), With<MainRealm>>();
     assert!(realms.single(world).is_ok());
@@ -51,10 +51,11 @@ fn every_state_is_put_in_the_same_realm() {
 
 /// What Bevy's `Single` would hide: the system would be skipped.
 #[test]
-#[should_panic(expected = "the main realm has no")]
-fn a_missing_state_stops_the_program() {
+#[should_panic(expected = "No plugin put this state in the main realm")]
+fn a_system_whose_state_is_missing_fails_before_it_starts() {
     let mut app = App::new();
-    app.init_resource::<Seen>().add_systems(Update, read);
+    // It reads nothing of it: it fails all the same.
+    app.add_systems(Update, |_: Main<'_, '_, Count>| {});
     app.update();
 }
 
@@ -64,7 +65,7 @@ fn a_state_that_may_be_missing_is_told_so() {
     let mut app = App::new();
     app.init_resource::<Seen>().add_systems(
         Update,
-        |count: MaybeMain<'_, '_, Count>, mut seen: ResMut<'_, Seen>| {
+        |count: Option<Main<'_, '_, Count>>, mut seen: ResMut<'_, Seen>| {
             seen.0.push(count.map(|count| count.0));
         },
     );

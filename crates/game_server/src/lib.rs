@@ -131,7 +131,7 @@ pub use opening::{
     WorldRules, open_world_database, prefill_world,
 };
 pub use player_interest::{PlayerInterest, PlayerInterestLimits};
-pub use realm::{MainRealm, MainState, RealmBlocks};
+pub use realm::{MainState, RealmBlocks};
 pub use rights::{Rights, ServerRights};
 pub use roles::DefaultRoleFlight;
 pub use schedule::{FinalSave, ServerSet, Stopping, running};
