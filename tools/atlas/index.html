@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mossholm · Atlas</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="atlas.css">
+<header>
+  <button id="menu" aria-label="Toggle sidebar">☰</button>
+  <svg width="37" height="32" viewBox="0 0 40 34" aria-hidden="true"><path fill="#f3c079" d="M1 30 16 3l7 13 5-8 12 22H30L16 11 5 30z"/><path fill="#a5dcc1" d="M10 30l6-11 8 11z"/></svg>
+  <strong>MOSSHOLM</strong><span class="title">Atlas</span>
+  <form id="world"><label for="seed">SEED</label><input id="seed" inputmode="numeric" required pattern="[0-9]{1,20}" maxlength="20" value="42"><button id="random" type="button" title="Random seed" aria-label="Random seed">⚄</button><button class="primary">Load</button></form>
+  <button id="link">Copy link</button><button id="save">Export PNG</button>
+</header>
+<main>
+<aside>
+  <h2>Navigate</h2>
+  <form id="goto"><label>X<input id="x" type="number" min="-15000000" max="15000000" value="0" required></label><label>Z<input id="z" type="number" min="-15000000" max="15000000" value="0" required></label><button class="primary">Go</button></form>
+  <h2>Map layer</h2>
+  <select id="layer" aria-label="Map layer">
+    <option value="biome">Biomes</option><option value="height">Terrain height</option><option value="temp">Temperature</option><option value="rain">Humidity</option><option value="erosion">Erosion</option>
+  </select>
+  <div id="ramp" hidden><div></div><small></small></div>
+  <div class="check"><label><input id="shade" type="checkbox" checked>Hillshade</label><label><input id="grid" type="checkbox">Chunk grid</label></div>
+  <h2>Biome finder</h2>
+  <select id="filter" aria-label="Highlight biome"><option value="">All biomes</option></select>
+  <button class="wide" id="find">Nearest visible sample</button>
+  <div id="legend"></div>
+  <h2>Cave entrances</h2>
+  <button id="scan" class="wide">Scan 5 × 5 chunks at centre</button>
+  <div id="caves"></div>
+  <h2>Saved pins <span id="count"></span></h2>
+  <div id="pins"></div>
+  <footer id="version"></footer>
+</aside>
+<section>
+  <canvas id="map" aria-label="World map. Drag to move, scroll to zoom, click to inspect." tabindex="0"></canvas>
+  <div id="badge">Connecting…</div>
+  <div class="compass">N<div>▲</div></div>
+  <div id="zoom"><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button><button id="home" title="Go to origin" aria-label="Go to origin">⌖</button></div>
+  <div id="card" hidden><button id="close" aria-label="Close">×</button><small>BLOCK COLUMN</small><h3 id="name"></h3><div id="position"></div><p id="details"></p>
+  <form id="pin"><input id="note" aria-label="Pin name" maxlength="40" placeholder="Pin name"><button class="primary">Save pin</button></form></div>
+  <div id="toast" hidden></div>
+  <div id="bar"><span id="cursor">Click to inspect</span><span id="scale"></span></div>
+</section>
+</main>
+<script type="module" src="atlas.js"></script>
+</html>
