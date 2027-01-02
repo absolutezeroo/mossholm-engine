@@ -386,7 +386,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   of another (`realms` of `world/spawns/`; without it, in the main land alone), or change what its land is made of (`realms` of
   `world/worldgen/`, for the worlds where it was never opened). None takes one away: people may be in it. Nor does one change the sky, the
   hour, the danger, the rules, what it lends, the arrival or the guards of a realm of another pack: there is no file of changes for them yet
-  (`MS-42`). A server names packs that guard every realm (`realm_guards`), whoever wrote it.
+  (`MS-45`). A server names packs that guard every realm (`realm_guards`), whoever wrote it.
 - **Scripts**: a pack that says it knows of realms (as **Data** says) hears of what happens in every realm, is asked before it there, and
   reads and changes it: a place says its realm by a number, left out in the main one, that no other realm ever has. The module `realms` says
   which there are, which are open, their names and who is in one; `time` and `weather` take a realm, last. `players.send` has a player go to one or
@@ -414,7 +414,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   `content/examples_realms/tests/arena.ron`. A lock that locks in every realm: `content/examples/scripts/lock.luau`, `content/examples/tests/lock.ron`.
   A land made for each who asks, and ended: `content/examples_realms/world/realms/trial.ron`, its script `content/examples_realms/scripts/trial.luau`, that script played
   `content/examples_realms/tests/trial.ron`
-- **Holes**: `MS-42`
+- **Holes**: `MS-45`
 
 ### Screens and menus
 
