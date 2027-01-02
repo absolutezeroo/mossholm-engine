@@ -179,25 +179,25 @@ pub(in crate::appearance) fn check_block(
         .collect();
     // A turn finer than a quarter would leave its sides between those of the cell.
     let turns = entry.offset.as_ref().is_some_and(|offset| offset.rotate);
-    let points = |id| {
-        let block = registry.block_type(id);
-        let signal = block.and_then(|block| registry.type_signal(block));
+    let is_linked = |id| {
         let values = state_values(registry, id);
         let turn = crate::blocks::turn_of(&values);
-        let ways = ways_along(registry.signal_table().surface(id));
-        signal.is_some_and(|signal| signal.points)
-            && crate::blocks::fine_turn_of(&values) == 0
-            && named.iter().all(|&side| ways.contains(&turn.face(side)))
+        let along = registry.drawn_along(id);
+        along.map(ways_along).is_some_and(|ways| {
+            crate::blocks::fine_turn_of(&values) == 0
+                && named.iter().all(|&side| ways.contains(&turn.face(side)))
+        })
     };
     let mut own = registry
         .ids()
         .filter(|&id| file_name_of(registry, id) == origin.block);
-    if turns || !own.all(points) {
+    if turns || !own.all(is_linked) {
         errors.push(ContentError::OutOfRange {
             at: origin.at("linked:", "model"),
-            expected: "`linked` on a block whose `signal` `points`, which nothing turns by less than a \
-                       quarter turn, each naming some of the four sides around the one it `lies` on \
-                       (`front`, `back`, `left` and `right`, on the ground)",
+            expected: "`linked` on a block whose `signal` `points`, or that `carries` to a side in every \
+                       state, which nothing turns by less than a quarter turn, each naming some of \
+                       the four sides around the one it `lies` on (`front`, `back`, `left` and \
+                       `right`, on the ground)",
         });
     }
 }

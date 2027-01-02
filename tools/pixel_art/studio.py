@@ -5,6 +5,7 @@
     python tools/pixel_art/studio.py sheet --file PNG [--top PNG] --kind item|block|face|plant     the same of any picture
     python tools/pixel_art/studio.py together NAME...     items, or blocks, of one family on one sheet, with one code: their drawings compared
     python tools/pixel_art/studio.py film NAME...         those that move, on a wall, each block at its own time (a .gif)
+    python tools/pixel_art/studio.py layers NAME          one drawn by parts (`drawing/`): each layer, and the picture once it is laid
     python tools/pixel_art/studio.py rounds NAME          what was drawn of it one after the other, side by side
     python tools/pixel_art/studio.py install NAME... --seen CODE --notes "what was seen, what was mended"
     python tools/pixel_art/studio.py check                what is in the packs is what the scripts draw, was seen, and is clean
@@ -29,10 +30,12 @@ sys.path.insert(0, str(HERE))
 import block_sheet  # noqa: E402
 import film  # noqa: E402
 import matters  # noqa: E402
+import profiles  # noqa: E402
 import reviews as kept_reviews  # noqa: E402
 from alike import families  # noqa: E402
 from catalogue import PACK, uses  # noqa: E402
-from preview import code, compared, frame, sheet  # noqa: E402
+from drawing import tidy  # noqa: E402
+from preview import code, compared, frame, layered, sheet  # noqa: E402
 from preview import together as family  # noqa: E402
 from rules import RULES, VERSION, judge  # noqa: E402
 from validation import faults, warnings  # noqa: E402
@@ -105,6 +108,8 @@ def draw_sheets(names):
         if picture.path and (path := REPO / picture.path).exists():
             held = Image.open(path).convert("RGBA")
             held = None if digest(held) == digest(image) else held
+        for _, text in profiles.apart(image, profiles.family(name)) if picture.kind == "item" else ():
+            print(f"  {name} {text}")
         write_sheet(name, image, picture.kind, held, picture.beside, picture.top() if picture.top else None, picture.excused)
 
 
@@ -216,6 +221,22 @@ def state(name, picture, kept):
     return "installed", [], image
 
 
+def draw_layers(name):
+    picture = chosen(name)
+    if not picture.parts:
+        raise SystemExit(f"{name} is not drawn by parts: it has no layers")
+    canvas = picture.parts()
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = OUT / f"layers_{name}.png"
+    layered(name, canvas.steps()).save(path)
+    print(path)
+    for layer in canvas.layers:
+        if layer.ramp:
+            told = {"alone in their tone": tidy.lone(layer), "only filling a corner": tidy.doubled(layer.shape), "closed in": layer.shape.holes()}
+            steps = [f"({x}, {y}): {long} after {before}, before {after}" for x, y, long, before, after in tidy.uneven(layer.shape)]
+            print(f"  {layer.name}: {len(layer.shape)} pixels" + "".join(f"; {len(found)} {what}" for what, found in told.items() if found) + (f"; uneven steps {', '.join(steps)}" if steps else ""))
+
+
 def draw_film(names):
     moving = [(name, chosen(name)) for name in names]
     if still := [name for name, picture in moving if not picture.meta]:
@@ -284,6 +305,7 @@ def main():
     one.add_argument("--top", type=Path)
     one.add_argument("--kind", choices=KINDS)
     commands.add_parser("rounds").add_argument("name")
+    commands.add_parser("layers").add_argument("name")
     one = commands.add_parser("report")
     one.add_argument("--pack", action="store_true")
     one.add_argument("--json", type=Path)
@@ -303,6 +325,8 @@ def main():
         sys.exit(check())
     elif asked.command == "report":
         report(asked.pack, asked.json)
+    elif asked.command == "layers":
+        draw_layers(asked.name)
     elif asked.command == "rounds":
         draw_rounds(asked.name)
     elif asked.command == "install":

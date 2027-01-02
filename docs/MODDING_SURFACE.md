@@ -47,10 +47,12 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Scripts**: `blocks`, `fluids`, `networks`, `areas`; asked before with `blocks.on_breaking`, `blocks.on_placing` and
   `blocks.on_using`, a block of their own by the script its file names, data with `blocks.set_data`, up to 4096 cells read
   at once with `blocks.get_box`.
-- **Shown**: models, textures and sound sets of packs.
+- **Shown**: models, textures and sound sets of packs. A part of a model may be drawn by what is around (`linked`): where a wire goes,
+  or from which sides blocks of any pack carry into one that `carries` (a belt that bends). A look alone: a body in a bend is
+  carried the way its block says, and no script reads it.
 - **Kept**: a block without its pack stays, named, until its removal is accepted (ADR 0037); `aliases` follow a rename.
 - **Server**: a budget a tick for each mechanism (`block_updates_per_tick`, `responses_per_tick`...); the roles say who builds.
-- **Example**: `content/examples/blocks`, `content/examples/scripts/cables.luau`, `content/examples/tests/cables.ron`
+- **Example**: `content/examples/blocks`, `content/examples/assets/blocks/rollers.ron`, `content/examples/scripts/cables.luau`, `content/examples/tests/cables.ron`
 - **Holes**: `MS-07`, a block of another pack cannot be changed.
 
 ### Items
@@ -292,9 +294,9 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Kept**: one without its pack sleeps in the save, and comes back with it. One whose kind was renamed is of the kind of today, what it
   has of a renamed gauge of its own stays (`creature_gauges`), and
   a renamed file of `world/spawns/` does not give the land its creatures again (`former_names`).
-- **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`, `creatures_change_blocks`; no setting turns off what the world does to them; `/creature`, `/creature_region` and `/why`; `cargo xtask creature-lab`.
+- **Server**: `creatures_most`, `creatures_moved_per_tick`, `creatures_alive_radius`, `creatures_change_blocks`; no setting turns off what the world does to them; `/creature`, `/creature_region` and `/why`, which ends with the light that they go by there; `cargo xtask creature-lab`.
 - **Example**: the game's own boss (`content/mossholm_survival/creatures/elder.ron`: phases by what it has left, others that it brings, its life shown by `content/mossholm_survival/scripts/elder.luau`), `content/examples_creatures` (its changes of creatures: a deed, a trait, what throws, a status by the light, what digs up, what opens doors, what has others come; `content/examples_creatures/assets/creature_changes/curious.ron`: a fidget more for the game's donkeys), `content/examples/scripts/trophy.luau`, `content/examples/tests/trophy.ron`
-- **Holes**: `MS-17`, `MS-21`, `MS-22`, `MS-23`, `MS-24`, `MS-25`, `MS-26`, `MS-32`, `MS-33`, `MS-34`, `MS-35`, `MS-38`
+- **Holes**: `MS-17`, `MS-21`, `MS-22`, `MS-23`, `MS-24`, `MS-25`, `MS-26`, `MS-32`, `MS-33`, `MS-34`, `MS-35`, `MS-38`, `MS-40`
 
 ### Small life
 
