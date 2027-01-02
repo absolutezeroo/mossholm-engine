@@ -131,6 +131,11 @@ class _Playing:
     shown: float = 0.0
     fade: float = 0.0
 
+    def shown_in(self, seconds):
+        if self.fade > 0:
+            return min(self.shown + seconds / self.fade, 1.0)
+        return 1.0 if seconds > 0 else self.shown
+
 
 class Fades:
     """`fades.rs`: each movement comes in over the one before; the gaits share one step. `shares`: whether the step goes on by the strides of
@@ -139,14 +144,15 @@ class Fades:
     def __init__(self, clips, slot="idle", shares=True):
         self.clips, self.under, self.top, self.step, self.shares = clips, [], _Playing(slot, shown=1.0), 0.0, shares
 
-    def stride(self):
+    def stride(self, seconds=0.0):
+        """`seconds` from now, by how far in each is then."""
         last = next((self.clips[p.slot].stride for p in (self.top, *reversed(self.under)) if self.clips[p.slot].stride), None)
         if last is None or not self.shares:
             return last
         mixed, shown = 0.0, 0.0
         for p in (*self.under, self.top):
-            own = self.clips[p.slot].stride
-            mixed, shown = mixed + ((own or 0.0) - mixed) * p.shown, shown + ((1.0 if own else 0.0) - shown) * p.shown
+            own, part = self.clips[p.slot].stride, p.shown_in(seconds)
+            mixed, shown = mixed + ((own or 0.0) - mixed) * part, shown + ((1.0 if own else 0.0) - shown) * part
         return mixed / shown if shown > 1e-4 else last
 
     def done(self):
@@ -159,12 +165,12 @@ class Fades:
         self.top = _Playing(slot, fade=fade)
 
     def advance(self, seconds, travelled):
-        if stride := self.stride():
+        if stride := self.stride(seconds / 2):
             self.step = (self.step + travelled / stride) % 1.0
         for p in (*self.under, self.top):
             length = self.clips[p.slot].length
             p.time = min(p.time + seconds, length) if p.slot in ONCE else (p.time + seconds) % length
-            p.shown = min(p.shown + seconds / p.fade, 1.0) if p.fade > 0 else 1.0
+            p.shown = p.shown_in(seconds) if p.fade > 0 else 1.0
         if self.top.shown >= 1.0:
             self.under = []
         elif whole := [k for k, p in enumerate(self.under) if p.shown >= 1.0]:

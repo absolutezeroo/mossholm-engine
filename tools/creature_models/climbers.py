@@ -190,6 +190,17 @@ def spider():
     return a
 
 
+def treads(u, holds=0.6):
+    """(how far ahead a foot is, 1 to -1, how high, 0 to 1) of one that lands at 0 and holds the ground for `holds` of a turn: it goes back evenly, and
+    comes forward by a curve."""
+    s = u / (2 * math.pi) % 1.0
+    if s < holds:
+        return 1 - 2 * s / holds, 0.0
+    s = (s - holds) / (1 - holds)
+    back = -2 * (1 - holds) / holds
+    return (2 * s ** 3 - 3 * s ** 2 + 1) * -1 + (s ** 3 - 2 * s ** 2 + s) * back + (3 * s ** 2 - 2 * s ** 3) + (s ** 3 - s ** 2) * back, math.sin(math.pi * s) ** 1.2
+
+
 def spider_ways(a, wave):
     def steps(length, swing, lift, bob):
         # Four feet on the ground, four in the air: each leg against the one before it and the one across.
@@ -198,6 +209,12 @@ def spider_ways(a, wave):
             for s, sign in (("r", 1), ("l", -1)):
                 late = math.pi * ((k + (s == "l")) % 2) + 0.25 * k
                 up = lambda u, l=late: max(0.0, -math.sin(u + l))
+                if getattr(a, "tried", False):
+                    # A foot on the ground goes back as fast as the body goes on.
+                    up = lambda u, l=late: treads(u + l)[1]
+                    t[f"leg{k}_{s}"] = {"rotation": wave(length, lambda u, l=late, g=sign: (0, g * swing * treads(u + l)[0], g * lift * treads(u + l)[1]), 30)}
+                    t[f"shin{k}_{s}"] = {"rotation": wave(length, lambda u, g=sign, h=up: (0, 0, g * 0.7 * lift * h(u)), 30)}
+                    continue
                 t[f"leg{k}_{s}"] = {"rotation": wave(length, lambda u, l=late, g=sign, h=up: (0, g * swing * math.cos(u + l), g * lift * h(u)))}
                 t[f"shin{k}_{s}"] = {"rotation": wave(length, lambda u, g=sign, h=up: (0, 0, g * 0.7 * lift * h(u)))}
         for s, sign in (("r", 1), ("l", -1)):

@@ -57,7 +57,7 @@ mend it ("Feet held by the client" below).
 | 9 Uneven ground | Studied, below; not written |
 | 10 Studio | Done: `studio.py` |
 | 11 Validation | Done: the runtime at 30, 60, 120, 144 and varying frames a second; its constants are compared to the game's by `test_runtime.py` |
-| 12 The others | The pilots are in the pack; the others not begun |
+| 12 The others | On trial, all of them, since 2027-01-02: see "The eighty others" |
 
 ## On trial, and how it enters the pack
 
@@ -65,12 +65,37 @@ mend it ("Feet held by the client" below).
 carved bodies (`model-studio.md`), with the young that go as their elders (`wolf_pup`, `bear_cub`, `chick`), and the three leap clips in the looks of the wolf, the stag and the bear. Where the
 table above says "on trial", read "for those five".
 
-`TRIED` (`behaviors.py`) is empty and waits for the next ones; `studio.py` alone asks for it (`beast.tried`). Once the owner has said yes to one:
+`TRIED` (`behaviors.py`) holds the next ones; `studio.py` alone asks for it (`beast.tried`). Once the owner has said yes to one:
 
-1. Move its entry from `TRIED` into `MANNERS`; Its young go as their elders: look at them too.
+1. Move its entry from `TRIED` into `MANNERS`, and when it begins from `TRIED_BEGINS` into `BEGINS`; what asks for `tried` in `waters.py`, `flight.py`, `climbers.py`,
+   `creatures.py`, `blows.py` and `clips.py` (the last also touches the hen) no longer does. Its young go as their elders: look at them too.
 2. Add to `plays` of its look: `jump_start: (clip: "jump_start")`, `fall: (clip: "fall")`, `land: (clip: "land")`. A look `based_on` it takes them too, and its model must then have
    the clips (`wolf_pup`, `bear_cub`) or its look say `without`.
 3. `stage.py sheet`, `seen`, `gallery.py sheet`, `install`.
+
+## The eighty others
+
+Asked by the owner on 2027-01-02 ("toutes les autres bêtes"). All of them are on trial, **none is in the pack**. By families, each with what is its own:
+
+| Who | What changes |
+|---|---|
+| Foxes, bramblehound, lynx; cattle; deer, moose, reindeer, elder; horse and asses; sheep, goats, ibex; pig, boar; polar bear, stonehide | What was done for the wolf, the stag and the bear, each at its own weight; and the three clips of a leap |
+| Badger, hedgehog, thornback, beaver; raccoon, marmot, rat, mouse, otter; squirrel, rabbit; frog, salamander | The same, low on the ground; the squirrel, the rabbit and the otter bend and stretch their whole back; the leap of a frog |
+| Rooster, duck, crow, gull, heron, eagle, owls; songbird, woodpecker | Feet picked up and set down without a sound, as the hen. In the air they are lifted as their wings go **down** (it was the other way round), a stroke lasts longer than the way up, the hand folds as it rises, and their eyes stay level |
+| Salmon, sardine, cave fish; seal | Strokes, then a glide, each its own number of them |
+| Jellyfish, sea turtle, seal on land, frog in water | Quick to push, slow to come back, in place of an even to and fro |
+| Spider, crab | A foot on the ground goes back evenly, as the ground does |
+| Bat, bee | Their flight, as the birds |
+| The young | As their elders, more lightly |
+
+**Measured** over six journeys at 30 and 144 frames a second (neither used to set them): the strongest push on a running body is less for most of them (a doe 240 to 68 blocks/s², an elder 272 to 40, a cow
+70 to 23), and the nod of the face too. The feet slide hardly less in all (276 to 263 blocks for 68 animals): 14 slide **more** than in the pack, by up to a quarter, among them the lynx, the pigs,
+the lamb, the badgers, the thornback and the otter. When each walk begins was chosen over the same changes of gait (`TRIED_BEGINS`), which is worth more than any style. Only feet held by the client would mend the rest.
+
+**Found on the way**: the foot of a hen, a rooster, a rabbit and a mouse was folded by a half turn as it ran, and came back by either side as it stopped. Under 150 degrees now (`clips.MOST_FOOT`), and
+`stage.py` asks it of the gaits on trial.
+
+**To look at**: `target/creature_models/family_*.mp4`, the pack above and these below (`studio.py family`).
 
 ## What the clips ask of a model
 

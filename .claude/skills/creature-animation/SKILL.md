@@ -20,7 +20,8 @@ crouched like a lizard: only the sheet showed it. So the loop is that of `pixel-
    one, and only there is it seen over ground that does not move. `studio.py numbers` sets the pack's beside yours.
    A motion the owner has not seen yet goes into `TRIED` (`behaviors.py`), which the studio shows and nothing installs
    (`docs/specs/animation-studio.md`, "On trial"); seen and approved, into `MANNERS`.
-4. `film NAME [CLIP...]` makes films at its speed and at a quarter of it: for the owner, who sees them move.
+4. `film NAME [CLIP...]` makes films at its speed and at a quarter of it: for the owner, who sees them move. Many at once: `studio.py family NAME...`,
+   a column each, the pack above and yours below.
 5. `stage.py seen NAME... --seen CODE --notes "..."`: the code is on the sheet alone, and changes with any key of any clip.
 6. `gallery.py sheet` and `install` (skill `pixel-art`): they write the model, and refuse one whose motion was not seen. They
    write the strides and the `fidgets` of its look too; the rest of that file is by hand.
