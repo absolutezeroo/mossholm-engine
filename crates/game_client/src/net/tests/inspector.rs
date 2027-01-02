@@ -168,6 +168,7 @@ fn the_host_sees_why_the_block_it_aims_at_changed() {
             publisher.publish(BlockReport {
                 pos: report.pos,
                 lines: report.lines,
+                light: report.light,
             });
         },
     );

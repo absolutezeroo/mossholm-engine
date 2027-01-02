@@ -170,7 +170,7 @@ fn a_block_that_is_a_model_is_held_as_it() {
         let shape = of_block(&blocks, &looks, &textures.pixels(), block).unwrap();
         let faces = looks
             .models()
-            .faces(block, Moved::default(), 0, Links::CROSS);
+            .faces(block, Moved::default(), 0, blocks.links_alone(block));
         let quads: usize = faces.map(|face| 1 + usize::from(face.both_sides)).sum();
         assert_eq!(positions(&shape.mesh).len(), 4 * quads, "{name}");
     }
