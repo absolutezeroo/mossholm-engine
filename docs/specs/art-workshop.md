@@ -43,7 +43,7 @@ fox, a wolf. The sword and the axe were done by the drawing engine, and are in t
 | 3 | `materials.py`: the one place for a matter's tones and manners; items, blocks and coats take theirs from it | nine matters; `forge.HEADS` takes its five from it, not a pixel moved. The ramps of pictures already accepted stay where they are |
 | 4 | Shade where things meet, on a face | done: `face.shaded`, one or two tones under and to the right, for the game lights the block too |
 | 5 | Stone, ore, log, grass, mossy brick, as studies beside the pack's | the oak's log (`wood.plated`, `sawn`) and the turf (`soil.fringe`) are in the pack since 2027-01-02. Studies still: stone (the pack's stays calmer over a hill), copper ore, earth, mossy brick (`art/boulders.py`) |
-| 6 | Hair that shows its way: a flow for each region, strands over an undercoat; stag, fox, wolf | `fur.pelt`, in the pack on fifteen animals since 2027-01-02 (`pelts.PELTS`, which also says which were left and why); two females and three young on trial (`pelts.TRIED`) |
+| 6 | Hair that shows its way: a flow for each region, strands over an undercoat; stag, fox, wolf | `fur.pelt`, in the pack on twenty animals since 2027-01-02 (`pelts.PELTS`; `pelts.py` also says which were left, and why) |
 | 7 | `studio.py variants`: several of one picture, what changed, what is held; the two new measures | done: `Picture.varies`, `--hold`, `--quiet`. `counted` and `running` are numbers on a sheet and no rule: an ore is meant to be counted |
 | 8 | The previews that are missing | done: `studio.py views`, `gallery.py seams`. All are simulations; a capture of the game is ART-09 |
 | 9 | The catalogue in pictures, the skill | done: `studio.py catalogue`, drawn from the code each time and kept in no commit |

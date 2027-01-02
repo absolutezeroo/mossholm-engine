@@ -508,7 +508,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 - **An oak, turf and three coats drawn again** (2027-01-02): a wood of oaks from near and from 30 blocks: does the browner bark stand well beside the boards and the leaves? On a slope, the
   turf hanging over the earth: locks of grass, or a comb? A stag, a fox and a wolf, near then far: is it hair, and does it stay calm when they run? To go back: revert
   "Put the oak, the turf and three coats in the pack". The same of the bears, the boar, the moose and its female, the reindeer, the ibex, the roebuck, the doe, the arctic fox (in its three
-  coats: does its shoulder still flicker?), the marmot and the badger: revert "Give twelve more animals the new hair".
+  coats: does its shoulder still flicker?), the marmot and the badger: revert "Give twelve more animals the new hair"; and of the roe, the female of the
+  ibex, the wolf pup and the cubs of the two bears: revert "Give two females and three young the new hair".
 
 ## The player (10 minutes)
 
