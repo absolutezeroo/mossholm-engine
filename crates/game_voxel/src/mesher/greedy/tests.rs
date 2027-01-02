@@ -5,6 +5,7 @@ mod buried;
 mod counted;
 mod lit;
 mod merging;
+mod sides;
 mod sizes;
 
 use super::*;

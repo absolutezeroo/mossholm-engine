@@ -35,7 +35,9 @@ pub use surface::{SeenBottom, SurfaceSlice, mesh_surface_tile};
 #[cfg(test)]
 mod unit_faces;
 
-pub use greedy::{BlockTriangles, Merging, census, mesh_greedy};
+pub use greedy::{
+    BlockTriangles, MergedFace, MergedFaces, Merging, Side, Stop, census, merged_faces, mesh_greedy,
+};
 pub use models::{ChunkModels, ModelCell};
 pub use moving::MovingCell;
 

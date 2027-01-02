@@ -58,6 +58,16 @@
         // Triangles from which a chunk is red on the heat map.
         // Range: 100 to 1000000.
         // triangle_heat: 30000,
+        // Chunks away from the camera's whose merged faces are told and outlined; 0: its own alone.
+        // Range: 0 to 3.
+        // merged_radius: 1,
+        // Chunks whose merged faces are found at the same time, each meshed once more on a background
+        // thread.
+        // Range: 1 to 64.
+        // merged_counts: 2,
+        // How wide the outlines of the merged faces are, in pixels.
+        // Range: 0.5 to 16.
+        // merged_line: 2.5,
         // Sounds listed by their panel at most, of those heard and of those that are not.
         // Range: 1 to 64.
         // sound_lines: 14,
@@ -125,6 +135,9 @@
         // mesh_graph: "never",
         // Where the triangles go: by distance, by pass and by block, and what merging saves.
         // triangles: "never",
+        // How the faces of blocks merge in the chunk you look at, what stops them, and why the face
+        // you aim at goes no further.
+        // merging: "never",
         // What is heard, what is not, and why.
         // sounds: "never",
         // What each effect of the packs gives, costs and is refused.
@@ -135,6 +148,9 @@
         // collision_boxes: "never",
         // Each chunk coloured by how many triangles it draws, blue to red.
         // triangle_heat: "never",
+        // Each face drawn around you, its sides coloured by what stops it: the panel "Merged faces"
+        // says which colour is what.
+        // merged_faces: "never",
         // Only the particle effect you look at, the others set aside.
         // particle_alone: "never",
     ),

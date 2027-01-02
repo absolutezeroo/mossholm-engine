@@ -126,6 +126,7 @@ entries! {
     }
     "mossholm.options.debug.panels" {
         triangles: Triangles = Never;
+        merging: Merging = Never;
         sounds: Sounds = Never;
         particles: Particles = Never;
     }
@@ -133,6 +134,7 @@ entries! {
         chunk_borders: ChunkBorders = Never;
         collision_boxes: CollisionBoxes = Never;
         triangle_heat: TriangleHeat = Never;
+        merged_faces: MergedFaces = Never;
         particle_alone: ParticleAlone = Never;
     }
 }
@@ -159,11 +161,13 @@ impl Entry {
                 | Self::ServerGraph
                 | Self::MeshGraph
                 | Self::Triangles
+                | Self::Merging
                 | Self::Sounds
                 | Self::Particles
                 | Self::ChunkBorders
                 | Self::CollisionBoxes
                 | Self::TriangleHeat
+                | Self::MergedFaces
                 | Self::ParticleAlone
         )
     }

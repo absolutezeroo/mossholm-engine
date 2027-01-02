@@ -10,6 +10,7 @@ pub mod shown;
 use std::time::Duration;
 
 use bevy::prelude::*;
+use game_voxel::mesher::Stop;
 
 use shown::Entry;
 
@@ -69,6 +70,44 @@ pub struct GraphScale {
     pub max: f32,
     /// Horizontal budget lines, at most two are drawn (the first two).
     pub budgets: Vec<f32>,
+}
+
+/// The colour of what stops a merged face, and its name, which the panel writes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MergeColors {
+    /// In the order of [`Stop::ALL`].
+    stops: [(Color, &'static str); Stop::ALL.len()],
+    /// Of the quads that nothing is said of: the shapes and the fluids.
+    pub unexplained: Color,
+}
+
+impl MergeColors {
+    pub fn of(&self, stop: Stop) -> Color {
+        self.stops[stop as usize].0
+    }
+
+    pub fn name(&self, stop: Stop) -> &'static str {
+        self.stops[stop as usize].1
+    }
+}
+
+impl Default for MergeColors {
+    /// Red for what merging leaves behind, the only one that another way to merge would change.
+    fn default() -> Self {
+        Self {
+            stops: [
+                (Color::srgb(1.0, 1.0, 1.0), "white"),
+                (Color::srgb(0.1, 0.1, 0.1), "black"),
+                (Color::srgb(0.15, 0.45, 1.0), "blue"),
+                (Color::srgb(0.2, 0.85, 0.3), "green"),
+                (Color::srgb(0.7, 0.25, 1.0), "purple"),
+                (Color::srgb(1.0, 0.9, 0.1), "yellow"),
+                (Color::srgb(1.0, 0.55, 0.05), "orange"),
+                (Color::srgb(1.0, 0.1, 0.1), "red"),
+            ],
+            unexplained: Color::srgb(0.55, 0.55, 0.55),
+        }
+    }
 }
 
 /// Every debug tunable in one place (INV-22). [`Default`] is the code default; the `debug`
@@ -148,6 +187,13 @@ pub struct DebugSettings {
     pub triangle_heat: u64,
     /// The distances the panel tells apart, in chunks, the nearest first.
     pub triangle_rings: Vec<u32>,
+    /// The chunks around the camera's whose merged faces are told and outlined (`debug::merging`); 0: its own.
+    pub merged_radius: u32,
+    /// Chunks whose merged faces are found at the same time, each meshed once more on a background thread.
+    pub merged_counts: usize,
+    /// How wide the outlines of the merged faces are, in pixels.
+    pub merged_line: f32,
+    pub merge_colors: MergeColors,
     /// Sounds listed by their panel at most, of those heard and of those that are not.
     pub sound_lines: usize,
     /// Effects listed by their panel at most, those with the most particles.
@@ -215,6 +261,10 @@ impl Default for DebugSettings {
             triangle_blocks: 12,
             triangle_heat: 30_000,
             triangle_rings: vec![4, 8, 16, 24, 32, 48],
+            merged_radius: 1,
+            merged_counts: 2,
+            merged_line: 2.5,
+            merge_colors: MergeColors::default(),
             sound_lines: 14,
             particle_lines: 14,
             edit_trace: 16,

@@ -159,6 +159,15 @@ rpc game/memory
 
 The panel `triangles` of F3, and `triangle_heat`, which colours each chunk by what it draws (blue to red, red from `debug.triangle_heat`). From a shell, show the panel as [below](#what-f3-shows-from-a-shell), then read `triangles` in `game/status`: the chunks in view by bucket and by distance (`rings`), what the card counted of each pass (`passes`: `sent`, `on_screen`), and block by block what is drawn, what it would be unmerged, and what occlusion and light keep from merging (`by_occlusion`, `by_light`). Wait until `counted.chunks` reaches `in_view.chunks` before comparing blocks. Counting meshes chunks again in the background: never during a measure of frame times.
 
+### `game/merging`: why the faces of a chunk do not merge
+
+```sh
+rpc game/merging '{"block":[12,64,-7]}'     # its chunk, and each merged face this block is in
+rpc game/merging '{"chunk":[0,2,-1]}'       # in chunks
+```
+
+`chunk`: `faces` seen, `quads` they are drawn with, `others` (shapes and fluids, not explained), and `stopped`, the blocks of side each thing stops, a side between two faces counted once: `nothing past it` (the land ends), `edge of the chunk`, `another picture`, `another tint`, `corner shade`, `light`, `shade and light`, `alike, no rectangle` (the only one another way to merge could win back). `faces`, with `block`: where each begins (`from`), its `span` along x, y and z, and its `sides`, with what stops each part and the block `beyond`. It works for any loaded chunk whose neighbours are loaded too, with nothing shown on the screen. To compare two builds or two settings, ask the same chunks of both. On a picture, show `debug_screen.merged_faces` first (below).
+
 ### What F3 shows, from a shell
 
 Lines, graphs, panels and views have no chord but F3+G (chunk borders) and F3+B (collision boxes): each is a row of the Debug page of the options, `debug_screen.<element>`, worth `never`, `with_f3` or `always` (the elements: `crates/game_client/src/debug_options/shown.rs`). In game:

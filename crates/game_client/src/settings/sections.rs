@@ -86,6 +86,13 @@ section! {
         triangle_heat: u64 = 100..=1000000 => {
             scale: Scale::Exponential,
         },
+        /// Chunks away from the camera's whose merged faces are told and outlined; 0: its own alone.
+        merged_radius: u32 = 0..=3,
+        /// Chunks whose merged faces are found at the same time, each meshed once more on a background
+        /// thread.
+        merged_counts: usize = 1..=64,
+        /// How wide the outlines of the merged faces are, in pixels.
+        merged_line: f32 = 0.5..=16.0,
         /// Sounds listed by their panel at most, of those heard and of those that are not.
         sound_lines: usize = 1..=64,
         /// Particle effects listed by their panel at most, those with the most particles.
@@ -236,6 +243,12 @@ section! {
             page: Page::Debug,
             level: Level::Advanced,
         },
+        /// How the faces of blocks merge in the chunk you look at, what stops them, and why the face
+        /// you aim at goes no further.
+        merging: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
         /// What is heard, what is not, and why.
         sounds: When = Any => {
             page: Page::Debug,
@@ -258,6 +271,12 @@ section! {
         },
         /// Each chunk coloured by how many triangles it draws, blue to red.
         triangle_heat: When = Any => {
+            page: Page::Debug,
+            level: Level::Advanced,
+        },
+        /// Each face drawn around you, its sides coloured by what stops it: the panel "Merged faces"
+        /// says which colour is what.
+        merged_faces: When = Any => {
             page: Page::Debug,
             level: Level::Advanced,
         },

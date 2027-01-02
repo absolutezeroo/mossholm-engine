@@ -11,6 +11,7 @@ pub mod free_camera;
 pub mod graph;
 pub mod inspector;
 mod interface;
+pub mod merging;
 pub mod overlay;
 pub mod particles;
 pub mod profiler;
@@ -90,6 +91,7 @@ pub fn plugin(app: &mut App) {
         triangles::plugin,
         sounds::plugin,
         particles::plugin,
+        merging::plugin,
         interface::plugin,
         block_reports::plugin,
     ));
