@@ -39,7 +39,7 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0019 | [Biome tint: per-column biome ids in `ChunkData`, colours in the content, blended client-side into the vertex colour](0019-biome-tint.md) | Accepted (2026-12-23) (amendment on what an id is and how a tint is drawn Proposed 2026-12-26) |
 | 0020 | [Layered configuration in RON: server file, world settings locked at creation, client file](0020-layered-configuration.md) | Accepted |
 | 0021 | [Block definition model: one id per state, engine behaviours selected by data, fields split by consumer](0021-block-definition-model.md) | Accepted |
-| 0022 | [Block appearance: 32×32 texture array, client-side appearance files, three render buckets, box models](0022-block-appearance.md) | Accepted (amendments of 2026-12-22 and 2026-12-23 Proposed) |
+| 0022 | [Block appearance: 32×32 texture array, client-side appearance files, three render buckets, box models](0022-block-appearance.md) | Accepted (amendments of 2026-12-22 and 2026-12-23 Proposed; 2,048 texture layers since 2027-01-02) |
 | 0023 | [Item definition model: one file per item type, optional sections, generated block items, name-keyed persistence, shared mining formula](0023-item-definition-model.md) | Accepted |
 | 0024 | [Inventories authoritative in the ECS, persisted through one ordered item journal (amends ADR 0006)](0024-inventory-persistence-ordered-journal.md) | Accepted |
 | 0025 | [Inventory protocol: closed slot intents with expectations, server-computed results, slot deltas on a new `Ui` channel](0025-inventory-protocol.md) | Accepted |

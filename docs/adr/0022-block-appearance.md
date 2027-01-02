@@ -226,3 +226,17 @@ Chosen option: **1**.
 - Counted on the shapes of the pack's trees, before any flight: 27 % fewer branch faces if the light changed at every cell, 63 % if it never did.
 - Cost: about 0.08 ms for 1,000 faces of boxes while meshing (a table finds the face each one runs on into, in one pass each way; sorting them took twice as long), on the threads that mesh.
 - A face drawn away from its place (`offset`, a fine turn) stays alone: its vertices hold the way, not the light's four bytes.
+
+**Amendment (2027-01-02: 2,048 texture layers instead of 256; decided by the owner):** `MAX_TEXTURE_LAYERS` is 2048. This replaces the cap of the
+amendment of 2026-12-08 and what those of 2026-12-22 repeat of it.
+
+- Why: 256 was the least that every wgpu backend promises (WebGPU, WebGL2, old cards), chosen when the pack had thirty blocks. The game runs on Vulkan and
+  Direct3D 12, on a desktop. Its own pack reached 245 with the dressed rocks, for every pack of the content folder together: eleven pictures were left to
+  all the mods, and one more stopped the client at its start.
+- 2048 is what Direct3D 12 requires (`D3D12_REQ_TEXTURE2D_ARRAY_AXIS_DIMENSION`, read in wgpu-hal 30.0.2), and what the owner's card gives through Vulkan. Vulkan itself only promises 256: that its
+  desktop cards give 2048 is the rule and not verified on each. Bevy asks the card for all it has (read in bevy_render 0.20.1).
+- Cost: an image takes 5.3 KB with its mips, so about 11 MB if all are used. Nothing in the vertex: a layer number has 12 bits since 2026-12-22. Not measured.
+- A card that takes fewer than the packs hold is told in the log, and nothing is done to draw there: such cards are not aimed at.
+- The images past the layers (frames, glows, tiles) share the card's 2048 with them, and are given up as before when they do not fit.
+- Rejected: one atlas, as Minecraft's: the greedy mesher lays a texture over many blocks, which the card repeats by itself in a layer and not in an atlas.
+- Later, if packs reach it: several arrays, or layers that hold several textures. The next limit is the 4,096 layer numbers of a vertex.

@@ -453,7 +453,9 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     assert_eq!(log.states, 3);
     assert_eq!(log.properties[0].default, "y");
     let text = report.to_text();
-    assert!(text.contains(&format!("texture layers: {layers} / 256\n")));
+    assert!(text.contains(&format!(
+        "texture layers: {layers} / {MAX_TEXTURE_LAYERS}\n"
+    )));
     // Provenance and per-state lines (O01-b).
     assert!(text.starts_with(
         "content report, format 28\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
