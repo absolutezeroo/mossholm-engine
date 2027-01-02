@@ -73,6 +73,8 @@ The world's database: one SQLite file per world (`<world folder>/world.sqlite`, 
 
 **Realms** (`src/realm.rs`, `src/chunk/key.rs`, migration `20270102120000_realms`, ADR 0109, step R1): the rows of the main realm (`RealmId::MAIN`, 0) keep the keys they had before there were others, to the bit. Those of another begin with its number: a chunk is `realm << 27` and 27 bits of `x`, `z` and `y` counted from the world's edge (under 2^48, where the main realm's are over 2^61), a column the same without `y` and with bit 62 set (the main realm's are under 2^42), a container `realm << 42` and the cell's 42 bits, plus one. So each kind of row of a realm is one range, and `RealmId::MOST` is what the last of these leaves room for. Tables: `realm` (`AUTOINCREMENT`: a number is never given again; one living realm for a file and a key), `realm_land` (what generates it, in the server's format, once for all that share it, found by its hash and format), `player_way` (the places a player goes back to, 8 at most), and `player_state.realm`. Nothing writes them yet, and the server says `main` everywhere (step R3 takes that word away); until then a key of another realm is no key for whoever reads a row back (`ChunkKey::main_from_raw`, `from_db`: most readers keep the position alone, and would take it for the main realm's), and a player whose `player_state.realm` is not 0 is `Corrupt`. The first change that writes a row of another realm ships a migration, even an empty one: a build that knows nothing of it then refuses the world (`OpenError::NewerSchema`) instead of reading those rows as damage. The `down` refuses once a realm was ever made. Tests `src/realm/tests.rs`.
 
+**What a realm has as it opens** (`writer/load/realm.rs`): where stacks lie in it, what its blocks owe, where its creatures are and the land given some (`RealmRows`), in one load of the readers' lane and one read transaction, so a tick that turns what is owed into stacks is seen whole or not at all. The main realm's is read as the world opens (`load_realm_blocking`), another's while the tick goes on (`load_realm`): a realm must have no write that is not committed, which is what its closing waited for. Tests `src/realm/tests.rs`, `src/writer/load/tests.rs`.
+
 ### Mixed cells
 
 **Mixed cells** (step M5, ADR 0036 amendment of 2026-12-18): migration `20261218120000_mixed_cells` adds `chunk.parts_codec` and `chunk.parts` (a checkpoint's second layer, NULL together when the chunk holds no mixed cell, bounded like `data`, with the row's `format`) and `chunk_edits.second` (the cell's second part once the edit is applied, default 0 = air); its `down` refuses (a temporary table's `CHECK`) while any second part is stored, so going down never turns mixed cells into single blocks silently. `Checkpoint::parts`, `JournalEdit::second`, `StoredChunk::parts`; the load reads the layer's length first and refuses an oversized or partial one (`Corrupt`). The journal stores ids only: which pairs make a cell is the server's rule (`BlockRegistry::is_normal_cell`, checked by its `restore`). Tests `the_mixed_cells_migration_never_goes_down_over_a_second_part`, `a_load_answers_the_layers_and_the_journals_parts_and_fluids`, and `tests/kill.rs` (one edit in four leaves a second part, on its own RNG stream; checkpoints carry the layer; the read-back compares both layers; a writer dropping the second part fails it, mutation-checked).
@@ -145,7 +147,7 @@ written as a `StatusSave` is, at most `MAX_SAVED_COOLDOWNS`.
 that are no stack yet, and the cells whose container's stacks are to come out. The list of a chunk is written whole
 (`TickBatch::owed`, at most one a chunk): in the transaction of the change of the block when it could not be made at
 once, and in the one of the `Create`s when it is, so that a stop loses nothing and gives nothing twice. Nothing is
-written for what is made in its own tick. Read whole at start-up (`DbClient::owed_blocking`); a row that no server
+written for what is made in its own tick. Read whole at start-up (`ChunkLoads::load_realm`); a row that no server
 writes is left out and said in the log. A rewrite of a chunk keeps them. Tests `src/item/owed.rs`,
 `src/database/items/tests.rs`, `src/database/upgrade_tests.rs`.
 
@@ -159,7 +161,7 @@ writes is left out and said in the log. A rewrite of a chunk keeps them. Tests `
 this stack). `ItemOwner::Lying` is `owner_kind` 3, `owner_id` the chunk's key. Where each lies and
 how many ticks it has left is a row of `lying`, written by `TickBatch::lying` after the tick's operations and only for a
 stack that still lies in the chunk the write names. The writer deletes it when the stack is picked up; one destroyed
-takes its row with it (`ON DELETE CASCADE`). `lying_chunks_blocking` names the chunks that have some, once at the
+takes its row with it (`ON DELETE CASCADE`). `ChunkLoads::load_realm` names the chunks that have some, once at the
 opening; `try_load_lying` reads one chunk's, and a stack whose row is missing is answered without a place, never lost.
 
 **Modes** (ADR 0099; `src/player/mode.rs`, migration `20261228170000_player_modes`). `player_mode` holds the mode chosen
@@ -171,7 +173,7 @@ aside first. A player without a row is one of a world from before.
 **Creatures** (ADR 0096; `src/creature.rs`, `src/database/creatures.rs`, `src/writer/load/creatures.rs`, migration
 `20261228150000_creatures`). One row of `creature` each, in the chunk it stands in (`creature_by_chunk`), with its kind by
 name, its place, when it came to be and when it was written (the world's clock); what it had of its gauges then is in
-`creature_gauge`, which goes with it. The server gives the numbers itself, from `creatures_blocking().last` on, which
+`creature_gauge`, which goes with it. The server gives the numbers itself, from `CreatureIndex::last` on, which
 `AUTOINCREMENT` keeps past those that are gone. `TickBatch::creatures` is written after the items, so that what one gives as it
 goes and its end are one transaction; `from` names the chunks its row was in until then, for the server alone: a chunk
 is never read while a write of it waits. Whom one trusts (ADR 0102, migration `20261228190000_creature_trust`) is in
@@ -185,7 +187,7 @@ had left at the row's `saved` (`20261231120000_creature_statuses`). How much soo
 write makes and no other changes (`20261231180000_creature_traits`). `try_load_creatures` reads one chunk's, whether or not the chunk itself was ever saved: rows
 this build cannot read are counted and left. `creature_land` says which pieces of land were given their creatures, by the
 file of `world/spawns/`, in the transaction of the creatures themselves; `creature_lack` what is missing in the regions where some died (`20261231210000_creature_lack`, ADR 0105),
-by the same files, one row each until nothing is, all read at the start with the land (`creatures_blocking`). Tests: `writer/load/tests.rs`, and the kill test's workload,
+by the same files, one row each until nothing is, all read at the start with the land (`CreatureIndex`). Tests: `writer/load/tests.rs`, and the kill test's workload,
 where creatures cross chunks: after any kill each is in one chunk alone, and the numbers and the land are those of the same tick.
 
 ### Probe and backups

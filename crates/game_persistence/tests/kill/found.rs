@@ -106,9 +106,10 @@ pub(super) fn read(seed: u64, path: &Path) -> Found {
     let mod_data = client
         .mod_data_blocking()
         .unwrap_or_else(|e| panic!("seed {seed}: what the mods keep does not load: {e}"));
-    let creature_index = client
-        .creatures_blocking(RealmId::MAIN)
-        .unwrap_or_else(|e| panic!("seed {seed}: the creatures do not load: {e}"));
+    let creature_index = loads
+        .load_realm_blocking(RealmId::MAIN)
+        .unwrap_or_else(|e| panic!("seed {seed}: the creatures do not load: {e}"))
+        .creatures;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();

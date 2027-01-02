@@ -26,20 +26,20 @@ use game_protocol::ItemId;
 use game_voxel::registry::BlockNameRow;
 use tokio::time::{Instant, timeout_at};
 
-use crate::creature::CreatureIndex;
 use crate::database::{Database, OpenInfo, clock};
 use crate::mod_data::ModEntry;
 use crate::request::{Carried, Envelope, Renaming};
 use crate::{
-    ChunkKey, DbError, DbSettings, MetaKey, OpenError, Outcome, OwedChunk, RealmId, Reply, Request,
-    RequestId, SendError,
+    DbError, DbSettings, MetaKey, OpenError, Outcome, Reply, Request, RequestId, SendError,
 };
 pub(crate) use load::load_chunk;
+#[cfg(test)]
+pub(crate) use load::load_realm;
 pub use load::{
     ChunkLoads, ContainerLoadAnswer, CreatureLoadAnswer, LoadAnswer, LyingLoadAnswer,
     MAX_JOURNAL_ROWS, MAX_SURFACE_RECT_SIDE, PendingContainerLoad, PendingCreatureLoad,
-    PendingLyingLoad, PendingPlayerLoad, PlayerLoadAnswer, PlayerLoads, PlayerLookup, SkyAnswer,
-    StoredChunk, StoredPlayer, SurfaceAnswer, TryLoadError,
+    PendingLyingLoad, PendingPlayerLoad, PlayerLoadAnswer, PlayerLoads, PlayerLookup,
+    RealmLoadAnswer, RealmRows, SkyAnswer, StoredChunk, StoredPlayer, SurfaceAnswer, TryLoadError,
 };
 use load::{LoadQueues, LoadRequest};
 #[cfg(any(test, feature = "test-support"))]
@@ -275,31 +275,6 @@ impl DbClient {
         match self.call_blocking(Request::ModData)? {
             Outcome::ModData(entries) => Ok(entries),
             other => Err(unexpected("ModData", &other)),
-        }
-    }
-
-    /// The chunks of `realm` where stacks lie, each once (start-up).
-    pub fn lying_chunks_blocking(&mut self, realm: RealmId) -> Result<Vec<ChunkKey>, DbError> {
-        match self.call_blocking(Request::LyingChunks(realm))? {
-            Outcome::LyingChunks(chunks) => Ok(chunks),
-            other => Err(unexpected("LyingChunks", &other)),
-        }
-    }
-
-    /// What the blocks of `realm` that went are to leave still, each chunk once (start-up).
-    pub fn owed_blocking(&mut self, realm: RealmId) -> Result<Vec<OwedChunk>, DbError> {
-        match self.call_blocking(Request::Owed(realm))? {
-            Outcome::Owed(chunks) => Ok(chunks),
-            other => Err(unexpected("Owed", &other)),
-        }
-    }
-
-    /// Where the creatures of `realm` are and the land there that was given its own, with the highest number given
-    /// to one in any realm (start-up).
-    pub fn creatures_blocking(&mut self, realm: RealmId) -> Result<CreatureIndex, DbError> {
-        match self.call_blocking(Request::Creatures(realm))? {
-            Outcome::Creatures(index) => Ok(index),
-            other => Err(unexpected("Creatures", &other)),
         }
     }
 

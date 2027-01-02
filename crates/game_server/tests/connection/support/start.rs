@@ -159,7 +159,11 @@ impl Net {
             Some((mut client, loads, (player_loads, player_ids))) => {
                 let clock = game_server::WorldClock::saved(&mut client).unwrap();
                 let item_ids = game_server::ItemIds::reserve(&mut client).unwrap();
-                server.insert_main(game_server::Lying::saved(&mut client).unwrap());
+                let main = loads
+                    .load_realm_blocking(game_persistence::RealmId::MAIN)
+                    .unwrap();
+                let lying = main.lying.into_iter().map(game_persistence::ChunkKey::pos);
+                server.insert_main(game_server::Lying::stored_in(lying));
                 // Those that are kept, before the spawn area says which chunks came. None comes by
                 // itself: a test makes its own.
                 let creatures = game_content::test_support::shipped_creatures();
@@ -170,7 +174,7 @@ impl Net {
                 let bodies = game_content::bodies::PackBodies::new(bodies, None).unwrap();
                 server.insert_resource(game_sim::Bodies::of_packs(&bodies).unwrap());
                 game_server::insert_creatures(&mut server, &creatures);
-                let there = game_server::Creatures::saved(&mut client, clock).unwrap();
+                let there = game_server::Creatures::stored_as(main.creatures, clock);
                 server.insert_main(there);
                 let mut saved = game_server::SavedBlocks::of(std::sync::Arc::new(registry.clone()));
                 if let Some(rules) = rules {

@@ -1,12 +1,12 @@
 //! Creatures in a tick's transaction (ADR 0096), and what the server reads of them as the world opens.
 
-use sqlx::{Sqlite, SqlitePool, Transaction};
+use sqlx::{Sqlite, Transaction};
 
 use crate::chunk::time_to_db;
 use crate::creature::{
-    CreatureIndex, CreatureRecord, CreatureWrite, LandGiven, LandLack, StoredTrait, StoredTrust,
+    CreatureRecord, CreatureWrite, LandGiven, LandLack, StoredTrait, StoredTrust,
 };
-use crate::{ChunkKey, ColumnKey, DbError, RealmId, StoredGauge, StoredStatus, TickBatch};
+use crate::{ChunkKey, DbError, StoredGauge, StoredStatus, TickBatch};
 
 /// Checked before anything is written, as the rest of the batch.
 pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
@@ -208,50 +208,4 @@ async fn put(
         .await?;
     }
     Ok(())
-}
-
-/// Where the creatures of `realm` are, the land there that was given its own and the regions that lack some; and the
-/// highest number ever given, in any realm. A key that is no chunk of the world is left out: nobody ever goes there.
-pub(super) async fn index(writer: &SqlitePool, realm: RealmId) -> Result<CreatureIndex, DbError> {
-    let (first, end) = ChunkKey::range(realm);
-    let chunks: Vec<i64> =
-        sqlx::query_scalar("SELECT DISTINCT chunk FROM creature WHERE chunk BETWEEN ?1 AND ?2")
-            .bind(first)
-            .bind(end)
-            .fetch_all(writer)
-            .await?;
-    let (first, end) = ColumnKey::range(realm);
-    // The ledger of AUTOINCREMENT remembers those that are gone.
-    let last: i64 = sqlx::query_scalar(
-        "SELECT max(coalesce((SELECT max(creature_id) FROM creature), 0), \
-         coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'creature'), 0))",
-    )
-    .fetch_one(writer)
-    .await?;
-    let given: Vec<(Option<String>, i64)> = sqlx::query_as(
-        "SELECT CASE WHEN length(CAST(spawn AS BLOB)) <= 64 THEN spawn END, piece \
-         FROM creature_land WHERE piece BETWEEN ?1 AND ?2 ORDER BY spawn, piece",
-    )
-    .bind(first)
-    .bind(end)
-    .fetch_all(writer)
-    .await?;
-    let lacks: Vec<(Option<String>, i64, i64, i64, i64)> = sqlx::query_as(
-        "SELECT CASE WHEN length(CAST(spawn AS BLOB)) <= 64 THEN spawn END, region, lack, gone, since \
-         FROM creature_lack WHERE region BETWEEN ?1 AND ?2 ORDER BY spawn, region",
-    )
-    .bind(first)
-    .bind(end)
-    .fetch_all(writer)
-    .await?;
-    Ok(CreatureIndex {
-        chunks: chunks.into_iter().filter_map(ChunkKey::from_raw).collect(),
-        last: last.max(0),
-        given: (given.into_iter())
-            .map(|(spawn, piece)| LandGiven::from_db(spawn, piece))
-            .collect::<Result<_, _>>()?,
-        lacks: (lacks.into_iter())
-            .map(LandLack::from_db)
-            .collect::<Result<_, _>>()?,
-    })
 }

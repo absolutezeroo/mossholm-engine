@@ -98,8 +98,9 @@ pub use settings::{
 pub use writer::{
     ChunkLoads, ContainerLoadAnswer, CreatureLoadAnswer, DbClient, LoadAnswer, LyingLoadAnswer,
     MAX_JOURNAL_ROWS, MAX_SURFACE_RECT_SIDE, PendingContainerLoad, PendingCreatureLoad,
-    PendingLyingLoad, PendingPlayerLoad, PlayerLoadAnswer, PlayerLoads, PlayerLookup, SkyAnswer,
-    StoredChunk, StoredPlayer, SurfaceAnswer, TryLoadError, WorldDb, WriterThread,
+    PendingLyingLoad, PendingPlayerLoad, PlayerLoadAnswer, PlayerLoads, PlayerLookup,
+    RealmLoadAnswer, RealmRows, SkyAnswer, StoredChunk, StoredPlayer, SurfaceAnswer, TryLoadError,
+    WorldDb, WriterThread,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use writer::{ManualPlayerLoad, ManualPlayerLoads, manual_player_loads};

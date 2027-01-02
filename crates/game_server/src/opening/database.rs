@@ -28,7 +28,9 @@ use game_content::{
     pack::OnDeath,
     worldgen::WorldgenSettings,
 };
-use game_persistence::{DbError, MetaKey, OpenError, RealmId, Reply, WorldDb, WriterThread};
+use game_persistence::{
+    ChunkKey, DbError, MetaKey, OpenError, RealmId, Reply, WorldDb, WriterThread,
+};
 use game_protocol::PlayerId;
 use game_voxel::BlockRegistry;
 use game_worldgen::{WorldGenError, WorldGenerator};
@@ -398,11 +400,10 @@ pub fn open_world_database(
     weathers_gone.sort_unstable();
     weathers_gone.dedup();
     let item_ids = ItemIds::reserve(&mut client).map_err(request)?;
-    let lying = crate::lying::Lying::saved(&mut client).map_err(request)?;
-    let owed = crate::inventory::OwedGives::saved(&mut client, RealmId::MAIN, &carried.items)
-        .map_err(request)?;
-    let creatures_there =
-        crate::creatures::Creatures::saved(&mut client, clock).map_err(request)?;
+    let main = (loads.load_realm_blocking(RealmId::MAIN)).map_err(request)?;
+    let lying = crate::lying::Lying::stored_in(main.lying.into_iter().map(ChunkKey::pos));
+    let owed = crate::inventory::OwedGives::stored_in(main.owed, &carried.items);
+    let creatures_there = crate::creatures::Creatures::stored_as(main.creatures, clock);
     let mod_data = client.mod_data_blocking().map_err(request)?;
     mark_started(&dir, &mut client);
     let content_rules = crate::mechanisms::ContentRules::new(

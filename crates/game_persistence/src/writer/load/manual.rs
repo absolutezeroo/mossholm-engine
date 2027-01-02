@@ -38,7 +38,8 @@ impl ManualPlayerLoads {
                 | LoadRequest::Container { .. }
                 | LoadRequest::Lying { .. }
                 | LoadRequest::Creatures { .. }
-                | LoadRequest::Surface { .. } => {}
+                | LoadRequest::Surface { .. }
+                | LoadRequest::Realm { .. } => {}
             }
         }
     }

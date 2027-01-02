@@ -43,6 +43,7 @@ mod lying;
 #[cfg(any(test, feature = "test-support"))]
 mod manual;
 mod player;
+mod realm;
 #[cfg(test)]
 mod tests;
 
@@ -55,6 +56,9 @@ pub use lying::{LyingLoadAnswer, PendingLyingLoad};
 pub use player::{
     PendingPlayerLoad, PlayerLoadAnswer, PlayerLoads, PlayerLookup, StoredPlayer, TryLoadError,
 };
+
+pub(crate) use realm::load_realm;
+pub use realm::{RealmLoadAnswer, RealmRows};
 
 /// Most journal rows one chunk may have: a bound on what one load allocates from an untrusted
 /// file, far above what the checkpoint scheduler lets a chunk accumulate.
@@ -145,6 +149,10 @@ pub(crate) enum LoadRequest {
     Surface {
         rect: SurfaceRect,
         reply: Sender<SurfaceAnswer>,
+    },
+    Realm {
+        realm: RealmId,
+        reply: Sender<RealmLoadAnswer>,
     },
 }
 
@@ -446,6 +454,20 @@ async fn serve_loads(mut connection: SqliteConnection, requests: Receiver<LoadRe
                         rect = ?rect.sides,
                         error = %e,
                         "world database: surface load failed"
+                    );
+                }
+                let _ = reply.send(result).await;
+            }
+            LoadRequest::Realm { realm, reply } => {
+                if reply.is_closed() {
+                    continue;
+                }
+                let result = load_realm(&mut connection, realm).await;
+                if let Err(e) = &result {
+                    tracing::warn!(
+                        ?realm,
+                        error = %e,
+                        "world database: load of a realm failed"
                     );
                 }
                 let _ = reply.send(result).await;

@@ -8,10 +8,9 @@ use game_protocol::ItemId;
 use game_voxel::registry::BlockNameRow;
 
 use crate::chunk::{Checkpoint, ChunkKey, SavedChunk, SkyWrite};
-use crate::creature::CreatureIndex;
 use crate::meta::{MetaChange, MetaKey};
 use crate::mod_data::ModEntry;
-use crate::{DbError, OwedChunk, RealmId, TickBatch};
+use crate::{DbError, TickBatch};
 
 /// Number of a request, unique for the life of a [`crate::DbClient`]: its [`Reply`] carries it.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
@@ -154,13 +153,6 @@ pub enum Request {
     ReleaseTimed { at: u64 },
     /// Reads all that mods keep (start-up): [`Outcome::ModData`].
     ModData,
-    /// Reads which chunks of a realm have stacks lying in them (as it opens): [`Outcome::LyingChunks`].
-    LyingChunks(RealmId),
-    /// Reads what the blocks of a realm are to leave still (as it opens): [`Outcome::Owed`].
-    Owed(RealmId),
-    /// Reads where the creatures of a realm are and the land there that was given its own, with the highest
-    /// number given to one in any realm (as it opens): [`Outcome::Creatures`].
-    Creatures(RealmId),
     /// Reserves the next `count` item ids, committed before the answer: [`Outcome::ItemIds`].
     /// A tick commit may then use them, in the order the requests were sent.
     ReserveItemIds { count: NonZeroU32 },
@@ -187,11 +179,6 @@ pub enum Outcome {
     ReleasedTimed,
     /// The first id of the block [`Request::ReserveItemIds`] reserved.
     ItemIds(ItemId),
-    /// Each chunk once.
-    LyingChunks(Vec<ChunkKey>),
-    /// Each chunk once.
-    Owed(Vec<OwedChunk>),
-    Creatures(CreatureIndex),
 }
 
 impl Outcome {
@@ -211,9 +198,6 @@ impl Outcome {
             Self::Renamed(_) => "Renamed",
             Self::ReleasedTimed => "ReleasedTimed",
             Self::ItemIds(_) => "ItemIds",
-            Self::LyingChunks(_) => "LyingChunks",
-            Self::Owed(_) => "Owed",
-            Self::Creatures(_) => "Creatures",
         }
     }
 }

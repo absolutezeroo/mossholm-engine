@@ -22,7 +22,7 @@ use std::num::NonZeroU16;
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
-use game_persistence::{DbClient, DbError, LyingPlace, RealmId};
+use game_persistence::LyingPlace;
 use game_protocol::{ItemId, LyingEnd, LyingEvent, LyingId, LyingStack, PlayerId, Points};
 use game_sim::{LyingBody, TICK_HZ};
 use game_voxel::{BlockPos, ChunkPos, ItemTypeId, SubBlockPos, motion::Field};
@@ -310,15 +310,8 @@ pub(crate) struct Found {
 }
 
 impl Lying {
-    /// Of the world `client` serves: the chunks that have some, none of them read yet. Start-up only: it
-    /// blocks.
-    pub fn saved(client: &mut DbClient) -> Result<Self, DbError> {
-        let chunks = client.lying_chunks_blocking(RealmId::MAIN)?;
-        Ok(Self::stored_in(chunks.into_iter().map(|key| key.pos())))
-    }
-
-    /// Of a world whose database holds stacks in the chunks `stored`.
-    pub(crate) fn stored_in(stored: impl IntoIterator<Item = ChunkPos>) -> Self {
+    /// Of a realm whose stacks lie in the chunks `stored`, none of them read yet.
+    pub fn stored_in(stored: impl IntoIterator<Item = ChunkPos>) -> Self {
         Self {
             stored: stored.into_iter().collect(),
             ..Self::default()

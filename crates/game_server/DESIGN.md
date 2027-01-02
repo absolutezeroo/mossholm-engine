@@ -864,7 +864,7 @@ for days, for `cargo xtask creature-lab` and the test that no animal of the game
 the game. A search is done by the lab's thread and its time put to the account of the server's threads, so that what a
 search takes and how long one waits for it are told apart. Not in it: the clients told, the database, the light of places.
 
-**Kept** (`creatures/kept.rs`). `Creatures::saved` reads at the start which chunks have rows, the highest number and the land
+**Kept** (`creatures/kept.rs`). `Creatures::stored_as` is given at the start which chunks have rows, the highest number and the land
 already given. `arrived(chunk)` asks for the rows of a chunk that has some; `keep_creatures` (`ServerSet::Unload`) reads them off the
 tick, puts each back, and records what is due. A creature's `Row` says the chunk its row is in and by which tick it is to be
 written (`Kept::due`, one queue): made, in another chunk or left by the players, at once; alive, every
@@ -1180,7 +1180,7 @@ What is owed at the end of the tick, piles and containers that did not spill yet
 (`ChunkSaves::record_owed`, the chunk's whole list) in the batch of the change of the block, and again, shorter, in the
 batch of the stacks made of it: a stop between the two loses nothing and gives nothing twice, and nothing is drawn
 again. What is made in its own tick is never written. The next run reads all of it at the opening
-(`OwedGives::saved`, put in the app by `insert_world`); a chunk out of memory keeps its list until it comes.
+(`OwedGives::stored_in`, put in the app by `insert_world`); a chunk out of memory keeps its list until it comes.
 Cut short by a panic, stacks and lists would no longer agree: the saves stop (`stop_if_cut_short`). An item of a type the content lost stays in the list.
 
 Tests: `src/edit/gone/tests.rs` (each way), `src/loot/tests.rs`, `src/inventory/lying/gives/tests.rs`,
@@ -1196,7 +1196,7 @@ Death (`src/inventory/lying/death.rs`): in a world whose `on_death` is `Drop` (`
 `insert_world_rules`), each stack of a dead player lies where they died, before anything else of the tick, or still, where
 they last stood (`Footing`) when that place destroys. It is tried at every tick until they come back.
 
-What the database holds: `Lying::saved` names, at the opening, the chunks with stacks. One of them is read once it is in
+What the database holds: `ChunkLoads::load_realm` names, at the opening, the chunks with stacks. One of them is read once it is in
 memory (`Lying::arrived`), and nothing is put there before (`ready`). A place is written when a stack is thrown,
 crosses, comes to rest or leaves memory with its chunk (`ChunkSaves::record_lying_left`: the chunk is not loaded
 again before that is confirmed). So a crash finds it at the start of its way, never lost, and a time only ever gets

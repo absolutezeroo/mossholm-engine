@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_content::items::ItemRegistry;
-use game_persistence::{DbClient, DbError, OwedChunk, OwedGive, OwedWhat, RealmId};
+use game_persistence::{OwedChunk, OwedGive, OwedWhat};
 use game_sim::VoxelWorld;
 use game_voxel::{BlockPos, ChunkPos, ItemTypeId};
 
@@ -92,17 +92,8 @@ impl Told {
 }
 
 impl OwedGives {
-    /// What the last run of the world `client` serves left owed in `realm`, none of it settled yet. Start-up only: it
-    /// blocks.
-    pub fn saved(
-        client: &mut DbClient,
-        realm: RealmId,
-        items: &ItemRegistry,
-    ) -> Result<Self, DbError> {
-        Ok(Self::stored_in(client.owed_blocking(realm)?, items))
-    }
-
-    pub(super) fn stored_in(stored: Vec<OwedChunk>, items: &ItemRegistry) -> Self {
+    /// Of a realm whose database says that `stored` is owed still, none of it settled yet.
+    pub fn stored_in(stored: Vec<OwedChunk>, items: &ItemRegistry) -> Self {
         let mut owed = Self::default();
         for OwedChunk { chunk, list } in stored {
             let pos = chunk.pos();

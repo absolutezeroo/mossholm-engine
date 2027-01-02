@@ -12,8 +12,8 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 use bevy::prelude::*;
 use game_persistence::{
-    ChunkKey, CreatureIndex, CreatureKey, CreatureRecord, CreatureWrite, DbClient, DbError,
-    LandGiven, PendingCreatureLoad, RealmId, StoredCreatures, StoredGauge,
+    ChunkKey, CreatureIndex, CreatureKey, CreatureRecord, CreatureWrite, DbError, LandGiven,
+    PendingCreatureLoad, RealmId, StoredCreatures, StoredGauge,
 };
 use game_protocol::{CreatureId, MoveInput};
 use game_sim::{
@@ -172,16 +172,8 @@ impl Creatures {
         begins_as(world, move |realm| Self::beside(realm, &numbers));
     }
 
-    /// Those of the world `client` serves, none of them read yet, at its clock's time. Start-up only: it
-    /// blocks.
-    pub fn saved(client: &mut DbClient, clock: WorldClock) -> Result<Self, DbError> {
-        Ok(Self::stored_as(
-            client.creatures_blocking(RealmId::MAIN)?,
-            clock,
-        ))
-    }
-
-    pub(super) fn stored_as(index: CreatureIndex, clock: WorldClock) -> Self {
+    /// Of a realm that `index` was read of, none of them read yet, at the world's clock's time.
+    pub fn stored_as(index: CreatureIndex, clock: WorldClock) -> Self {
         let CreatureIndex {
             chunks,
             last,

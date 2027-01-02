@@ -7,7 +7,9 @@ use game_protocol::{ItemId, PlayerId};
 use game_voxel::{LocalPos, SubBlockPos};
 
 use crate::database::Database;
-use crate::test_support::{TempDir, block_on, commit, edit, execute, ints, key, open, try_commit};
+use crate::test_support::{
+    TempDir, block_on, commit, edit, execute, ints, key, open, realm_rows, try_commit,
+};
 use crate::{
     DbError, IdentityKey, ItemOp, ItemOwner, ItemSlot, NewPlayer, Outcome, OwedChunk, OwedGive,
     OwedWhat, PlayerSnapshot, RealmId, Request, Stack, TickBatch,
@@ -786,10 +788,7 @@ fn owes(chunk: i32, list: Vec<OwedGive>) -> OwedChunk {
 }
 
 async fn owed(db: &Database) -> Vec<OwedChunk> {
-    match db.handle(Request::Owed(RealmId::MAIN)).await {
-        Ok(Outcome::Owed(chunks)) => chunks,
-        other => panic!("what is owed cannot be read: {other:?}"),
-    }
+    realm_rows(db, RealmId::MAIN).await.owed
 }
 
 /// The list of a chunk is what was written last, and it goes in the tick that makes the stacks.

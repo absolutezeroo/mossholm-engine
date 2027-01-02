@@ -17,8 +17,8 @@ use sqlx::{ConnectOptions, Connection};
 
 use crate::database::{Database, OpenInfo};
 use crate::{
-    Checkpoint, ChunkBlob, ChunkKey, DbClient, DbError, DbSettings, JournalEdit, Outcome, Reply,
-    Request, SavedChunk, TickBatch, WorldDb,
+    Checkpoint, ChunkBlob, ChunkKey, DbClient, DbError, DbSettings, JournalEdit, Outcome, RealmId,
+    RealmRows, Reply, Request, SavedChunk, TickBatch, WorldDb,
 };
 
 /// A fresh folder under the system's temporary folder, removed when dropped. One per test
@@ -152,6 +152,14 @@ pub(crate) async fn commit(db: &Database, batch: TickBatch) -> Vec<SavedChunk> {
 /// Commits `batch` through the database directly, whatever the answer.
 pub(crate) async fn try_commit(db: &Database, batch: TickBatch) -> Result<Outcome, DbError> {
     db.handle(Request::CommitTick(batch)).await
+}
+
+/// What `realm` has beside its chunks, read on the writer connection.
+pub(crate) async fn realm_rows(db: &Database, realm: RealmId) -> RealmRows {
+    let mut connection = db.writer().acquire().await.unwrap();
+    crate::writer::load_realm(&mut connection, realm)
+        .await
+        .unwrap()
 }
 
 /// A parameter of [`execute`].

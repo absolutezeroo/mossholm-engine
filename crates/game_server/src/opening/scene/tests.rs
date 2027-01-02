@@ -340,7 +340,10 @@ fn the_stacks_of_a_scene_are_saved_in_its_world() {
     let scene = one_stack();
     let laid = lay_scene(&mut store.world, &scene).unwrap();
     assert_eq!((laid.blocks, laid.stacks), (1, 1));
-    store.world.lying = crate::lying::Lying::saved(&mut store.world.database.0).unwrap();
+    // The writes of the scene are committed: the calls that made them waited.
+    let rows = store.world.loads.0.load_realm_blocking(RealmId::MAIN);
+    let stored = rows.unwrap().lying.into_iter().map(ChunkKey::pos);
+    store.world.lying = crate::lying::Lying::stored_in(stored);
     assert!(!store.world.lying.ready(laid.origin.chunk()));
     let again = lay_scene(&mut store.world, &scene).unwrap_err();
     assert!(again.to_string().contains("already"), "{again:#}");

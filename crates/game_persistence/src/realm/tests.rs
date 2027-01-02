@@ -8,9 +8,9 @@ use super::RealmId;
 use crate::item::{cell_from_id, cell_id, owner_from_db};
 use crate::test_support::Value::{Blob, Int, Text};
 use crate::test_support::{
-    TempDir, Value, block_on, commit, execute, ints, key, open, uniform_checkpoint,
+    TempDir, Value, block_on, commit, execute, ints, key, open, realm_rows, uniform_checkpoint,
 };
-use crate::{ChunkKey, ColumnKey, ItemOwner, Outcome, Request, TickBatch};
+use crate::{ChunkKey, ColumnKey, ItemOwner, RealmRows, TickBatch};
 
 const H: i32 = WORLD_HALF_EXTENT / 32;
 const Y_MIN: i32 = WORLD_MIN_Y / 32;
@@ -278,17 +278,14 @@ fn a_realm_reads_its_own_rows_and_no_others() {
             let chunk = ChunkKey::of(realm, pos).unwrap();
             let has = others.contains(&realm);
             let own = |chunk: ChunkKey| has.then_some(chunk).into_iter().collect::<Vec<_>>();
-            let Outcome::Owed(owed) = db.handle(Request::Owed(realm)).await.unwrap() else {
-                panic!("what is owed");
-            };
+            let RealmRows {
+                lying,
+                owed,
+                creatures: index,
+            } = realm_rows(&db, realm).await;
             let owed: Vec<ChunkKey> = owed.into_iter().map(|owed| owed.chunk).collect();
             assert_eq!(owed, own(chunk), "{realm:?}");
-            let lying = db.handle(Request::LyingChunks(realm)).await.unwrap();
-            assert_eq!(lying, Outcome::LyingChunks(own(chunk)), "{realm:?}");
-            let read = db.handle(Request::Creatures(realm)).await.unwrap();
-            let Outcome::Creatures(index) = read else {
-                panic!("the creatures");
-            };
+            assert_eq!(lying, own(chunk), "{realm:?}");
             assert_eq!(index.chunks, own(chunk), "{realm:?}");
             // A number given in one realm is given in none.
             assert_eq!(index.last, 2, "{realm:?}");
