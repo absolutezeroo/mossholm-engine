@@ -156,13 +156,12 @@ impl<'a> Builder<'a> {
                 // Resolved first: a level that reads the fluid is a cycle, told as one.
                 let level = self.named(&courses.level, at, depth)?;
                 let (low, high) = self.bounds.get(level).copied()?;
-                // A course cuts under it, a pool lies a block under it.
-                let low = low - courses.max_cut.max(1.0);
-                // One that no course springs from lies on the land itself, wherever that is.
-                let high = if courses.pools.is_empty() {
-                    high
-                } else {
+                let own = courses.heights();
+                let low = low - own.cut;
+                let high = if own.is_on_land {
                     high.max(self.highest)
+                } else {
+                    high
                 };
                 (low.min(sea_level), high.max(sea_level))
             }

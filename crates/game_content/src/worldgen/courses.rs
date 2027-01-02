@@ -17,6 +17,8 @@ use super::validate::{check_field, check_noise, check_source};
 use super::{NoiseSettings, SplinePoint};
 use crate::ContentError;
 
+mod heights;
+
 /// Widest course, in blocks.
 pub const MAX_COURSE_WIDTH: f32 = 64.0;
 /// Deepest course, in blocks.
