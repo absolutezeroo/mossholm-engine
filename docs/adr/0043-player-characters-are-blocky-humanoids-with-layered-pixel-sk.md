@@ -151,3 +151,13 @@ The owner's decision: "a character must always be visible"; "these are a kind of
 **Decision.** `skins::add_wardrobes` adds the layers of the world's packs to the character, each under `pack:name`, on the server and on each client from its own files. A pack never changes nor replaces a layer of another, and never touches the body. A look still travels by names; `LookName` takes `:` as well (protocol 33, still 32 bytes at most).
 
 **Consequences.** A client that has not the pack draws the character's own layer instead, as for any unknown name: images are never sent. A shape's layers stay within one texture array, 256 at most. Categories, palettes, shapes and geometry parts still come from the character's own file.
+
+## Amendment (2027-01-02, decided by the owner): the skin has 32 texels to a block
+
+**Why.** The blocks, the items and the coats of the animals are at 32, drawn again with more care than in December; the player at 16 looked unfinished beside them ("il fait tâche dans le monde").
+
+**Options.** (1) *The same boxes, a layout twice as large, every layer painted again (chosen).* (2) *The old layers enlarged*: the same picture, no finer. (3) *Change nothing*.
+
+**Decision.** The layout of `slim` is 256 x 128, the most that `MAX_LAYOUT_SIDE` allows. The model keeps its boxes, its bones and its clips, byte for byte: only the skin in it changes, since its uv go from 0 to 1. Layers, channels, ramps and names stay, so looks already chosen stay too. The painters are `tools/character_models/wardrobe.py`; the gloves, the hat and the wings of `examples_worn` follow.
+
+**Consequences.** A layer takes 128 KB on the graphics card instead of 32, 32 MB for the 256 layers there may be. A pack that had drawn a layer for `slim` at 128 x 64 must draw it again or enlarge it twice: until then its layer is refused by its size, and the game's own is drawn. Held items and parts may be drawn at 32 too. Nothing in the protocol. The cost for the eyes of a crowd was not measured: as many reads a pixel as before.

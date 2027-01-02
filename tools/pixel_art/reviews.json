@@ -56,29 +56,40 @@
       "rounds": 0,
       "rules": 3
     },
+    "andesite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "ca7f49266a1bce8d548ff3d3dd569fc9be97d20826c7392b0f8df2c2ee4825ca",
+      "rounds": 1,
+      "rules": 5
+    },
     "andesite_coal_ore": {
-      "notes": "Andesite and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "27858677ca04f63cfad226c92651e1d99870580b1859dbf566aff1449424fb47",
-      "rounds": 0,
-      "rules": 3
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "23a4fe7ac81c5291e148c0834fe522ceee53a6b52eb2ec780e996dfd4a317b8f",
+      "rounds": 2,
+      "rules": 5
     },
     "andesite_copper_ore": {
-      "notes": "Andesite and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "3deb81bdecbc3ec7e86c0630b98410e12f88d9277bacb53ccd0e98431d85a240",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "1ffdd18199654afa6fac85cd5d874e693d323cf8bce81a155e6a09e45330c3f4",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "andesite_gold_ore": {
-      "notes": "Andesite and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "d7cbe3ce0e1b5b8c8da34aee4344d08ffa21b02077819038529cca079b9dd4ec",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "9fb39a7ee1976502cadfa012f87ac6ee04e08046642fa50a3e2d2d2f36d2901e",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "andesite_iron_ore": {
-      "notes": "Andesite and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "935270e86fa9b5c23968b05d5c3b16d7da539739d0f01ecd351c9d479aa1f791",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "c2d4a43312876a081a17d0a374387342bf828fc5581d75fd72f4189698d4e14e",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "antler": {
       "notes": "Drawn by parts: a beam that bends, four tines ending on one pixel, a burr at the foot. Reads as an antler in the slot; the lone pixel under the foot is gone.",
@@ -88,20 +99,32 @@
       "rules": 4
     },
     "antler_bow": {
-      "notes": "The bow of wood in horn. The grip had turned white, two tones sharing one letter: leather again, and worn pale ends.",
-      "picture": "2686d8450d2658d326538bc4b4608c71ace0275fd6f76f9ad8b5418eacaf9403"
+      "notes": "One bow in its four states: grip still, limbs and string of one length; worn points of horn only at the tips, arrow head enlarged.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "5698e9617ce2c2b807a3e492cd9306fb607ec925bc9d32484c7ef91910bcebc4",
+      "rounds": 1,
+      "rules": 5
     },
     "antler_bow_pulled_1": {
-      "notes": "The bow of wood in horn. The grip had turned white, two tones sharing one letter: leather again, and worn pale ends.",
-      "picture": "d9868098b4df35054f55a98de058d141a8e52edcfbae65adc9f470fa6415812a"
+      "notes": "One bow in its four states: grip still, limbs and string of one length; worn points of horn only at the tips, arrow head enlarged.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "55ab0968996406ffbebf67673af31f9e0fc0cd3d0a2255e9c22e1c9c9e264802",
+      "rounds": 1,
+      "rules": 5
     },
     "antler_bow_pulled_2": {
-      "notes": "The bow of wood in horn. The grip had turned white, two tones sharing one letter: leather again, and worn pale ends.",
-      "picture": "fc0720fc12394b3abbedb0bab982c0bb4d29a3964d1d6a84ae816edfc056a4b2"
+      "notes": "One bow in its four states: grip still, limbs and string of one length; worn points of horn only at the tips, arrow head enlarged.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "a056549b668993a06c0439ed9580a75a99a09c268e6e788be3b70c04d806a474",
+      "rounds": 1,
+      "rules": 5
     },
     "antler_bow_pulled_3": {
-      "notes": "The bow of wood in horn. The grip had turned white, two tones sharing one letter: leather again, and worn pale ends.",
-      "picture": "c37e95f8059f0a65eb165b7a5745cf1394621032f627e25dfc1409f7daa7fe7d"
+      "notes": "One bow in its four states: grip still, limbs and string of one length; worn points of horn only at the tips, arrow head enlarged.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "31a59e12a4300b42dbff5c347274a9c2c9e7848086193aaf43db8214760a4928",
+      "rounds": 1,
+      "rules": 5
     },
     "apple": {
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
@@ -111,8 +134,11 @@
       "rules": 3
     },
     "arrow": {
-      "notes": "The lit edge of the shaft was too dark beside the other handles: one tone paler.",
-      "picture": "32a9b509497124ae87d0ed34380d9290d69e85427bcf9ebe5223cf99e66a8073"
+      "notes": "One bow in its four states: grip still, limbs and string of one length; worn points of horn only at the tips, arrow head enlarged.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "2bbcf5dd964acf41bf059246240abe5fdd70ca4940b313463eb083c74b4b8f87",
+      "rounds": 1,
+      "rules": 5
     },
     "auger": {
       "notes": "The bar was cut by the edge and the thread was loose bits: whole bar, two turns that slant round the shaft.",
@@ -151,11 +177,11 @@
       "rules": 3
     },
     "beef": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "16f026b9ee9ce051c8c67f6bfee077d4b056b2c466e676642ab7a59a1b343752",
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "da2f9a7c7b9ce1c9dfc153439c37b24b3352a88ef325b4c7f5951501894e9eab",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "birch_leaves": {
       "notes": "Seen large, 8 by 8, in a small place, and on real trees from afar and from below (trees.py). Mended: leaves turned by quarters made a tartan and none was known; a dark line parts them now; rows without leaves at the edges made a grid; spruce was a stain, then a fir of needles; the flowers of the cherry had no petals, then thick outlines; on a tree all glittered, tones closer. inconsistent_density, meant: a leaf is whole and known, larger than Faithful's crumbs. lost_at_distance, meant: needles melt into one dark green from afar, as a fir does. Left: jungle and dark oak have fewer holes than Faithful's.",
@@ -204,20 +230,32 @@
       "picture": "235800355b0816a107c569e2ce1eb96ad556b6f9102fdfd9ac82bd4e76a923b4"
     },
     "bow": {
-      "notes": "Limbs were too thick and the string too pale beside Faithful's bow: three pixels across, light in broken touches, dark string.",
-      "picture": "be96e4474dfccaeb86f961b6730aed5e870fe5e2edd22da10e1fa7694b51f7e4"
+      "notes": "One bow in its four states: grip still, limbs and string of one length; worn points of horn only at the tips, arrow head enlarged.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "cc36231ef4d275c3087013cbfa5dcbdf642778389452b98180a06e239acf0569",
+      "rounds": 1,
+      "rules": 5
     },
     "bow_pulled_1": {
-      "notes": "Limbs were too thick and the string too pale beside Faithful's bow: three pixels across, light in broken touches, dark string. The string goes by runs of 2 and 1.",
-      "picture": "e66048645966066bc9c7150f5427e2475e69c2af6561c6847739435861001274"
+      "notes": "One bow in its four states: grip still, limbs and string of one length; worn points of horn only at the tips, arrow head enlarged.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "19b3da24c8755d061ca44f81b69c806d656e39c873f6fa0211247336a813f5b5",
+      "rounds": 1,
+      "rules": 5
     },
     "bow_pulled_2": {
-      "notes": "Limbs were too thick and the string too pale beside Faithful's bow: three pixels across, light in broken touches, dark string. Runs of 2.",
-      "picture": "0a2fc81e54c3bf68f0bfe37c9a7d880775b99575fae244d15052e032339db129"
+      "notes": "One bow in its four states: grip still, limbs and string of one length; worn points of horn only at the tips, arrow head enlarged.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "9718aba887d452dc5088d3adb6c561bbcfee02d898ea2c6dd4311db2b0ce5593",
+      "rounds": 1,
+      "rules": 5
     },
     "bow_pulled_3": {
-      "notes": "Limbs were too thick and the string too pale beside Faithful's bow: three pixels across, light in broken touches, dark string. Runs of 4.",
-      "picture": "f545bbdaa6b976e8ce4b204fdccb0ee51b0baaf913d32be5aefb272a5c394573"
+      "notes": "One bow in its four states: grip still, limbs and string of one length; worn points of horn only at the tips, arrow head enlarged.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "af5c0ace871c592218434698cd8563c805ff2110c1fe830157f0b5bac4163789",
+      "rounds": 1,
+      "rules": 5
     },
     "bowl": {
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
@@ -276,11 +314,11 @@
       "rules": 3
     },
     "bucket": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "c3d7b5079f7e949bf1ddc4f7fe1313c7e56f25449953b445261642a04068369c",
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "578728df9a8a88559beaf3451d9e432451e8a5015f4cd61c6dd5360fc56dd8df",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "buckler": {
       "notes": "The joints of the planks had slipped, then the planks ran out of the rim: three grids, planks cut at the rim.",
@@ -292,29 +330,40 @@
       "rounds": 0,
       "rules": 3
     },
+    "calcite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "f57a7af9398b4f7ade3be7cdfb2faa3370cdc3ad05f943fc75b9cda5f0e9a09d",
+      "rounds": 1,
+      "rules": 5
+    },
     "calcite_coal_ore": {
-      "notes": "Calcite and its ores; the light is fainter on a rock this pale. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "8c79b7ff9f3b4ef85b972871833498d6eeb5e0304532e06b68cf6005b1b4929c",
-      "rounds": 0,
-      "rules": 3
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "5c4d027dc5303bd28a3c0b718e9a2dac17f7fb66681329b58261f7c9bbf7143f",
+      "rounds": 2,
+      "rules": 5
     },
     "calcite_copper_ore": {
-      "notes": "Calcite and its ores; the light is fainter on a rock this pale. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "ab55e93bf83e5089b899ce160eb46da1ccbedf3274e974181f866eed284e9c6d",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "c52547f057fbc10cde6733ed80d554c058b555817e247aea50e38017d19c3024",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "calcite_gold_ore": {
-      "notes": "Calcite and its ores; the light is fainter on a rock this pale. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "e0ff80f91c7ec32eac29133b28ae54ee92bde11c88e32ca921daa4b7b9149e8c",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "a6f6cd0182afb07929aef46b0ddc8ef315949bf4ba4a7bf22881acd5b1928d28",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "calcite_iron_ore": {
-      "notes": "Calcite and its ores; the light is fainter on a rock this pale. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "9d974d2e3074913ec774277a35aa1951fe5ea6026107426e5fa37f12f2985da5",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "70e074d2733a3575432357fd195c89c72251ae61dcab7c229232b634682052cd",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "charcoal": {
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: raw ores were round balls of flat facets, then smooth lumps like potatoes: broken heaps with shade in their joints now; coal was a gem, charcoal a screw, a burnt log now; the owner found all of it short of contrast, the raw ores first: deeper shade, glints nearly white; lone pixels stood out of the outlines of the ingots.",
@@ -352,11 +401,53 @@
       "rules": 3
     },
     "chicken": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "ab90f1fa7cfb9ac8d09f622a646cc141c2936d1d1c81bdc068aeb60629f7525b",
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "ac80731e7e4777f28a4332984359f170cb3019d4d2a3704002174587ec0c4207",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
+    },
+    "chiseled_andesite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "051f90d73cfe1f1594cb5689ad1d685b29cb07da7fdfb4f12b418ba2071767dc",
+      "rounds": 1,
+      "rules": 5
+    },
+    "chiseled_calcite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "e2613c9bed21f32101366529d0079c361e377de4fb9a1e0c2250eec6973d225d",
+      "rounds": 1,
+      "rules": 5
+    },
+    "chiseled_diorite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "a2feffc8696165a258fa117c53d326425fb665f94378c706648c8df1321418f7",
+      "rounds": 1,
+      "rules": 5
+    },
+    "chiseled_granite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "3d500b250727c62ba96b54b0801c7b1fec62e5331aef4a5169326fdadc38bd75",
+      "rounds": 1,
+      "rules": 5
+    },
+    "chiseled_stone": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "b7080df195d32558537cfe413e61139630737234ed60dddd32774b710b253a2c",
+      "rounds": 1,
+      "rules": 5
+    },
+    "chiseled_tuff": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "fcb6da0f72328c7991f9d6fdd5a966e2e1317e981061e6002423651a898abee8",
+      "rounds": 1,
+      "rules": 5
     },
     "clay": {
       "notes": "Seen large, laid 8 by 8, in a small place, beside Faithful's. Mended: all were two or three times as contrasted as Faithful's; packed ice was a paved floor, mud coffee beans, blue ice pebbles; the crack of ice made a grid of sparks, blue ice a white comma counted on each block; ice had lost its clearness. directional_bias, meant: drifts of snow, strokes of clay and folds of mud lie level; to be looked at on a large wall in the game. Clay is less even than Faithful's once laid again, the owner prefers it.",
@@ -380,10 +471,11 @@
       "rules": 3
     },
     "coal_ore": {
-      "notes": "Stone and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "00369e23e3cfe94af451f51ee02f56502f970629ab1215ca8b576835c8abea1c",
-      "rounds": 0,
-      "rules": 3
+      "notes": "composed by hand after veins left to chance made stripes; iron thickened so that it is seen from afar. inconsistent_density: the marks are larger than Faithful's as those before were, for a heap, a leaf and a vein are large things. insufficient_contrast and lost_at_distance: the copper is told from the rock by its hue, and has more of both than the one before",
+      "once": "chosen by the owner among studies drawn in four rounds",
+      "picture": "97051c3be9eae0f41a2ab3016ffdb9cef1a8b109a75580f496f70975619b25b5",
+      "rounds": 1,
+      "rules": 5
     },
     "coarse_dirt": {
       "notes": "Seen large, on a wall and beside earth, podzol, grass and stone. Mended: it was earth again with level lines under its clods: real hollows now, darker ground round them, larger stones; the hollows were black holes. excessive_contrast, meant: 0.11 where Faithful's has 0.10, its hollows are what tells it from earth. Two of its stones lie near one another and are seen again from block to block on a wall; the top turns at random.",
@@ -391,6 +483,41 @@
       "picture": "14b8f2131374a0172604fcccea71d959169d8b35ec4ea8615f5e1ba3dfc0ff49",
       "rounds": 1,
       "rules": 3
+    },
+    "cobbled_andesite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "5ad27d3b768e3708ca72fbd0767d74657852fcae175832e48a5d5b9439895b56",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cobbled_calcite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "25a6b8535262cdb6600e14af86cdd3850daa81d3b37471bc118c7973f13e9a57",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cobbled_diorite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "88802fc339fe5f0b72c3fe7283d413f65094571b8346b9d9bdbef6c0afc7aca7",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cobbled_granite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "2e8f882b5c71bff75431b3d1c4f4aff09437e7b7de49cd1df8927edc055035bb",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cobbled_tuff": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "ffc3386b1d08145d06bd9c9d116af55ef158bd66c410665949d74d7eaa61853e",
+      "rounds": 1,
+      "rules": 5
     },
     "cobblestone": {
       "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
@@ -442,65 +569,74 @@
       "rules": 3
     },
     "cooked_beef": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "1fb5fc6e25695fc35f4946471c2495b53b8aee50dde75ef707d707f9c5c36763",
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "6c98b75f4e6279a9742c509aa956462efebd0bd5fbf8145ac367fdcf421a54b6",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "cooked_chicken": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "cd23dd1336f999b89c449643d577965386668335c037bc11087701a7461ef357",
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "18d9119485a7498b5a1f514753c6bc04087ab36e8e042709887683a90abe6e25",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "cooked_mutton": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "e70f6cb2a792606f1b25f08733e63f3b3749bc16d5ec616f723c4a2fb82f7b9c",
-      "rounds": 2,
-      "rules": 3
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "b2919a769240bd5927b6c463737f5becc5117c377ebd7aa3b99039d11fabdcad",
+      "rounds": 1,
+      "rules": 5
     },
     "cooked_pork": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "32000ff95d9697b1e88ee32c7c22e4d156817e14f4c519ae0ff6770c6646f947",
-      "rounds": 2,
-      "rules": 3
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "fa530684266446076a4db58ad80de0a1f99a13ed5a72e367da6363b271c0f358",
+      "rounds": 1,
+      "rules": 5
     },
     "cooked_rabbit_meat": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "490bfc78790bb38f8230167e55886e78b1ac2f1fd9bdfbf7d5479b4f7222ec05",
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "8f4ec8e4bb6fc9b39a4f7238848fbd74cb4ee4b412b5d4414fc4c3e4f7638fdb",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "cooked_salmon": {
-      "notes": "One mark of the grill ran out over the fins: shorter. Same drawing, browned.",
-      "picture": "523901ec3ff4450b9c81870f4a6130b20413c465ac5c473bb005eaa5114a5919"
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "b9fa475ccec77f3b8709b843ec0438bd96fe8678e9aada24d7b8e91e44f83012",
+      "rounds": 1,
+      "rules": 5
     },
     "cooked_sardine": {
-      "notes": "Marks shortened to stay in the body; told from the two others by size and a greyer brown.",
-      "picture": "39868aecc861eb459764d6fea3c7b484bdb4e101d67a4827e748b60eef69a4fa"
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "20be8ce03aa658fcb0ec182591293bce119a5341e591d27f75b11007aeb6ef45",
+      "rounds": 1,
+      "rules": 5
     },
     "cooked_trout": {
-      "notes": "Marks of the grill ran out below the belly: moved and shorter. Golden brown.",
-      "picture": "b328c14b000156c5bfc1321347c069418aca48e95382a081e0df5c7eaa44320c"
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "95a73cd3c5780ee4e84a336989a7415faab3d2cf8135ab9e511edd41e0d7545a",
+      "rounds": 1,
+      "rules": 5
     },
     "cooked_venison": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "f6c772193613fbd14f69b5ca4e28596358e158056340a085bd93dafc179437f3",
-      "rounds": 2,
-      "rules": 3
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "944075b1d68d36b7e1e35c3008f38710c99d52a27006b313137a9e3093f78629",
+      "rounds": 1,
+      "rules": 5
     },
     "copper_axe": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "652783c8bb072213f8e7ee9abfefad83129f51043e2eed6f18274ff286f717c7",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "78cb73911ae56f4359f1401fdf89f6b2edb70ddb3e78ca0d6226abeaf47e6a88",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "copper_block": {
       "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
@@ -510,45 +646,88 @@
       "rules": 3
     },
     "copper_hoe": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "0668040a968e689b04d14d26247f667ba1e145bce3925b13d27fff3f40fde699",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "fd1055a610d6a087ce1cb13bcd98766dd1284ef004b208fdc585d614369b8a6a",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "copper_ingot": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: raw ores were round balls of flat facets, then smooth lumps like potatoes: broken heaps with shade in their joints now; coal was a gem, charcoal a screw, a burnt log now; the owner found all of it short of contrast, the raw ores first: deeper shade, glints nearly white; lone pixels stood out of the outlines of the ingots.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one clearly better",
-      "picture": "66776229fcee852657937b6e34dbe2eeca910852c3248fd0da45cdd19a5673c3",
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "a38183e91830fb58cdb26bceab47a93562e648f15765295b6f7a53839066bc7c",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "copper_ore": {
-      "notes": "Stone and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "2288204b64050dbbd0e7c348f0d6bb70da15bce50dba76e5003fb042bceb0eb9",
+      "notes": "composed by hand after veins left to chance made stripes; iron thickened so that it is seen from afar. inconsistent_density: the marks are larger than Faithful's as those before were, for a heap, a leaf and a vein are large things. insufficient_contrast and lost_at_distance: the copper is told from the rock by its hue, and has more of both than the one before",
+      "once": "chosen by the owner among studies drawn in four rounds",
+      "picture": "9cbf7737cedbcee5fa8994c09fcf072806085c74b8fe87ed056accbed958b0b6",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "copper_pickaxe": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "48331bc51e2c835a2d39841498e72d2a4a10a5abec7861eb2b30805440bb0b5b",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "83bb3b8db16c0551acefb53e35d3acce00c61e1f5f966e22e7cc7ebec1aace0d",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "copper_shovel": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "7692c261c7476eccf51d938a051bbde2746ede93bcf696475062a2f2e4a2f91f",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "14f6919c0746e1642355cb6911da5475dcfc193c8a6f407b1016150ca84098fc",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "copper_sword": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "ddf0bbdf6e903dcfce305e95bdbf8580b3b3b4923506965cd7af64693822cd22",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "df986c80ce44ee4692228cfd89adc27f0a8e0f80551c83baa295d476ae167720",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
+    },
+    "cracked_andesite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "25358c346b9376a9473c1aeede75f82032d663a2f6a9e33beb549c786aab6250",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cracked_calcite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "369fa949e70780c45327f56bdcc341e0f6055a46ab178fd8b53ffe39012c8491",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cracked_diorite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "0387c39d6374ca37467fbe771cda81c37b0f8a45c40eac973a195711aa7ed869",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cracked_granite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "a07905252d282fdf42f639dc97324eb09377d79c1e2554d39d5692e61b104a4c",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cracked_stone_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "a95da8597b716f9e3f0381882f8e87c3af34ad3071c5dade51de93353044c786",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cracked_tuff_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "ad88fd47a04b733a5f6070208f8338fc9d1c4812927dc687f839060d7ab4a962",
+      "rounds": 1,
+      "rules": 5
     },
     "crafting_table_front": {
       "notes": "Seen on the sheet and standing in a room: a bench with legs, a strapped chest, books that go on from block to block, soft wool. Mended: uneven squares of the bench, straps like prison bars, tools lost on the wood, wool like marble.",
@@ -612,29 +791,40 @@
       "rounds": 0,
       "rules": 3
     },
+    "diorite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "1c277b12b66bf01678be415250d2469c2a5000eb96ff80a303719afe0cb0cfab",
+      "rounds": 1,
+      "rules": 5
+    },
     "diorite_coal_ore": {
-      "notes": "Diorite and its ores; the light is fainter on a rock this pale. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "14ab9bf65ccf8f0999b70c365eda452b2433c396bacf5cb3c4d5e653774bcd80",
-      "rounds": 0,
-      "rules": 3
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "ca046b8bb0f012b353a35bbf1bebcd587cd23b6230d64a590e3d86faaa7cca10",
+      "rounds": 2,
+      "rules": 5
     },
     "diorite_copper_ore": {
-      "notes": "Diorite and its ores; the light is fainter on a rock this pale. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "500fd405f53ca68eaf084f6d031f896f02dbb636dfbf7327ffabdf8db62322e3",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "04328d50b76767ed851154103318648fa8fd24b19b85b7bd657a40902317c3ca",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "diorite_gold_ore": {
-      "notes": "Diorite and its ores; the light is fainter on a rock this pale. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "5269c5f74deeacb9a98d49c8aa1d609ab25281c467792bede4a27bdac3047664",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "5c00f71b16391bdafc6da616c2f1f39739d351f10925dcda6ad974f91613f1fd",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "diorite_iron_ore": {
-      "notes": "Diorite and its ores; the light is fainter on a rock this pale. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "9cca6c6d31de36a9007120b521a9083f8f373acef0d0e88bf52a6bd0e41885aa",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "366135bc69a8fc90b2752bf61c7aca6eb9d2c6607a840c02b67c33c05d165d0f",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "dirt": {
       "notes": "The owner asked for earth inspired by Faithful's, after two of ours and four of other manners were refused. Seen large, on a wall and in a landscape beside Faithful's. Mended: too much bare ground, marks strewn like confetti (clods of 5 to 7 pixels gather them now, their foot in the shade), the shades lined up into strokes once repeated (shorter, half the forms mirrored), its brown was pink. Its clods are seen a little more on a wall than in the two others.",
@@ -644,11 +834,11 @@
       "rules": 3
     },
     "dried_kelp": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "378f9181c3946446472bc63d6e5a917aa4800065a53caa3bd6133748b03eb5f9",
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "8271f265b8b7eeb216ccc532c7b377d4f298bbfd70a003b643669e0938b499fe",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "dripstone_block": {
       "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
@@ -686,11 +876,11 @@
       "rules": 3
     },
     "egg": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "5566653e7993608f0b532a730e0583301397a983ab4af6a11d0ce7e98232a305",
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "919852807934fbe17b2e40724c56d510d964b58ef4d5d61a7fbe1f27412641a1",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "fan_front": {
       "notes": "no fault measured; the bend keeps its chevrons as thick and as aslant as on the straight; shown to the owner in a scene, straight, bent both ways and joined",
@@ -707,11 +897,11 @@
       "rules": 3
     },
     "feather": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "96fc5152588008f885f0c57dfecc9ecfee8e4d6b32c86b8e5ed98664766dc299",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "30ebfcb371556fd6ea7147fb0279ba95424ad6b03fd07b6707ea848b156b1ea3",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "fire_coral": {
       "notes": "Seen on its sheet and standing in a reef in Python: known in white, clean, and what moves comes back to where it was.",
@@ -770,11 +960,11 @@
       "rules": 3
     },
     "glass_bottle": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "f495c080c1952cc3fe8f952af89c51d017bc47cc0913b1de53a41d805b6ddc01",
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "22d5cc57c6634d51e468e18d66fb4ddef8afdcd4cd5b8416f2afb77ff4e5db9b",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "gloves": {
       "notes": "Was 16 pixels wide and cut by the edge. Fingers apart, the second glove behind and a tone darker.",
@@ -788,17 +978,17 @@
       "rules": 3
     },
     "gold_ingot": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: raw ores were round balls of flat facets, then smooth lumps like potatoes: broken heaps with shade in their joints now; coal was a gem, charcoal a screw, a burnt log now; the owner found all of it short of contrast, the raw ores first: deeper shade, glints nearly white; lone pixels stood out of the outlines of the ingots.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one clearly better",
-      "picture": "72cc779be86b5999f197ab851e71caff77b8806f43fcf22288d245cb5ed8589d",
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "94d6a9e57c09e56ab6da3dd75532489dd92b5e62df99ad2e37bbe3520636f868",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "gold_ore": {
-      "notes": "Stone and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "3782d772076e3066169e537d24ff93bf466244dad6da62f9db3ca5b95b040463",
+      "notes": "the owner saw white leavings on the gold: the quartz was too small to be read as rock, so it is gone and the metal makes the vein itself. inconsistent_density: a vein and its heaps are large marks, as before",
+      "picture": "d5e454f51be1f98d968410f1c16461694ee7221534a5b5eee14d8fd3824bd422",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "golden_apple": {
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
@@ -808,39 +998,39 @@
       "rules": 3
     },
     "golden_axe": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "f225069ceb5c73a2dba2cf8269fff619c88621dcf7f82e3f316943c4e72b376f",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "34ca2e3e480a349468e7f0dcc72dedbdae15bf284bdfc20d3f4995b55da7b96d",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "golden_hoe": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "c37f3ec3c4400f521a08eee6773eba6fdd74297670fddf9e2c8892e31c2080e0",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "4b6920008df30144f069c4f1635c43f08dd7c572be0d691ff1bb707ea5c0caa7",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "golden_pickaxe": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "6b4104033ecb39f3c3a4ef11867c71b795ef85b50abbf3391ef1626deda56c07",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "51ab642b7301b5c56655209952e70ccd7f5bb77df2452e7a90cb4516ad6dc715",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "golden_shovel": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "8ac8d7d01bd616185b80419cc50574585c813164019b944bb52d21658b33b3a6",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "6b22944c316da901c4532c807b03d5138699248281f4d9f542e12e7170fccaf1",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "golden_sword": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "0a7ac6495349820975e7a44188f4f5eedaed5cc807410c9355f55919e61f0fac",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "bf4efbe75814fc4525a22f29c6aa82ebd0766b73ef339693e629ae66a4eb6475",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "granite": {
       "notes": "Granite and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
@@ -848,36 +1038,47 @@
       "rounds": 0,
       "rules": 3
     },
+    "granite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "1ea3ef974d25015ede52748de70a52c0ce84adaf12d8d501cc1bc193f353fa63",
+      "rounds": 1,
+      "rules": 5
+    },
     "granite_coal_ore": {
-      "notes": "Granite and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "a4bc3d93405532704c189b2d9b83fc55b9e9335731a18dacf49d5f7165385fed",
-      "rounds": 0,
-      "rules": 3
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "801aa0ccd8c450f06ee501a6a7cc9d8bbc04e6da29b237e8b11504a7d5483668",
+      "rounds": 1,
+      "rules": 5
     },
     "granite_copper_ore": {
-      "notes": "Granite and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "bcec700435fe63d0e1641fdbe7d619ed01cf98c8cfc8fc2193d8bfed973a5e99",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "a8019dbc36ad66abdf0c4528f3a6d1a1a74040b1347a6a1430769217d2bf2ef6",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "granite_gold_ore": {
-      "notes": "Granite and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "fc9d193451a613d3419afad08edf32479440865e94ceb63cca535f9b4c3f85f6",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "3dfd76a6e7b397ef18a1be1a2a85ea22e89075ecfb3526b559eda206acd5732b",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "granite_iron_ore": {
-      "notes": "Granite and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "0879fc1ec31349f0d4e3ca9440e139f0a88f421034b2afc42627e29566d1e2c3",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "f31669a9b480c251e2b6259cd69667c4d4625aa6cf2743ace8f3b046db81d512",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "grass_block_side_overlay": {
-      "notes": "Seen large beside Faithful's at each round. Earth was chips, then clods too large and soft, now clods with crumbs on them. Grass had a dark band a block, then lost its blades when lone pixels were taken out: blades are strokes of two pixels now, its tones brought closer for it is seen most. Its fringe hung like icicles: blades fall thicker. Sand showed ridges one counted: grain now. Gravel was too coloured: three greys close to one another, pebbles with volume. directional_bias, meant: blades stand, and pebbles lie on their side. inconsistent_density, meant: sand is quieter than Faithful's, with fewer glints.",
-      "once": "gravel was drawn twice before its first sheet, outside of the studio: too coloured and too contrasted, then right",
-      "picture": "d63f8c99b29e3e311f7d92cae2fab08fd3b8fc09fcedc791080156f0f90f5f75",
-      "rounds": 4,
-      "rules": 3
+      "notes": "bark in ridges broken into plates, drawn with the brown the owner saw; the end of the log takes the honey of the oak planks, for the study was too orange beside them; the turf hangs in locks with a lit side and has the tones of its top; nothing counted at 16 blocks",
+      "once": "chosen by the owner among studies already drawn, searched and mended",
+      "picture": "eb185703ed317ab31fd3d7e4fc340ce8237d275d4811504c6cf072cbceb1e138",
+      "rounds": 1,
+      "rules": 5
     },
     "grass_block_top": {
       "notes": "Seen large beside Faithful's at each round. Earth was chips, then clods too large and soft, now clods with crumbs on them. Grass had a dark band a block, then lost its blades when lone pixels were taken out: blades are strokes of two pixels now, its tones brought closer for it is seen most. Its fringe hung like icicles: blades fall thicker. Sand showed ridges one counted: grain now. Gravel was too coloured: three greys close to one another, pebbles with volume. directional_bias, meant: blades stand, and pebbles lie on their side. inconsistent_density, meant: sand is quieter than Faithful's, with fewer glints.",
@@ -894,18 +1095,18 @@
       "rules": 3
     },
     "hay": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "48ee828f3bb4df24e1f1a8c71472025fe845209443416da4052777c9ddda38b3",
-      "rounds": 2,
-      "rules": 3
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "7558513a4a9c59b6980cc26b66f708afb14ab9b981e578e47937f9ab9b3cc8bc",
+      "rounds": 1,
+      "rules": 5
     },
     "honey_bottle": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "b526f4c744a24650bbee41763c7103f54f61fd350ee52912e6dbdf212325eaba",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "6607737e67d58151a54f0dcac9db33d19a44de288553b6d2e1f9814746e995ec",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "hopper_outside": {
       "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
@@ -950,11 +1151,11 @@
       "rules": 3
     },
     "iron_axe": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "97b8a2aeca9ecbc71b561d9822b75368bd5414bec3a19bad827499c497849363",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "80c7ad00c035e32418b835e30370149d30d4f018fcdb1230ea05ddc0dcc4eba2",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "iron_block": {
       "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
@@ -964,45 +1165,46 @@
       "rules": 3
     },
     "iron_hoe": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "f08e10fcf3a4eeee8288f8632d09cf024826f30efa54a82ccf3b921e6aa03922",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "72502682b3d6a2859d5852cff52323c2782f5e3449581e6ad4c5abbb895b443d",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "iron_ingot": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: raw ores were round balls of flat facets, then smooth lumps like potatoes: broken heaps with shade in their joints now; coal was a gem, charcoal a screw, a burnt log now; the owner found all of it short of contrast, the raw ores first: deeper shade, glints nearly white; lone pixels stood out of the outlines of the ingots.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one clearly better",
-      "picture": "f0bc4b532ad5f3369e990814e0e5d6cfa794efa1bc2ff0173eb5660e58e254ed",
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "3c0d36936b0746b63e2521be914f89551a44f2fc7f0efa27a0b981acb9b30c0f",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "iron_ore": {
-      "notes": "Stone and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "5b87dfe15ea9e62c5d37ecc4f4d830f77f01874e4c9871a9ce7fe3894b4aa881",
+      "notes": "composed by hand after veins left to chance made stripes; iron thickened so that it is seen from afar. inconsistent_density: the marks are larger than Faithful's as those before were, for a heap, a leaf and a vein are large things. insufficient_contrast and lost_at_distance: the copper is told from the rock by its hue, and has more of both than the one before",
+      "once": "chosen by the owner among studies drawn in four rounds",
+      "picture": "e1aa2e984592834022f40e3c6281fbd3176619bdacd4aa6c2cd9c3bc7371a7ed",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "iron_pickaxe": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "1f398a81900aa7a85150db759c4eeca60aa98c2a53844327b14f190a435aa733",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "b31498dde579f4d2c1040dae5d276540cab7242a54f59950f6d798470be5ff43",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "iron_shovel": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "f2504da63aae0bcd1ce2fe7868d6a6a1f8107286c0f8890c4957f5462488fd34",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "9027bd2976c8dffbaf109432fdb49c8230edd10975cfe9f00071832f1937ac1a",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "iron_sword": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "f7d5bbdab4150374ebe5bf820d378e3f96ff01dcd764dc9c8cb0c7774d67f83d",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "d1db68182d479709ea3048b0506561c5c2cbdbb354621aae0b55b4727b019c3e",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "javelin": {
       "notes": "The point was a flat lump: two planes and a white ridge. A cord where it is held, the shaft of the other tools.",
@@ -1062,11 +1264,11 @@
       "rules": 3
     },
     "lava_bucket": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "8450387b3338c79568b8e0f56c8346016d088494541d746785e1ab97e4c99f9d",
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "091436621e5d928b4273ffb9e2e12415ea4fd1ffbbbd0945079799138508f948",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "lava_flow": {
       "notes": "Seen on the sheet, as walls turned at random, in a reef and in motion. Mended: a parquet of fire coral, lava like a lattice then like wood, water like clouds, horn like mustard.",
@@ -1132,11 +1334,11 @@
       "rules": 3
     },
     "milk_bucket": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "1a949eaad7638a227f7b94c037462414ac5037266b0b6fcab392c68712c1bea2",
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "40445f984ef22251fd6772abbb9c2e7bf34dffe9ec6cd77dc43380f079220f11",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "moss_block": {
       "notes": "Seen large, 8 by 8, in a small place, and on real trees from afar and from below (trees.py). Mended: leaves turned by quarters made a tartan and none was known; a dark line parts them now; rows without leaves at the edges made a grid; spruce was a stain, then a fir of needles; the flowers of the cherry had no petals, then thick outlines; on a tree all glittered, tones closer. inconsistent_density, meant: a leaf is whole and known, larger than Faithful's crumbs. lost_at_distance, meant: needles melt into one dark green from afar, as a fir does. Left: jungle and dark oak have fewer holes than Faithful's.",
@@ -1145,12 +1347,89 @@
       "rounds": 1,
       "rules": 3
     },
+    "mossy_andesite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "6fe33e34c7f40ee6dd4562d6185a6d72891720451a6427c5f27f0c314fd5f084",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_calcite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "8eeb0b92484e82ff27bdc398b5cf4bc6e5c50b3dfda71bd634341cede0551644",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_cobbled_andesite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "66b156257c47b52ae1afd10db6bc3a69efa8c1bfe9b8b8714c0da26420f07a43",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_cobbled_calcite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "de1f64c7258e42be7c60b190c0be85ad2ff620d1ac7ff98aa2a2a1ebfd10e240",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_cobbled_diorite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "dce5224d288ec8c40d4e4bdeabf0818c54ae7537a0e8f6b8b9a5337f0ef2c620",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_cobbled_granite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "39920efb64968c554885eeb9191b196473f8d1ba0f2e095b14aa0a9538167ff8",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_cobbled_tuff": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "f106ea217e1a5e3af4980fdd101dbfb5f36866415bbb1b6ab3977782d9aef1ed",
+      "rounds": 1,
+      "rules": 5
+    },
     "mossy_cobblestone": {
       "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
       "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
       "picture": "e0dcd38831f1ce80927c90e30182fbd09ba187f4764c5a898870dbc77b2930a3",
       "rounds": 2,
       "rules": 3
+    },
+    "mossy_diorite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "b52fb0d2451d85b80764e07df0564d1f19a82027b8b68542c8fedfb9f561ddd8",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_granite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "13404401c029e82ada7f52c5690e2a3ab99fd31fa084555591beaf6ddcbe7f0f",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_stone_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "751b1190c4d7ed4dcf94f9b42b2cbf0de2b456d97f7273b391bf36f34e2e96eb",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_tuff_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "0d864137d77d0352899e5387a254be8067bfa4524f30c091063895911c63565c",
+      "rounds": 1,
+      "rules": 5
     },
     "mud": {
       "notes": "Seen large, laid 8 by 8, in a small place, beside Faithful's. Mended: all were two or three times as contrasted as Faithful's; packed ice was a paved floor, mud coffee beans, blue ice pebbles; the crack of ice made a grid of sparks, blue ice a white comma counted on each block; ice had lost its clearness. directional_bias, meant: drifts of snow, strokes of clay and folds of mud lie level; to be looked at on a large wall in the game. Clay is less even than Faithful's once laid again, the owner prefers it.",
@@ -1167,11 +1446,11 @@
       "rules": 3
     },
     "mutton": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "159a5cad38b729d7bc6b5429ac6f8d20a3f0236145bf8a53ea8a1cef23d0e5e9",
-      "rounds": 2,
-      "rules": 3
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "e2b8b5766697063600c9d930819e0eef4d08df5a9de39b4a124fc16cce74e5d5",
+      "rounds": 1,
+      "rules": 5
     },
     "oak_door_bottom": {
       "notes": "Seen on the sheet and standing in a room: a bench with legs, a strapped chest, books that go on from block to block, soft wool. Mended: uneven squares of the bench, straps like prison bars, tools lost on the wood, wool like marble.",
@@ -1209,18 +1488,18 @@
       "rules": 3
     },
     "oak_log_side": {
-      "notes": "Four barks were one. Mended: the big black mark of the birch that was counted, crosses of the acacia that made a fence, furrows too red then too dark on the oak. Meant: directional_bias (bark stands along the trunk, or goes round it on birch and cherry), inconsistent_density and excessive_contrast (smooth bark with few dark pores), lost_at_distance (fine strings and scales; the trunk is known by its colour from afar).",
-      "once": "three rounds were looked at on a contact sheet before this command had one",
-      "picture": "fbd39a534d022b2942c02f7c99813a104b9f7722c64089b0538645135d8d987d",
-      "rounds": 2,
-      "rules": 3
+      "notes": "bark in ridges broken into plates, drawn with the brown the owner saw; the end of the log takes the honey of the oak planks, for the study was too orange beside them; the turf hangs in locks with a lit side and has the tones of its top; nothing counted at 16 blocks",
+      "once": "chosen by the owner among studies already drawn, searched and mended",
+      "picture": "378858f8d1ed93e3b344379ce27733d70b03310fbbf5eea5936fd8e81f55c00b",
+      "rounds": 1,
+      "rules": 5
     },
     "oak_log_top": {
-      "notes": "Square rings in squares before. Round near the heart, which is not in the middle, thick and thin by the wood, the bark round them in the tones of its side. Mended: cracks that looked like letters, rings so thin that they shimmered, one outline shared by two woods.",
-      "once": "three rounds were looked at on a contact sheet before this command had one",
-      "picture": "2623984db47b461794b1e402f9c5fee0244a2295bab335d067dd21fa6f19c86a",
-      "rounds": 3,
-      "rules": 3
+      "notes": "bark in ridges broken into plates, drawn with the brown the owner saw; the end of the log takes the honey of the oak planks, for the study was too orange beside them; the turf hangs in locks with a lit side and has the tones of its top; nothing counted at 16 blocks",
+      "once": "chosen by the owner among studies already drawn, searched and mended",
+      "picture": "fd3f9016a931a7ced52a83467068b1f88eeb36589caa314af54d7338bbeb8890",
+      "rounds": 1,
+      "rules": 5
     },
     "oak_planks": {
       "notes": "The eight planks were one drawing. Here each wood has boards of its own width, a grain and ends of its own. Mended on the way: a dotted lit edge that looked sewn, board ends as strong as brick joints, a grain that stepped all at one place, knots counted as eyes, one pale board that made a stripe a block.",
@@ -1386,80 +1665,125 @@
       "rounds": 1,
       "rules": 3
     },
+    "polished_andesite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "c222321bd4fe000b58707b6a32c33d3f195cffe4d01b2adb4c0566c50f0c161b",
+      "rounds": 1,
+      "rules": 5
+    },
+    "polished_calcite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "ac593baf3097a5f3bc449539bb8ac73af5448d9093454fd51468d048b3315328",
+      "rounds": 1,
+      "rules": 5
+    },
+    "polished_diorite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "b5bdef5d6a3bdc801521c9f1f8b8ec0a7410de68c09a1a5f351418dbb18af987",
+      "rounds": 1,
+      "rules": 5
+    },
+    "polished_granite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "b8ff1bbaafa54841115e340f99de06f4e901022f1081d0a767ca0a2015b8f79a",
+      "rounds": 1,
+      "rules": 5
+    },
+    "polished_stone": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "298dee1df7b1ad39d726aba483ba4d23a0de41c6bfd55f506689f71c7fc323a9",
+      "rounds": 1,
+      "rules": 5
+    },
+    "polished_tuff": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "01b10a1f59baaeaff78fe173c72a7a91106980f81a5f19038a0526e12f6ceb6d",
+      "rounds": 1,
+      "rules": 5
+    },
     "pork": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "ac6efb6d94a52e55eca5fde1ed6bd8e504f5ef30aff95d827564f2e22405da49",
-      "rounds": 2,
-      "rules": 3
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "c7ebb346c097c83b9fc187ef240b33bd58571339f306e78a50c5a18dd9b0c4ca",
+      "rounds": 1,
+      "rules": 5
     },
     "porter_bell": {
       "notes": "Was three flat bands: a curve, a light that follows it, a lip and a turned handle.",
       "picture": "cb85cb408e1bdc31d3dc31619777425f83649950039f7706fac0a9147c56b316"
     },
     "potion_of_feather_fall": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "62e499b60a4be304729f6b659b943558cfcd686bfc23b9391be155a0635392bf",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "a2fea4c55acac2e7c8be2c1b151da81dc41d1d0a806bc79f1d65277178dba9c1",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "potion_of_fire_resistance": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "894abd950b9c3c5a895be0fe2bf8436c129d421e284df64d37ab0d29a9c35f80",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "bc2b51c3fae7a4c4ce28b63148e92114955188b2d7363492766ad0905a3b9747",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "potion_of_leaping": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "faa56e0d0af67e0b20de5f7fe5b1a9cdb3147203fbbd868cb7168b8d28bbaac5",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "bbca81bf51676082e9eb9d4a9072e2b9c25e7b4906ae3e13951da3a343b8f764",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "potion_of_poison": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "33a9b4985f5dd09e0eee324f88fba6f85a4198228e1d70f1508d2a205c8fec27",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "344fdace198b6788235104207fffa3ce5e069b935ecfeef708008ee5a60095ad",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "potion_of_regeneration": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "aafadf2605f3174a36349c8ee560837926bf9252b60bd89557b38412b9ca704b",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "aaf210c20591cc6fce4649c00940965aea03fe95bd20e981de031d827c1dfec6",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "potion_of_slowness": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "de0f3b700b60920f6240f835fcccef605ad47237e5f05aac7e74ffd330287859",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "867155afeac802181b68f20d60a3bc12181562c5be0a435e1e313ef4e8761e79",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "potion_of_swiftness": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "43a64b44bf052d359406053bd08538edd93a7017ec65e983e48865725c9ab350",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "96716cef4629646d1d2435cece3bd18a56c8163d1081633d600ccdb4644b96de",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "quill": {
-      "notes": "Bands of pale and dark, each with its lit edge and its shade; thinner at both ends than the old one.",
-      "picture": "0d2bf89c6bf883c579e32e4f3548abf22b6a4d2ff54417b786c2ce49a2ebeaff"
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "7a70bb0d3a458bdf8a3d59351bb9ca1c8cd53a3632355ff8d0f09ad1e8780916",
+      "rounds": 1,
+      "rules": 5
     },
     "quiver": {
       "notes": "First one too thin, its mouth beside its body; then the arrows came from behind: drawn whole, arrows out of the mouth.",
       "picture": "f312e7f715cd2572d4edf4a188dc6ba0ac00b1502da182a23e091ad49234c86e"
     },
     "rabbit_meat": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "290e2bf9815b9289b39ec214200aeced3c263cc0634afc8f1e7764249f71e4ea",
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "7d05acb9d1035d8a8aa834ee16e9621a6bd83bb7132afc702c366d85ee9b51c2",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "raw_copper": {
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: raw ores were round balls of flat facets, then smooth lumps like potatoes: broken heaps with shade in their joints now; coal was a gem, charcoal a screw, a burnt log now; the owner found all of it short of contrast, the raw ores first: deeper shade, glints nearly white; lone pixels stood out of the outlines of the ingots.",
@@ -1590,8 +1914,11 @@
       "picture": "2bbc67139737168523f2c1f3f08e8191ea3b620294eeca7960bfdb93fa80ede2"
     },
     "salmon": {
-      "notes": "Was noise of 133 colours. Dark back, pale belly, short scales; fins were flat: an edge and rays.",
-      "picture": "e3beddeb87374cfd52bfa74b278a8d914c227ab6a2a8a48fb13c568b803b6d05"
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "a0265915568edbb19be6bf9bf2ff42455b7168952e43a8b8588a1f8cab7518da",
+      "rounds": 1,
+      "rules": 5
     },
     "sand": {
       "notes": "Seen large beside Faithful's at each round. Earth was chips, then clods too large and soft, now clods with crumbs on them. Grass had a dark band a block, then lost its blades when lone pixels were taken out: blades are strokes of two pixels now, its tones brought closer for it is seen most. Its fringe hung like icicles: blades fall thicker. Sand showed ridges one counted: grain now. Gravel was too coloured: three greys close to one another, pebbles with volume. directional_bias, meant: blades stand, and pebbles lie on their side. inconsistent_density, meant: sand is quieter than Faithful's, with fewer glints.",
@@ -1622,8 +1949,11 @@
       "rules": 3
     },
     "sardine": {
-      "notes": "Slender, a row of dots along its side; the tail got its fork and rays.",
-      "picture": "8c8c5a5a88efbddab95e534c476233eecaf8dd507ae7ea4ab338c9f183f8dafb"
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "4ef0ab72d1a9b63d99e9f90cbef8b85c7c6267fd1bde0471fcc690e512c3b721",
+      "rounds": 1,
+      "rules": 5
     },
     "satchel": {
       "notes": "Was flat: light on the upper left of the flap, a shadow under it, a strap with two sides.",
@@ -1637,18 +1967,18 @@
       "rules": 3
     },
     "seeds": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "cd8df0a8a39900f1829b68bd5e2e1c53ea455560befed740659fbc324b319cc7",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "be606d02f0ba37b27365d96226f1349cb37301768f77af1c252d62e8d9f454da",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "shears": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "29c8bc4b91921adc9663450fcb72c1274bbc2d74b105a8531eaaeef8d9bf60a2",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "c1d439e9c776b51fbf90fe5bd07712334e032bfb49fb9fed9ab596b1ba874669",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "sky_feather": {
       "notes": "Was 16 pixels wide. A white rib, a lit side and a dark one, two notches in the barbs.",
@@ -1724,11 +2054,11 @@
       "picture": "e2b652ca671d3ff9947be5509a9f8c745e99bc0ef8c836f5a742482a6a3faf1f"
     },
     "stick": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "31b48f38098d7907441c3cdbbc84ed6f48b217365c8239ed25505d2341063be5",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "ed96fa3dfb1b2b58c67baaa9edd4c2366170b13993dd3b739959592b00f17da2",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "stone": {
       "notes": "Stone and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
@@ -1737,32 +2067,39 @@
       "rules": 3
     },
     "stone_axe": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "59b22a4cca03329bcd800f2f489ea1b16b78e02da5b1c0ccfae3493e3ca452bf",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "868360f20be6290ae521beff6c6d8bddb95569052e19e7ffe48ad3f1b14ebc92",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
+    },
+    "stone_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "e5b76fd5d22f5d25ee1c94ced74185624c898beb7d93ca844c9a9fe41b33b1f1",
+      "rounds": 1,
+      "rules": 5
     },
     "stone_hoe": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "f7fca8b59447a6cfebc0004ac2a2b728741254ff1a52b272ae17f5a02935c112",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "c4612107594b714d17add4ba954af99fe65f32ca4287eec0fbab216956de87da",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "stone_pickaxe": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "e7f1632aa9c5ae502bb51b47a126b0bac20b825f5ad071d510938084a43f63aa",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "27931487411623c60179d6df989af80b5957f0bb6abbe06884699e9c3e5666b6",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "stone_shovel": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "6d786afab614caa1394abb9c8c0fb62aef80b99e1304a07e10b26b601367a92c",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "431d38a53e5a15cb73e291e0a6dffe201cace8f14acab41065b9a7559a5b7432",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "stone_spike_base": {
       "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
@@ -1786,11 +2123,11 @@
       "rules": 3
     },
     "stone_sword": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "fb3fece9fb803fa88224a6f145119cbc9c4a9d9c5c7d8a083a385254821301f8",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "2af67b2ab23d4c422fd8f3e549291092d62c3aa8a3f944c5048cf5c752f80f9b",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "straw_hat": {
       "notes": "Was 16 pixels wide. Short strokes of straw, the shade of the band on the brim.",
@@ -1818,8 +2155,11 @@
       "rules": 3
     },
     "trout": {
-      "notes": "The tail was a flat lump: a straight edge and rays. Spots laid by hand, one pink band.",
-      "picture": "92f418b0a796f06c4b2ecce520031c44148104799782746d93bf0295e1c0d495"
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "556836c9fbf8f8aba0f5d0cbbb7b4164e7602eba2178d4d6e632d3638ce6fcab",
+      "rounds": 1,
+      "rules": 5
     },
     "tube_coral": {
       "notes": "Seen on its sheet and standing in a reef in Python: known in white, clean, and what moves comes back to where it was.",
@@ -1848,43 +2188,54 @@
       "rounds": 0,
       "rules": 3
     },
+    "tuff_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "cd2acbe4ad55e00ce4e3cb2a10fd1f737bb5b9ccf9522b126782aabc830ef138",
+      "rounds": 1,
+      "rules": 5
+    },
     "tuff_coal_ore": {
-      "notes": "Tuff and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "e809d51b0e906b3905bbcca3a147f0d5dfe47a59c40fb8d5d64779b0faddf1a9",
-      "rounds": 0,
-      "rules": 3
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "7fb74c490988767a056775300cf87d97cb02dd411b6b12a1e6cf3f869b9e4b17",
+      "rounds": 1,
+      "rules": 5
     },
     "tuff_copper_ore": {
-      "notes": "Tuff and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "c851686bd2f176cd4d2b720cc127b169dac808dd0e3c229743b65031e9fbb549",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "a7a2bfb480224a19853b4474c9ca34b446bde40ce1cc5257188ddad93508fbe9",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "tuff_gold_ore": {
-      "notes": "Tuff and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "8ceccdfcf551b370ab2aee01c901a18b0d631b1e6427003ce9d8361dc70d8bc1",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "581dbde813b8b8e58e48f5cca36dc08a66a6a42d0c29c66857a392eede78a69f",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "tuff_iron_ore": {
-      "notes": "Tuff and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "ac25699711c02b9388bda081950a136761db738bd33d50a76f641f843ce26b49",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "d450834b98da2c3d6c99fd71cb0a89e17cd1f2472f5af90118f48907b8dc9e30",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "venison": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "95bf2e68fd249fe730d9dd8e55577f5c6ead273527e4defe01ec9a12f44278b1",
-      "rounds": 2,
-      "rules": 3
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "8bd2713f3edc06a546b1a69e54b5bf0a803aaaeeb902a0ae1b7d3f1446486ac8",
+      "rounds": 1,
+      "rules": 5
     },
     "water_bucket": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "0f33a15ece8a9b05cc2de690850a31f8a50b7d4cf8f0a3fc093789d18bcf3bec",
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "80a6fa959d3a2f8000a4cc4e60be78f72d067c7fbf8d08e7bd7b4029da94919a",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "water_flow": {
       "notes": "Seen on the sheet, as walls turned at random, in a reef and in motion. Mended: a parquet of fire coral, lava like a lattice then like wood, water like clouds, horn like mustard.",
@@ -1905,46 +2256,46 @@
       "picture": "10475eab3811000f919d41e9da7ec129af79ffdd2fa47ed95393528bda3a9e13"
     },
     "wooden_axe": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "ac550bd19291266127da5393b91ab845f555fe7174293b25aede0051f3aa1f1c",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "d85d8558dc0257a05bf46425de208cb7769c8bad60746f44d6cbe2e7000f187b",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "wooden_hammer": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "015780f669a7d0fc7833124aa7fcfaa94a2ff64e4b257b4f2a42dd82c2f2fdcb",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "6ababde5cf1f2d8fdb50dd6d8343ba920ba4602bcc371508079ee8b0a8562d36",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "wooden_hoe": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "350d440b11c8e68176bf65ff8a11f74ad8253854e7387ed76ad5947a98adf606",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "f5247cda13c20e9a44110bbef10d6d7b8b8396b1d218007f845f1df2bd3d098b",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "wooden_pickaxe": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "59759192c8b4912a79c80b8bdb03913f945ee16f11935aa064b645962a7e99aa",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "65f409d855218202a3f81d7422a3ea883e7169a8c788ef1ae03c76ff8b00001b",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "wooden_shovel": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "d38d638766bd2539c265095138e5490f049fea59d457c85951f6d9ce2b0b00c7",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "af054961e488a14134f5b7ad4cf44a7df9eb6d6b68f9b7abe2ab193dc05001d5",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "wooden_sword": {
-      "notes": "Five shapes in five matters, seen large beside Faithful's, in white, without colour and in a slot. Mended: the hoe was a walking stick, a wide blade now; the axe had a ball at its back and was a hammer, a small heel now; one arm of the pickaxe was bent and the other straight and thick, one curve for both now; the grip of the sword was dark and thin and its guard a sausage, turns of leather and a guard thick in its middle now; the foot of the handle was frayed; the blade was a chequer. The hammer took the pale wood of the heads, its drawing is the same.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one much better",
-      "picture": "d9784d51aedffc4fac7e13d27d9375c119b64389f1500ab2016a09ab63fb9b83",
+      "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
+      "once": "the owner saw every one beside the old and accepted them",
+      "picture": "d5f43d0095cc342e9109d954a1df2649f910a483a2b582300fc22c7a50f972e3",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "wool": {
       "notes": "Seen on the sheet and standing in a room: a bench with legs, a strapped chest, books that go on from block to block, soft wool. Mended: uneven squares of the bench, straps like prison bars, tools lost on the wood, wool like marble.",

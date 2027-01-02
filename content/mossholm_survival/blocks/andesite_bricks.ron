@@ -1,0 +1,7 @@
+// Block `mossholm_survival:andesite_bricks`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Courses of dressed `andesite`.
+// `color` is only the map colour; the in-game look is in assets/blocks/andesite_bricks.ron.
+(
+    color: (121, 122, 125), tags: ["mossholm_survival:masonry"],
+    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
+)

@@ -113,9 +113,6 @@ class Shape:
         """Left for right."""
         return Shape(self.mask[:, ::-1])
 
-    def upside_down(self):
-        return Shape(self.mask[::-1])
-
     def turned(self, quarters=1):
         """A quarter of a turn to the left, or several: the only turns that keep every pixel."""
         return Shape(np.rot90(self.mask, quarters))
