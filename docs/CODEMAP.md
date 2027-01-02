@@ -121,7 +121,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`interact`** `crates/game_voxel/src/interact.rs`: What a press on a block does to its state (ADR 0041, amendment of 2026-12-22, the `interact` component): one property goes from each of its values to the one named, or stays.
   - used by: `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::blocks::components::interact`, `game_content::content_hash`, `game_content::snapshot::decode::types`
 - **`item`** `crates/game_voxel/src/item.rs`: An item type's number (ADR 0023): here beside the block ids because the protocol will name it, and the protocol depends on this crate alone.
-  - used by: `game_content::catalogue`, `game_content::improvements`, `game_content::items`, `game_content::items::tags`, `game_content::items::throws`, `game_content::recipes`, `game_content::recipes::fits`, `game_content::recipes::load`, `game_content::recipes::loops`, `game_content::recipes::pours`, `game_content::recipes::rivals`, `game_content::recipes::worked` and 93 more
+  - used by: `game_content::catalogue`, `game_content::improvements`, `game_content::items`, `game_content::items::tags`, `game_content::items::throws`, `game_content::recipes`, `game_content::recipes::fits`, `game_content::recipes::load`, `game_content::recipes::loops`, `game_content::recipes::pours`, `game_content::recipes::rivals`, `game_content::recipes::worked` and 94 more
 - **`light`** `crates/game_voxel/src/light.rs`: Light (ADR 0042): the light of a region of cells (`region.rs`), from what each block state emits.
   - used by: `light::world::cells`
 - **`light::hood`** `crates/game_voxel/src/light/hood.rs`: The light around a chunk, as its mesh reads it (`LightHood`).
@@ -199,7 +199,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_client::terrain::far::meshing`
 - **`mining`** `crates/game_voxel/src/mining.rs`: What mining a block takes and what a tool gives (ADR 0021 and 0023): data only, read by the one formula of `game_sim`.
   - uses: `names`
-  - used by: `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::blocks`, `game_content::blocks::components::parse`, `game_content::content_hash`, `game_content::items`, `game_content::items::load`, `game_content::report::types`, `game_content::snapshot::decode`, `game_content::snapshot::decode::types`, `game_sim::mining` and 4 more
+  - used by: `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::blocks`, `game_content::blocks::components::parse`, `game_content::content_hash`, `game_content::items`, `game_content::items::load`, `game_content::report::types`, `game_content::snapshot::decode`, `game_content::snapshot::decode::types`, `game_sim::mining` and 5 more
 - **`motion`** `crates/game_voxel/src/motion.rs`: What a block state does to the motion of a body in it, on it or before it (ADR 0051, amendment of 2026-12-22): it slows it (`Drag`), carries it along (`Carry`) or blows it away (`Lift`), or draws it towards its middle or away from it (`Field`, ADR 0093).
   - uses: `spatial::face`
   - used by: `registry::behaviour`, `registry::build`, `registry::state`, `registry::state::entry`, `game_content::blocks::components::motion`, `game_content::content_hash`, `game_content::describe`, `game_content::items`, `game_content::items::load`, `game_content::items::lying`, `game_content::snapshot::decode`, `game_content::snapshot::decode::types` and 12 more
@@ -233,7 +233,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `appearance::model`, `mesher::models`, `registry::build`, `registry::linked`, `registry::state`, `registry::state::entry`, `game_content::appearance::model`, `game_content::appearance::model::check`, `game_content::blocks::components::signal`, `game_content::content_hash`, `game_content::snapshot::decode::types`, `game_server::edit::frame::signals` and 1 more
 - **`registry::state`** `crates/game_voxel/src/registry/state.rs`: Block types and their states (ADR 0033): which block a state id belongs to, its properties, its default state, and how to change one property, all from tables built once when the registry is (struct-of-arrays, no string comparison after load).
   - uses: `emission`, `fluid`, `interact`, `mining`, `motion`, `registry`, `registry::multi_cell`, `registry::signal`, `registry::state_key`, `shape`, `surface`
-  - used by: `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy::fluid`, `registry::behaviour`, `registry::build`, `registry::geometry`, `registry::multi_cell`, `registry::signal`, `registry::state::entry`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::components::becomes` and 66 more
+  - used by: `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy::fluid`, `registry::behaviour`, `registry::build`, `registry::geometry`, `registry::multi_cell`, `registry::signal`, `registry::state::entry`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::components::becomes` and 67 more
 - **`registry::state::entry`** `crates/game_voxel/src/registry/state/entry.rs`: A block type as the registry keeps it: checked, its shapes interned, each value of a state read from its index.
   - uses: `emission`, `fluid`, `interact`, `mining`, `motion`, `names`, `registry`, `registry::multi_cell`, `registry::signal`, `registry::state`, `registry::state_key`, `shape`, `surface`
   - used by: `registry`, `registry::build`, `registry::geometry`, `registry::multi_cell`
@@ -694,7 +694,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `game_client::content`, `game_server::startup`, `game_server::world::folder`, `game`, `game::contents`, `game::solo`
 - **`blocks::packs::rules`** `crates/game_content/src/blocks/packs/rules.rs`: What the server follows of a set of packs: the rules of the blocks and items it alone reads, and what it alone reads of the bodies and the skies, gathered once the packs are judged and the blocks have their registry.
   - uses: `game_voxel::registry`, `blocks`, `blocks::components`, `blocks::components::collapse`, `blocks::components::falls`, `blocks::components::fluid`, `blocks::components::interact`, `blocks::components::leads`, `blocks::components::matches`, `blocks::components::movers`, `blocks::components::network`, `blocks::components::pushes`, `blocks::components::reservoirs`, `blocks::components::responds`, `blocks::components::senses`, `blocks::components::signal`, `blocks::components::spreads`, `blocks::components::timed`, `blocks::components::touch`, `blocks::components::worked`, `blocks::components::works`, `blocks::packs::shown`, `blocks::tags`, `bodies`, `dangers`, `harms`, `improvements`, `items::consumed`, `items::fuel`, `items::held`, `items::holders`, `items::load`, `items::lying`, `items::pours`, `items::sections`, `items::strikes`, `items::throws`, `projectiles`, `screens::accepted`, `screens::definition`, `skies::load`, `statuses`, `structures`
-  - used by: `game_server::mechanisms::rules`, `game_server::pack_lab::bench`, `game_server::world::folder`
+  - used by: `game_server::mechanisms::rules`, `game_server::pack_lab::bench`, `game_server::pack_lab::items`, `game_server::world::folder`
 - **`blocks::packs::shown`** `crates/game_content/src/blocks/packs/shown.rs`: What the blocks and the items of a set of packs show on screens (ADR 0071, ADR 0088, ADR 0092): the screens they name are found among those of every pack, and what does not fit is told, a mistake never hiding the next.
   - uses: `(crate root)`, `blocks`, `blocks::components`, `blocks::components::movers`, `blocks::components::works`, `items`, `items::changes`, `items::holders`, `screens`, `screens::definition`
   - used by: `blocks::packs`, `blocks::packs::rules`
@@ -827,7 +827,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::names`, `game_voxel::registry`, `(crate root)`, `pack`
 - **`gauges`** `crates/game_content/src/gauges.rs`: Gauges (ADR 0086): what measures a body, and what makes it go up or down.
   - uses: `game_voxel::names`
-  - used by: `blocks::packs`, `content_hash`, `creatures`, `creatures::load`, `creatures::load::based`, `gauges::changes`, `gauges::load`, `harms`, `improvements`, `items::consumed`, `items::cooldown`, `items::strikes` and 21 more
+  - used by: `blocks::packs`, `content_hash`, `creatures`, `creatures::load`, `creatures::load::based`, `gauges::changes`, `gauges::load`, `harms`, `improvements`, `items::consumed`, `items::cooldown`, `items::strikes` and 22 more
 - **`gauges::changes`** `crates/game_content/src/gauges/changes.rs`: What packs change of the gauges of others (`rules/gauge_changes/<name>.ron`, ADR 0086): whom each file changes, which two may not both, and what the gauges come to.
   - uses: `(crate root)`, `changes`, `checks`, `gauges`, `gauges::load`, `pack`
   - used by: `gauges::load`
@@ -857,7 +857,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `blocks::packs`, `blocks::packs::shown`, `items::load`
 - **`items::consumed`** `crates/game_content/src/items/consumed.rs`: Items that are consumed (ADR 0086): who holds their use long enough loses one, and what the item's file says is done to the player at once.
   - uses: `game_voxel::names`, `gauges`, `harms`, `pack`, `statuses`
-  - used by: `blocks::packs::rules`, `items::load`, `snapshot::decode`, `game_server::gauges::consumed`, `game_server::gauges::harm`, `game_server::mechanisms::rules`
+  - used by: `blocks::packs::rules`, `items::load`, `snapshot::decode`, `game_server::gauges::consumed`, `game_server::gauges::harm`, `game_server::mechanisms::rules`, `game_server::pack_lab::items`, `game_server::pack_lab::items::consumed`
 - **`items::cooldown`** `crates/game_content/src/items/cooldown.rs`: The `cooldown` of an item: what its player waits for before they use it again, or anything of its group.
   - uses: `game_voxel::names`, `game_voxel::registry`, `gauges`
   - used by: `items::load`, `snapshot::decode`, `game_client::cooldowns`, `game_client::screens::slots`, `game_server::session::cooldowns`
@@ -891,7 +891,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::item`, `gauges`, `gauges::load`, `items::held`, `pack`
   - used by: `blocks::packs`, `blocks::packs::rules`, `creatures::load`, `items::held`, `items::load`, `snapshot::decode`, `game_client::player::control::consuming`, `game_server::drawing`, `game_server::flights::rules`, `game_server::mechanisms::rules`, `game_server::scripts::flights`
 - **`items::wear`** `crates/game_content/src/items/wear.rs`: The `durability` section of an item file (ADR 0023): how many uses the item takes, what each thing done with it costs, what mends it, and what becomes of it at the end.
-  - used by: `items::load`, `recipes`, `recipes::load`, `snapshot::decode`, `game_server::inventory::actions`, `game_server::inventory::system`
+  - used by: `items::load`, `recipes`, `recipes::load`, `snapshot::decode`, `game_server::inventory::actions`, `game_server::inventory::system`, `game_server::pack_lab::items`
 - **`items::worn`** `crates/game_content/src/items/worn.rs`: What an item does for whoever wears it, `worn`: the slot it goes in (`crate::worn`) and the statuses it gives for as long as it is there (ADR 0086).
   - uses: `gauges::load`, `items::held`, `pack`
   - used by: `items::held`, `items::load`
@@ -1315,7 +1315,7 @@ Client <-> server network protocol: message types and versioning.
   - used by: `edit`, `game_sim::physics::told`, `game_net::faults`, `game_net::protocol`, `game_bots::bot`, `game_client::character::creatures`, `game_client::creatures`, `game_client::happened::creatures`, `game_client::net::creatures`, `game_client::player::aim`, `game_client::player::control::touching`, `game_server::creatures` and 31 more
 - **`edit`** `crates/game_protocol/src/edit.rs`: Block edits: the client's intent (client -> server, reliable ordered intent channel) and the server's answer (`WorldToClient::EditAck`, `WorldToClient::BlockChanged`).
   - uses: `game_voxel::block_id`, `game_voxel::item`, `game_voxel::spatial::coords`, `game_voxel::spatial::face`, `appearance`, `command`, `creatures`, `names`, `ui`
-  - used by: `world`, `game_sim::edit::pours`, `game_sim::edit::resolve`, `game_sim::placement`, `game_net::protocol`, `game_bots::behaviour`, `game_bots::behaviour::act`, `game_bots::behaviour::builder`, `game_bots::behaviour::intents`, `game_bots::behaviour::script`, `game_bots::behaviour::settler`, `game_bots::behaviour::traveller` and 40 more
+  - used by: `world`, `game_sim::edit::pours`, `game_sim::edit::resolve`, `game_sim::placement`, `game_net::protocol`, `game_bots::behaviour`, `game_bots::behaviour::act`, `game_bots::behaviour::builder`, `game_bots::behaviour::intents`, `game_bots::behaviour::script`, `game_bots::behaviour::settler`, `game_bots::behaviour::traveller` and 41 more
 - **`far`** `crates/game_protocol/src/far.rs`: The far view's messages (ADR 0046): server to client on the far channel, the surface tiles the server chose for the player's position, their removal, and the far view it granted.
   - uses: `game_voxel::far`
   - used by: `game_net::faults`, `game_net::protocol`, `game_bots::bot`, `game_bots::session`, `game_client::settings::sections`, `game_client::terrain::far`, `game_client::terrain::far::inbox`, `game_server::far`, `game_server::far::build`, `game_server::far::cache`, `game_server::far::stream`, `game_server::far::systems` and 1 more
@@ -1443,7 +1443,7 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
   - used by: `database::endings`, `database::rewrite`, `database::tick`, `kill_harness`, `probe::backup`, `game_server::world::folder`, `game_server::world::label`, `game_server::world::store`, `game_server::world::store::copying`
 - **`item`** `crates/game_persistence/src/item.rs`: Items in the world database (ADR 0024): the stacks each owner holds and what a tick did to them (`ItemOp`, `item/batch.rs`).
   - uses: `game_voxel::names`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_protocol::item`, `game_protocol::player`, `chunk::key`, `error`, `realm`
-  - used by: `database::endings`, `database::items`, `database::rename`, `database::shares`, `item::batch`, `item::load`, `item::lying`, `item::owed`, `item::waiting`, `player::mode`, `probe::stacks`, `writer::load::container` and 31 more
+  - used by: `database::endings`, `database::items`, `database::rename`, `database::shares`, `item::batch`, `item::load`, `item::lying`, `item::owed`, `item::waiting`, `player::mode`, `probe::stacks`, `writer::load::container` and 32 more
 - **`item::batch`** `crates/game_persistence/src/item/batch.rs`: What one server tick did to items (the item part of `crate::TickBatch`, ADR 0024): the operations in the order the server applied them.
   - uses: `game_voxel::names`, `game_protocol::item`, `item`
   - used by: `batch`, `database::endings`, `database::items`, `database::shares`, `game_server::inventory::actions`, `game_server::inventory::actions::catalogue`, `game_server::inventory::actions::crafting`, `game_server::inventory::aside`, `game_server::inventory::inside`, `game_server::inventory::lying`, `game_server::inventory::lying::asked`, `game_server::inventory::lying::gives` and 13 more
@@ -1582,7 +1582,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
 
 - **`(crate root)`** `crates/game_sim/src/lib.rs`
   - uses: `physics::movement`
-  - used by: `day`, `edit`, `flight`, `gauges`, `physics::derive`, `physics::fields`, `physics::motion`, `physics::movement`, `physics::statuses`, `physics::surface`, `physics::swim`, `strike` and 166 more
+  - used by: `day`, `edit`, `flight`, `gauges`, `physics::derive`, `physics::fields`, `physics::motion`, `physics::movement`, `physics::statuses`, `physics::surface`, `physics::swim`, `strike` and 167 more
 - **`ambiguity`** `crates/game_sim/src/ambiguity.rs`: Schedule ambiguities: two systems of one schedule that touch the same data (one of them writing it) with no order between them, so which runs first changes from one build or run to the next.
 - **`appearance`** `crates/game_sim/src/appearance.rs`: Players' looks by names (ADR 0043 amendment of 2026-12-21), shared by the server, which resolves what a client declares, and the client, which resolves what the server replicates against its own files: the wire's `Appearance` read as `game_content`'s `Look` and back.
   - uses: `game_content::screens`, `game_content::skins`, `game_content::skins::resolve`, `game_protocol::appearance`, `game_protocol::command`, `game_protocol::ui`
@@ -1592,7 +1592,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `game_client::skies::hour`, `game_server::commands::time`, `game_server::creatures`, `game_server::creatures::lab`, `game_server::creatures::lab::load`, `game_server::creatures::light`, `game_server::creatures::mind`, `game_server::creatures::rules`, `game_server::passage`, `game_server::realms::rules`, `game_server::scripts::sky`, `game_server::skies::day`
 - **`edit`** `crates/game_sim/src/edit.rs`: Block edit rules (break / place), shared by client prediction and the authoritative server.
   - uses: `game_voxel::block_id`, `game_voxel::cell`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::recipes::worked`, `(crate root)`, `edit::resolve`, `edit::writes`, `world`
-  - used by: `edit::pours`, `edit::resolve`, `edit::writes`, `game_bots::behaviour::builder`, `game_bots::behaviour::intents`, `game_bots::behaviour::script`, `game_client::net::edit_trace`, `game_client::net::edits`, `game_client::player::control::editing`, `game_server::edit`, `game_server::edit::check`, `game_server::edit::frame::noted` and 8 more
+  - used by: `edit::pours`, `edit::resolve`, `edit::writes`, `game_bots::behaviour::builder`, `game_bots::behaviour::intents`, `game_bots::behaviour::script`, `game_client::net::edit_trace`, `game_client::net::edits`, `game_client::player::control::editing`, `game_server::edit`, `game_server::edit::check`, `game_server::edit::frame::noted` and 9 more
 - **`edit::pours`** `crates/game_sim/src/edit/pours.rs`: Fluids taken with what is in hand, and poured from it (ADR 0047, amendment of 2026-12-27): the packs' `pours`, read the same by the client that predicts it and by the server that decides it.
   - uses: `game_voxel::block_id`, `game_voxel::cell`, `game_voxel::item`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::recipes::pours`, `game_content::recipes::worked`, `game_protocol::edit`, `edit`, `edit::writes`, `world`
   - used by: `game_server::edit::means`
@@ -3335,7 +3335,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_content::config::error`, `game_content::config::template`, `config::settings`, `world::folder`, `world::spawn`
 - **`consuming`** `crates/game_server/src/consuming.rs`: Items that players consume (ADR 0086): a player holds its use on what is in its hand for as long as the item's file says, then loses one of it and gets what it does, both saved in one transaction.
   - uses: `game_voxel::item`, `game_protocol::item`, `game_sim`, `game_sim::modes`, `game_sim::physics::statuses`, `game_sim::world`, `game_net::seen`, `edit::limiter`, `gauges`, `gauges::consumed`, `gauges::death`, `gauges::harm`, `gauges::status`, `inventory::requests`, `inventory::system`, `joining::saves`, `lying`, `schedule`, `session::cooldowns`, `session::placement`, `session::sessions`, `ticks`, `world::clock`
-  - used by: `(crate root)`, `drawing`, `emotes`, `intents`, `interrupted`, `item_use`, `scripts`, `striking`
+  - used by: `(crate root)`, `drawing`, `emotes`, `intents`, `interrupted`, `item_use`, `pack_lab::bench`, `scripts`, `striking`
 - **`creatures`** `crates/game_server/src/creatures.rs`: The creatures of the world (ADR 0096): where each is, what it is doing, and how it moves.
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::dangers`, `game_protocol::creatures`, `game_protocol::input`, `game_protocol::lying`, `game_protocol::names`, `game_protocol::player`, `game_persistence::creature`, `game_persistence::realm`, `game_sim`, `game_sim::day`, `game_sim::gauges`, `game_sim::modes`, `game_sim::physics::body`, `game_sim::physics::collision`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::physics::statuses`, `game_sim::world`, `creatures::blows`, `creatures::brings`, `creatures::calls`, `creatures::harmed`, `creatures::kept`, `creatures::mind`, `creatures::mind::route`, `creatures::over`, `creatures::paths`, `creatures::scripted`, `creatures::senses`, `creatures::spawns`, `creatures::statuses`, `creatures::suffers`, `creatures::tell`, `creatures::traits`, `creatures::way`, `creatures::ways`, `creatures::yields`, `danger`, `edit::frame::creatures`, `gauges`, `gauges::by_creatures`, `gauges::death`, `gauges::harm`, `inventory`, `inventory::data`, `inventory::requests`, `lying`, `lying::tell`, `protected`, `realm::blocks`, `realm::numbers`, `realm::open`, `realm::shown`, `round_robin`, `schedule`, `session::sessions`, `skies::day`, `streaming::stream`, `trail`, `world::clock`, `world::save`, `world::unload`
   - used by: `(crate root)`, `commands::creature`, `commands::why`, `config::settings`, `config::settings::limits`, `creatures::blows`, `creatures::breeds`, `creatures::brings`, `creatures::calls`, `creatures::eats`, `creatures::grown`, `creatures::harmed` and 40 more
@@ -3515,7 +3515,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `edit::frame::flow`, `edit::frame::responses`, `edit::frame::scheduled`, `edit::frame::timed`, `edit::means`, `inventory::lying::gives`, `inventory::system`
 - **`edit::held`** `crates/game_server/src/edit/held.rs`: A link's edit requests waiting for their tick (ADR 0070).
   - uses: `game_voxel::item`, `game_voxel::spatial::coords`, `game_protocol::edit`, `game_sim`, `game_sim::edit`, `ticks`
-  - used by: `edit::limiter`, `edit::systems`, `intents`, `joining::pre_game`, `scripts::judge`
+  - used by: `edit::limiter`, `edit::systems`, `intents`, `joining::pre_game`, `pack_lab::bench`, `scripts::judge`
 - **`edit::holds`** `crates/game_server/src/edit/holds.rs`: What the edits know of the blocks that hold stacks (ADR 0088): one is broken only once what its cell holds was read, so that its stacks come out of it (ADR 0092).
   - uses: `game_voxel::block_id`, `game_voxel::spatial::coords`, `game_protocol::edit`, `game_sim::edit`, `game_sim::world`
   - used by: `edit::systems`, `inventory`, `inventory::containers`, `inventory::lying::gives`, `inventory::works`
@@ -3621,7 +3621,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `consuming`, `gauges::harm`
 - **`gauges::death`** `crates/game_server/src/gauges/death.rs`: Death (ADR 0086): a player whose gauge that kills is empty is `Dead`.
   - uses: `game_voxel::spatial::fixed`, `game_protocol::command`, `game_protocol::world`, `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::seen`, `gauges`, `realm::open`, `screens`, `session::placement`, `world::clock`, `world::spawn`
-  - used by: `commands::gauge`, `commands::harm`, `commands::held`, `commands::realm`, `commands::status`, `commands::vitals`, `config::settings`, `config::settings::limits`, `consuming`, `creatures`, `creatures::touched`, `drawing` and 18 more
+  - used by: `commands::gauge`, `commands::harm`, `commands::held`, `commands::realm`, `commands::status`, `commands::vitals`, `config::settings`, `config::settings::limits`, `consuming`, `creatures`, `creatures::touched`, `drawing` and 19 more
 - **`gauges::explain`** `crates/game_server/src/gauges/explain.rs`: What a player's gauges do and why, in words (`Explains`): how fast each goes and by what, what its statuses leave of a harm, and what last struck it.
   - uses: `game_sim`, `game_sim::gauges`, `game_sim::physics::statuses`, `game_sim::world`, `gauges`, `gauges::harm`, `gauges::status`
   - used by: `commands::gauge`, `commands::vitals`
@@ -3630,7 +3630,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `gauges::harm`, `inventory::given`, `inventory::worn`, `joining::join`, `joining::join::steps`, `realms::rules`
 - **`gauges::harm`** `crates/game_server/src/gauges/harm.rs`: How a player is harmed (ADR 0086): by the blocks it touches, the fluid it is in and the falls that end, each by its kind's rules, and never twice by one kind before its time (`Harmed`).
   - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::spatial::fixed`, `game_content::improvements`, `game_content::items::consumed`, `game_content::items::held`, `game_content::realms`, `game_content::statuses`, `game_protocol::names`, `game_protocol::player`, `game_sim`, `game_sim::gauges`, `game_sim::physics::body`, `game_sim::physics::player`, `game_sim::physics::surface`, `game_sim::physics::touch`, `game_sim::world`, `gauges::consumed`, `gauges::given`, `gauges::news`, `gauges::past`, `gauges::status`, `mechanisms::flow`, `mechanisms::touch`, `ticks`
-  - used by: `commands::harm`, `commands::status`, `commands::vitals`, `consuming`, `creatures`, `creatures::kept`, `creatures::statuses`, `creatures::suffers`, `flights::rules`, `flights::way`, `gauges`, `gauges::by_creatures` and 16 more
+  - used by: `commands::harm`, `commands::status`, `commands::vitals`, `consuming`, `creatures`, `creatures::kept`, `creatures::statuses`, `creatures::suffers`, `flights::rules`, `flights::way`, `gauges`, `gauges::by_creatures` and 17 more
 - **`gauges::news`** `crates/game_server/src/gauges/news.rs`: What became of a player's gauges, statuses and life: noted where it happens (`News`), and told once a tick as an event (`Became`) that whoever listens observes.
   - uses: `game_voxel::item`, `game_content::gauges`, `game_protocol::player`, `game_sim::gauges`, `game_sim::world`, `gauges`, `world::clock`
   - used by: `flights::way`, `gauges`, `gauges::by_creatures`, `gauges::consumed`, `gauges::given`, `gauges::harm`, `gauges::status`, `inventory::worn`, `scripts`, `scripts::run::vitals`, `striking`, `striking::players`
@@ -3639,7 +3639,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `gauges::harm`
 - **`gauges::status`** `crates/game_server/src/gauges/status.rs`: What lasts on a player (ADR 0086): the packs' statuses on the world's numbers (`StatusKinds`), and what becomes of a player's as they are given, last and end (`Lasting`).
   - uses: `game_content::blocks::components::fluid`, `game_content::blocks::components::responds`, `game_content::statuses`, `game_protocol::command`, `game_protocol::names`, `game_persistence::player::status`, `game_sim`, `game_sim::gauges`, `game_sim::physics::statuses`, `game_sim::world`, `gauges`, `gauges::harm`, `gauges::news`, `mechanisms::touch`, `world::clock`
-  - used by: `commands::status`, `commands::vitals`, `consuming`, `creatures::kept`, `creatures::statuses`, `gauges`, `gauges::by_creatures`, `gauges::consumed`, `gauges::explain`, `gauges::given`, `gauges::harm`, `joining::join::steps` and 4 more
+  - used by: `commands::status`, `commands::vitals`, `consuming`, `creatures::kept`, `creatures::statuses`, `gauges`, `gauges::by_creatures`, `gauges::consumed`, `gauges::explain`, `gauges::given`, `gauges::harm`, `joining::join::steps` and 5 more
 - **`gaze`** `crates/game_server/src/gaze.rs`: Where each player looks and what it holds, told to the players who see it (ADR 0074): its last input's yaw and pitch as a `PlayerGaze`, the item its client last said (`SaidHand`) as a `PlayerHand`, a few times a second, each player at its own tick so that a crowd is never sent at once.
   - uses: `game_voxel::item`, `game_sim`, `game_sim::physics::movement`, `game_sim::world`, `game_net::seen`
   - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `edit::stock`, `intents`, `inventory`, `inventory::improved`, `inventory::worn`, `joining::join::steps`, `pack_lab::bench`
@@ -4023,13 +4023,19 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`pack_lab`** `crates/game_server/src/pack_lab.rs`: What the files of a pack promise, played on the server's own rules (`docs/specs/playtesting.md`, "The pack lab"): behind `cargo xtask qa content`.
   - uses: `game_voxel::registry`, `game_content::items`, `pack_files`, `pack_lab::bench`, `pack_lab::items`, `pack_lab::notes`, `world::folder`
 - **`pack_lab::bench`** `crates/game_server/src/pack_lab/bench.rs`: Where a check is played: the whole server on a small land, without a network nor a database, and one player on a flat floor.
-  - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::blocks::packs::rules`, `game_content::modes`, `game_protocol::player`, `game_persistence::player`, `game_sim`, `game_sim::modes`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::statuses`, `game_sim::world`, `game_worldgen`, `game_net::connection`, `game_net::protocol`, `game_net::seen`, `(crate root)`, `edit::limiter`, `far::build`, `gauges`, `gaze`, `inventory`, `inventory::ids`, `inventory::system`, `joining::pre_game`, `mechanisms::rules`, `mechanisms::timed`, `realm`, `realm::blocks`, `rights`, `session::identity`, `session::sessions`, `skies::day`, `skies::weather`, `startup`, `world::clock`, `world::folder`, `world::spawn`
-  - used by: `pack_lab`, `pack_lab::items`
+  - uses: `game_voxel::block_id`, `game_voxel::item`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::blocks::packs::rules`, `game_content::gauges`, `game_content::modes`, `game_protocol::edit`, `game_protocol::player`, `game_persistence::item`, `game_persistence::player`, `game_sim`, `game_sim::edit`, `game_sim::modes`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::statuses`, `game_sim::world`, `game_worldgen`, `game_net::connection`, `game_net::protocol`, `game_net::seen`, `(crate root)`, `consuming`, `edit::held`, `edit::limiter`, `far::build`, `gauges`, `gauges::death`, `gauges::harm`, `gauges::status`, `gaze`, `inventory`, `inventory::ids`, `inventory::system`, `joining::pre_game`, `mechanisms::rules`, `mechanisms::timed`, `realm`, `realm::blocks`, `rights`, `session::identity`, `session::sessions`, `skies::day`, `skies::weather`, `startup`, `world::clock`, `world::folder`, `world::spawn`
+  - used by: `pack_lab`, `pack_lab::items`, `pack_lab::items::consumed`, `pack_lab::items::mined`
 - **`pack_lab::items`** `crates/game_server/src/pack_lab/items.rs`: The cases of the items: each does with one what its file says, as a player would, and looks at what came of it.
-  - uses: `game_content::items`, `pack_lab::bench`, `pack_lab::ledger`
-  - used by: `pack_lab`
+  - uses: `game_content::blocks::packs::rules`, `game_content::items`, `game_content::items::consumed`, `game_content::items::wear`, `pack_lab::bench`, `pack_lab::items::consumed`, `pack_lab::items::mined`, `pack_lab::ledger`
+  - used by: `pack_lab`, `pack_lab::items::consumed`, `pack_lab::items::mined`
+- **`pack_lab::items::consumed`** `crates/game_server/src/pack_lab/items/consumed.rs`: What an item does to who consumes it: when it may begin, how long it takes, and what is gone, left, moved, given and ended then.
+  - uses: `game_content::items::consumed`, `game_sim`, `pack_lab::bench`, `pack_lab::items`, `pack_lab::ledger`
+  - used by: `pack_lab::items`
+- **`pack_lab::items::mined`** `crates/game_server/src/pack_lab/items/mined.rs`: What a tool does to blocks: how long it takes, and what that takes of it.
+  - uses: `game_voxel::mining`, `pack_lab::bench`, `pack_lab::items`, `pack_lab::ledger`
+  - used by: `pack_lab::items`
 - **`pack_lab::ledger`** `crates/game_server/src/pack_lab/ledger.rs`: What was checked of a pack and what was not (`Ledger`).
-  - used by: `pack_lab::items`, `pack_lab::notes`
+  - used by: `pack_lab::items`, `pack_lab::items::consumed`, `pack_lab::items::mined`, `pack_lab::notes`
 - **`pack_lab::notes`** `crates/game_server/src/pack_lab/notes.rs`: What a pack says of its own checks, in the files of its folder `tests/lab/`: what is not to be checked and why, and which of its scenarios (`cargo xtask mod-test`) is about what the lab cannot play, as a script's doing.
   - uses: `pack_lab::ledger`
   - used by: `pack_lab`

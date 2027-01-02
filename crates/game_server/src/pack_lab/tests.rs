@@ -2,17 +2,19 @@
 //! world: the packs are those of this repository, and one more beside them.
 
 use game_content::blocks::PackChoice;
+use game_content::items::ConsumedRules;
 use game_content::modes::{ModeRules, ModeTable};
 use game_sim::PlayerMode;
 
 use super::bench::{Lies, paying_mode};
+use super::items::{Asked, Case};
 use super::*;
 use crate::test_support::{TempDir, copied_content, shipped_content};
 
 const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1,
     depends: [(id: "mossholm", version: "*")])"#;
 
-/// The content of this repository, with the pack `m` of these item files.
+/// The content of this repository, with the pack `m` of these files.
 struct Packs {
     blocks: BlockRegistry,
     content: PackWorldgen,
@@ -21,14 +23,14 @@ struct Packs {
 }
 
 impl Packs {
-    fn new(test: &str, items: &[(&str, &str)]) -> Self {
+    fn new(test: &str, files: &[(&str, &str)]) -> Self {
         let dir = TempDir::new("pack-lab", test);
         let content_dir = copied_content(&dir.0);
-        let folder = content_dir.join("m/items");
-        std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(content_dir.join("m/pack.ron"), MANIFEST).unwrap();
-        for (name, text) in items {
-            std::fs::write(folder.join(name), text).unwrap();
+        let folder = content_dir.join("m");
+        for (name, text) in [("pack.ron", MANIFEST)].iter().chain(files) {
+            let path = folder.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
         }
         let choice = PackChoice {
             add_ons: ["m".to_owned()].into(),
@@ -53,6 +55,24 @@ impl Packs {
 
     fn ledger(&self) -> Ledger {
         run_pack_lab(&self.blocks, &self.content, &self.lab).unwrap()
+    }
+
+    /// How each check of `section` ended, by item.
+    fn checked(&self, section: &str) -> Vec<(String, String, Outcome)> {
+        let entries = self.ledger().entries().to_vec().into_iter();
+        let of_it = |entry: &Entry| {
+            (entry.check.strip_prefix(section))
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        };
+        let entries = entries.filter(of_it);
+        entries
+            .map(|entry| (entry.thing, entry.check, entry.outcome))
+            .collect()
+    }
+
+    fn item(&self, name: &str) -> ItemType {
+        let items = &self.content.content.items;
+        items.get(items.id_of(name).unwrap()).unwrap().clone()
     }
 
     /// Writes a file of the pack's `tests/`.
@@ -83,7 +103,12 @@ fn lies(slot: u16, name: &str, count: u16) -> Lies {
         slot,
         name: name.to_owned(),
         count,
+        wear: 0,
     }
+}
+
+fn passed(thing: &str, check: &str) -> (String, String, Outcome) {
+    (thing.to_owned(), check.to_owned(), Outcome::Passed)
 }
 
 #[test]
@@ -226,7 +251,7 @@ fn a_note_on_nothing_is_an_error() {
 /// The whole server runs with a player that no client plays, whose inventory is its own.
 #[test]
 fn the_bench_gives_and_reads_a_stack() {
-    let packs = Packs::new("gives", &[("coin.ron", "(stack: (max: 4))")]);
+    let packs = Packs::new("gives", &[("items/coin.ron", "(stack: (max: 4))")]);
     let mut bench = packs.bench();
     assert!(bench.stacks().is_empty());
     assert_eq!(bench.give("m:coin", 5), 5);
@@ -246,9 +271,12 @@ fn a_pack_is_checked_and_its_holes_are_told() {
     let packs = Packs::new(
         "holes",
         &[
-            ("coin.ron", "(stack: (max: 4))"),
-            ("stick.ron", "()"),
-            ("bell.ron", "(cooldown: (lasts_s: 1), spares_blocks: true)"),
+            ("items/coin.ron", "(stack: (max: 4))"),
+            ("items/stick.ron", "()"),
+            (
+                "items/bell.ron",
+                "(cooldown: (lasts_s: 1), spares_blocks: true)",
+            ),
         ],
     );
     let told = [
@@ -294,7 +322,7 @@ fn a_panic_is_one_failure() {
     let (blocks, content) = shipped_content();
     let mut bench = None;
     let mut made = 0;
-    let mut play = |case: fn(&mut Bench) -> Outcome| {
+    let mut play = |case: fn(&mut Bench) -> Result<(), Outcome>| {
         played(
             &mut bench,
             || {
@@ -304,12 +332,12 @@ fn a_panic_is_one_failure() {
             case,
         )
     };
-    assert_eq!(play(|_| Outcome::Passed), Outcome::Passed);
+    assert_eq!(play(|_| Ok(())), Outcome::Passed);
     let Outcome::Failed { found, .. } = play(|_| panic!("a gear broke")) else {
         panic!("a panic is a failure");
     };
     assert_eq!(found, "a panic (a gear broke)");
-    assert_eq!(play(|_| Outcome::Passed), Outcome::Passed);
+    assert_eq!(play(|_| Ok(())), Outcome::Passed);
     assert_eq!(made, 2, "the bench it broke is not used again");
 }
 
@@ -333,10 +361,284 @@ fn without_a_mode_that_pays_all_is_blocked() {
     assert_eq!(paying_mode(&table(&[])), Ok(None));
 
     let mut bench = None;
-    let outcome = played(
-        &mut bench,
-        || Err("no mode".to_owned()),
-        |_| Outcome::Passed,
-    );
+    let outcome = played(&mut bench, || Err("no mode".to_owned()), |_| Ok(()));
     assert_eq!(outcome, Outcome::Blocked("no mode".to_owned()));
+}
+
+const ROCK: (&str, &str) = (
+    "blocks/rock.ron",
+    r#"(color: (90, 90, 90), mining: (ticks: 10, tool: "m:cut", tier: 1))"#,
+);
+
+const SAW: (&str, &str) = (
+    "items/saw.ron",
+    r#"(durability: (max: 3), tool: (class: "m:cut", tier: 1, speed: 200))"#,
+);
+
+#[test]
+fn tools_mine_in_their_time_and_wear_to_their_end() {
+    let tool = r#"tool: (class: "m:cut", tier: 1, speed: 300)"#;
+    let heavy = format!("(durability: (max: 5, costs: (mine: 2)), {tool})");
+    let kept = format!("(durability: (max: 1, at_end: broken), {tool})");
+    let turns = format!(r#"(durability: (max: 2, at_end: becomes("m:stub")), {tool})"#);
+    let idle = format!("(durability: (max: 2, costs: (mine: 0)), {tool})");
+    let packs = Packs::new(
+        "tools",
+        &[
+            ROCK,
+            SAW,
+            ("items/heavy.ron", &heavy),
+            ("items/kept.ron", &kept),
+            ("items/turns.ron", &turns),
+            ("items/idle.ron", &idle),
+            ("items/stub.ron", "(stack: (max: 1))"),
+        ],
+    );
+    let all = ["m:heavy", "m:idle", "m:kept", "m:saw", "m:turns"];
+    let tools = all.map(|item| passed(item, "tool.m:cut"));
+    assert_eq!(packs.checked("tool"), tools);
+    // What costs nothing wears by nothing: no check of `m:idle` plays it.
+    let worn = ["m:heavy", "m:kept", "m:saw", "m:turns"];
+    let mut expected = vec![(
+        "m:idle".to_owned(),
+        "durability".to_owned(),
+        Outcome::Missing,
+    )];
+    expected.extend(worn.map(|item| passed(item, "durability.mine")));
+    assert_eq!(packs.checked("durability"), expected);
+}
+
+/// A tool that no block asks for, or none it is good enough for, is a hole with its reason.
+#[test]
+fn a_tool_without_a_block_is_blocked() {
+    let packs = Packs::new(
+        "lost",
+        &[
+            ROCK,
+            (
+                "items/lost.ron",
+                r#"(durability: (max: 3), tool: (class: "m:none", tier: 1, speed: 200))"#,
+            ),
+            (
+                "items/weak.ron",
+                r#"(tool: (class: "m:cut", tier: 0, speed: 200))"#,
+            ),
+        ],
+    );
+    let why = |why: &str| Outcome::Blocked(why.to_owned());
+    let (lost, weak) = (
+        why("no block asks for the class `m:none`"),
+        why("no block that a tier of 0 is enough for asks for the class `m:cut`"),
+    );
+    let mut ends = packs.checked("tool");
+    ends.extend(packs.checked("durability"));
+    let row =
+        |thing: &str, check: &str, end: &Outcome| (thing.to_owned(), check.to_owned(), end.clone());
+    assert_eq!(
+        ends,
+        [
+            row("m:weak", "tool.m:cut", &weak),
+            row("m:lost", "tool.m:none", &lost),
+            row("m:lost", "durability.mine", &lost),
+        ]
+    );
+}
+
+/// How the check `check` of `item` ends on a new player, `wrongly` changing what the lab expects of it and not what the
+/// server does.
+fn played_wrongly(
+    packs: &Packs,
+    (item, check): (&str, &str),
+    wrongly: impl FnOnce(&mut ItemType, &mut Option<ConsumedRules>),
+) -> Outcome {
+    let mut item = packs.item(item);
+    let asked = Asked::new(&item, check, &packs.content.rules);
+    let mut consumed = asked.consumed.cloned();
+    wrongly(&mut item, &mut consumed);
+    let asked = Asked {
+        item: &item,
+        check,
+        rules: &packs.content.rules,
+        consumed: consumed.as_ref(),
+    };
+    let case: Case = items::case_of(check).unwrap();
+    let mut bench = Some(Ok(packs.bench()));
+    played(
+        &mut bench,
+        || Err("the bench is there".to_owned()),
+        |bench| case(bench, &asked),
+    )
+}
+
+/// The lab can fail: a case that is told something else than what the server was finds it.
+#[test]
+fn a_wrong_expectation_is_found() {
+    let packs = Packs::new("wrong", &[ROCK, SAW]);
+    let wears = |by: u16| {
+        played_wrongly(&packs, ("m:saw", "durability.mine"), |item, _| {
+            item.durability.as_mut().unwrap().max += by;
+        })
+    };
+    assert_eq!(wears(0), Outcome::Passed);
+    let found = wears(1);
+    assert!(matches!(found, Outcome::Failed { .. }), "{found:?}");
+    for speed in [199, 300] {
+        let found = played_wrongly(&packs, ("m:saw", "tool.m:cut"), |item, _| {
+            item.tools[0].speed = speed;
+        });
+        assert!(
+            matches!(found, Outcome::Failed { .. }),
+            "{speed}: {found:?}"
+        );
+    }
+}
+
+const LIFE: (&str, &str) = ("rules/gauges/life.ron", "(max: 20, at_min: die)");
+const WARM: (&str, &str) = ("rules/statuses/warm.ron", "(lasts_s: 9)");
+const COLD: (&str, &str) = ("rules/statuses/cold.ron", "()");
+
+#[test]
+fn what_is_consumed_does_what_its_file_says() {
+    let packs = Packs::new(
+        "consumed",
+        &[
+            LIFE,
+            WARM,
+            COLD,
+            ("rules/harms/bane.ron", r#"(takes_from: "m:life")"#),
+            ("items/bowl.ron", "()"),
+            (
+                "items/broth.ron",
+                r#"(consumed: (takes_s: 1, while_under: [(gauge: "m:life", value: 15)],
+                    gauges: [(gauge: "m:life", by: 5)], leaves: "m:bowl"))"#,
+            ),
+            // It kills who drinks it, and the next is played by someone else.
+            (
+                "items/bane.ron",
+                r#"(stack: (max: 1), consumed: (takes_s: 0.5,
+                    gauges: [(gauge: "m:life", by: -50, harm: "m:bane")]))"#,
+            ),
+            (
+                "items/sure.ron",
+                r#"(consumed: (takes_s: 0.5, ends: ["m:cold"],
+                    gives: [(status: "m:warm", lasts_s: 3)]))"#,
+            ),
+            (
+                "items/clean.ron",
+                "(stack: (max: 1), consumed: (takes_s: 0.5, ends_all: true))",
+            ),
+        ],
+    );
+    let all = ["m:bane", "m:broth", "m:clean", "m:sure"];
+    let expected = all.map(|item| passed(item, "consumed"));
+    assert_eq!(packs.checked("consumed"), expected);
+}
+
+#[test]
+fn what_is_consumed_little_by_little_wears() {
+    let packs = Packs::new(
+        "flask",
+        &[
+            ("items/bowl.ron", "()"),
+            (
+                "items/flask.ron",
+                "(durability: (max: 2), consumed: (takes_s: 1))",
+            ),
+            (
+                "items/jar.ron",
+                r#"(durability: (max: 3), consumed: (takes_s: 0.5, leaves: "m:bowl"))"#,
+            ),
+        ],
+    );
+    let all = ["m:flask", "m:jar"];
+    assert_eq!(
+        packs.checked("consumed"),
+        all.map(|item| passed(item, "consumed"))
+    );
+    assert_eq!(
+        packs.checked("durability"),
+        all.map(|item| passed(item, "durability.consumed"))
+    );
+}
+
+/// What comes now and then is not judged: the same check never passes one day and fails the next.
+#[test]
+fn a_chance_is_not_judged() {
+    let maybe = r#"(consumed: (takes_s: 0.1, gives: [(status: "m:warm", chance: 50)]))"#;
+    let packs = Packs::new("chance", &[WARM, ("items/maybe.ron", maybe)]);
+    let item = packs.item("m:maybe");
+    let asked = Asked::new(&item, "consumed", &packs.content.rules);
+    let case = items::case_of("consumed").unwrap();
+    let mut bench = packs.bench();
+    for _ in 0..20 {
+        assert_eq!(case(&mut bench, &asked), Ok(()));
+    }
+}
+
+/// A status that moves a gauge at once, beside what the item does to it: the two cannot be told apart.
+#[test]
+fn a_gauge_moved_twice_is_blocked() {
+    let burst = r#"(lasts_s: 9, gauges: [(gauge: "m:life", once: 2)])"#;
+    let packs = Packs::new(
+        "twice",
+        &[
+            LIFE,
+            ("rules/statuses/burst.ron", burst),
+            (
+                "items/cake.ron",
+                r#"(consumed: (takes_s: 0.5, gauges: [(gauge: "m:life", by: 1)],
+                    gives: [(status: "m:burst")]))"#,
+            ),
+        ],
+    );
+    let ends = packs.checked("consumed");
+    let [(_, _, Outcome::Blocked(why))] = &ends[..] else {
+        panic!("{ends:?}");
+    };
+    assert!(why.contains("m:burst") && why.contains("m:life"), "{why}");
+}
+
+#[test]
+fn a_wrong_effect_is_found() {
+    let packs = Packs::new(
+        "effects",
+        &[
+            LIFE,
+            WARM,
+            COLD,
+            ("items/bowl.ron", "()"),
+            (
+                "items/stew.ron",
+                r#"(consumed: (takes_s: 1, while_under: [(gauge: "m:life", value: 15)],
+                    gauges: [(gauge: "m:life", by: 5)], gives: [(status: "m:warm", lasts_s: 3)],
+                    ends: ["m:cold"], leaves: "m:bowl"))"#,
+            ),
+        ],
+    );
+    let stew = |wrongly: fn(&mut ConsumedRules)| {
+        played_wrongly(&packs, ("m:stew", "consumed"), |_, does| {
+            wrongly(does.as_mut().unwrap());
+        })
+    };
+    assert_eq!(stew(|_| ()), Outcome::Passed);
+    let wrong: [(&str, fn(&mut ConsumedRules)); 8] = [
+        ("sooner", |does| does.takes_s = 1100),
+        ("later", |does| does.takes_s = 900),
+        ("begins under less", |does| {
+            does.while_under[0].value = 14_000
+        }),
+        ("begins under more", |does| {
+            does.while_under[0].value = 16_000
+        }),
+        ("another amount", |does| does.gauges[0].by = 5001),
+        ("another status", |does| {
+            does.gives[0].status = "m:cold".to_owned()
+        }),
+        ("for longer", |does| does.gives[0].lasts_s = Some(4000)),
+        ("leaves nothing", |does| does.leaves = None),
+    ];
+    for (what, wrongly) in wrong {
+        let found = stew(wrongly);
+        assert!(matches!(found, Outcome::Failed { .. }), "{what}: {found:?}");
+    }
 }

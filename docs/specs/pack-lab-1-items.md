@@ -14,7 +14,7 @@ ledger. An example and `xtask` are its command line, as for `creature-lab` and `
 
 **Spec:** [`playtesting.md`](playtesting.md), "The pack lab".
 
-**Status:** approved by the owner on 2027-01-02. Tasks 1 to 3 written the same day, neither compiled nor tested: task 4 waits for their run.
+**Status:** approved by the owner on 2027-01-02. Tasks 1 to 3 are done: the owner ran their own tests, which pass (the whole of `game_content` is still to run). Tasks 4 and 5 are written, neither compiled nor tested.
 
 ## Global constraints
 
@@ -78,7 +78,7 @@ item without a file) and `pub fn is_changed_by(&self, item: &str, pack: &str) ->
   takes `ItemFile` apart **without `..`**, so that a field more does not compile until it is named; `spares_blocks` counts when
   true, `tags` when not empty. Call it on `read` before anything is taken out of it, once the changes are laid over it.
 - [x] **Step 3: Say in the `//!` of `sections.rs`** that it is the server's alone: neither in the snapshot nor in the content hash.
-- [ ] **Step 4: Owner runs** `cargo nextest run -p game_content -E 'test(section)'`: 2 passed; then the whole crate: no golden moved.
+- [ ] **Step 4: Owner runs** `cargo nextest run -p game_content -E 'test(section)'`: passed on 2027-01-02; then the whole crate, still to run: no golden moved.
 - [x] **Step 5: Commit**: "Keep which sections the file of an item says".
 
 ### Task 2: the ledger, and what a pack says of it
@@ -137,7 +137,7 @@ A file of `tests/lab/`, unknown fields refused, 64 KiB at most:
     check noted twice each give one error that names the file.
 - [x] **Step 2: Implement.** The text groups by check, in the order of its name: `<check>  <exercised>, <passed>`, then its lines `FAILED`, `BLOCKED`, `MISSING`,
   `ELSEWHERE`. One last line counts everything.
-- [ ] **Step 3: Owner runs** `cargo nextest run -p game_server -E 'test(pack_lab)'`: 5 passed. `cargo xtask deps-check`: no link goes up.
+- [x] **Step 3: Owner runs** `cargo nextest run -p game_server -E 'test(pack_lab)'`: 5 passed. `cargo xtask deps-check`: no link goes up.
 - [x] **Step 4: Commit**: "Count what was checked of a pack, and what was not".
 
 ### Task 3: the bench, and the stacks
@@ -194,7 +194,7 @@ impl Bench {
   pack, or its case, or `Missing`. The section `tags` is `Excluded("a name that others aim at")`. Each case runs in
   `catch_unwind(AssertUnwindSafe(..))`; after a panic the bench is thrown away and made again.
 - [x] **Step 6: Implement the check `stack`**: give `max_stack + 1`; expected `[(0, max), (1, 1)]`. For an item whose stack is 1, two are given.
-- [ ] **Step 7: Owner runs** `cargo nextest run -p game_server -E 'test(pack_lab)'`: 10 passed. **If the bench does not start**, stop
+- [x] **Step 7: Owner runs** `cargo nextest run -p game_server -E 'test(pack_lab)'`: 10 passed. **If the bench does not start**, stop
   and say what it asks for: the other way is the harness's client in memory, whose features only tests and examples have, and it is the owner's to choose.
 - [x] **Step 8: Commit**: "Stand a player on a bench, and check how items stack".
 
@@ -203,11 +203,11 @@ impl Bench {
 **Files:** modify `pack_lab/bench.rs`, `pack_lab/items.rs`, `pack_lab/tests.rs`.
 
 **Interfaces:** produces
-`Bench::target(&mut self, class: &str, tier: u8) -> Result<Target, String>` (`struct Target { pos: BlockPos, block: String, ticks: u16 }`) and
+`Bench::target(&mut self, class: &str, tier: u8, rules: &ServerRules) -> Result<Target, String>` (`struct Target { kind: BlockId, block: String, ticks: u16 }`) and
 `Bench::mine(&mut self, target: &Target, after: u32) -> bool`: asks `Mine`, and `Break` so that the server applies it `after` ticks after the tick
 it applied the first; says whether the block went, and puts it back. An edit's cooldown is waited for before.
 
-- [ ] **Step 1: Write the failing tests**. In `m`: a block `m:rock` of `mining: (ticks: 10, tool: "m:cut", tier: 1)`, and these items:
+- [x] **Step 1: Write the failing tests**. In `m`: a block `m:rock` of `mining: (ticks: 10, tool: "m:cut", tier: 1)`, and these items:
 
 | Item | Its file | Expected |
 |---|---|---|
@@ -220,27 +220,27 @@ it applied the first; says whether the block went, and puts it back. An edit's c
 
   And `a_wrong_expectation_is_found`: the case played with an expected `max` of one more than the file's gives
   `Failed`; this is what shows that the lab can fail.
-- [ ] **Step 2: Implement `target`**: the first block type, by name, of that class and of a tier the tool has, that is a whole cube,
-  stays where it is put for 5 ticks, and takes time. None: `Err("no block asks for the class `..`")`.
-- [ ] **Step 3: Implement the check `tool.<class>`**, for each class: `needed = ceil(block.ticks * 100 / speed)`, written here. Broken after
+- [x] **Step 2: Implement `target`**: the first block type, by name, of that class and of a tier the tool has, that is one cell, holds no
+  stacks (a database would have to say which), and stays where it is put for 5 ticks. None: `Err("no block asks for the class `..`")`.
+- [x] **Step 3: Implement the check `tool.<class>`**, for each class: `needed = ceil(block.ticks * 100 / speed)`, written here. Broken after
   `needed - 1` ticks it must be refused (left out when `needed` is 1), after `needed` it must go.
-- [ ] **Step 4: Implement the check `durability.mine`**, for an item that is a tool and whose `costs.mine` is over 0. With `max` and `cost`: a new one after one block
+- [x] **Step 4: Implement the check `durability.mine`**, for an item that is a tool and whose `costs.mine` is over 0. With `max` and `cost`: a new one after one block
   has a wear of `cost`, or is at its end when `cost >= max`; then one held at `max - cost - 1` (when that is over 0) has a use left
   after a block; then one at `max - 1` is at its end: `Gone`, an empty slot; `Broken`, a wear of `max`; `Becomes`, the other, unworn.
-- [ ] **Step 5: The other causes of wear** (`use`, `work`, `strike`, `throw`, `guard`, `harmed`) are each a check `durability.<cause>` when
+- [x] **Step 5: The other causes of wear** (`use`, `work`, `strike`, `throw`, `guard`, `harmed`) are each a check `durability.<cause>` when
   they cost something and the item can do them (`strike` with `strikes`, `throw` and `guard` with `throws` or `drawn`), `Missing` for now. `work` is a check only when its file
   says it: its cost is 1 for every item.
-- [ ] **Step 6: Owner runs** the tests of `pack_lab`: 17 passed.
-- [ ] **Step 7: Commit**: "Check how long a tool mines and when it is worn out".
+- [ ] **Step 6: Owner runs** the tests of `pack_lab`, with those of task 5.
+- [x] **Step 7: Commit**, with task 5: the two share the bench.
 
 ### Task 5: what is consumed
 
 **Files:** modify `pack_lab/bench.rs`, `pack_lab/items.rs`, `pack_lab/tests.rs`.
 
-**Interfaces:** produces `Bench::consume(&mut self, item: &str)` (asks `Consuming` for it, the tick it is at),
+**Interfaces:** produces `Bench::consume(&mut self) -> bool` (asks `Consuming` for what is in hand, lets a tick go by, and says whether it began),
 `Bench::gauge(&self, name: &str) -> Option<i32>` and `Bench::set_gauge(&mut self, name: &str, value: i32)`, in thousandths.
 
-- [ ] **Step 1: Write the failing tests**. In `m`: a gauge `m:life` (`max: 20, at_min: die`), and:
+- [x] **Step 1: Write the failing tests**. In `m`: a gauge `m:life` (`max: 20, at_min: die`), and:
 
 | Item | Its `consumed` | Expected |
 |---|---|---|
@@ -250,14 +250,16 @@ it applied the first; says whether the block went, and puts it back. An edit's c
 | `m:maybe` | `gives: [(status: "m:warm", chance: 50)]` | passed twenty times out of twenty: the chance is not judged |
 | `m:sure` | `gives: [(status: "m:warm")]` | passed, and failed when the expected status is another |
 
-- [ ] **Step 2: Implement the check `consumed`**: every gauge of `while_under` put just under its value, every other one that
+- [x] **Step 2: Implement the check `consumed`**: every gauge of `while_under` put just under its value, every other one that
   the item moves put where the whole move fits, or at the middle of its bounds when it does not; two in hand (one, for one that wears). `needed = max(1, floor(takes_ms * TICK_HZ / 1000))`, written here.
   The time runs from the tick the server answers the start, which `PlayerAction::act` shows, never from the one it was asked at.
   One tick before the end nothing is gone; at the end, one less or one use more, `leaves` there, each gauge moved by what the file says within its bounds, each status of 100 % there,
   each of `ends` gone. What a gauge does by itself meanwhile is measured first, on a player that consumes nothing for as long, and taken off.
-- [ ] **Step 3: Implement `durability.consumed`**, for what wears and is consumed: a wear of 1 after one, at its end after the last.
-- [ ] **Step 4: Owner runs** the tests of `pack_lab`: 22 passed.
-- [ ] **Step 5: Commit**: "Check what an item does to who consumes it".
+  Two more things came while writing it: a gauge of `while_under` put a little over its value must keep it from beginning, and a status given that
+  moves the same gauge at once makes the check blocked, since the two cannot be told apart.
+- [x] **Step 3: Implement `durability.consumed`**, for what wears and is consumed: a wear of 1 after one, at its end after the last.
+- [ ] **Step 4: Owner runs** the tests of `pack_lab`: 18 passed.
+- [x] **Step 5: Commit**: "Check what tools do to blocks, and items to who consumes them".
 
 ### Task 6: the command, the shipped packs, the example
 

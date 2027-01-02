@@ -78,7 +78,7 @@ pub fn run_pack_lab(
             (_, Some(case)) => played(
                 &mut bench,
                 || Bench::new(blocks, content),
-                |bench| case(bench, item),
+                |bench| case(bench, &items::Asked::new(item, &check, &content.rules)),
             ),
             (Some(told), None) => told.clone(),
             (None, None) if check == TAGS => {
@@ -165,11 +165,11 @@ fn notes_of(dir: &Path, checks: &BTreeSet<(String, String)>) -> Result<Notes, Pa
 fn played(
     bench: &mut Option<Result<Bench, String>>,
     make: impl FnOnce() -> Result<Bench, String>,
-    case: impl FnOnce(&mut Bench) -> Outcome,
+    case: impl FnOnce(&mut Bench) -> Result<(), Outcome>,
 ) -> Outcome {
     let played = catch_unwind(AssertUnwindSafe(|| match bench.get_or_insert_with(make) {
         Ok(bench) => match bench.someone_new() {
-            Ok(()) => case(bench),
+            Ok(()) => case(bench).err().unwrap_or(Outcome::Passed),
             Err(why) => Outcome::Blocked(why),
         },
         Err(why) => Outcome::Blocked(why.clone()),
