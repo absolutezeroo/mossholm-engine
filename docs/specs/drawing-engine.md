@@ -89,7 +89,7 @@ State: *written*, *tested*, *seen* (its pictures were opened), *by the owner*.
 | DRAW-05 | Outlines, light, bevels | begun: round, bevelled, relief. Left: glow, glass, shade of one part on another |
 | DRAW-06 | Brushes: marks laid along a grain (cracks, scratches, rust, moss, stitches, fur), and the correction of one place | not begun |
 | DRAW-07 | Matters: bronze, gold, bone, cloth, rope, glass, crystal; those of `art/` that serve twice | begun: horn, wood, leather, steel |
-| DRAW-08 | Weapons and tools: **four axes** (`study_axe_*`), then a sword, the bow in its four states; families, what must touch what | first family not to be installed: three pieces of iron finished first (`art/masters.py`), **they wait for the owner**, then their manner goes to all. Before that, drawn: the 25 tools and swords, the hammer (`art/forge.py`), the arrow and both bows in four states (`art/archery.py`), each matter built its own way; seen, no fault measured, **wait for the owner** before they take the place of `art/{tools,hammer,bow}.py` |
+| DRAW-08 | Weapons and tools: **four axes** (`study_axe_*`), then a sword, the bow in its four states; families, what must touch what | the owner accepted the manner on three pieces of iron; now in it, drawn: the 25 tools and swords, the hammer (`art/forge.py`), the arrow and both bows in four states (`art/archery.py`), each matter built its own way; seen, no fault measured, **wait for the owner** before they take the place of `art/{tools,hammer,bow}.py` |
 | DRAW-09 | A plant, an ore in several rocks, the gravity crystal with its glow | not begun |
 | DRAW-10 | Variants of one thing (what changes, what does not), the sheet to choose from; the catalogue of the tools in pictures | not begun |
 | DRAW-11 | The brief of a picture, families on the sheets, parts that must touch | begun: `profiles.py`, the rule `enlarged` |
@@ -103,7 +103,7 @@ Searched on 2027-01-02, so that the quality does not rest on the eye of who draw
 
 | Source | What it says | What it became |
 |---|---|---|
-| [Pedro Medeiros (saint11)](https://github.com/saint11/Saint11Tutorials), CC BY 4.0: metals, outlines, wood, shading | metal: base, light, shadow, back light, then reflections, several lines of light and dark; its lights colder, its shadows warmer. Faces mostly of one tone. Edges removed where the light falls. Wood: no strong highlight | the ramps and planes of `art/masters.py`; `Canvas.shaded_by` for the shadow thrown |
+| [Pedro Medeiros (saint11)](https://github.com/saint11/Saint11Tutorials), CC BY 4.0: metals, outlines, wood, shading | metal: base, light, shadow, back light, then reflections, several lines of light and dark; its lights colder, its shadows warmer. Faces mostly of one tone. Edges removed where the light falls. Wood: no strong highlight | the ramps and planes of `art/forge.py`; `Canvas.shaded_by` for the shadow thrown |
 | [Kuo, Chu and Yang, 2016](https://doi.org/10.1111/cgf.13038) | a line is jagged where the slopes of three steps in a row go up and down | `craft.jagged`, rule `stuttering_curve` |
 | [Pixel Fixer, TU Delft](https://repository.tudelft.nl/file/File_65d43acd-9779-4eab-999b-9bcd4f0a96a9) | banding: two runs of two tones, side by side, that begin and end together | `craft.stacked`, rule `stacked_tones` |
 | [Blockbench's style guide](https://blockbench.net/wiki/guides/minecraft-style-guide/) | silhouette, then outline, then one shadow and one light, then the rest; no pillow, no highlight on one side and shadow on the other whatever the shape | the order of the skill |

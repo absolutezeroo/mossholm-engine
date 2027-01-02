@@ -74,7 +74,10 @@ def swept(layer, least=3, but=None):
         for _, part in sorted(small, key=lambda one: one[0]):
             near = tone[(part.halo(corners=False) & layer.shape).mask]
             if len(near):
-                kinds, many = np.unique(near, return_counts=True)
+                # A tone near its own if there is one: a light inside must not be eaten by the edge.
+                own = tone[part.mask][0]
+                kin = near[abs(near - own) < 1.5]
+                kinds, many = np.unique(kin if len(kin) else near, return_counts=True)
                 layer.paint(part, kinds[many.argmax()])
                 changed = changed | part
                 break

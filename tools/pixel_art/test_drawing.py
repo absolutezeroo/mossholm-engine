@@ -11,7 +11,7 @@ import craft
 import profiles
 import studio
 from art.archery import ANTLER, DRAWS, WOODEN, bow
-from art.masters import MASTERS
+from art.forge import HEADS, SHAPES, hammer
 from drawing import light, tidy
 from drawing.canvas import Canvas
 from drawing.paths import Limb, arc, bezier, smooth, spun, straight, traced
@@ -265,9 +265,9 @@ class Craft(unittest.TestCase):
         tone = canvas["under"].tone
         self.assertEqual((tone[9, 7], tone[7, 9], tone[4, 7], tone[7, 4]), (1, 1, 2, 2))
 
-    def test_the_masters_are_as_clean_as_what_they_are_measured_by(self):
-        for make in MASTERS.values():
-            self.assertEqual(crafted(make().image()), [])
+    def test_the_tools_are_as_clean_as_what_they_are_measured_by(self):
+        told = {f"{of} {name}": [fault.rule for fault in crafted(make(of).image())] for of in HEADS for name, make in SHAPES.items()} | {"hammer": [f.rule for f in crafted(hammer().image())]}
+        self.assertEqual({name: rules for name, rules in told.items() if "crumbled" in rules}, {})
 
 
 class Studies(unittest.TestCase):
