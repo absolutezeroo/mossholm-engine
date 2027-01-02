@@ -20,6 +20,7 @@ use bevy::render::render_resource::{
 };
 use bevy::render::settings::{WgpuFeatures, WgpuLimits};
 use bevy::shader::{Shader, ShaderCacheError, ShaderDefVal};
+use game_content::appearance::MAX_TEXTURE_LAYERS;
 use game_voxel::Face;
 
 use crate::character::material::{CharacterExtension, CharacterMaterial};
@@ -286,6 +287,12 @@ fn wait_for_pipelines(app: &mut App, anti_aliasing: AntiAliasing, expected: &BTr
     }
 }
 
+/// What every card the game is for takes (ADR 0022), and the packs may fill: `wgpu`'s own default is
+/// the least of any device, 256, where the array of the blocks' pictures cannot be made.
+fn layers_of_a_card() -> u32 {
+    u32::try_from(MAX_TEXTURE_LAYERS).unwrap()
+}
+
 /// Failed to exist before: a broken shader passed every check and showed only in the game.
 #[test]
 fn every_shader_compiles_on_a_card_with_every_feature() {
@@ -295,7 +302,7 @@ fn every_shader_compiles_on_a_card_with_every_feature() {
     // What cards of today give past WebGPU's least, where Bevy looks at it: materials in arrays,
     // occlusion culling.
     let limits = WgpuLimits {
-        max_texture_array_layers: 2048,
+        max_texture_array_layers: layers_of_a_card(),
         max_bind_groups: 8,
         max_sampled_textures_per_shader_stage: 1_000_000,
         max_samplers_per_shader_stage: 1_000_000,
@@ -312,5 +319,9 @@ fn every_shader_compiles_on_a_card_with_every_feature() {
 /// Bevy writes other bindings and draws another way on a card without the optional features.
 #[test]
 fn every_shader_compiles_on_a_card_with_no_optional_feature() {
-    every_shader_compiles(WgpuFeatures::empty(), WgpuLimits::default());
+    let limits = WgpuLimits {
+        max_texture_array_layers: layers_of_a_card(),
+        ..default()
+    };
+    every_shader_compiles(WgpuFeatures::empty(), limits);
 }

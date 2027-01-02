@@ -1,5 +1,4 @@
-// Appearance of `examples:booth`: a plate painted in the colour it has on maps.
+// Appearance of `examples:booth`: a window with a grille, where tickets are sold, the same from its four sides.
 (
-    textures: all("painted_plate"),
-    tint: (faces: [up, down, north, south, east, west], color: "#aa5a96"),
+    textures: top_bottom_side(top: "booth_top", bottom: "stall_bottom", side: "booth_side"),
 )

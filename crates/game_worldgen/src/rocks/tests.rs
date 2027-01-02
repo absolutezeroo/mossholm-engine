@@ -431,6 +431,8 @@ fn a_vein_wears_the_rock_it_is_in() {
             rise: 1.0,
             y_scale: 1.0,
             fill: 1.0,
+            shells: Vec::new(),
+            hollow: None,
             region: None,
             mask: None,
             biomes: Vec::new(),

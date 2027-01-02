@@ -1,5 +1,4 @@
-// Appearance of `examples:kiosk`: a plate painted in the colour it has on maps.
+// Appearance of `examples:kiosk`: a sign, a slot for the coins and a tray, the same from its four sides.
 (
-    textures: all("painted_plate"),
-    tint: (faces: [up, down, north, south, east, west], color: "#5a82c8"),
+    textures: top_bottom_side(top: "kiosk_top", bottom: "stall_bottom", side: "kiosk_side"),
 )

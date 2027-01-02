@@ -3,6 +3,10 @@ legs; its height, its lean and its roll all follow from which of them hold it.""
 import math
 from dataclasses import dataclass
 
+import numpy as np
+
+from .foot_ik import NEVER_STRAIGHT
+
 TURN = 2 * math.pi
 
 
@@ -18,38 +22,57 @@ class Style:
     head: float = 0.0       # how high it is carried, above how it is at rest
     sink: float = 0.0       # how low it goes, in shares of its legs
     leap: float = 0.0       # and how high with no foot on the ground
+    arch: float = 0.0       # how much of `flex` its chest takes the other way: a back that bends in its middle, not a rump that wags
+    twist: float = 0.0      # of its shoulders, as each fore leg reaches, whatever its hips do
+    steady: float = 0.0     # how level its face stays as its body turns under it, 0 to 1; 0: it follows its neck, as before
+    gaze: float = 0.0       # how much of the rise and fall of its body its neck takes back, 0 to 1
+    gives: float = 1.0      # below 1, it comes down on a foot sooner than it is carried up by it: a weight
+    waves: int = 0          # how many harmonics its weight goes by, few for a heavy one: no corner in its way; 0: as its feet say
+    straight: float = NEVER_STRAIGHT   # how straight its legs are as they carry it, of their length: near 1, pillars
+    thrown: float = 0.0     # 2: a leap twice as long is four times as high, as what is thrown; 0: they are all as high
 
 
-def holds(t, contact, duty):
-    """How much a foot holds, 0 to 1: nothing as it lands, all in the middle."""
+def holds(t, contact, duty, gives=1.0):
+    """How much a foot holds, 0 to 1: nothing as it lands, all in the middle, or before when `gives` is under 1."""
     u = (t - contact) % 1.0
-    return math.sin(math.pi * u / duty) if u < duty else 0.0
+    return math.sin(math.pi * (u / duty) ** gives) if u < duty else 0.0
 
 
-def aloft(t, gait):
-    """Of the height of its leap, 0 to 1: a thrown body, from when its last foot leaves to when the next one lands."""
+def _airs(gait, n=400):
+    """The longest of the moments of a stride with no foot down, as a share of it."""
+    spans = [0]
+    for k in range(2 * n):
+        spans.append(0 if any((k / n - c) % 1.0 < gait.duty for c in gait.lands.values()) else spans[-1] + 1)
+    return max(spans) / n
+
+
+def aloft(t, gait, thrown=0.0):
+    """Of the height of its leap, 0 to 1: a thrown body, from when its last foot leaves to when the next one lands. `thrown`: of its `Style`."""
     lands = list(gait.lands.values())
     if any((t - c) % 1.0 < gait.duty for c in lands):
         return 0.0
     since, until = min((t - c - gait.duty) % 1.0 for c in lands), min((c - t) % 1.0 for c in lands)
     p = since / max(since + until, 1e-6)
-    return 4 * p * (1 - p)
+    if not thrown:
+        return 4 * p * (1 - p)
+    # Its legs throw it and take it back: it leaves the ground already rising, without a jolt.
+    return (0.5 - 0.5 * math.cos(TURN * p)) * ((since + until) / _airs(gait)) ** thrown
 
 
-def _carried(t, gait, back):
-    return sum(holds(t, c, gait.duty) for (b, _), c in gait.lands.items() if b == back)
+def _carried(t, gait, back, gives=1.0):
+    return sum(holds(t, c, gait.duty, gives) for (b, _), c in gait.lands.items() if b == back)
 
 
-def ends(t, gait, n=48):
+def ends(t, gait, n=48, gives=1.0):
     """How high the fore end and the hind end are carried, -1 to 1, 0 on the whole of a stride."""
     out = []
     for back in (False, True):
         if not any(b == back for b, _ in gait.lands):
             out.append(out[0])
             continue
-        all_ = [_carried(k / n, gait, back) for k in range(n)]
+        all_ = [_carried(k / n, gait, back, gives) for k in range(n)]
         level, most = sum(all_) / n, max(all_) - min(all_)
-        out.append((-2.0 if gait.springs else 2.0) * (_carried(t, gait, back) - level) / max(most, 1e-6))
+        out.append((-2.0 if gait.springs else 2.0) * (_carried(t, gait, back, gives) - level) / max(most, 1e-6))
     return out
 
 
@@ -61,13 +84,22 @@ def leans(t, gait, back):
     return math.cos(TURN * (t - r - gait.duty / 2))
 
 
+def rounds(gait, style, size, long, n=64):
+    """`trunk` at any moment, each of its numbers kept to the harmonics of its style."""
+    if not style.waves:
+        return lambda t: trunk(t, gait, style, size, long)
+    all_ = [trunk(k / n, gait, style, size, long) for k in range(n)]
+    parts = {name: np.fft.rfft([one[name] for one in all_])[:style.waves + 1] / n for name in all_[0]}
+    return lambda t: {name: float(part[0].real + 2 * sum((part[k] * np.exp(2j * math.pi * k * t)).real for k in range(1, len(part)))) for name, part in parts.items()}
+
+
 def trunk(t, gait, style, size, long):
     """What the body and the hips do at `t`: {name: number}. `size`: of its legs beside 10 units; `long`: between its shoulders and its hips."""
-    fore, hind = ends(t, gait)
+    fore, hind = ends(t, gait, gives=style.gives)
     four = (True, "r") in gait.lands
     lean_h, lean_f = (leans(t, gait, True) if four else leans(t, gait, False)), leans(t, gait, False)
     up = style.bounce * size
-    flight = aloft(t, gait)
+    flight = aloft(t, gait, style.thrown)
     out = {
         "y": up * (fore + hind) / 2 - style.sink * 10 * size + style.leap * size * flight,
         "x": style.sway * size * (lean_h + lean_f) / 2,
@@ -81,4 +113,9 @@ def trunk(t, gait, style, size, long):
         out["hips_yaw"] = 0.0 if pair else style.yaw * math.cos(TURN * (t - h))
         # Gathered as the hind feet are about to land, stretched as they leave.
         out["hips_pitch"] = style.flex * math.cos(TURN * (t - h + 0.03))
+        out["pitch"] -= style.arch * out["hips_pitch"]
+        if style.twist:
+            # Its hips go where they went, whatever its shoulders do.
+            out["yaw"] = style.twist * math.cos(TURN * (t - gait.lands[False, "r"]))
+            out["hips_yaw"] -= out["yaw"]
     return out

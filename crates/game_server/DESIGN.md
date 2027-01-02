@@ -933,7 +933,7 @@ a day at most. What cannot be brought back (no such kind, no room) stays in its 
 
 **Where they come from** (`creatures/spawns.rs`, `make_spawns` after the ways). `Spawns` is the packs' `world/spawns/` for this world. With the
 land: `arrived` notes the column; four pieces a tick at most, `give_piece` draws from the seed, the file and the piece whether some
-are there and where; the top of a column is asked of `ServerSky::top_of`, never of the generator; a top that is not
+are there and where (`game_worldgen::Draws` and `piece_seed`, by which Atlas shows the places beforehand); the top of a column is asked of `ServerSky::top_of`, never of the generator; a top that is not
 loaded leaves the piece for its next chunk. `LandGiven` is recorded with the creatures, also when no place was fit, never when the server is
 full. `Spawns::asked` is how many groups the files of each biome ask for in all: where that is more than `creature_groups_per_100_pieces`, a share of what was
 drawn does not come (`share_of`), by a draw apart, so that the others are the same ones, and the piece counts as given. Over time: each player, one tick a second of their own, draws for each file. `Site::fits` asks the cheap first and the light

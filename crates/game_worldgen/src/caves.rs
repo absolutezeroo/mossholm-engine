@@ -21,6 +21,10 @@
 //! and noodles combine their interpolated noises per voxel (`max(|a|, |b|) < width`), which keeps
 //! tubes a few blocks wide alive on a coarse lattice.
 //!
+//! **Told where** (`places`). A term, a family of pools may be only where a field is above 0, and the
+//! region's `also` lets caves where its noise does not: a column where a term is not reads it as if
+//! it were not in the settings.
+//!
 //! **Proofs.** A chunk without cave air must stay `Uniform` when the rest of it is (the early
 //! exits): it is proved cave-free when no column of it is in the band, none passes the region
 //! mask, or no lattice cell can open (every interpolated value lies between its cell's 8 corner
@@ -32,19 +36,26 @@
 mod biomes;
 mod entrances;
 mod field;
+mod places;
 mod pools;
 
 use std::sync::Arc;
 
-use game_content::worldgen::{CaveSettings, CaveSurface, CaveTerm, MAX_FORMATION_SINK};
+use game_content::worldgen::{
+    BiomeSettings, CaveSettings, CaveSurface, CaveTerm, FieldGraph, GeologySettings,
+    MAX_FORMATION_SINK,
+};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE};
 
 use crate::column::{COLUMNS, ColumnData};
 use crate::density::{DensityNoise, Lattice};
+use crate::fields::Mask;
 use crate::noise::Noise2d;
+use crate::rocks::RockColumn;
 use crate::sea::Beside;
 use crate::{WorldGenError, block_id, hash};
 
+pub(crate) use biomes::Above;
 use entrances::Entrances;
 pub(crate) use entrances::Tube;
 pub(crate) use pools::Pooled;
@@ -53,20 +64,62 @@ use pools::Pools;
 /// The caves of a generator, resolved.
 pub(crate) struct Caves {
     seed: u64,
-    /// Cave biomes; none: bare rock, and no cell outside a chunk matters.
+    /// Cave biomes; none: bare rock, and no cell outside a chunk matters to them.
     biomes: Box<[Biome]>,
     bottom: i32,
     clearance: i32,
-    region: Option<(Noise2d, f32)>,
-    terms: Box<[Term]>,
+    region: Option<Region>,
+    /// Each with where it is.
+    terms: Box<[(Term, Mask)]>,
     /// Sited descents from the surface; `None`: caves stay sealed.
     entrances: Option<Entrances>,
     /// Still fluid in the caves; `None`: they are dry.
     pools: Option<Pools>,
+    /// As [`Self::see`].
+    sight: i32,
+}
+
+/// Where caves are, seen from above.
+struct Region {
+    noise: Noise2d,
+    threshold: f32,
+    /// There too, whatever the noise.
+    also: Option<Mask>,
+}
+
+/// What of the rest of the land the caves read, both the settings' own.
+#[derive(Clone, Copy)]
+pub(crate) struct Land<'a> {
+    pub(crate) graph: &'a FieldGraph,
+    pub(crate) biomes: &'a [BiomeSettings],
+    pub(crate) geology: Option<&'a GeologySettings>,
+}
+
+/// What the caves are in one chunk, once carved.
+pub(crate) struct Carved<'a> {
+    /// The fluid lying in them.
+    pub(crate) pooled: Option<Pooled<'a>>,
+    /// As [`CaveChunk::field`] gives it, but for the rock the pools keep.
+    field: Vec<u64>,
+    /// The height of bit 0.
+    base: i32,
+}
+
+impl Carved<'_> {
+    /// Whether the cell at height `y` of block column `i` is cave air, seen no farther over and under the chunk than
+    /// [`Caves::reach`]: past it, no.
+    pub(crate) fn is_air(&self, i: usize, y: i32) -> bool {
+        let bit = y - self.base;
+        (0..64).contains(&bit) && self.field.get(i).is_some_and(|bits| bits >> bit & 1 != 0)
+    }
 }
 
 /// A cave biome, resolved.
 struct Biome {
+    /// By biome of the land, whether it is under that one; `None` for every one.
+    within: Option<Box<[bool]>>,
+    /// The provinces it is in, by number; `None` for every one.
+    provinces: Option<Box<[u8]>>,
     climate: (f32, f32),
     depth: (i32, i32),
     floor: Option<Cover>,
@@ -142,6 +195,13 @@ enum Term {
     },
 }
 
+/// A term over one chunk.
+struct TermHere {
+    lattices: TermLattices,
+    /// By block column, whether it is there; `None` for the whole chunk.
+    there: Option<Box<[bool]>>,
+}
+
 /// A term's lattices over one chunk's band.
 enum TermLattices {
     Tunnels {
@@ -166,7 +226,7 @@ pub(crate) struct CaveChunk {
     /// Per block column (`x + 32 z`): the heights of this chunk where caves may be (empty when
     /// `lo > hi`) and the column's limit (the band's top).
     columns: Box<[(i32, i32, i32)]>,
-    terms: Box<[TermLattices]>,
+    terms: Box<[TermHere]>,
     /// How far the field reaches past the chunk up and down: bit `y - origin.y + reach`.
     reach: i32,
     /// Its chunk column's entrance when it may carve a cell of the field.
@@ -179,8 +239,24 @@ impl Caves {
     pub(crate) fn new(
         seed: u64,
         settings: &CaveSettings,
+        land: Land<'_>,
         registry: &BlockRegistry,
     ) -> Result<Self, WorldGenError> {
+        // By number, which of `all` the list `names` tells; none for an empty list, which tells every one.
+        let told = |names: &[String], is: &dyn Fn(&str) -> Vec<bool>| {
+            (!names.is_empty()).then(|| {
+                let each = names.iter().map(|name| is(name));
+                each.reduce(|all, one| all.iter().zip(one).map(|(a, b)| *a || b).collect())
+            })
+        };
+        let of_land = |name: &str| -> Vec<bool> {
+            let biomes = land.biomes.iter();
+            biomes.map(|biome| biome.is_named(name)).collect()
+        };
+        let of_rock = |name: &str| -> Vec<bool> {
+            let provinces = land.geology.into_iter().flat_map(|all| &all.provinces);
+            provinces.map(|one| one.name == name).collect()
+        };
         let cover =
             |cover: &Option<game_content::worldgen::CaveCover>| -> Result<Option<Cover>, WorldGenError> {
                 cover
@@ -200,7 +276,14 @@ impl Caves {
             .biomes
             .iter()
             .map(|biome| {
+                let provinces = told(&biome.provinces, &of_rock).flatten();
                 Ok(Biome {
+                    within: told(&biome.within, &of_land).flatten().map(Into::into),
+                    // At most 16 (validated).
+                    provinces: provinces.map(|all| {
+                        let there = (0..).zip(all).filter(|&(_, is_told)| is_told);
+                        there.map(|(number, _)| number).collect()
+                    }),
                     climate: (biome.climate.temperature, biome.climate.humidity),
                     depth: (biome.depth.min, biome.depth.max),
                     floor: cover(&biome.floor)?,
@@ -253,60 +336,25 @@ impl Caves {
                 })
             })
             .collect::<Result<_, WorldGenError>>()?;
-        let pools = Pools::new(seed, &settings.pools, registry)?;
+        let pools = Pools::new(seed, &settings.pools, land.graph, registry)?;
         Ok(Self {
             pools,
-            ..Self::shapes(seed, settings, biomes)
+            ..Self::shapes(seed, settings, land.graph, biomes)
         })
     }
 
-    fn shapes(seed: u64, settings: &CaveSettings, biomes: Box<[Biome]>) -> Self {
+    fn shapes(
+        seed: u64,
+        settings: &CaveSettings,
+        graph: &FieldGraph,
+        biomes: Box<[Biome]>,
+    ) -> Self {
         let terms = settings
             .terms
             .iter()
-            .map(|term| match term {
-                CaveTerm::Tunnels {
-                    a,
-                    b,
-                    y_scale,
-                    width,
-                } => Term::Tunnels {
-                    a: DensityNoise::new(seed, a, *y_scale),
-                    b: DensityNoise::new(seed, b, *y_scale),
-                    width: *width,
-                    gate: None,
-                },
-                CaveTerm::Noodles {
-                    a,
-                    b,
-                    gate,
-                    gate_threshold,
-                    y_scale,
-                    width,
-                } => Term::Tunnels {
-                    a: DensityNoise::new(seed, a, *y_scale),
-                    b: DensityNoise::new(seed, b, *y_scale),
-                    width: *width,
-                    gate: Some((DensityNoise::new(seed, gate, *y_scale), *gate_threshold)),
-                },
-                CaveTerm::Chambers {
-                    noise,
-                    y_scale,
-                    threshold,
-                    taper,
-                } => Term::Chambers {
-                    noise: DensityNoise::new(seed, noise, *y_scale),
-                    threshold: *threshold,
-                    taper: *taper,
-                },
-                CaveTerm::Pillars {
-                    noise,
-                    y_scale,
-                    threshold,
-                } => Term::Pillars {
-                    noise: DensityNoise::new(seed, noise, *y_scale),
-                    threshold: *threshold,
-                },
+            .map(|term| {
+                let mask = term.mask().map(String::as_str);
+                (Self::term(seed, term), Mask::new(seed, graph, mask))
             })
             .collect();
         Self {
@@ -314,17 +362,76 @@ impl Caves {
             biomes,
             bottom: settings.band.bottom,
             clearance: settings.band.clearance,
-            region: settings
-                .region
-                .as_ref()
-                .map(|region| (Noise2d::new(seed, &region.noise), region.threshold)),
+            region: settings.region.as_ref().map(|region| Region {
+                noise: Noise2d::new(seed, &region.noise),
+                threshold: region.threshold,
+                also: (region.also.as_deref()).map(|field| Mask::new(seed, graph, Some(field))),
+            }),
             terms,
             entrances: settings.entrances.as_ref().map(Entrances::new),
             pools: None,
+            sight: 0,
         }
     }
 
-    /// How far a chunk reads its caves above and below itself: none without cave biomes, one
+    fn term(seed: u64, term: &CaveTerm) -> Term {
+        match term {
+            CaveTerm::Tunnels {
+                a,
+                b,
+                y_scale,
+                width,
+                ..
+            } => Term::Tunnels {
+                a: DensityNoise::new(seed, a, *y_scale),
+                b: DensityNoise::new(seed, b, *y_scale),
+                width: *width,
+                gate: None,
+            },
+            CaveTerm::Noodles {
+                a,
+                b,
+                gate,
+                gate_threshold,
+                y_scale,
+                width,
+                ..
+            } => Term::Tunnels {
+                a: DensityNoise::new(seed, a, *y_scale),
+                b: DensityNoise::new(seed, b, *y_scale),
+                width: *width,
+                gate: Some((DensityNoise::new(seed, gate, *y_scale), *gate_threshold)),
+            },
+            CaveTerm::Chambers {
+                noise,
+                y_scale,
+                threshold,
+                taper,
+                ..
+            } => Term::Chambers {
+                noise: DensityNoise::new(seed, noise, *y_scale),
+                threshold: *threshold,
+                taper: *taper,
+            },
+            CaveTerm::Pillars {
+                noise,
+                y_scale,
+                threshold,
+                ..
+            } => Term::Pillars {
+                noise: DensityNoise::new(seed, noise, *y_scale),
+                threshold: *threshold,
+            },
+        }
+    }
+
+    /// Has every chunk read its caves `sight` cells above and below itself at the least (16 at most), for what is laid in
+    /// the rock after them.
+    pub(crate) fn see(&mut self, sight: i32) {
+        self.sight = sight.clamp(0, 16);
+    }
+
+    /// How far a chunk reads its caves above and below itself: [`Self::see`]'s without cave biomes, one
     /// cell for floors and ceilings, the longest stack for columns, and the tallest formation
     /// plus two for formations (at most 10 and 8: within the field's 64 bits).
     ///
@@ -339,7 +446,7 @@ impl Caves {
     /// end is out of sight is at least its height, so the cone is never cut there.
     fn reach(&self) -> i32 {
         if self.biomes.is_empty() {
-            return 0;
+            return self.sight;
         }
         let reach = self
             .biomes
@@ -354,12 +461,17 @@ impl Caves {
             })
             .max()
             .unwrap_or(0);
-        reach.clamp(1, 16)
+        reach.clamp(1, 16).max(self.sight)
     }
 
     /// Whether fluid lies in some of them.
     pub(crate) fn have_pools(&self) -> bool {
         self.pools.is_some()
+    }
+
+    /// Whether a pool, or the rock it keeps under it, may be in the cells from `from` to `to`.
+    pub(crate) fn may_pool(&self, from: BlockPos, to: BlockPos) -> bool {
+        (self.pools.as_ref()).is_some_and(|pools| pools.may_be_in(from, to))
     }
 
     /// The lowest height a cave may reach.
@@ -371,17 +483,17 @@ impl Caves {
     /// features already there): the air of `chunk`'s field, then each cave biome's covers and
     /// scatters on the floors (a solid cell under cave air) and ceilings (over cave air) it
     /// makes, read from the field `reach` cells beyond the chunk. A cell both floor and ceiling is a
-    /// floor. `skip_closed` as [`CaveChunk::field`]. Gives the fluid lying in them, `beside` as
-    /// [`Pools::fill`]'s.
+    /// floor. `rocks`: those under the chunk column. `skip_closed` as [`CaveChunk::field`].
+    /// `beside` as [`Pools::fill`]'s.
     pub(crate) fn apply(
         &self,
         chunk: &CaveChunk,
         origin: BlockPos,
-        columns: &ColumnData,
+        (columns, rocks): (&ColumnData, Option<&RockColumn>),
         beside: Option<&[Beside]>,
         blocks: &mut [BlockId],
         skip_closed: bool,
-    ) -> Option<Pooled<'_>> {
+    ) -> Carved<'_> {
         let mut field = chunk.field(origin, skip_closed);
         let base = origin.y - chunk.reach;
         let pooled = self
@@ -389,9 +501,15 @@ impl Caves {
             .as_ref()
             .and_then(|p| p.fill(&mut field, (origin.x, origin.z), base, chunk.reach, beside));
         chunk.write_air(&field, blocks);
+        let carved = Carved {
+            pooled,
+            field,
+            base,
+        };
         if self.biomes.is_empty() {
-            return pooled;
+            return carved;
         }
+        let field = &carved.field;
         let reach = chunk.reach as usize;
         for (i, &bits) in field.iter().enumerate() {
             let Some(column) = columns.columns.get(i).filter(|_| bits != 0) else {
@@ -402,6 +520,7 @@ impl Caves {
                 (i / CHUNK_SIZE as usize) as i32,
             );
             let (x, z) = (origin.x + dx, origin.z + dz);
+            let above = Above::of(column, rocks, i);
             for dy in 0..CHUNK_SIZE as usize {
                 // The cell's bit, and those of the cells above and below it.
                 let bit = dy + reach;
@@ -423,7 +542,7 @@ impl Caves {
                     continue;
                 }
                 if let Some(block) = self
-                    .biome_at(column, y)
+                    .biome_at(&above, y)
                     .and_then(|biome| self.surface_block(biome, surface, x, y, z))
                     && let Some(cell) = blocks.get_mut(index)
                 {
@@ -431,9 +550,9 @@ impl Caves {
                 }
             }
         }
-        self.place_formations(chunk, &field, origin, columns, blocks);
-        self.place_columns(chunk, &field, origin, columns, blocks);
-        pooled
+        self.place_formations(chunk, field, origin, (columns, rocks), blocks);
+        self.place_columns(chunk, field, origin, (columns, rocks), blocks);
+        carved
     }
 }
 
