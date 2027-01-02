@@ -49,6 +49,23 @@ fn every_state_is_put_in_the_same_realm() {
     assert!(realms.single(world).is_ok());
 }
 
+/// It would be found by nobody: those who ask for the resource do not look there.
+#[test]
+#[cfg(debug_assertions)]
+#[should_panic(expected = "is a resource, which is no state of a realm")]
+fn a_resource_is_no_state_of_a_realm() {
+    App::new().insert_main(Seen::default());
+}
+
+/// As [`a_resource_is_no_state_of_a_realm`]: Bevy takes the second away, and only logs it.
+#[test]
+#[cfg(debug_assertions)]
+#[should_panic(expected = "is a resource, which is no state of a realm")]
+fn nor_is_one_the_world_has_already() {
+    let mut app = App::new();
+    app.init_resource::<Seen>().insert_main(Seen::default());
+}
+
 /// What Bevy's `Single` would hide: the system would be skipped.
 #[test]
 #[should_panic(expected = "No plugin put this state in the main realm")]
