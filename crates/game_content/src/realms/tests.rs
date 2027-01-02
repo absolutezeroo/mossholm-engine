@@ -384,7 +384,7 @@ fn a_realm_has_what_packs_change_of_its_land() {
         ),
         (
             r#"(realms: ["void"])"#,
-            "`realms`: nothing makes the land of `mymod:void`",
+            "`realms`: `mymod:void` is not generated as the game's own land",
         ),
         (
             r#"(realms: ["other:deep"])"#,
