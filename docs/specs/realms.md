@@ -234,8 +234,9 @@ one realm it is today's order to the bit.
    search of each realm in turn): their keys.
 4. Blocks (**written**): movement, edits, `BlockUpdates`, block data, work, fluids, sky. An edit is made in the realm
    of its player, whom no message names. A realm that opens has its queues follow the rules of the content
-   (`begins_as`). The masks of the sky are still sent for the main realm alone (line 5).
-5. Streaming: who holds a chunk, residency, unloading, messages, the far view.
+   (`begins_as`).
+5. Streaming: who holds a chunk, residency, unloading, messages, the masks of the sky (**written**: a stream shows one
+   realm, and goes to another as a new one; one sweep and one bound of encodings a tick for all); the far view.
 6. Things: containers, works, movers, lying stacks, what is owed.
 7. Creatures, spawns, flights, effects.
 8. Players: who sees whom, blows, harm, death, placing, joining, commands.

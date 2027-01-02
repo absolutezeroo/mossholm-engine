@@ -2,14 +2,14 @@
 //! and unload: whether somebody holds a chunk is one lookup, never a walk over the clients
 //! (INV-30).
 
-use crate::realm::{MainMut, MainState as _};
+use crate::realm::{InRealm, MainState as _, Realms};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use game_voxel::ChunkPos;
 
 use super::ChunkStream;
 
-/// The clients that hold each chunk ([`ChunkStream::holds`]: it has it or is receiving it, and is
+/// The clients that hold each chunk of a realm ([`ChunkStream::holds`]: it has it or is receiving it, and is
 /// not cut off), counted. `stream_chunks` counts what it sends, unloads and cuts off, an observer
 /// the streams that go.
 #[derive(Component, Debug, Default)]
@@ -69,11 +69,12 @@ pub(super) fn plugin(app: &mut App) {
 /// was released then.
 fn release_stream(
     trigger: On<'_, '_, Discard<ChunkStream>>,
-    streams: Query<'_, '_, &ChunkStream>,
-    mut holders: MainMut<'_, '_, ChunkHolders>,
+    streams: Query<'_, '_, (&ChunkStream, &InRealm)>,
+    mut holders: Realms<'_, '_, &'static mut ChunkHolders>,
 ) {
-    if let Ok(stream) = streams.get(trigger.entity)
+    if let Ok((stream, realm)) = streams.get(trigger.entity)
         && !stream.cut_off()
+        && let Some(mut holders) = holders.get_mut(realm.0)
     {
         holders.release(stream.chunks().held());
     }
@@ -115,5 +116,30 @@ mod tests {
         assert_eq!(counts(world), [1, 1, 1]);
         world.despawn(both[1]);
         assert!(world.main_state::<ChunkHolders>().unwrap().is_empty());
+    }
+
+    /// A stream gives back what it held to the realm it showed, also when one of another realm takes its place.
+    #[test]
+    fn a_stream_releases_the_chunks_of_its_own_realm() {
+        let mut app = App::new();
+        plugin(&mut app);
+        let number = game_persistence::RealmId::new(3).unwrap();
+        let world = app.world_mut();
+        let other = crate::realm::open_realm(world, number);
+        let here = ChunkPos::new(0, 0, 0);
+        let mut stream = ChunkStream::new(&StreamingLimits::default());
+        stream.chunks_mut().set_centre(here);
+        let sent = (stream.chunks_mut()).take_next(1, |_| Availability::Ready(ChunkRevision(0)));
+        assert_eq!(sent.len(), 1);
+        let pos = sent[0].0;
+        let link = world.spawn((stream, InRealm(number))).id();
+        world.main_state_mut::<ChunkHolders>().unwrap().hold(pos);
+        world.get_mut::<ChunkHolders>(other).unwrap().hold(pos);
+
+        let next = ChunkStream::new(&StreamingLimits::default());
+        world.entity_mut(link).insert((next, InRealm::default()));
+        assert!(world.get::<ChunkHolders>(other).unwrap().is_empty());
+        let main = world.main_state::<ChunkHolders>().unwrap();
+        assert!(main.is_held(pos), "another's");
     }
 }

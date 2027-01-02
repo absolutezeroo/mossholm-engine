@@ -33,7 +33,7 @@
 // (S4b-9) now back the saves: both caps can be raised and the quota can follow the player's
 // resident chunks (`PlayerId`) rather than the connection, as `docs/ROADMAP.md` schedules.
 
-use crate::realm::{Main, MainMut, MainState as _, RealmBlocks, RealmChunk};
+use crate::realm::{InRealm, MainMut, MainState as _, RealmBlocks, RealmChunk, Realms};
 use game_persistence::RealmId;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -45,7 +45,8 @@ use game_sim::{TICK_HZ, Tick};
 use game_voxel::ChunkPos;
 
 use super::{
-    ChunkGeneration, ChunkMessages, ChunkSaves, Retained, StaleChunks, WorldLimits, ticks_since,
+    ChunkGeneration, ChunkMessages, ChunkSaves, RealmSaves, Retained, StaleChunks, WorldLimits,
+    ticks_since,
 };
 use crate::round_robin::round_robin;
 use crate::streaming::{ChunkHolders, ChunkStream};
@@ -261,12 +262,12 @@ pub(super) fn plugin(app: &mut App) {
 /// explored chunk not saved yet is handed to the checkpoint scheduler
 /// ([`ChunkSaves::wants_unload`], which releases it past `max_waits`).
 pub(crate) fn may_unload(
-    saves: &mut ChunkSaves,
+    saves: &mut RealmSaves<'_>,
     pos: ChunkPos,
     modified: bool,
     max_waits: usize,
 ) -> bool {
-    if saves.of(RealmId::MAIN).is_unconfirmed(pos) {
+    if saves.is_unconfirmed(pos) {
         return false;
     }
     if modified {
@@ -274,57 +275,110 @@ pub(crate) fn may_unload(
         // without a world database nothing saves them, it stays. Once the saves halted it
         // stays too: an edit that could not be journaled (the halt's cause) is in memory only,
         // and its chunk is not marked unconfirmed.
-        return !saves.halted() && saves.of(RealmId::MAIN).is_on_disk(pos);
+        return !saves.halted() && saves.is_on_disk(pos);
     }
-    !saves.of_mut(RealmId::MAIN).wants_unload(pos, max_waits)
+    !saves.wants_unload(pos, max_waits)
 }
 
-/// Looks at the next [`SWEEP_PER_TICK`] loaded chunks (in `ChunkPos` order, wrapping
-/// around): a wanted or pinned one is kept and its idle time forgotten; another is unloaded
-/// once idle for the delay and everything about it is on disk (see the module
-/// documentation).
+/// What a realm keeps of its loaded chunks, and is rid of with one that unloads.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct UnloadedLand {
+    chunks: RealmChunks,
+    holders: &'static ChunkHolders,
+    stale: &'static mut StaleChunks,
+    updates: Option<&'static mut crate::mechanisms::BlockUpdates>,
+    sky: Option<&'static mut super::ServerSky>,
+    lying: Option<&'static mut crate::lying::Lying>,
+    creatures: Option<&'static mut crate::creatures::Creatures>,
+    data: Option<&'static mut super::BlockData>,
+    work: Option<&'static mut super::BlockWork>,
+    fluids: Option<&'static mut super::BlockFluids>,
+}
+
+/// What unloads the same way in every realm.
+#[derive(SystemParam)]
+pub(crate) struct UnloadsBy<'w> {
+    tick: Res<'w, Tick>,
+    limits: Res<'w, WorldLimits>,
+    generation: Res<'w, ChunkGeneration>,
+    clock: Option<Res<'w, super::WorldClock>>,
+    kinds: Option<Res<'w, crate::creatures::Kinds>>,
+}
+
+/// Looks at the next [`SWEEP_PER_TICK`] loaded chunks of the realms, one realm after the other, beginning one
+/// further each tick ([`sweep`]).
 pub(crate) fn unload_idle_chunks(
-    streams: Query<'_, '_, &ChunkStream>,
-    holders: Main<'_, '_, ChunkHolders>,
-    chunks: LoadedChunks<'_, '_>,
-    mut stale: MainMut<'_, '_, StaleChunks>,
-    tick: Res<'_, Tick>,
-    limits: Res<'_, WorldLimits>,
+    streams: Query<'_, '_, (&ChunkStream, &InRealm)>,
+    mut realms: Realms<'_, '_, UnloadedLand>,
+    by: UnloadsBy<'_>,
     mut saves: ResMut<'_, ChunkSaves>,
-    mut updates: Option<MainMut<'_, '_, crate::mechanisms::BlockUpdates>>,
-    mut sky: Option<MainMut<'_, '_, super::ServerSky>>,
-    generation: Res<'_, ChunkGeneration>,
-    clock: Option<Res<'_, super::WorldClock>>,
-    mut lying: Option<MainMut<'_, '_, crate::lying::Lying>>,
-    (mut creatures, kinds): (
-        Option<MainMut<'_, '_, crate::creatures::Creatures>>,
-        Option<Res<'_, crate::creatures::Kinds>>,
-    ),
-    mut data: Option<MainMut<'_, '_, super::BlockData>>,
-    (mut work, mut fluids): (
-        Option<MainMut<'_, '_, super::BlockWork>>,
-        Option<MainMut<'_, '_, super::BlockFluids>>,
-    ),
+    mut first: Local<'_, Option<RealmId>>,
 ) {
-    let LoadedChunks {
+    let mut left = SWEEP_PER_TICK;
+    let turns: Vec<RealmId> = realms.numbers_after(*first).collect();
+    *first = turns.first().copied();
+    for realm in turns {
+        if let Some(land) = realms.get_mut(realm) {
+            let shown = streams.iter().filter(|(_, shown)| shown.0 == realm);
+            let streams = shown.map(|(stream, _)| stream);
+            left = left.saturating_sub(sweep(land, streams, &by, (&mut saves, realm), left));
+        }
+    }
+}
+
+/// Looks at the next loaded chunks of `realm`, at most `most` (in `ChunkPos` order, wrapping
+/// around), with the `streams` that show it: a wanted or pinned one is kept and its idle time forgotten; another is
+/// unloaded once idle for the delay and everything about it is on disk (see the module
+/// documentation). How many it looked at.
+fn sweep<'a>(
+    land: UnloadedLandItem<'_, '_>,
+    streams: impl Iterator<Item = &'a ChunkStream>,
+    by: &UnloadsBy<'_>,
+    (saves, realm): (&mut ChunkSaves, RealmId),
+    most: usize,
+) -> usize {
+    let UnloadedLandItem {
+        chunks,
+        holders,
+        mut stale,
+        mut updates,
+        mut sky,
+        mut lying,
+        mut creatures,
+        mut data,
+        mut work,
+        mut fluids,
+    } = land;
+    let RealmChunksItem {
         mut world,
         mut messages,
         mut residency,
     } = chunks;
+    let UnloadsBy {
+        tick,
+        limits,
+        generation,
+        clock,
+        kinds,
+    } = by;
+    let tick = **tick;
+    let mut saves = saves.of_mut(realm);
     if let Some(sky) = sky.as_deref_mut() {
-        sky.forget_idle_columns(|pos| generation.in_progress(RealmChunk::new(RealmId::MAIN, pos)));
+        sky.forget_idle_columns(|pos| generation.in_progress(RealmChunk::new(realm, pos)));
     }
     let batch: Vec<ChunkPos> = round_robin(&messages.0, residency.cursor)
-        .take(SWEEP_PER_TICK)
+        .take(most)
         .collect();
     let Some(&last) = batch.last() else {
-        return;
+        return 0;
     };
+    let looked = batch.len();
     // One `&mut` for the whole sweep: `retained` borrows the pinned set while the loop
     // updates the other fields.
     let residency = &mut *residency;
     residency.cursor = Some(last);
-    let retained = Retained::of(streams.iter(), &residency.pinned);
+    let retained = Retained::of(streams, &residency.pinned);
     let delay = limits.unload_delay_ticks();
     let mut unloaded = 0_u32;
     let mut freed = 0_usize;
@@ -332,11 +386,11 @@ pub(crate) fn unload_idle_chunks(
         // Held: in its holder's retained cylinder. The cylinders are tried only for the others.
         if holders.is_held(pos) || retained.wants(pos) {
             residency.idle_since.remove(&pos);
-            saves.of_mut(RealmId::MAIN).cancel_unload_wait(pos);
+            saves.cancel_unload_wait(pos);
             continue;
         }
-        let since = *residency.idle_since.entry(pos).or_insert(*tick);
-        if ticks_since(*tick, since) >= delay {
+        let since = *residency.idle_since.entry(pos).or_insert(tick);
+        if ticks_since(tick, since) >= delay {
             // Its idle time is kept: a later sweep unloads it once saved.
             let modified = residency.is_modified(pos);
             if !may_unload(&mut saves, pos, modified, limits.max_unload_waits()) {
@@ -349,7 +403,7 @@ pub(crate) fn unload_idle_chunks(
             world.remove_chunk(pos);
             messages.0.remove(&pos);
             stale.unloaded(pos);
-            saves.of_mut(RealmId::MAIN).forget(pos);
+            saves.forget(pos);
             if let Some(data) = data.as_deref_mut() {
                 data.unloaded(pos);
             }
@@ -363,23 +417,19 @@ pub(crate) fn unload_idle_chunks(
             // from now on.
             if let Some(updates) = updates.as_deref_mut()
                 && updates.chunk_unloaded(pos)
-                && let Some(clock) = &clock
+                && let Some(clock) = clock
             {
-                saves
-                    .of_mut(RealmId::MAIN)
-                    .record_release(pos, Some(clock.ticks()));
+                saves.record_release(pos, Some(clock.ticks()));
             }
             // Nobody is near: those that lie there stop, and so does their time.
             for lies in (lying.as_deref_mut()).map_or_else(Vec::new, |lying| lying.unload(pos)) {
                 let now = clock.as_ref().map_or(0, |clock| clock.ticks());
-                saves
-                    .of_mut(RealmId::MAIN)
-                    .record_lying_left(pos, lies.item, lies.place(now));
+                saves.record_lying_left(pos, lies.item, lies.place(now));
             }
-            if let (Some(creatures), Some(kinds)) = (creatures.as_deref_mut(), &kinds) {
+            if let (Some(creatures), Some(kinds)) = (creatures.as_deref_mut(), kinds) {
                 for write in creatures.unload(pos, kinds) {
                     saves.record_creature(write, |chunk| {
-                        chunk.realm.is_main() && world.chunk(chunk.pos).is_some()
+                        chunk.realm == realm && world.chunk(chunk.pos).is_some()
                     });
                 }
             }
@@ -406,6 +456,7 @@ pub(crate) fn unload_idle_chunks(
             "idle chunks unloaded"
         );
     }
+    looked
 }
 
 /// `pos` unloaded: no longer modified in memory, and out of its first editor's quota. On the

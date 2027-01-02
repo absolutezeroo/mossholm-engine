@@ -163,3 +163,30 @@ fn a_chunk_is_wanted_by_the_players_of_its_realm_alone() {
     assert!(making(&app, number()) > 0);
     gate.open();
 }
+
+/// Each realm unloads what none of its own players wants: one at the same place of another keeps nothing.
+#[test]
+fn a_chunk_is_unloaded_from_the_realm_its_players_left() {
+    let limits = WorldLimits {
+        unload_delay_ticks: 5,
+        ..WorldLimits::default()
+    };
+    let (generator, _) = counting();
+    let mut app = app(generator.clone(), limits);
+    let other = open_other(&mut app, generator);
+    let leaves = add_stream(&mut app, SMALL, HERE);
+    let stays = add_stream_in(&mut app, number(), HERE);
+    let wanted = SMALL.wanted(HERE);
+    let all = |app: &App, realm| (wanted.iter()).all(|&pos| blocks_of(app, realm, pos).is_some());
+    tick_until(&mut app, |app| {
+        loaded(app).len() == wanted.len() && all(app, other)
+    });
+    app.world_mut().despawn(leaves);
+    tick_until(&mut app, |app| loaded(app).is_empty());
+    assert!(all(&app, other));
+    app.world_mut().despawn(stays);
+    tick_until(&mut app, |app| {
+        let blocks = app.world().get::<RealmBlocks>(other).unwrap();
+        blocks.chunk_positions().next().is_none()
+    });
+}

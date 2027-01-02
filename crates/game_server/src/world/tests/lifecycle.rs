@@ -486,7 +486,12 @@ impl Model {
             return;
         };
         let modified = self.modified.contains(&pos);
-        if !may_unload(&mut self.saves, pos, modified, MAX_WAITS) {
+        if !may_unload(
+            &mut self.saves.of_mut(RealmId::MAIN),
+            pos,
+            modified,
+            MAX_WAITS,
+        ) {
             return;
         }
         // What a later load gives back must be what is in memory.

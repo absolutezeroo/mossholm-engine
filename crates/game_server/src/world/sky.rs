@@ -23,7 +23,7 @@
 //! ([`send_sky_changes`]). Never a sweep: the cost follows arrivals and edits (ADR 0029), at
 //! most one walk of 32 layers per arrival and per changed chunk column a frame.
 
-use crate::realm::{MainMut, MainState as _};
+use crate::realm::{InRealm, MainState as _, Realms};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -565,22 +565,24 @@ pub(super) fn plugin(app: &mut App) {
 /// queued chunk goes out later with its cached mask). After the tick's arrivals and edits,
 /// before the chunk sends.
 pub(crate) fn send_sky_changes(
-    mut sky: MainMut<'_, '_, ServerSky>,
+    mut skies: Realms<'_, '_, &'static mut ServerSky>,
     mut senders: Query<
         '_,
         '_,
-        (&mut MessageSender<WorldToClient>, &ChunkStream),
+        (&mut MessageSender<WorldToClient>, &ChunkStream, &InRealm),
         (With<ClientOf>, With<Connected>),
     >,
 ) {
-    let changes = sky.take_changes();
-    if changes.is_empty() {
-        return;
-    }
-    for (mut sender, stream) in &mut senders {
-        for (&pos, &mask) in &changes {
-            if stream.holds(pos) {
-                sender.send::<WorldChannel>(WorldToClient::SkyChanged { pos, sky: mask });
+    for &realm in &*skies.numbers() {
+        let changes = skies.get_mut(realm).map(|mut sky| sky.take_changes());
+        let Some(changes) = changes.filter(|changes| !changes.is_empty()) else {
+            continue;
+        };
+        for (mut sender, stream, shown) in &mut senders {
+            for (&pos, &mask) in &changes {
+                if shown.0 == realm && stream.holds(pos) {
+                    sender.send::<WorldChannel>(WorldToClient::SkyChanged { pos, sky: mask });
+                }
             }
         }
     }

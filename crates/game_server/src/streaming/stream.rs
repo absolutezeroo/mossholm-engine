@@ -140,7 +140,8 @@ pub fn message_cost(message: &WorldToClient) -> usize {
 
 /// Server, on each connected client's link entity: what it has, receives and still needs
 /// ([`ClientChunks`]), its byte budget and its ack counters. Inserted when the client connects. Its chunks
-/// are those of one realm, the one the client is shown ([`InRealm`]).
+/// are those of one realm, the one the client is shown ([`InRealm`]): it goes to another as a new stream, put in
+/// together with its realm, so that what it held is given back to the one it leaves ([`super::ChunkHolders`]).
 #[derive(Component, Clone, Debug)]
 #[require(UnconfirmedBytes, InRealm)]
 pub struct ChunkStream {

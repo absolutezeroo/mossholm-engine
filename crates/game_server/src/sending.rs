@@ -1,10 +1,9 @@
 //! The chunks sent (ADR 0014): every link's stream (`streaming`) served once per tick, from what the world holds. It
 //! is above both: a stream knows nothing of the world, and the world asks the streams what their clients want.
 
-use crate::realm::{Main, MainMut, RealmBlocks, RealmChunk};
+use crate::realm::{InRealm, RealmBlocks, RealmChunk, Realms};
 use bevy::prelude::*;
 use game_net::{UnconfirmedBytes, WorldChannel};
-use game_persistence::RealmId;
 use game_protocol::WorldToClient;
 use game_sim::{PlayerInput, SimPos};
 use lightyear::prelude::server::ClientOf;
@@ -26,6 +25,15 @@ pub(crate) fn plugin(app: &mut App) {
     );
 }
 
+/// What the streams read and change of the realm they show.
+type Streamed = (
+    &'static mut ChunkMessages,
+    &'static mut StaleChunks,
+    &'static RealmBlocks,
+    Option<&'static ServerSky>,
+    &'static mut ChunkHolders,
+);
+
 /// For every connected client: applies its pending view distance request when its cooldown
 /// allows (`ChunkUnload` for what leaves the new retained cylinder, then the `ViewDistance`
 /// answer), turns its send order to its player's heading sector (rate limited,
@@ -45,20 +53,29 @@ fn stream_chunks(
             &mut ChunkStream,
             &mut MessageSender<WorldToClient>,
             &UnconfirmedBytes,
+            &InRealm,
         ),
         (With<ClientOf>, With<Connected>),
     >,
-    players: Query<'_, '_, (&SimPos, &ControlledBy, Option<&PlayerInput>)>,
-    mut messages: MainMut<'_, '_, ChunkMessages>,
-    mut stale: MainMut<'_, '_, StaleChunks>,
-    world: Main<'_, '_, RealmBlocks>,
+    players: Query<
+        '_,
+        '_,
+        (
+            &SimPos,
+            &ControlledBy,
+            Option<&PlayerInput>,
+            Option<&InRealm>,
+        ),
+    >,
+    mut realms: Realms<'_, '_, Streamed>,
     generation: Res<'_, ChunkGeneration>,
     mut orders: ResMut<'_, SendOrders>,
-    sky: Option<Main<'_, '_, ServerSky>>,
-    mut holders: MainMut<'_, '_, ChunkHolders>,
 ) {
     orders.begin_tick();
-    for (link, mut stream, _, unconfirmed) in &mut links {
+    for (link, mut stream, _, unconfirmed, shown) in &mut links {
+        let Some((.., mut holders)) = realms.get_mut(shown.0) else {
+            continue;
+        };
         let cut_off = stream.follow_unconfirmed(unconfirmed.total(), unconfirmed.span())
             || stream.follow_updates(unconfirmed.updates());
         if cut_off {
@@ -91,8 +108,15 @@ fn stream_chunks(
         holders.release(change.unload.iter().copied());
         stream.leave(change.unload);
     }
-    for (pos, owner, input) in &players {
-        let Ok((link, mut stream, _, _)) = links.get_mut(owner.owner) else {
+    for (pos, owner, input, realm) in &players {
+        let Ok((link, mut stream, _, _, shown)) = links.get_mut(owner.owner) else {
+            continue;
+        };
+        // Its place is one of the realm it is in: of no use to who is shown another.
+        if realm.copied().unwrap_or_default() != *shown {
+            continue;
+        }
+        let Some((.., sky, mut holders)) = realms.get_mut(shown.0) else {
             continue;
         };
         if let Some(input) = input
@@ -105,9 +129,7 @@ fn stream_chunks(
             );
         }
         let centre = pos.0.block().chunk();
-        let ground = sky
-            .as_ref()
-            .and_then(|sky| sky.ground_near(centre.x, centre.z));
+        let ground = sky.and_then(|sky| sky.ground_near(centre.x, centre.z));
         let (moved, below) = (
             stream.chunks().centre() != Some(centre),
             stream.chunks().interest().below(),
@@ -130,10 +152,14 @@ fn stream_chunks(
         holders.release(unload.iter().copied());
         stream.leave(unload);
     }
-    // The changed chunks the links need are encoded here, once for all of them.
+    // The changed chunks the links need are encoded here, once for all of them, and as many a tick for all realms.
     let mut room = Encodings::default();
-    let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world, &mut room);
-    for (link, mut stream, mut sender, _) in &mut links {
+    for (link, mut stream, mut sender, _, shown) in &mut links {
+        let realm = shown.0;
+        let Some((mut messages, mut stale, world, _, mut holders)) = realms.get_mut(realm) else {
+            continue;
+        };
+        let mut bytes = CurrentBytes::new(&mut messages, &mut stale, world, &mut room);
         for pos in stream.next_unloads() {
             sender.send::<WorldChannel>(WorldToClient::ChunkUnload { pos });
         }
@@ -141,7 +167,7 @@ fn stream_chunks(
             sender.send::<WorldChannel>(WorldToClient::ViewDistance { chunks });
         }
         let next = stream.next_messages(&mut bytes, |pos| {
-            generation.not_waited_for(RealmChunk::new(RealmId::MAIN, pos))
+            generation.not_waited_for(RealmChunk::new(realm, pos))
         });
         if next.is_empty() {
             continue;
