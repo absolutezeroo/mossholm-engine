@@ -863,8 +863,8 @@ pub(super) fn look(
         PlayModes<'_>,
     ),
     (day, weather, skies): (
-        Res<'_, WorldDay>,
-        Res<'_, WorldWeather>,
+        Main<'_, '_, WorldDay>,
+        Main<'_, '_, WorldWeather>,
         Option<Res<'_, Skies>>,
     ),
 ) {

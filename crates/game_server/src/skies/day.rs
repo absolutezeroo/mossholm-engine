@@ -26,7 +26,7 @@ struct Record {
 }
 
 /// The world's day (module doc). Without a world opened: noon for ever.
-#[derive(Resource, Clone, PartialEq, Eq, Debug, Default)]
+#[derive(Component, Clone, PartialEq, Eq, Debug, Default)]
 pub struct WorldDay(DayAnchor);
 
 impl WorldDay {

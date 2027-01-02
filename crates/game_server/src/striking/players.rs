@@ -53,7 +53,7 @@ pub(crate) struct Hit {
 /// The players in the world, alive, as blows find them.
 #[derive(SystemParam)]
 pub(crate) struct Struck<'w, 's> {
-    harm_each_other: Res<'w, PlayersHarmPlayers>,
+    harm_each_other: Main<'w, 's, PlayersHarmPlayers>,
     interest: Main<'w, 's, PlayerInterest>,
     modes: PlayModes<'w>,
     rules: Option<Res<'w, GaugeRules>>,

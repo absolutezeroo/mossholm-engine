@@ -480,7 +480,7 @@ fn a_block_outside_a_closed_area_takes_nothing_from_it() {
         };
         let mut areas = Areas::default();
         assert!(areas.protect(1, "ns", "home", Area::new(cell(10), cell(12), &[], rules)));
-        shop.app.insert_resource(areas);
+        shop.app.insert_main(areas);
         shop.put(10, 0, "ore", 5);
         shop.goes(EVERY * 8);
         let there = shop

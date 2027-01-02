@@ -1,5 +1,6 @@
 //! `/weather` headless: who may run it, what it takes as a weather, and that only what comes changes.
 
+use crate::realm::MainState as _;
 use game_persistence::IdentityProvider;
 use game_protocol::{CommandFailure, CommandOutcome};
 
@@ -15,7 +16,7 @@ fn server_app() -> App {
     app.add_plugins(plugin)
         .init_resource::<ChunkSaves>()
         .insert_resource(WorldClock::at(90))
-        .insert_resource(weather)
+        .insert_main(weather)
         .insert_resource(Skies(skies));
     app.world_mut()
         .resource_mut::<ServerRights>()
@@ -45,7 +46,7 @@ fn owner(app: &mut App, line: &str) -> (String, Vec<String>) {
 }
 
 fn weather_of(app: &App) -> WorldWeather {
-    app.world().resource::<WorldWeather>().clone()
+    app.world().main_state::<WorldWeather>().unwrap().clone()
 }
 
 #[test]
@@ -124,7 +125,7 @@ fn shipped_kind() -> game_content::skies::WeatherRules {
 #[test]
 fn a_world_without_weather_has_none_to_choose() {
     let mut app = server_app();
-    app.insert_resource(WorldWeather::default());
+    app.insert_main(WorldWeather::default());
     for line in ["weather", "weather set storm", "weather free"] {
         assert_eq!(owner(&mut app, line).0, "mossholm.weather.none", "{line}");
     }

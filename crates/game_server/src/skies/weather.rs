@@ -82,7 +82,7 @@ pub(crate) enum Refused {
 }
 
 /// The world's weather (module doc). Without a world opened, or under a sky without one: none.
-#[derive(Resource, Clone, PartialEq, Eq, Debug, Default)]
+#[derive(Component, Clone, PartialEq, Eq, Debug, Default)]
 pub struct WorldWeather {
     kept: Option<Record>,
     /// The ticks after which what was asked for is forgotten: nothing asks for a date before.

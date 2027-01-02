@@ -212,7 +212,7 @@ pub(super) fn run_movers(
     (clock, limits): (Res<'_, WorldClock>, Res<'_, MoversLimits>),
     (world, blocks): (Option<Main<'_, '_, RealmBlocks>>, Option<Res<'_, Blocks>>),
     kept: Res<'_, ContainerBlocks>,
-    (works, areas): (Option<Res<'_, BlockWorks>>, Option<Res<'_, Areas>>),
+    (works, areas): (Option<Res<'_, BlockWorks>>, Option<Main<'_, '_, Areas>>),
     updates: Option<MainMut<'_, '_, BlockUpdates>>,
     mut containers: MainMut<'_, '_, Containers>,
     mut system: ItemSystem<'_, '_>,

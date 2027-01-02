@@ -3088,7 +3088,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_content::skins`, `game_content::skins::resolve`, `game_protocol::appearance`, `game_sim`, `game_sim::appearance`, `game_net::protocol`, `schedule`
   - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `intents`, `joining::join`, `joining::join::steps`, `startup`
 - **`between_players`** `crates/game_server/src/between_players.rs`: Whether players may harm one another in this world (ADR 0101): no, unless an operator said so (`/pvp`).
-  - uses: `game_protocol::world`, `game_persistence::meta`, `game_net::protocol`, `schedule`, `streaming::stream`, `world::save`
+  - uses: `game_protocol::world`, `game_persistence::meta`, `game_net::protocol`, `realm`, `schedule`, `streaming::stream`, `world::save`
   - used by: `(crate root)`, `commands::pvp`, `opening::database`, `striking::players`
 - **`cheats`** `crates/game_server/src/cheats.rs`: Recording that a cheat was used in this world (ADR 0031): the first use is written once in the world database (`world_meta` `cheats_used`, with its UTC date), which the world list shows.
   - uses: `game_content::modes`, `game_persistence::error`, `game_persistence::meta`, `game_persistence::request`, `game_sim::modes`, `game_sim::physics::player`, `schedule`, `session::sessions`, `world::database`, `world::folder::meta`, `world::save`
@@ -3123,7 +3123,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::spatial::coords`, `game_content::creatures::spawns`, `game_protocol::command`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `commands::fluid`, `commands::own`, `creatures`, `creatures::kinds`, `creatures::spawns`, `realm`, `realm::blocks`, `roles::capability`, `world::generation::generator`
   - used by: `commands`
 - **`commands::danger`** `crates/game_server/src/commands/danger.rs`: `/danger name` (capability `mossholm.danger`; ADR 0108): says how dangerous this world is and how it may be, or has it be so from then on, by the name of a file of `rules/dangers/` of its packs.
-  - uses: `game_content::dangers`, `game_protocol::command`, `command::parse`, `command::spec`, `commands`, `danger`, `roles::capability`, `world::save`
+  - uses: `game_content::dangers`, `game_protocol::command`, `command::parse`, `command::spec`, `commands`, `danger`, `realm`, `roles::capability`, `world::save`
   - used by: `commands`
 - **`commands::fluid`** `crates/game_server/src/commands/fluid.rs`: `/pour <fluid>` and `/drain radius` (capability `mossholm.fluid`, a cheat; ADR 0047): a source of a fluid where the issuer stands, and the fluid around them removed.
   - uses: `game_voxel::block_id`, `game_voxel::fluid`, `game_voxel::spatial::coords`, `game_protocol::command`, `game_sim::physics::movement`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `commands::own`, `mechanisms::updates`, `realm`, `realm::blocks`, `roles::capability`
@@ -3162,7 +3162,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_protocol::command`, `game_protocol::player`, `game_persistence::permission`, `game_persistence::player`, `command::parse`, `command::spec`, `commands`, `roles::role`, `roles::rules`, `session::identity`, `session::sessions`, `world::save`
   - used by: `commands`, `commands::mode`
 - **`commands::pvp`** `crates/game_server/src/commands/pvp.rs`: `/pvp on|off` (capability `mossholm.pvp`; ADR 0101): says whether players may harm one another in this world, or has it be so from then on.
-  - uses: `game_protocol::command`, `between_players`, `command::parse`, `command::spec`, `commands`, `roles::capability`, `world::save`
+  - uses: `game_protocol::command`, `between_players`, `command::parse`, `command::spec`, `commands`, `realm`, `roles::capability`, `world::save`
   - used by: `commands`
 - **`commands::repair`** `crates/game_server/src/commands/repair.rs`: `/repair percent` (capability `mossholm.repair`, a cheat): gives its uses back to the item in the issuer's own hand, through the item system: all of them, or that many in a hundred.
   - uses: `game_protocol::command`, `command::parse`, `command::spec`, `commands`, `commands::own`, `inventory::requests`, `inventory::system`, `roles::capability`
@@ -3174,13 +3174,13 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_content::statuses`, `game_protocol::command`, `game_sim`, `game_sim::physics::statuses`, `command::parse`, `command::spec`, `commands`, `commands::own`, `gauges`, `gauges::death`, `gauges::harm`, `gauges::status`, `roles::capability`, `world::clock`
   - used by: `commands`
 - **`commands::time`** `crates/game_server/src/commands/time.rs`: `/time` (capability `mossholm.time`, a cheat; ADR 0080): says the hour and the day, or moves them.
-  - uses: `game_protocol::command`, `game_sim::day`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `roles::capability`, `skies::day`, `world::clock`, `world::save`
+  - uses: `game_protocol::command`, `game_sim::day`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `realm`, `roles::capability`, `skies::day`, `world::clock`, `world::save`
   - used by: `commands`
 - **`commands::vitals`** `crates/game_server/src/commands/vitals.rs`: `/vitals gauge` (capability `mossholm.trace`): what the issuer's own gauges do and why (`crate::gauges::Explains`): how fast each goes, what it does that they ask about, its statuses, what it resists, and what last struck it.
   - uses: `game_protocol::command`, `game_sim`, `game_sim::physics::statuses`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `commands::own`, `commands::why`, `gauges`, `gauges::death`, `gauges::explain`, `gauges::harm`, `gauges::status`, `roles::capability`, `world::clock`
   - used by: `commands`
 - **`commands::weather`** `crates/game_server/src/commands/weather.rs`: `/weather` (capability `mossholm.weather`, a cheat; ADR 0081): says what weather it is, or chooses it.
-  - uses: `game_content::skies::rules`, `game_protocol::command`, `game_sim`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `roles::capability`, `skies::weather`, `world::clock`, `world::save`
+  - uses: `game_content::skies::rules`, `game_protocol::command`, `game_sim`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `realm`, `roles::capability`, `skies::weather`, `world::clock`, `world::save`
   - used by: `commands`
 - **`commands::why`** `crates/game_server/src/commands/why.rs`: `/why x y z` (capability `mossholm.trace`): why the block aimed at, or the one there, did what it did: what it hears and waits for, its last decisions and what they follow from (`crate::explain`).
   - uses: `game_voxel::raycast`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_protocol::command`, `game_protocol::input`, `game_sim::edit::resolve`, `game_sim::modes`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::statuses`, `command::parse`, `command::spec`, `commands`, `commands::own`, `creatures`, `creatures::kinds`, `creatures::over`, `explain`, `mechanisms::trace`, `realm`, `roles::capability`, `session::sessions`
@@ -3899,7 +3899,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_sim`
   - used by: `edit::limiter`, `inventory::requests`
 - **`realm`** `crates/game_server/src/realm.rs`: The realms of the server (ADR 0109): each is an entity that carries its own state as components.
-  - used by: `commands::body`, `commands::creature`, `commands::fluid`, `commands::particle`, `commands::sound`, `commands::why`, `creatures`, `creatures::eats`, `creatures::harmed`, `creatures::kept`, `creatures::over`, `creatures::scripted` and 63 more
+  - used by: `between_players`, `commands::body`, `commands::creature`, `commands::danger`, `commands::fluid`, `commands::particle`, `commands::pvp`, `commands::sound`, `commands::time`, `commands::weather`, `commands::why`, `creatures` and 71 more
 - **`realm::blocks`** `crates/game_server/src/realm/blocks.rs`: `RealmBlocks`: the blocks of a realm, and the two systems of the simulation that go through them, which a game with a single world has from `game_sim` itself (`game_sim::OneWorldPlugin`).
   - uses: `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `realm`
   - used by: `(crate root)`, `commands::body`, `commands::creature`, `commands::fluid`, `creatures`, `creatures::harmed`, `creatures::kept`, `creatures::spawns`, `creatures::touched`, `creatures::ways`, `drawing::asked`, `edit::systems` and 25 more
@@ -3997,7 +3997,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::item`, `game_content::blocks::components`, `game_content::screens::definition`, `game_protocol::command`, `game_protocol::ui`, `screens`, `screens::inputs`, `screens::lists`
   - used by: `scripts`, `scripts::judge`, `scripts::lists`, `scripts::run`, `scripts::world`
 - **`scripts::sky`** `crates/game_server/src/scripts/sky.rs`: The hour and the weather as scripts read them, change them and are told of them.
-  - uses: `game_content::skies::rules`, `game_script::bindings`, `game_script::event`, `game_sim`, `game_sim::day`, `game_sim::world`, `skies::day`, `skies::weather`, `world::save`
+  - uses: `game_content::skies::rules`, `game_script::bindings`, `game_script::event`, `game_sim`, `game_sim::day`, `game_sim::world`, `realm`, `skies::day`, `skies::weather`, `world::save`
   - used by: `scripts::judge`, `scripts::run`, `scripts::world`
 - **`scripts::tell`** `crates/game_server/src/scripts/tell.rs`: `players.tell` (ADR 0050): the lines the scripts have for players, sent to each one's link once the scripts have run.
   - uses: `game_protocol::command`, `game_protocol::world`, `game_net::protocol`, `rights`, `roles::capability`, `streaming::stream`
@@ -4042,13 +4042,13 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `log_writer`
   - used by: `game_server (bin)`, `game`
 - **`skies`** `crates/game_server/src/skies.rs`: The skies, the server's side: what hour it is (`day`, ADR 0080) and what weather (`weather`, ADR 0081), which the players' clients compute from what they are told when either changes.
-  - uses: `schedule`, `skies::told`, `world::sky`
+  - uses: `realm`, `schedule`, `skies::told`, `world::sky`
   - used by: `(crate root)`
 - **`skies::day`** `crates/game_server/src/skies/day.rs`: What the world's hour is computed from (`WorldDay`, ADR 0080): an anchor over the world's clock, so nothing is counted here, and time that stands still (a world paused, or empty) stops the hour with it.
   - uses: `game_content::skies::rules`, `game_persistence::meta`, `game_sim::day`, `world::save`
   - used by: `commands::time`, `creatures`, `creatures::lab`, `creatures::over`, `creatures::spawns`, `opening::database`, `scripts::judge`, `scripts::sky`, `skies::told`
 - **`skies::told`** `crates/game_server/src/skies/told.rs`: The hour and the weather told to the clients.
-  - uses: `game_protocol::world`, `game_sim`, `game_sim::world`, `game_net::protocol`, `session::presence`, `session::sessions`, `skies::day`, `skies::weather`, `streaming::stream`, `world::clock`, `world::limits`
+  - uses: `game_protocol::world`, `game_sim`, `game_sim::world`, `game_net::protocol`, `realm`, `session::presence`, `session::sessions`, `skies::day`, `skies::weather`, `streaming::stream`, `world::clock`, `world::limits`
   - used by: `skies`
 - **`skies::weather`** `crates/game_server/src/skies/weather.rs`: What weather it is (`WorldWeather`, ADR 0081), at any date of the world's clock: the one a person asked for then, else the one the world's own secret draws (`walk`).
   - uses: `game_content::skies::rules`, `game_protocol::world`, `game_persistence::meta`, `skies::weather::walk`, `world::save`

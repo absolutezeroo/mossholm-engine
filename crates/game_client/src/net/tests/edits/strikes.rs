@@ -9,7 +9,7 @@ use game_content::pack_rules::{HarmSource, load_harms};
 use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_PACK_ID, shipped};
 use game_net::{LocalInputMarker, MoveAction, MoveActionState, PlayerHurt, WriteMoveInput};
 use game_protocol::{ClientIntent, MoveInput};
-use game_server::{ContentRules, PackScreens, PlayersHarmPlayers, TouchRules};
+use game_server::{ContentRules, MainState as _, PackScreens, PlayersHarmPlayers, TouchRules};
 use game_sim::{Bodies, BodyState, SimPos, Tick};
 use game_voxel::{Aabb, SUB_BLOCK_UNITS, SubBlockPos};
 
@@ -64,7 +64,7 @@ fn game(harm: bool) -> Game {
         )
         .unwrap();
         game_server::insert_content_rules(server, Arc::new(rules));
-        server.insert_resource(PlayersHarmPlayers(harm));
+        server.insert_main(PlayersHarmPlayers(harm));
     });
     for (app, _) in &mut game.clients {
         app.init_resource::<Does>()
@@ -179,8 +179,8 @@ fn players_strike_each_other_only_where_the_world_lets_them() {
     assert_eq!(struck_as_it_walks(&mut calm, late), 0);
     assert_eq!(told(&calm), [false; 2]);
     // Each client is told as that changes, and one time.
-    calm.server.insert_resource(PlayersHarmPlayers(true));
+    calm.server.insert_main(PlayersHarmPlayers(true));
     calm.step_until(|game| told(game) == [true; 2]);
-    calm.server.insert_resource(PlayersHarmPlayers(false));
+    calm.server.insert_main(PlayersHarmPlayers(false));
     calm.step_until(|game| told(game) == [false; 2]);
 }

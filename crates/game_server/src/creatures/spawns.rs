@@ -702,11 +702,11 @@ pub(super) fn make_spawns(
         Option<Main<'_, '_, ChunkGenerator>>,
     ),
     (day, clock, daylight): (
-        Option<Res<'_, WorldDay>>,
+        Option<Main<'_, '_, WorldDay>>,
         Option<Res<'_, WorldClock>>,
         Res<'_, WorldDaylight>,
     ),
-    danger: Option<Res<'_, WorldDanger>>,
+    danger: Option<Main<'_, '_, WorldDanger>>,
     players: Query<'_, '_, Playing>,
     mut creatures: MainMut<'_, '_, Creatures>,
 ) {

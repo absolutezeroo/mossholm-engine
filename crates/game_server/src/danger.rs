@@ -9,7 +9,7 @@ use game_persistence::MetaKey;
 use crate::world::ChunkSaves;
 
 /// How dangerous the world is, and how it may be.
-#[derive(Resource, Clone, PartialEq, Eq, Debug, Default)]
+#[derive(Component, Clone, PartialEq, Eq, Debug, Default)]
 pub struct WorldDanger {
     dangers: PackDangers,
     /// What somebody chose, which no pack may have any more.

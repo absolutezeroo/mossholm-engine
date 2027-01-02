@@ -16,7 +16,7 @@
 //! What a rule gives lies where the creature stands ([`super::yields`]). One that has no room for what it would become is
 //! left as it is, and nothing is spent.
 
-use crate::realm::{MainMut, RealmBlocks};
+use crate::realm::{Main, MainMut, RealmBlocks};
 use std::num::NonZeroU16;
 
 use bevy::prelude::*;
@@ -216,7 +216,7 @@ pub(crate) fn answer_touches(
     (kinds, types): (Option<Res<'_, Kinds>>, Option<Res<'_, Items>>),
     mut above: Above<'_, '_>,
     (areas, server, modes): (
-        Option<Res<'_, Areas>>,
+        Option<Main<'_, '_, Areas>>,
         Option<Res<'_, ServerRights>>,
         PlayModes<'_>,
     ),

@@ -4,6 +4,7 @@
 //! weather (`WorldToClient::Weather`, ADR 0081): to each when it enters, then to all when a spell begins or
 //! a person asks for another.
 
+use crate::realm::Main;
 use bevy::prelude::*;
 use game_net::WorldChannel;
 use game_protocol::{DayTime, WeatherNow, WorldToClient};
@@ -22,7 +23,7 @@ pub(super) struct ToldDay;
 /// Tells each link in game (it has a chunk stream) that does not know, but one cut off
 /// ([`ChunkStream::cut_off`]). `ran`: whether the clock ran when this last looked.
 pub(super) fn tell_day(
-    (day, clock, tick): (Res<'_, WorldDay>, Res<'_, WorldClock>, Res<'_, Tick>),
+    (day, clock, tick): (Main<'_, '_, WorldDay>, Res<'_, WorldClock>, Res<'_, Tick>),
     limits: Res<'_, WorldLimits>,
     sessions: Res<'_, Sessions>,
     mut links: Query<
@@ -62,7 +63,7 @@ type Last = Option<(WeatherNow, Option<u64>)>;
 /// the weather is changed: a comparison the other ticks.
 pub(crate) fn tell_weather(
     (weather, skies, clock): (
-        Res<'_, WorldWeather>,
+        Main<'_, '_, WorldWeather>,
         Option<Res<'_, Skies>>,
         Res<'_, WorldClock>,
     ),

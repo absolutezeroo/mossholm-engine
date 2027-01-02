@@ -4,6 +4,7 @@
 //! `rate` makes the hours pass faster or slower, `freeze` stops them. Only the sky moves: the
 //! world's clock, which what grows is counted in, is never touched.
 
+use crate::realm::MainMut;
 use bevy::prelude::*;
 use game_protocol::ReplyText;
 use game_sim::{DAY_HOURS, DayAnchor, HOUR, HOURS_PER_THOUSANDTH, MAX_RATE, NORMAL_RATE, Skies};
@@ -42,7 +43,7 @@ fn time(
     In(call): In<CommandCall>,
     clock: Res<'_, WorldClock>,
     skies: Option<Res<'_, Skies>>,
-    mut day: ResMut<'_, WorldDay>,
+    mut day: MainMut<'_, '_, WorldDay>,
     mut saves: ResMut<'_, ChunkSaves>,
 ) -> CommandResult {
     let now = clock.ticks();

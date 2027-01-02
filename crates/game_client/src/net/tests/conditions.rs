@@ -37,7 +37,7 @@ use std::time::Duration;
 use bevy::prelude::*;
 use game_net::{LocalInputMarker, MoveAction, MoveActionState, WriteMoveInput};
 use game_protocol::{Edit, MoveInput};
-use game_server::{WorldClock, WorldDay};
+use game_server::{MainState as _, WorldClock, WorldDay};
 use game_sim::{EDIT_COOLDOWN_TICKS, HOUR, SimPos, SimVel, Skies, TICK_DURATION};
 use game_voxel::{BlockId, BlockPos, ChunkRevision, SUB_BLOCK_UNITS};
 use lightyear::prelude::{Controlled, Link, LinkConditionerConfig, Predicted};
@@ -301,7 +301,7 @@ fn two_clients_agree_on_the_hour_under_jitter_and_loss() {
     game.condition_links(&conditions);
     let now = game.server.world().resource::<WorldClock>().ticks();
     let day = WorldDay::first(sky.world().map(|(_, rules)| rules), now);
-    game.server.insert_resource(day.clone());
+    game.server.insert_main(day.clone());
     game.step_until(|game| {
         [0, 1]
             .iter()

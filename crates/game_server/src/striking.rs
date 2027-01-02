@@ -16,7 +16,7 @@
 //! was struck with, once, in the tick's batch with what it did, and pushes who it struck away from its
 //! attacker. Creatures and players are found together: one blow strikes the nearest of them, whatever they are.
 
-use crate::realm::{MainMut, RealmBlocks};
+use crate::realm::{Main, MainMut, RealmBlocks};
 use std::collections::BTreeMap;
 use std::num::NonZeroU8;
 
@@ -311,7 +311,7 @@ fn strike(
     ),
     (bodies, kinds, weapons, harms, limits): Rules<'_>,
     modes: PlayModes<'_>,
-    (areas, safe): (Option<Res<'_, Areas>>, SafePlaces<'_, '_>),
+    (areas, safe): (Option<Main<'_, '_, Areas>>, SafePlaces<'_, '_>),
     (server, rights): (Option<Res<'_, ServerRights>>, Query<'_, '_, &Rights>),
     (mut creatures, creature_kinds, mut judge): (
         MainMut<'_, '_, Creatures>,

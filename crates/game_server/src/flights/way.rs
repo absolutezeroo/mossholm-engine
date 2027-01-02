@@ -2,7 +2,7 @@
 //! ([`game_sim::step_flight`]), then the bodies on that way, those the mods' scripts have it go through apart, and what
 //! becomes of it.
 
-use crate::realm::{MainMut, RealmBlocks};
+use crate::realm::{Main, MainMut, RealmBlocks};
 use std::collections::BTreeMap;
 use std::num::NonZeroU8;
 
@@ -97,7 +97,7 @@ pub(super) fn fly(
         Res<'_, FlightRules>,
         Res<'_, FlightLimits>,
     ),
-    (areas, safe): (Option<Res<'_, Areas>>, SafePlaces<'_, '_>),
+    (areas, safe): (Option<Main<'_, '_, Areas>>, SafePlaces<'_, '_>),
     (mut creatures, creature_kinds, mut judge, mut strikes): (
         MainMut<'_, '_, Creatures>,
         Res<'_, Kinds>,

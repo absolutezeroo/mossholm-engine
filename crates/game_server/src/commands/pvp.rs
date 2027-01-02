@@ -1,6 +1,7 @@
 //! `/pvp [on|off]` (capability `mossholm.pvp`; ADR 0101): says whether players may harm one another in this world, or
 //! has it be so from then on. A rule of the world and no cheat: it gives nobody anything.
 
+use crate::realm::MainMut;
 use bevy::prelude::*;
 use game_protocol::ReplyText;
 
@@ -29,7 +30,7 @@ pub(super) fn register(app: &mut App) {
 
 fn pvp(
     In(call): In<CommandCall>,
-    mut rule: ResMut<'_, PlayersHarmPlayers>,
+    mut rule: MainMut<'_, '_, PlayersHarmPlayers>,
     mut saves: ResMut<'_, ChunkSaves>,
 ) -> CommandResult {
     if let Some(&ArgValue::Choice(state)) = call.args.first()
@@ -47,6 +48,7 @@ fn pvp(
 
 #[cfg(test)]
 mod tests {
+    use crate::realm::MainState as _;
     use game_persistence::IdentityProvider;
     use game_protocol::{CommandFailure, CommandOutcome};
 
@@ -70,7 +72,7 @@ mod tests {
         let mut app = App::new();
         app.add_plugins(plugin)
             .init_resource::<ChunkSaves>()
-            .init_resource::<PlayersHarmPlayers>();
+            .init_main::<PlayersHarmPlayers>();
         app
     }
 
@@ -96,7 +98,7 @@ mod tests {
             run_by(&mut app, IdentityProvider::DevClient, "pvp on"),
             None
         );
-        let harm = |app: &App| app.world().resource::<PlayersHarmPlayers>().0;
+        let harm = |app: &App| app.world().main_state::<PlayersHarmPlayers>().unwrap().0;
         assert!(!harm(&app));
         app.world_mut().resource_mut::<ChunkSaves>().halt("a test");
         let halted = run_by(&mut app, IdentityProvider::LocalHost, "pvp on");

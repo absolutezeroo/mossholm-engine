@@ -127,9 +127,9 @@ impl Lights {
 /// Reads what is over the creatures of the world.
 #[derive(SystemParam)]
 pub(crate) struct Above<'w, 's> {
-    day: Option<Res<'w, WorldDay>>,
+    day: Option<Main<'w, 's, WorldDay>>,
     clock: Option<Res<'w, WorldClock>>,
-    weather: Option<Res<'w, WorldWeather>>,
+    weather: Option<Main<'w, 's, WorldWeather>>,
     skies: Option<Res<'w, Skies>>,
     sky: Option<Main<'w, 's, ServerSky>>,
     daylight: Option<Res<'w, WorldDaylight>>,

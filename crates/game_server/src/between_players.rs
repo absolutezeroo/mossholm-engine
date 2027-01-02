@@ -3,6 +3,7 @@
 //! client is told, since a press of its break button depends on it: where players harm nobody, one that stands in the
 //! way is mined through.
 
+use crate::realm::{Main, MainState as _};
 use bevy::prelude::*;
 use game_net::WorldChannel;
 use game_persistence::MetaKey;
@@ -14,7 +15,7 @@ use crate::streaming::ChunkStream;
 use crate::world::ChunkSaves;
 
 /// Whether a player's blows strike the others. Said for good by `/pvp` alone, which saves it.
-#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct PlayersHarmPlayers(pub bool);
 
 const YES: &str = "yes";
@@ -50,7 +51,7 @@ impl PlayersHarmPlayers {
 pub(crate) struct Told(bool);
 
 pub(crate) fn plugin(app: &mut App) {
-    app.init_resource::<PlayersHarmPlayers>().add_systems(
+    app.init_main::<PlayersHarmPlayers>().add_systems(
         Update,
         // One after the other with the senders of this channel.
         tell.in_set(ServerSet::Send)
@@ -63,7 +64,7 @@ pub(crate) fn plugin(app: &mut App) {
 /// Tells each link in game (it has a chunk stream) that knows otherwise, but one cut off
 /// ([`ChunkStream::cut_off`]).
 pub(crate) fn tell(
-    harm: Res<'_, PlayersHarmPlayers>,
+    harm: Main<'_, '_, PlayersHarmPlayers>,
     mut links: Query<
         '_,
         '_,

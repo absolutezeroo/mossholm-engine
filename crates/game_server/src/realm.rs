@@ -49,7 +49,14 @@ pub(crate) struct Main<'w, 's, T: Component> {
         validation_message = "No plugin put this state in the main realm: `init_main`, `insert_main`"
     )]
     _there: Res<'w, InMain<T>>,
-    state: Single<'w, 's, &'static T, With<MainRealm>>,
+    state: Single<'w, 's, Ref<'static, T>, With<MainRealm>>,
+}
+
+impl<T: Component> Main<'_, '_, T> {
+    /// Whether it was put in or changed since the system last ran.
+    pub(crate) fn is_changed(&self) -> bool {
+        self.state.is_changed()
+    }
 }
 
 impl<T: Component> Deref for Main<'_, '_, T> {
@@ -71,6 +78,11 @@ pub(crate) struct MainMut<'w, 's, T: Component<Mutability = Mutable>> {
 }
 
 impl<T: Component<Mutability = Mutable>> MainMut<'_, '_, T> {
+    /// As [`Main::is_changed`].
+    pub(crate) fn is_changed(&self) -> bool {
+        self.state.is_changed()
+    }
+
     /// The state, to lend to who gives it back as it was: it is not marked as changed.
     pub(crate) fn bypass_change_detection(&mut self) -> &mut T {
         self.state.bypass_change_detection()

@@ -168,7 +168,7 @@ impl Game {
             .insert_resource(GaugeRules(Gauges::new(&loaded.gauges)))
             .insert_resource(names)
             .insert_resource(ItemIds::of(1000..2000))
-            .init_resource::<PlayersHarmPlayers>()
+            .init_main::<PlayersHarmPlayers>()
             .init_main::<PlayerInterest>()
             .init_resource::<InventoryLimits>()
             .init_resource::<ChunkSaves>()
@@ -628,7 +628,7 @@ fn it_goes_through_as_many_as_it_may_each_struck_once() {
 fn players_are_struck_where_they_may_harm_one_another_and_never_from_a_safe_place() {
     let struck = |harm: bool, safe: Option<i32>| {
         let mut game = Game::new(&[], &dart(""));
-        game.app.insert_resource(PlayersHarmPlayers(harm));
+        game.app.insert_main(PlayersHarmPlayers(harm));
         if let Some(z) = safe {
             let mut areas = crate::protected::Areas::default();
             let harmless = AreaRules {
@@ -638,7 +638,7 @@ fn players_are_struck_where_they_may_harm_one_another_and_never_from_a_safe_plac
             let (low, high) = (BlockPos::new(-2, -2, z - 1), BlockPos::new(2, 4, z + 1));
             let area = Area::new(low, high, &[], harmless);
             assert!(areas.protect(10, "mossholm", "safe", area));
-            game.app.insert_resource(areas);
+            game.app.insert_main(areas);
         }
         let link = game.link;
         let other = archer(game.app.world_mut(), link, (2, (0, -6), 1 << 15));
@@ -928,7 +928,7 @@ fn what_could_not_be_asked_about_is_not_struck() {
 #[test]
 fn who_throws_and_who_is_struck_are_read_by_who_is_asked() {
     let mut game = Game::new(&[], &dart(""));
-    game.app.insert_resource(PlayersHarmPlayers(true));
+    game.app.insert_main(PlayersHarmPlayers(true));
     let link = game.link;
     let other = archer(game.app.world_mut(), link, (2, (0, -6), 1 << 15));
     let mut sessions = Sessions::default();
@@ -1018,7 +1018,7 @@ fn what_a_creature_throws_strikes_players() {
                 harmless,
             );
             assert!(areas.protect(10, "mossholm", "safe", area));
-            game.app.insert_resource(areas);
+            game.app.insert_main(areas);
         }
         let before = game.life(game.player);
         let by = game.creatures[0];

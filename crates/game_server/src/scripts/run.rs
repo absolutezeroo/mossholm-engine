@@ -315,7 +315,7 @@ pub(super) fn run_scripts(
     // Those that are only asked of, as one parameter: a system takes so many.
     mut asked_of: (
         MainMut<'_, '_, ParticlesAsked>,
-        ResMut<'_, Areas>,
+        MainMut<'_, '_, Areas>,
         ResMut<'_, Lines>,
         MainMut<'_, '_, SoundsAsked>,
         // The two look at what a player is at.

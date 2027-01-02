@@ -110,7 +110,7 @@ pub(crate) struct Explains<'w, 's> {
     updates: Main<'w, 's, BlockUpdates>,
     clock: Res<'w, WorldClock>,
     held: Option<Main<'w, 's, BlockFluids>>,
-    areas: Option<Res<'w, Areas>>,
+    areas: Option<Main<'w, 's, Areas>>,
     pub tick: Res<'w, Tick>,
 }
 

@@ -55,7 +55,7 @@ pub(super) fn app(game: Game) -> App {
         .insert_resource(Blocks(game.registry))
         .insert_main(game.updates)
         .insert_main(game.fluids)
-        .insert_resource(game.areas)
+        .insert_main(game.areas)
         .insert_main(game.trace)
         .insert_resource(WorldClock::at(game.clock))
         .insert_resource(Tick(game.now));

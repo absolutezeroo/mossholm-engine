@@ -1457,7 +1457,7 @@ fn step_creatures(
         Option<Res<'_, ChunkSaves>>,
         Option<Main<'_, '_, Lying>>,
     ),
-    (mut above, danger): (Above<'_, '_>, Option<Res<'_, WorldDanger>>),
+    (mut above, danger): (Above<'_, '_>, Option<Main<'_, '_, WorldDanger>>),
     (players, modes, items): (Query<'_, '_, Sensed>, PlayModes<'_>, Option<Res<'_, Items>>),
     (rules, safe): (Res<'_, BodyRules>, SafePlaces<'_, '_>),
     (mut creatures, mut struck): (MainMut<'_, '_, Creatures>, ResMut<'_, StruckPlayers>),

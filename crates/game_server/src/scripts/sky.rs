@@ -1,5 +1,6 @@
 //! The hour and the weather as scripts read them, change them and are told of them.
 
+use crate::realm::MainMut;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::skies::SkyRules;
@@ -64,8 +65,8 @@ pub(super) struct Told {
 
 #[derive(SystemParam)]
 pub(super) struct Sky<'w, 's> {
-    day: ResMut<'w, WorldDay>,
-    weather: ResMut<'w, WorldWeather>,
+    day: MainMut<'w, 's, WorldDay>,
+    weather: MainMut<'w, 's, WorldWeather>,
     skies: Option<Res<'w, Skies>>,
     told: Local<'s, Told>,
 }

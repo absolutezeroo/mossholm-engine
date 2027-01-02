@@ -3,6 +3,7 @@
 
 use game_persistence::IdentityProvider;
 use game_protocol::{DayTime, WorldToClient};
+use game_server::MainState as _;
 use game_server::{ServerRights, WorldClock, WorldDay};
 use game_sim::{HOUR, Tick};
 
@@ -64,7 +65,12 @@ fn a_client_is_told_the_hour_as_it_enters_and_when_it_is_moved() {
     net.step_until(|net| told(net).len() > known.len());
     let moved = told(&net)[known.len()];
     assert_the_clock_is_known(&net, moved);
-    let day = net.server.world().resource::<WorldDay>().anchor();
+    let day = net
+        .server
+        .world()
+        .main_state::<WorldDay>()
+        .unwrap()
+        .anchor();
     assert_eq!((moved.day, moved.ticks), (0, day.ticks));
     let hour = day.hour(moved.clock);
     assert!(

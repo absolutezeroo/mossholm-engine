@@ -3,6 +3,7 @@
 //! ends so, and how many seconds it holds, for ever when left out; `free` lets the weather go on by
 //! itself. What it was before stays: only what comes changes.
 
+use crate::realm::MainMut;
 use bevy::prelude::*;
 use game_content::skies::SkyRules;
 use game_protocol::{MAX_REPLY_ARG_BYTES, ReplyText};
@@ -46,7 +47,7 @@ fn weather(
     In(call): In<CommandCall>,
     clock: Res<'_, WorldClock>,
     skies: Option<Res<'_, Skies>>,
-    mut weather: ResMut<'_, WorldWeather>,
+    mut weather: MainMut<'_, '_, WorldWeather>,
     mut saves: ResMut<'_, ChunkSaves>,
 ) -> CommandResult {
     let now = clock.ticks();

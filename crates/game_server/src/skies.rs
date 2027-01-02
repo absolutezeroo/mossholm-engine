@@ -1,6 +1,7 @@
 //! The skies, the server's side: what hour it is ([`day`], ADR 0080) and what weather ([`weather`],
 //! ADR 0081), which the players' clients compute from what they are told when either changes.
 
+use crate::realm::MainState as _;
 use bevy::prelude::*;
 
 use crate::schedule::{ServerSet, Step};
@@ -14,8 +15,8 @@ pub use weather::WorldWeather;
 pub(crate) use weather::{MAX_FORCED, Refused, Stretch};
 
 pub(crate) fn plugin(app: &mut App) {
-    app.init_resource::<WorldDay>()
-        .init_resource::<WorldWeather>()
+    app.init_main::<WorldDay>()
+        .init_main::<WorldWeather>()
         .add_systems(
             Update,
             // Before the chunks: a client that enters knows the hour and the weather before it draws

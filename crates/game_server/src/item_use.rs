@@ -24,7 +24,7 @@
 //! One of an item that holds stacks and names a `screen` opens it on what is inside (`inventory::opened`), at the
 //! same moment and in the same way: no script is told of it as a use.
 
-use crate::realm::{MainMut, RealmBlocks};
+use crate::realm::{Main, MainMut, RealmBlocks};
 use std::num::NonZeroU16;
 
 use bevy::log::debug;
@@ -165,7 +165,7 @@ fn answer_uses(
     tick: Res<'_, Tick>,
     kinds: Option<Res<'_, Items>>,
     (bodies, modes): (Res<'_, Bodies>, PlayModes<'_>),
-    (areas, limits): (Option<Res<'_, Areas>>, Option<Res<'_, EditLimits>>),
+    (areas, limits): (Option<Main<'_, '_, Areas>>, Option<Res<'_, EditLimits>>),
     (worn, holders): (Option<Res<'_, WornItems>>, Option<Res<'_, Holders>>),
     mut saves: Option<ResMut<'_, ChunkSaves>>,
     server: Option<Res<'_, ServerRights>>,

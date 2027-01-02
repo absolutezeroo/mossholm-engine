@@ -1,5 +1,6 @@
 //! `/time` headless: who may run it, what it reads as an hour, and that it only goes forward.
 
+use crate::realm::MainState as _;
 use game_persistence::IdentityProvider;
 use game_protocol::{CommandFailure, CommandOutcome};
 
@@ -16,7 +17,7 @@ fn server_app() -> App {
     app.add_plugins(plugin)
         .init_resource::<ChunkSaves>()
         .insert_resource(clock)
-        .insert_resource(day)
+        .insert_main(day)
         .insert_resource(Skies(skies));
     app.world_mut()
         .resource_mut::<ServerRights>()
@@ -84,7 +85,7 @@ fn the_hours_pass_faster_or_stand_still() {
         ("mossholm.time.rate", vec!["2.5"])
     );
     assert_eq!(
-        app.world().resource::<WorldDay>().anchor().rate,
+        app.world().main_state::<WorldDay>().unwrap().anchor().rate,
         NORMAL_RATE * 5 / 2
     );
     for line in ["time freeze", "time rate 0", "time"] {
@@ -104,7 +105,7 @@ fn the_hours_pass_faster_or_stand_still() {
 #[test]
 fn what_is_no_hour_nor_rate_changes_nothing() {
     let mut app = server_app();
-    let before = app.world().resource::<WorldDay>().clone();
+    let before = app.world().main_state::<WorldDay>().unwrap().clone();
     for value in [
         "", "24", "24:00", "-1", "7:60", "7:", ":30", "noonish", "1.2345", "1.", "99999999",
         "7:3:0",
@@ -116,14 +117,14 @@ fn what_is_no_hour_nor_rate_changes_nothing() {
         let outcome = owner(&mut app, &format!("time rate \"{value}\""));
         assert_eq!(reply(&outcome).0, "mossholm.time.not_a_rate", "{value}");
     }
-    assert_eq!(app.world().resource::<WorldDay>(), &before);
+    assert_eq!(app.world().main_state::<WorldDay>().unwrap(), &before);
     assert!(!app.world().resource::<ChunkSaves>().has_unsent());
 }
 
 #[test]
 fn a_world_without_a_sky_has_no_hour_to_set() {
     let mut app = server_app();
-    app.insert_resource(WorldDay::default());
+    app.insert_main(WorldDay::default());
     let stopped = ("mossholm.time.stopped", vec!["12:00", "1"]);
     assert_eq!(reply(&owner(&mut app, "time")), stopped);
     let outcome = owner(&mut app, "time skip");
@@ -141,7 +142,7 @@ fn the_hour_is_set_only_with_the_right() {
         app.world_mut()
             .resource_mut::<ServerRights>()
             .cheats_allowed = cheats;
-        let before = app.world().resource::<WorldDay>().clone();
+        let before = app.world().main_state::<WorldDay>().unwrap().clone();
         let outcome = run_by(&mut app, provider, "time set 0");
         assert!(
             matches!(
@@ -153,7 +154,7 @@ fn the_hour_is_set_only_with_the_right() {
             ),
             "{outcome:?}"
         );
-        assert_eq!(app.world().resource::<WorldDay>(), &before);
+        assert_eq!(app.world().main_state::<WorldDay>().unwrap(), &before);
     }
 }
 

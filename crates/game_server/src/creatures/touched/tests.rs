@@ -316,7 +316,7 @@ fn what_a_client_may_not_do_is_refused() {
             let corners = (BlockPos::new(-1, -1, -1), BlockPos::new(1, 2, 1));
             let mut areas = Areas::default();
             assert!(areas.protect(1, "ns", "pen", Area::new(corners.0, corners.1, &[2], rules)));
-            game.app.insert_resource(areas);
+            game.app.insert_main(areas);
         }),
         ("without the right to interact", |game| {
             let mut link = game.app.world_mut().entity_mut(game.link);

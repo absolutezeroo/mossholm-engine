@@ -141,7 +141,7 @@ impl Area {
 }
 
 /// The protected areas, by pack and name.
-#[derive(Resource, Default)]
+#[derive(Component, Default)]
 pub(crate) struct Areas(BTreeMap<(String, String), Area>);
 
 impl Areas {
@@ -253,7 +253,7 @@ impl NearSpawn<'_, '_> {
 /// Where nothing harms a player.
 #[derive(SystemParam)]
 pub(crate) struct SafePlaces<'w, 's> {
-    areas: Option<Res<'w, Areas>>,
+    areas: Option<Main<'w, 's, Areas>>,
     near_spawn: NearSpawn<'w, 's>,
 }
 

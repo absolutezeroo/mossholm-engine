@@ -1,6 +1,7 @@
 //! A world reopened with changing content keeps its block ids (ADR 0009), records the content
 //! hash, and the tick drains the database's replies. Real files in a temporary folder.
 
+use crate::realm::MainState as _;
 use std::time::Duration;
 
 use game_persistence::{MetaChange, Request, Rewrite};
@@ -144,10 +145,10 @@ fn an_opened_world_goes_whole_into_its_app() {
 
     let kept = app.world();
     assert_eq!(kept.resource::<WorldClock>().ticks(), 1_234);
-    assert_eq!(*kept.resource::<PlayersHarmPlayers>(), harm);
-    assert_eq!(*kept.resource::<WorldDanger>(), danger);
-    assert_eq!(*kept.resource::<WorldDay>(), day);
-    assert_eq!(*kept.resource::<WorldWeather>(), weather);
+    assert_eq!(*kept.main_state::<PlayersHarmPlayers>().unwrap(), harm);
+    assert_eq!(*kept.main_state::<WorldDanger>().unwrap(), danger);
+    assert_eq!(*kept.main_state::<WorldDay>().unwrap(), day);
+    assert_eq!(*kept.main_state::<WorldWeather>().unwrap(), weather);
     assert_eq!(kept.resource::<PlayerIds>().next(), next);
     assert_eq!(kept.resource::<game_sim::Blocks>().0.len(), blocks);
     // Without these a server runs, and loads or saves nothing.

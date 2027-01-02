@@ -210,7 +210,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
             areas.restore(&entry.pack, &entry.key, &entry.value);
         }
     }
-    app.insert_resource(areas);
+    app.insert_main(areas);
     // The same networks as the tick keeps, for scripts to read and be told of.
     let updates = app.take_main::<BlockUpdates>();
     let networks = updates.networks.clone();

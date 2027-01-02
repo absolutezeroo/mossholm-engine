@@ -106,7 +106,7 @@ impl Game {
             .insert_resource(WorldClock::at(1))
             .insert_resource(GaugeRules(Gauges::new(&loaded.gauges)))
             .insert_resource(names)
-            .init_resource::<PlayersHarmPlayers>()
+            .init_main::<PlayersHarmPlayers>()
             .init_main::<PlayerInterest>()
             .init_resource::<ItemIds>()
             .init_resource::<InventoryLimits>()
@@ -136,7 +136,7 @@ impl Game {
     /// Players may harm one another, and another one is at [`NEAR`].
     fn against() -> (Self, Entity) {
         let mut game = Self::new(&[]);
-        game.app.insert_resource(PlayersHarmPlayers(true));
+        game.app.insert_main(PlayersHarmPlayers(true));
         let other = game.other(NEAR.0, NEAR.1);
         (game, other)
     }
@@ -549,7 +549,7 @@ fn a_creature_in_an_area_that_keeps_its_attacker_out_is_spared() {
         let rules = AreaRules { usable, harmless };
         let mut areas = Areas::default();
         assert!(areas.protect(10, "mossholm", "pen", Area::new(low, high, allowed, rules)));
-        game.app.insert_resource(areas);
+        game.app.insert_main(areas);
         game.press(0);
         game.ticks(10);
         // Nothing done, nothing worn.
@@ -768,7 +768,7 @@ fn a_player_is_struck_only_where_players_may_harm_one_another() {
     assert_eq!(*own, SimVel::default());
 
     let (mut calm, other) = Game::against();
-    calm.app.insert_resource(PlayersHarmPlayers(false));
+    calm.app.insert_main(PlayersHarmPlayers(false));
     calm.press(0);
     calm.ticks(20);
     // The arm goes, and wears nothing.
@@ -825,7 +825,7 @@ fn a_blow_spares_the_players_that_it_may_not_harm() {
             let rules = AreaRules { usable, harmless };
             let mut areas = Areas::default();
             assert!(areas.protect(10, "mossholm", "pen", Area::new(low, high, allowed, rules)));
-            game.app.insert_resource(areas);
+            game.app.insert_main(areas);
         })
     };
     assert_eq!(kept(&[], false, false), 0, "in an area of others");
@@ -845,7 +845,7 @@ fn struck_from_an_area(allowed: &[u32], usable: bool, harmless: bool) -> i32 {
         "house",
         Area::new(low, high, allowed, rules)
     ));
-    game.app.insert_resource(areas);
+    game.app.insert_main(areas);
     game.press(0);
     game.ticks(10);
     let took = 20 - game.life(other);
@@ -867,7 +867,7 @@ fn nobody_strikes_from_where_they_may_not_be_struck() {
 fn one_that_is_spared_shields_nobody() {
     let took = |harm: bool| {
         let mut game = Game::new(&[(0, -2)]);
-        game.app.insert_resource(PlayersHarmPlayers(harm));
+        game.app.insert_main(PlayersHarmPlayers(harm));
         let other = game.other(0, -1);
         game.press(0);
         game.ticks(5);
@@ -882,7 +882,7 @@ fn one_that_is_spared_shields_nobody() {
 #[test]
 fn a_wide_blow_strikes_players_and_creatures_together() {
     let mut game = Game::new(&[(0, -2)]);
-    game.app.insert_resource(PlayersHarmPlayers(true));
+    game.app.insert_main(PlayersHarmPlayers(true));
     let other = game.other(2, -1);
     game.hold(45);
     let took = (20 - game.life(other), game.took()[0]);

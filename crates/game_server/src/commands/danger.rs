@@ -1,6 +1,7 @@
 //! `/danger [name]` (capability `mossholm.danger`; ADR 0108): says how dangerous this world is and how it may be, or has it be
 //! so from then on, by the name of a file of `rules/dangers/` of its packs. A rule of the world and no cheat.
 
+use crate::realm::MainMut;
 use bevy::prelude::*;
 use game_content::dangers::PackDangers;
 use game_protocol::{MAX_REPLY_ARG_BYTES, ReplyText};
@@ -25,7 +26,7 @@ pub(super) fn register(app: &mut App) {
 
 fn danger(
     In(call): In<CommandCall>,
-    mut world: ResMut<'_, WorldDanger>,
+    mut world: MainMut<'_, '_, WorldDanger>,
     mut saves: ResMut<'_, ChunkSaves>,
 ) -> CommandResult {
     let all = listed(world.all());
@@ -75,6 +76,7 @@ fn listed(dangers: &PackDangers) -> String {
 
 #[cfg(test)]
 mod tests {
+    use crate::realm::MainState as _;
     use game_content::dangers::{DangerSource, load_dangers};
     use game_content::pack::parse_manifest;
     use game_persistence::IdentityProvider;
@@ -90,7 +92,7 @@ mod tests {
         let mut app = App::new();
         app.add_plugins(plugin)
             .init_resource::<ChunkSaves>()
-            .insert_resource(WorldDanger::opened(dangers(), None));
+            .insert_main(WorldDanger::opened(dangers(), None));
         for (line, key, now) in [
             ("danger", "now", "normal"),
             ("danger calm", "now", "calm"),
@@ -99,7 +101,7 @@ mod tests {
         ] {
             let answer = said(&mut app, IdentityProvider::LocalHost, line);
             assert_eq!(answer, format!("mossholm.danger.{key}"), "{line}");
-            let name = app.world().resource::<WorldDanger>().name();
+            let name = app.world().main_state::<WorldDanger>().unwrap().name();
             assert_eq!(name, Some(&*format!("mossholm_survival:{now}")), "{line}");
         }
         let other = said(&mut app, IdentityProvider::LanDevice, "danger calm");
@@ -107,9 +109,9 @@ mod tests {
         app.world_mut().resource_mut::<ChunkSaves>().halt("a test");
         let halted = said(&mut app, IdentityProvider::LocalHost, "danger calm");
         assert_eq!(halted, "mossholm.saves.halted");
-        let name = app.world().resource::<WorldDanger>().name();
+        let name = app.world().main_state::<WorldDanger>().unwrap().name();
         assert_eq!(name, Some("mossholm_survival:hard"));
-        app.insert_resource(WorldDanger::default());
+        app.insert_main(WorldDanger::default());
         let none = said(&mut app, IdentityProvider::LocalHost, "danger");
         assert_eq!(none, "mossholm.danger.none");
     }

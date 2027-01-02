@@ -230,7 +230,7 @@ pub(crate) fn apply_edit_requests(
     // Who may keep an edit from being made, and who watches: one parameter, a system taking so many.
     // Then the data a block placed out of a hand brings, and what it is held to; last, what items make of blocks.
     (areas, mut judge, mut holds, trace, mut block_data, data_limits, recipes): (
-        Option<Res<'_, Areas>>,
+        Option<Main<'_, '_, Areas>>,
         ResMut<'_, EditJudge>,
         MainMut<'_, '_, EditHolds>,
         Main<'_, '_, MechanismTrace>,
@@ -490,7 +490,7 @@ pub(crate) struct Followers<'w, 's> {
 pub(crate) struct LiesAround<'w, 's> {
     lying: Option<MainMut<'w, 's, Lying>>,
     items: Option<Res<'w, Items>>,
-    areas: Option<Res<'w, Areas>>,
+    areas: Option<Main<'w, 's, Areas>>,
     spawn: NearSpawn<'w, 's>,
     works: Option<MainMut<'w, 's, CreatureWorks>>,
     creatures: Option<Res<'w, CreatureLimits>>,

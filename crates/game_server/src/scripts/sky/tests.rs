@@ -1,6 +1,7 @@
 //! The hour and the weather as scripts change and hear them, under the shipped sky.
 
-use bevy::ecs::system::SystemId;
+use crate::realm::MainState as _;
+use bevy::ecs::system::{RunSystemOnce as _, SystemId};
 
 use super::*;
 use crate::world::WorldClock;
@@ -52,8 +53,8 @@ fn app() -> (App, SystemId<In<Ask>, Looked>) {
     let mut app = App::new();
     app.init_resource::<ChunkSaves>()
         .insert_resource(WorldClock::at(CLOCK))
-        .insert_resource(weather)
-        .insert_resource(day)
+        .insert_main(weather)
+        .insert_main(day)
         .insert_resource(Skies(skies));
     let id = app.world_mut().register_system(look);
     (app, id)
@@ -93,17 +94,15 @@ fn what_a_script_changes_is_read_at_once_and_told_to_nobody() {
 fn what_others_change_is_told_once() {
     let (mut app, id) = app();
     run(&mut app, id, Ask::Nothing);
-    app.world_mut()
-        .resource_scope(|world, mut weather: Mut<'_, WorldWeather>| {
-            let saves = &mut world.resource_mut::<ChunkSaves>();
-            let asked = weather.force(Some((STORM, None)), CLOCK, saves);
-            assert!(asked.is_ok());
-        });
-    app.world_mut()
-        .resource_scope(|world, mut day: Mut<'_, WorldDay>| {
-            let night = day.anchor().forward_to(CLOCK, 20 * HOUR);
-            assert!(day.change(night, &mut world.resource_mut::<ChunkSaves>()));
-        });
+    let others = |mut weather: MainMut<'_, '_, WorldWeather>,
+                  mut day: MainMut<'_, '_, WorldDay>,
+                  mut saves: ResMut<'_, ChunkSaves>| {
+        let asked = weather.force(Some((STORM, None)), CLOCK, &mut saves);
+        assert!(asked.is_ok());
+        let night = day.anchor().forward_to(CLOCK, 20 * HOUR);
+        assert!(day.change(night, &mut saves));
+    };
+    app.world_mut().run_system_once(others).unwrap();
     let told = run(&mut app, id, Ask::Nothing).told;
     assert!(
         matches!(
