@@ -89,8 +89,8 @@ Asked by the owner on 2027-01-02 ("toutes les autres bêtes"). All of them are o
 | The young | As their elders, more lightly |
 
 **Measured** over six journeys at 30 and 144 frames a second (neither used to set them): the strongest push on a running body is less for most of them (a doe 240 to 68 blocks/s², an elder 272 to 40, a cow
-70 to 23), and the nod of the face too. The feet slide hardly less in all (276 to 263 blocks for 68 animals): 14 slide **more** than in the pack, by up to a quarter, among them the lynx, the pigs,
-the lamb, the badgers, the thornback and the otter. When each walk begins was chosen over the same changes of gait (`TRIED_BEGINS`), which is worth more than any style. Only feet held by the client would mend the rest.
+70 to 23), and the nod of the face too; it is more for eight, all light to begin with, but for the calf of the reindeer (150 to 172). The feet slide hardly less in all (276 to 263 blocks for 68
+animals): 11 slide **more** than in the pack, by 7 to 32 %: lynx, lamb, piglet, boarlet, stonehide, thornback, badger cub, beaver, duck, eagle, songbird. When each walk begins was chosen over the same changes of gait (`TRIED_BEGINS`), which is worth more than any style. Only feet held by the client would mend the rest.
 
 **Found on the way**: the foot of a hen, a rooster, a rabbit and a mouse was folded by a half turn as it ran, and came back by either side as it stopped. Under 150 degrees now (`clips.MOST_FOOT`), and
 `stage.py` asks it of the gaits on trial.
