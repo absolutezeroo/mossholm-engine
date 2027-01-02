@@ -4,7 +4,7 @@
 //! stored rows read and written, dirty tiles bumped), [`stream_tiles`] (each link's tiles
 //! sent), then [`spawn_tile_builds`] (the tiles the streams wait for, nearest first).
 
-use crate::realm::{InRealm, Realms, Turns};
+use crate::realm::{InRealm, LandLeft, LandShown, Marked, Realms, Turns};
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
@@ -45,6 +45,13 @@ pub(crate) fn give_tile_stream(
         streaming.view_cooldown_ticks,
         streaming.ack_abuse_threshold,
     ));
+}
+
+/// The tiles a client has are of the land it leaves.
+pub(super) fn leave_land(left: On<'_, '_, LandLeft>, mut links: Query<'_, '_, &mut TileStream>) {
+    if let Ok(mut tiles) = links.get_mut(left.link) {
+        tiles.leave_land();
+    }
 }
 
 /// One tick of the surface of each realm: finished builds cached (or thrown away when their tile
@@ -120,7 +127,7 @@ pub(crate) fn stream_tiles(
             &mut TileStream,
             &mut ChunkStream,
             &mut MessageSender<FarToClient>,
-            &InRealm,
+            (&InRealm, &LandShown),
         ),
         (With<ClientOf>, With<Connected>),
     >,
@@ -129,7 +136,8 @@ pub(crate) fn stream_tiles(
     mut works: ResMut<'_, FarWorks>,
 ) {
     for (pos, owner, realm) in &players {
-        let Ok((link, mut tiles, mut chunks, mut sender, shown)) = links.get_mut(owner.owner)
+        let Ok((link, mut tiles, mut chunks, mut sender, (shown, land))) =
+            links.get_mut(owner.owner)
         else {
             continue;
         };
@@ -144,6 +152,13 @@ pub(crate) fn stream_tiles(
         // Nothing of the world is sent to it any more, the far view neither.
         if chunks.cut_off() {
             continue;
+        }
+        match tiles.mark.of(*land) {
+            Marked::NotYet => continue,
+            Marked::First(epoch) => {
+                sender.send::<FarChannel>(FarToClient::EnterRealm { epoch });
+            }
+            Marked::Already => {}
         }
         let centre = pos.0.block().chunk();
         let mut unload = tiles.follow((centre.x, centre.z), chunks.drawn_radius());

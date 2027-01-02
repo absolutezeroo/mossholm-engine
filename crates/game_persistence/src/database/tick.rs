@@ -151,10 +151,12 @@ impl Database {
         players::write_statuses(tx, &batch.status_saves).await?;
         players::write_cooldowns(tx, &batch.cooldown_saves).await?;
         players::write_modes(tx, &batch.mode_saves).await?;
+        players::write_ways(tx, &batch.way_saves).await?;
         // Roles and grants after them: each cites a player whose row exists by now.
         permissions::write(tx, &batch.permissions, now_ms).await?;
         // With the rows of the tick, so no time they hold is ever ahead of the stored clock.
         clock::write_meta(tx, &batch.meta).await?;
+        clock::write_realm_meta(tx, &batch.realm_meta).await?;
         clock::write(tx, batch.clock).await?;
         Ok(())
     }

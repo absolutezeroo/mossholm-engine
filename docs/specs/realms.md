@@ -327,6 +327,67 @@ that there is no weather where the sky has none, or that of the realm left would
 asked while a chunk is on its way or a row unconfirmed; the writer behind; a realm whose pack is gone; a file that changes after
 its realm was made (it keeps its land, as the world does); the server stopped while one opens.
 
+## R5 in detail
+
+A player goes from one realm to another and comes back: by `/realm`, by a death, by joining. Nothing a pack does sends one
+yet (R6 for scripts, R8 for blocks), but all of them will ask through the same door.
+
+**The door** is one component on the player, `Going { to, since }`, which a system answers at the beginning of each tick, in the
+stage `Join`, before the players are placed. What asks only puts it there: it holds no realm open, moves nothing, and is replaced
+by the next.
+
+| Stage | In the server | Where a fault leaves the player |
+|---|---|---|
+| Asked | `WorldRealms::ask` at each tick until the realm is open. The player plays, and may be harmed or die, which ends it | where they are |
+| Passed | In one tick, all in its batch or nothing (`ChunkSaves::accepts_edits` first): what they were at ends, the grid is given back in the realm they leave, the sets of slots are exchanged, what a realm lends goes and the other's comes, the way is written, the player's own row is written with its realm and its place | wholly in one or the other |
+| Shown | The link gets new streams, `EnterRealm` goes before their first chunk, and the player is held until the answer, for `realm_enter_hold_ms` at most | in the second |
+
+The land around the arrival loads once the player is there, as for someone who joins: `Placing` holds them, nothing harms them, and the
+client shows its loading screen. ADR 0109 had it load before, for a player to go on playing meanwhile. That would need a second way
+for the generation to be asked for a land where nobody is, and a place to give back; it is left for the day the wait is measured too long.
+
+**What tells the two lands apart on the wire.** Every channel to the client is ordered, so a mark in each is enough, and no tile nor
+creature carries an epoch:
+- `World`: `EnterRealm`, then the new realm's chunks at once. What comes before it is of the land left.
+- `Creature` and `Far`: the server sends nothing of the new realm there before the client's answer, then a mark (`EnterRealm`) first.
+  The client, from `EnterRealm` on the `World` channel until that mark, throws away what comes on both.
+- The player's place is replicated apart and may come a moment before or after. `EnterRealm` says the chunk of the arrival, and the loading
+  screen waits for the land there and around the player.
+- Ids of creatures, of stacks that lie and of what flies are never given twice in a run, whatever the realm.
+
+**From the client**, `RealmEntered { epoch }` on the intents' channel, sent as soon as it has forgotten the old land: the intents before it
+are of the land left, those after it of the new one.
+
+| Question (`add-network-message`, `server-authority-review`) | Answer |
+|---|---|
+| Intent or state | "I have forgotten the land I was shown": no place, no realm named. Another epoch than the one awaited is ignored and counted |
+| How often | Once for each `EnterRealm`. A flood is bounded by `max_intents_per_frame`, each message constant work |
+| Until it comes | Dropped: edits, mining, uses, blows, what is consumed, drawn or let go, acks of chunks and of tiles. A command is answered as refused. Read as ever: looks, hands, emotes, view distances, and screens, whose session ended with the passage |
+| If it never comes | The player is in the realm like anyone after the hold: seen, harmed, saved. The client can do nothing there and is shown neither creatures nor the far land. Its chunks are bounded by what its packets confirm |
+| Who may cause a passage | Whoever has `mossholm.realm`, for themselves or for who ranks below; a death; the join. Never a message that names a realm |
+| What it costs | One transaction's rows, one `EnterRealm`, new streams. `realm_passage_cooldown_ms` between two of one player, but for a death |
+
+**Order**, each line one commit or more:
+
+1. The rows: `player_way` written and read with the player; `realm_meta`, what a command changes of one realm; the migration that makes
+   it, by which older builds refuse the world.
+2. The messages, `PROTOCOL_VERSION` 86: `WorldToClient::EnterRealm`, its marks on `Creature` and `Far`, `ClientIntent::RealmEntered`; the client's
+   and the bots' answer.
+3. The client forgets a land without leaving its session: `RealmReset` beside `SessionReset`; the sky of the realm; the loading screen.
+4. What is common to a change of mode and to a passage, in one place (`Passage`); what links keep of a realm let go of in one.
+5. `Going`, the three stages, `/realm`.
+6. The way back, `comes_back`, and joining: a saved realm is asked for, and the way is gone down when it does not open.
+7. What a realm lends: `mode`, `inventory`, `statuses`; `realm_modes_never` in `server.ron`. None is saved as the player's.
+8. What a command changes in a realm (`/time`, `/weather`, `/danger`, `/pvp`) is that realm's, and kept with it.
+9. `extent`, a wall the client and the server have at the same place.
+10. The first chunks of who arrives take a quarter of the generation's places at most; the bots' `traveller`; documents.
+
+**Failure modes to test**: the realm refuses, or closes while asked for; asked twice; dead, or gone, while it opens; saves halted
+between the two; a grid that holds stacks with no room for them; 32 sets aside already; the same realm again; an edit sent before the
+answer; an old epoch, an epoch never given, an answer with none awaited; a client that never answers; the way longer than 8 and going
+round; a way all of whose realms are gone; a status a realm lends that the player had already, and the server killed there; the mode a
+realm lends when its pack goes; two passages in two ticks; a link cut between the passage and the answer.
+
 ## Load tests
 
 With the bots (ADR 0030) and a new behaviour, `delver`, that asks for a realm, walks, digs, fills a chest and leaves. The shipped game stays at 16 players: these need the `load_test` build.

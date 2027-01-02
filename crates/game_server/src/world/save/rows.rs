@@ -9,8 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_persistence::{
     CellWrite, ColumnKey, CreatureKey, CreatureWrite, FluidRecord, FluidWrite, JournalEdit,
     LandGiven, LandLack, LyingPlace, LyingWrite, MetaChange, ModSpace, ModWrite, OwedChunk,
-    OwedGive, SkyRow, SkyWrite, SurfaceWrite, TickBatch, TimedRecord, TimedRelease, TimedWrite,
-    WorkRecord, WorkWrite,
+    OwedGive, RealmMetaChange, SkyRow, SkyWrite, SurfaceWrite, TickBatch, TimedRecord,
+    TimedRelease, TimedWrite, WorkRecord, WorkWrite,
 };
 use game_protocol::ItemId;
 use game_voxel::LocalPos;
@@ -54,6 +54,8 @@ pub(super) struct TickRows {
     pub(super) fluids: BTreeMap<(RealmChunk, LocalPos), Option<FluidRecord>>,
     /// What the world keeps beside its clock, changed and not sent yet: each key's latest.
     pub(super) meta: Vec<MetaChange>,
+    /// The same of what realms beside the main one have of their own: each one's and each key's latest.
+    pub(super) realm_meta: Vec<RealmMetaChange>,
     /// What mods changed of what they keep (ADR 0050), not sent yet: each key's latest.
     pub(super) mod_data: BTreeMap<(String, ModSpace, String), Option<Vec<u8>>>,
 }
@@ -75,6 +77,7 @@ impl TickRows {
             work,
             fluids,
             meta,
+            realm_meta,
             mod_data,
         } = self;
         edits.is_empty()
@@ -91,6 +94,7 @@ impl TickRows {
             && work.is_empty()
             && fluids.is_empty()
             && meta.is_empty()
+            && realm_meta.is_empty()
             && mod_data.is_empty()
     }
 
@@ -115,6 +119,8 @@ impl TickRows {
             work,
             fluids,
             meta: _,
+            // Read as their realm opens.
+            realm_meta: _,
             mod_data: _,
         } = self;
         (timed.keys().map(|&(at, _)| at))
@@ -145,6 +151,7 @@ impl TickRows {
             work,
             fluids,
             meta,
+            realm_meta,
             mod_data,
         } = self;
         TickBatch {
@@ -206,6 +213,7 @@ impl TickRows {
             land_given,
             land_lacks: land_lacks.into_values().collect(),
             meta,
+            realm_meta,
             mod_data: (mod_data.into_iter())
                 .map(|((pack, space, key), value)| ModWrite {
                     pack,

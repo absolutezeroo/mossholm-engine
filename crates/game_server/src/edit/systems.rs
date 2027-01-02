@@ -65,6 +65,8 @@ static KEEP_BLOCKS: Measure = Measure::new("edits.keep.blocks");
 static KEEP_JOURNAL: Measure = Measure::new("edits.keep.journal");
 
 pub(super) fn plugin(app: &mut App) {
+    // They name cells of the land left. The numbers they came with stay known (`EditLimiter`).
+    crate::realm::forgets_with_land::<HeldEdits>(app);
     app.init_main::<FrameEdits>()
         .init_resource::<EditJudge>()
         .init_main::<EditHolds>()

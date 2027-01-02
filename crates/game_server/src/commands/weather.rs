@@ -3,16 +3,16 @@
 //! ends so, and how many seconds it holds, for ever when left out; `free` lets the weather go on by
 //! itself. What it was before stays: only what comes changes.
 
-use crate::realm::MainMut;
+use crate::realm::{EachOwn, Realms};
 use bevy::prelude::*;
 use game_content::skies::SkyRules;
 use game_protocol::{MAX_REPLY_ARG_BYTES, ReplyText};
 use game_sim::{Skies, TICK_HZ};
 
-use super::{AppCommandExt, CommandCall, CommandResult};
+use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::roles::WEATHER;
-use crate::skies::{MAX_FORCED, Refused, WorldWeather};
+use crate::skies::{MAX_FORCED, RealmSky, Refused, WorldWeather};
 use crate::world::{ChunkSaves, WorldClock};
 
 /// What `/weather` does, the place of the first word being the constant below.
@@ -47,13 +47,17 @@ fn weather(
     In(call): In<CommandCall>,
     clock: Res<'_, WorldClock>,
     skies: Option<Res<'_, Skies>>,
-    mut weather: MainMut<'_, '_, WorldWeather>,
+    (own, of_realms): (OwnPlayer<'_, '_>, Realms<'_, '_, Option<&'static RealmSky>>),
+    mut weathers: EachOwn<'_, '_, WorldWeather>,
     mut saves: ResMut<'_, ChunkSaves>,
 ) -> CommandResult {
     let now = clock.ticks();
+    let realm = own.realm(&call);
     let none = || ReplyText::new("mossholm.weather.none", &[]);
-    let sky = skies.as_deref().and_then(|skies| skies.world());
+    let sky = of_realms.get(realm).flatten().copied().unwrap_or_default();
+    let sky = skies.as_deref().and_then(|skies| sky.rules(skies));
     let (_, rules) = sky.ok_or_else(none)?;
+    let mut weather = weathers.get_mut(realm).ok_or_else(none)?;
     if weather.at(rules, now).is_none() {
         return Err(none());
     }
@@ -75,7 +79,7 @@ fn weather(
             None
         };
         weather
-            .force(asked, now, &mut saves)
+            .force(asked, now, (realm, &mut saves))
             .map_err(|refused| match refused {
                 Refused::Halted => ReplyText::new("mossholm.saves.halted", &[]),
                 Refused::Full => {
@@ -83,7 +87,11 @@ fn weather(
                 }
             })?;
     }
-    Ok(said(&weather, rules, now).unwrap_or_else(none))
+    let said = said(&weather, rules, now).unwrap_or_else(none);
+    if !call.args.is_empty() {
+        weathers.is_its_own(realm);
+    }
+    Ok(said)
 }
 
 /// The weather `word` names: whole, or without its pack where one alone ends so.

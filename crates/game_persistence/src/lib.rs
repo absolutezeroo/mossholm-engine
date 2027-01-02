@@ -64,7 +64,7 @@ pub use item::{
     MAX_ITEM_NAME_LEN, MAX_LYING_STACKS, MAX_PLAYER_STACKS, MAX_STACK_DATA_LEN, OwedChunk,
     OwedGive, OwedWhat, Stack, StoredLying, StoredStack,
 };
-pub use meta::{MetaChange, MetaKey};
+pub use meta::{MetaChange, MetaKey, RealmMetaChange};
 pub use mod_data::{
     MAX_MOD_KEY_LEN, MAX_MOD_PACK_LEN, MAX_MOD_VALUE_LEN, ModEntry, ModSpace, ModWrite,
 };
@@ -77,15 +77,15 @@ pub use player::{
     CooldownSave, GaugeSave, IdentityKey, IdentityProvider, MAX_ASIDE_SETS, MAX_COOLDOWN_NAME_LEN,
     MAX_COOLDOWN_TICKS, MAX_GAUGE_NAME_LEN, MAX_GAUGE_VALUE, MAX_MODE_NAME_LEN,
     MAX_SAVED_COOLDOWNS, MAX_SAVED_GAUGES, MAX_SAVED_STATUSES, MAX_STATUS_LEFT,
-    MAX_STATUS_NAME_LEN, MAX_SUBJECT_LEN, ModeSave, NewPlayer, PlayerJoin, PlayerSave,
-    PlayerSession, PlayerSnapshot, StatusSave, StoredAside, StoredCooldown, StoredGauge,
-    StoredMode, StoredStatus,
+    MAX_STATUS_NAME_LEN, MAX_SUBJECT_LEN, MAX_WAY_PLACES, ModeSave, NewPlayer, PlayerJoin,
+    PlayerSave, PlayerSession, PlayerSnapshot, StatusSave, StoredAside, StoredCooldown,
+    StoredGauge, StoredMode, StoredStatus, WayPlace, WaySave,
 };
 pub use probe::{
     AlikeStacks, BACKUP_DATABASE, Backup, BackupCounts, BackupError, LargestStack, TMP_SUFFIX,
     WorldProbe, latest_schema_version, remove_stale_backups, retry_refused, set_meta_before_open,
 };
-pub use realm::{NewRealm, RealmId, StoredLand, StoredRealm};
+pub use realm::{NamedRealm, NewRealm, RealmId, StoredLand, StoredRealm};
 pub use request::{
     Carried, CarriedBy, ChunkKeyPage, KeptName, MAX_CHUNK_KEYS_PAGE, Outcome, Rename, Renaming,
     Reply, Request, RequestId, Rewrite,

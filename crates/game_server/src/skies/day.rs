@@ -5,7 +5,7 @@
 
 use bevy::prelude::*;
 use game_content::skies::SkyRules;
-use game_persistence::MetaKey;
+use game_persistence::{MetaKey, RealmId};
 use game_sim::{DayAnchor, DayParts, HOURS_PER_THOUSANDTH, MAX_RATE};
 use serde::{Deserialize, Serialize};
 
@@ -76,13 +76,18 @@ impl WorldDay {
         })
     }
 
-    /// The hour is computed from `anchor` from now on, saved with this tick. Nothing changes
+    /// The hour of `realm`, whose this is, is computed from `anchor` from now on, saved with this tick. Nothing changes
     /// (`false`) while the world cannot be saved.
     #[must_use]
-    pub(crate) fn change(&mut self, anchor: DayAnchor, saves: &mut ChunkSaves) -> bool {
+    pub(crate) fn change(
+        &mut self,
+        anchor: DayAnchor,
+        realm: RealmId,
+        saves: &mut ChunkSaves,
+    ) -> bool {
         let next = Self(anchor);
         let kept = match next.record() {
-            Ok(text) => saves.record_meta(MetaKey::DayAnchor, text),
+            Ok(text) => saves.record_meta(realm, MetaKey::DayAnchor, text),
             Err(error) => {
                 error!(%error, "the day cannot be written");
                 false

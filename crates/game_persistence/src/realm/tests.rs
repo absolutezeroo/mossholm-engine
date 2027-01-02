@@ -282,9 +282,11 @@ fn a_realm_reads_its_own_rows_and_no_others() {
                 lying,
                 owed,
                 creatures: index,
+                meta,
             } = realm_rows(&db, realm).await;
             let owed: Vec<ChunkKey> = owed.into_iter().map(|owed| owed.chunk).collect();
             assert_eq!(owed, own(chunk), "{realm:?}");
+            assert_eq!(meta, [], "{realm:?}");
             assert_eq!(lying, own(chunk), "{realm:?}");
             assert_eq!(index.chunks, own(chunk), "{realm:?}");
             // A number given in one realm is given in none.

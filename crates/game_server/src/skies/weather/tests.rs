@@ -27,14 +27,16 @@ fn named(rules: &SkyRules, name: &str) -> u8 {
 fn force(weather: &mut WorldWeather, name: &str, clock: u64, lasts: Option<u64>) {
     let mut saves = ChunkSaves::default();
     weather
-        .force(Some((name, lasts)), clock, &mut saves)
+        .force(Some((name, lasts)), clock, (RealmId::MAIN, &mut saves))
         .unwrap();
     assert!(saves.has_unsent());
 }
 
 fn free(weather: &mut WorldWeather, clock: u64) {
     let mut saves = ChunkSaves::default();
-    weather.force(None, clock, &mut saves).unwrap();
+    weather
+        .force(None, clock, (RealmId::MAIN, &mut saves))
+        .unwrap();
 }
 
 /// Every epoch is full, without a hole, and each spell is one its pack allows after the one before.
@@ -232,7 +234,7 @@ fn a_world_remembers_so_many() {
     }
     let before = weather.clone();
     let mut saves = ChunkSaves::default();
-    let refused = weather.force(Some((name, None)), 9_000, &mut saves);
+    let refused = weather.force(Some((name, None)), 9_000, (RealmId::MAIN, &mut saves));
     assert_eq!(refused, Err(Refused::Full));
     assert!(!saves.has_unsent());
     assert_eq!(weather, before);
@@ -246,7 +248,11 @@ fn what_cannot_be_saved_does_not_change() {
     let before = weather.clone();
     let mut saves = ChunkSaves::default();
     saves.halt("test");
-    let refused = weather.force(Some(("mossholm_survival:rain", None)), 5, &mut saves);
+    let refused = weather.force(
+        Some(("mossholm_survival:rain", None)),
+        5,
+        (RealmId::MAIN, &mut saves),
+    );
     assert_eq!(refused, Err(Refused::Halted));
     assert_eq!(weather, before);
 }

@@ -164,6 +164,13 @@ proptest! {
         prop_assert_eq!(postcard::from_bytes::<CreaturesToClient>(&bytes).unwrap(), message);
     }
 
+    #[test]
+    fn the_mark_of_a_realm_round_trips(epoch in any::<u32>()) {
+        let message = CreaturesToClient::EnterRealm { epoch };
+        let bytes = encode(&message);
+        prop_assert_eq!(postcard::from_bytes::<CreaturesToClient>(&bytes).unwrap(), message);
+    }
+
     /// Arbitrary bytes never panic.
     #[test]
     fn arbitrary_bytes_never_panic(bytes in prop::collection::vec(any::<u8>(), 0..256)) {
@@ -272,7 +279,8 @@ fn no_event_takes_more_than_it_counts_for() {
 fn what_no_server_says_is_refused() {
     let refused = |bytes: &[u8]| postcard::from_bytes::<CreaturesToClient>(bytes).is_err();
     // An unknown message, an unknown event, one cut short.
-    assert!(refused(&[2, 0]));
+    assert!(!refused(&[2, 0]));
+    assert!(refused(&[3, 0]));
     // A kind without a name takes nothing.
     assert!(refused(&[1, 0, 0, 0]));
     assert!(refused(&[0, 1, 8, 1]));
@@ -398,6 +406,10 @@ fn golden_wire_format() {
             takes("my_mod:deer", &[4, 300], false),
         ),
         ("a:b takes an empty hand", takes("a:b", &[], true)),
+        (
+            "the land of the epoch 300 from here on",
+            CreaturesToClient::EnterRealm { epoch: 300 },
+        ),
         (
             "a `my_mod:cut` hurts 300, which dies",
             message(vec![

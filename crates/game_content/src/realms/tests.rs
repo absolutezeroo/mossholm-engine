@@ -11,6 +11,16 @@ fn load(files: &[(&str, &str)], lands: &[(&str, &str)]) -> Result<PackRealms, Ve
     load_with(files, lands, &[])
 }
 
+/// `mymod:heavy`, and `mymod:winged`, which lets fly.
+fn statuses() -> PackStatuses {
+    let status = |text| ron::from_str(text).unwrap();
+    let all = [
+        ("mymod:heavy", status("()")),
+        ("mymod:winged", status("(allows: [fly])")),
+    ];
+    PackStatuses(all.map(|(name, rules)| (name.to_owned(), rules)).into())
+}
+
 /// The same, with these `changes` of `world/worldgen/`.
 fn load_with(
     files: &[(&str, &str)],
@@ -33,6 +43,8 @@ fn load_with(
         registry: &loaded.registry,
         skies: &loaded.skies,
         dangers: &dangers,
+        modes: &loaded.modes,
+        statuses: &statuses(),
     };
     let source = RealmSource {
         dir: "content/mymod",
@@ -93,6 +105,11 @@ fn a_realm_says_its_land_and_what_it_changes() {
         danger: None,
         players_harm: None,
         on_death: None,
+        comes_back: ComesBack::Main,
+        mode: None,
+        inventory: None,
+        statuses: Vec::new(),
+        changes: RuleSet::default(),
     };
     assert_eq!(all.get("mymod:void"), Some(&void));
 }
@@ -305,4 +322,89 @@ fn each_realm_has_a_seed_of_its_own() {
     let different: BTreeSet<u64> = seeds.into_iter().collect();
     assert_eq!(different.len(), 4);
     assert_eq!(seeds[0], realm_seed(7, "ns:deep", ""));
+}
+
+/// What a realm lends is named as anywhere else, and a mode that gives things for nothing keeps them somewhere.
+#[test]
+fn a_realm_lends_what_the_packs_have() {
+    let lends = |what: &str| format!("(generation: empty, arrival: (0, 0, 0), {what})");
+    let text = lends(
+        r#"comes_back: way_back, mode: "mossholm_survival:creative", inventory: "mymod:depths",
+            statuses: ["mymod:winged", "mymod:heavy"]"#,
+    );
+    let all = load(&[("x.ron", text.as_str())], &[]).unwrap();
+    let realm = all.get("mymod:x").unwrap();
+    assert_eq!(realm.comes_back, ComesBack::WayBack);
+    assert_eq!(realm.mode.as_deref(), Some("mossholm_survival:creative"));
+    assert_eq!(realm.inventory.as_deref(), Some("mymod:depths"));
+    assert_eq!(realm.statuses, ["mymod:winged", "mymod:heavy"]);
+    for changed in ["fly", "catalogue", "harmed"] {
+        let one = RuleSet::default().and(changed).unwrap();
+        assert_eq!(realm.changes.first_shared(one), Some(changed));
+    }
+
+    for (what, why) in [
+        (r#"mode: "mymod:none""#, "`mode`: no mode `mymod:none`"),
+        (
+            r#"mode: "other:one""#,
+            "`mode`: mode `other:one`: pack `mymod` does not depend on `other`",
+        ),
+        (
+            r#"inventory: "depths""#,
+            "`inventory`: `depths` is no `pack:name` of at most 64 bytes",
+        ),
+        (
+            r#"inventory: "other:set""#,
+            "`inventory`: set of slots `other:set`: pack `mymod` does not depend on `other`",
+        ),
+        (
+            r#"statuses: ["mymod:heavy", "mymod:heavy"]"#,
+            "`statuses`: `mymod:heavy` twice",
+        ),
+        (
+            r#"statuses: ["mymod:none"]"#,
+            "`statuses`: no status `mymod:none`",
+        ),
+    ] {
+        let why = format!("content/mymod/world/realms/x.ron: {why}");
+        assert_eq!(refused(&lends(what)), [why], "{what}");
+    }
+    let many: Vec<_> = (0..9).map(|n| format!(r#""mymod:s{n}""#)).collect();
+    let many = refused(&lends(&format!("statuses: [{}]", many.join(", "))));
+    assert!(many[0].ends_with("`statuses`: at most 8"), "{many:?}");
+}
+
+/// Blocks that are free there would be carried out of it.
+#[test]
+fn a_mode_that_gives_for_nothing_needs_a_set_of_slots() {
+    let manifest = parse_manifest(r#"(id: "mymod", version: "1.0.0", api_version: 1)"#).unwrap();
+    let free = crate::modes::ModeRules {
+        free_blocks: true,
+        ..crate::modes::ModeRules::PLAIN
+    };
+    let kept = crate::modes::ModeRules {
+        inventory: Some("mymod:free".to_owned()),
+        ..free.clone()
+    };
+    let modes = [("mymod:free", free), ("mymod:kept", kept)];
+    let modes = modes.map(|(name, rules)| (name.to_owned(), rules));
+    let modes = ModeTable::new(modes.into(), Some(0)).unwrap();
+    let loaded = shipped();
+    let names = RealmNames {
+        registry: &loaded.registry,
+        skies: &loaded.skies,
+        dangers: &loaded.rules.dangers,
+        modes: &modes,
+        statuses: &loaded.rules.statuses,
+    };
+    let wrong = |mode, set| {
+        let changes = changes_of(&manifest, (Some(mode), set, &[]), names);
+        changes.err().unwrap_or_default()
+    };
+    assert_eq!(
+        wrong("mymod:free", None),
+        ["`mode`: `mymod:free` gives things for nothing, say the `inventory` they stay in"]
+    );
+    assert!(wrong("mymod:free", Some("mymod:own")).is_empty());
+    assert!(wrong("mymod:kept", None).is_empty());
 }

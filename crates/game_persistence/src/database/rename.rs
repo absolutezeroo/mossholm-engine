@@ -160,6 +160,15 @@ const COLUMNS: [Column; 15] = [
     },
 ];
 
+/// The dangers chosen for realms of their own (`realm_meta`).
+const DANGER_OF_REALMS: Column = Column {
+    kind: KeptName::Danger,
+    names: "SELECT DISTINCT value FROM realm_meta \
+            WHERE key = 'danger' AND length(CAST(value AS BLOB)) <= ?1",
+    beside: None,
+    rename: "UPDATE realm_meta SET value = ?2 WHERE key = 'danger' AND value = ?1",
+};
+
 /// The danger chosen for the world ([`crate::MetaKey::Danger`]).
 const DANGER: Column = Column {
     kind: KeptName::Danger,
@@ -286,7 +295,7 @@ fn check(renaming: &Renaming) -> Result<(), DbError> {
 
 async fn write(tx: &mut Transaction<'static, Sqlite>, renaming: &Renaming) -> Result<u64, DbError> {
     let mut changed = 0;
-    for column in COLUMNS.iter().chain([&DANGER]) {
+    for column in COLUMNS.iter().chain([&DANGER, &DANGER_OF_REALMS]) {
         changed += rename_in(tx, column, &renaming.names).await?;
     }
     for Carried { by, data } in &renaming.carried {

@@ -8,7 +8,7 @@ use super::{ChunkLoads, LoadRequest};
 use crate::item::{LYING, OwedRow};
 use crate::{
     ChunkKey, ColumnKey, CreatureIndex, DbError, LandGiven, LandLack, MAX_ITEM_NAME_LEN,
-    MAX_STACK_DATA_LEN, OwedChunk, OwedGive, RealmId,
+    MAX_STACK_DATA_LEN, MetaKey, OwedChunk, OwedGive, RealmId,
 };
 
 /// What the server knows of a realm before any of its chunks is loaded.
@@ -21,6 +21,8 @@ pub struct RealmRows {
     /// Where its creatures are and the land there that was given its own, with the highest number given to one in any
     /// realm.
     pub creatures: CreatureIndex,
+    /// What it has of its own of what the world keeps by name; none for the main one, whose are the world's.
+    pub meta: Vec<(MetaKey, String)>,
 }
 
 /// The answer to one load. [`DbError::Corrupt`]: rows this build cannot read; [`DbError::Closed`]: the database stopped; any
@@ -59,9 +61,29 @@ pub(crate) async fn load_realm(
         lying: lying(&mut tx, realm).await?,
         owed: owed(&mut tx, realm).await?,
         creatures: creatures(&mut tx, realm).await?,
+        meta: meta(&mut tx, realm).await?,
     };
     tx.commit().await?;
     Ok(rows)
+}
+
+/// The table takes no key but those of [`MetaKey::OF_REALMS`], and no value longer than a tick writes.
+async fn meta(
+    connection: &mut SqliteConnection,
+    realm: RealmId,
+) -> Result<Vec<(MetaKey, String)>, DbError> {
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT key, value FROM realm_meta WHERE realm = ?1 ORDER BY key")
+            .bind(i64::from(realm.get()))
+            .fetch_all(connection)
+            .await?;
+    (rows.into_iter())
+        .map(|(name, value)| {
+            let key = MetaKey::OF_REALMS.iter().find(|key| key.as_str() == name);
+            key.map(|&key| (key, value))
+                .ok_or_else(|| DbError::corrupt("realm_meta", format!("an unknown key {name:?}")))
+        })
+        .collect()
 }
 
 /// A key that is no chunk of the world is left out: nobody ever goes there.

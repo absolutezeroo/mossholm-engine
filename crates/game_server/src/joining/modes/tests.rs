@@ -3,15 +3,15 @@
 use std::num::{NonZeroU8, NonZeroU16};
 
 use bevy::ecs::system::RunSystemOnce;
-use game_content::modes::Flight;
+use game_content::modes::{Flight, ModeRules};
 use game_net::{Act, PlayerAction};
 use game_persistence::{ItemOp, ItemOwner, PlayerSession, StoredAside, StoredStack};
 use game_protocol::{FIRST_GRID_SLOT, ItemId, PlayerId};
 use game_sim::{GameModes, Items, PlayerMode, Tick};
 
 use super::*;
-use crate::inventory::{InventoryLimits, ItemIds};
-use crate::mode_switch::{ModeChanged, ModeChanger, NotChanged};
+use crate::inventory::{InventoryLimits, ItemIds, ItemSystem};
+use crate::mode_switch::{ModeChanged, ModeChanger, ModeSwitch, NotChanged};
 use crate::screens::ScreenSession;
 
 /// `a:free` (blocks are free, its own set), `a:guest` (blocks are free, the set without a name), `a:plain` (the
@@ -83,8 +83,17 @@ fn save(mode: Option<&str>, holds: &str, aside: &[(u8, &str)]) -> ModeSave {
 
 fn enter(stored: Option<StoredMode>, world: u8, held: &mut Inventory) -> (KeptMode, ChunkSaves) {
     let mut saves = ChunkSaves::default();
-    let kept = KeptMode::entering(stored, held, (&modes(), Some(world)), WHOSE, &mut saves);
+    let of_world = (&modes(), Some(world), Lent::default());
+    let kept = KeptMode::entering(stored, held, of_world, WHOSE, &mut saves);
     (kept, saves)
+}
+
+/// What a realm lends: the mode `a:free`, and a set of its own.
+fn lent() -> Lent {
+    Lent {
+        mode: Some(FREE),
+        set: Some("r:set".to_owned()),
+    }
 }
 
 /// A player of a world from before there were modes is in the world's, whose set is what it holds.
@@ -148,6 +157,7 @@ fn game() -> (App, Entity) {
     app.insert_resource(GameModes(modes()))
         .insert_resource(Items(game_content::items::ItemRegistry::default()))
         .insert_resource(ItemIds::default())
+        .insert_resource(WorldMode(Some(PLAIN)))
         .init_resource::<InventoryLimits>()
         .init_resource::<ChunkSaves>()
         .init_resource::<Told>()
@@ -297,4 +307,85 @@ fn a_change_that_cannot_be_kept_is_refused() {
         (holds(&app, player), mode_of(&app, player)),
         (vec![(0, 1)], PLAIN)
     );
+}
+
+fn lend(app: &mut App, player: Entity, lent: Lent) -> Result<Option<ModeChanged>, NotChanged> {
+    let gives = move |mut switch: ModeSwitch<'_, '_>, mut items: ItemSystem<'_, '_>| {
+        switch.lend(player, lent.clone(), None, &mut items, None)
+    };
+    app.world_mut().run_system_once(gives).unwrap()
+}
+
+/// The mode a realm lends is never written as the player's own, which comes back with its stacks.
+#[test]
+fn what_a_realm_lends_goes_with_it() {
+    let (mut app, player) = game();
+    let came = ModeChanged {
+        player,
+        from: Some(PLAIN),
+        to: FREE,
+    };
+    assert_eq!(lend(&mut app, player, lent()), Ok(Some(came)));
+    assert_eq!((holds(&app, player), mode_of(&app, player)), (vec![], FREE));
+    let saves = app.world().resource::<ChunkSaves>();
+    let expected = save(None, "r:set", &[(1, "")]);
+    assert_eq!(saves.pending_modes(), [expected]);
+    // Nobody chooses another there, nor the same again.
+    assert_eq!(change(&mut app, player, PLAIN), Err(NotChanged::OfRealm));
+    assert_eq!(lend(&mut app, player, lent()), Ok(None));
+
+    let left = ModeChanged {
+        player,
+        from: Some(FREE),
+        to: PLAIN,
+    };
+    assert_eq!(lend(&mut app, player, Lent::default()), Ok(Some(left)));
+    assert_eq!(
+        (holds(&app, player), mode_of(&app, player)),
+        (vec![(0, 1)], PLAIN)
+    );
+    let saves = app.world().resource::<ChunkSaves>();
+    assert_eq!(saves.pending_modes(), [save(None, "", &[])]);
+}
+
+/// A realm with a set of slots alone: the mode stays the player's, to change there too, and the set does not move.
+#[test]
+fn a_set_lent_is_held_in_any_mode() {
+    let (mut app, player) = game();
+    let set = Lent {
+        mode: None,
+        ..lent()
+    };
+    assert_eq!(lend(&mut app, player, set), Ok(None));
+    assert_eq!(
+        (holds(&app, player), mode_of(&app, player)),
+        (vec![], PLAIN)
+    );
+    assert_eq!(change(&mut app, player, FREE), Ok(true));
+    let kept = app.world().get::<KeptMode>(player).unwrap();
+    assert_eq!(kept.holds, "r:set");
+    // What was chosen there is still so outside, with the stacks of that mode.
+    assert_eq!(lend(&mut app, player, Lent::default()), Ok(None));
+    let kept = app.world().get::<KeptMode>(player).unwrap();
+    assert_eq!((kept.now(), &*kept.holds), (Some(FREE), "a:free"));
+}
+
+/// Saved in a realm that lent it a mode, the server killed there: back in it, it has the same; back elsewhere, its own.
+#[test]
+fn one_saved_with_what_is_lent_enters_with_it_or_without() {
+    for (lent, expected) in [
+        (lent(), (FREE, "r:set", vec![(0, 1)])),
+        (Lent::default(), (PLAIN, "", vec![(0, 2)])),
+    ] {
+        let mut held = Inventory::from_stored(vec![stack(1, 0)]);
+        let mut saves = ChunkSaves::default();
+        let row = stored(None, "r:set", &[(1, "", 2)]);
+        let of_world = (&modes(), Some(PLAIN), lent.clone());
+        let kept = KeptMode::entering(row, &mut held, of_world, WHOSE, &mut saves);
+        assert_eq!((kept.now(), &*kept.holds, items(&held)), {
+            let (mode, set, held) = expected;
+            (Some(mode), set, held)
+        });
+        assert_eq!((kept.chosen, kept.lent), (None, lent));
+    }
 }

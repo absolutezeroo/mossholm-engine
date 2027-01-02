@@ -247,6 +247,9 @@ pub(crate) struct HeldWorld<'w> {
 /// blocks back remeshes at once, as the edit did. A view distance answer becomes the
 /// [`GrantedViewDistance`].
 ///
+/// Told that its player is in another realm (ADR 0109), it forgets the land it holds and says so: what follows is applied
+/// from the next frame on.
+///
 /// Every `ChunkData` applied, valid or not, is acknowledged: one `ChunkAck` per link and
 /// frame with their count, so the server's in-flight window never leaks a slot.
 pub(crate) fn apply_world_messages(
@@ -325,6 +328,7 @@ pub(crate) fn apply_world_messages(
     };
     let mut invalid_from = None;
     let mut too_much_from = None;
+    let mut entered = None;
     // What the blocks may take: the light has its share already.
     let most_bytes = settings
         .max_world_bytes()
@@ -440,6 +444,15 @@ pub(crate) fn apply_world_messages(
                 // Its unloads came first (same ordered channel); the fog follows it.
                 granted.set_if_neq(GrantedViewDistance(Some(chunks)));
                 debug!(chunks, "view distance granted by the server");
+            }
+            // ADR 0109. Nothing it was sent before is of use any more, nor counted by the server: no answer is owed
+            // for it. What follows waits for the next frame, where it finds the land left forgotten.
+            WorldToClient::EnterRealm(told) => {
+                acks.retain(|(of, _)| *of != link);
+                arrivals.fell.clear();
+                entered = Some((link, told.epoch));
+                news.enter(told);
+                break;
             }
             WorldToClient::DayTime(time) => news.hour(time),
             WorldToClient::Weather(now) => {
@@ -576,6 +589,12 @@ pub(crate) fn apply_world_messages(
                 sender.send::<IntentChannel>(ClientIntent::ChunkAck { count });
             }
         }
+    }
+    // After them, as the server reads them.
+    if let Some((link, epoch)) = entered
+        && let Ok((_, _, Some(mut sender))) = links.get_mut(link)
+    {
+        sender.send::<IntentChannel>(ClientIntent::RealmEntered { epoch });
     }
     // The player's own edits put back, together: one parallel remesh, shown at once, then again
     // with their light once it lands (`terrain::light::apply_light_results`). In this frame too,

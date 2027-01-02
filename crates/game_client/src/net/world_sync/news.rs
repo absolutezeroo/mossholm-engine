@@ -4,7 +4,7 @@
 use bevy::ecs::component::Mutable;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_protocol::DayTime;
+use game_protocol::{DayTime, EnterRealm};
 
 use crate::net::command_answers::{CommandNamesArrived, CommandReplied};
 use crate::session::{ModNotices, SavesStopped};
@@ -36,6 +36,12 @@ impl News<'_, '_> {
     pub(super) fn hour(&mut self, time: DayTime) {
         self.commands
             .queue(move |world: &mut World| crate::skies::hour::tell(world, time));
+    }
+
+    /// The player is in another realm: the land shown is left, once what came before is passed on.
+    pub(super) fn enter(&mut self, told: EnterRealm) {
+        self.commands
+            .queue(move |world: &mut World| crate::session::land::enter(world, told));
     }
 
     /// A line of a mod, shown for `seconds` from the moment it is passed on.

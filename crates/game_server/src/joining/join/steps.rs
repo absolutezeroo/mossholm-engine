@@ -15,6 +15,7 @@ use game_sim::{
 };
 use lightyear::prelude::{PeerId, ReplicationSender};
 
+use super::comes::{Comes, Found};
 use super::{JoinContext, JoinRefusal, Joined, Joining, SessionPlayer, Step};
 use crate::appearance::{AppearanceRequest, default_appearance};
 use crate::edit::EditLimiter;
@@ -25,7 +26,7 @@ use crate::joining::move_abilities;
 use crate::joining::saves::LastSaved;
 use crate::realm::InRealm;
 use crate::rights::{SessionGrants, StoredRights};
-use crate::session::{Cooldowns, Placing, any_in_world};
+use crate::session::{Cooldowns, Placing, Way};
 use crate::streaming::ChunkStream;
 use game_voxel::SubBlockPos;
 
@@ -44,7 +45,7 @@ enum Answered {
 
 impl JoinContext<'_, '_> {
     /// Where a player comes that is nowhere yet.
-    fn main_spawn(&self) -> SubBlockPos {
+    pub(super) fn main_spawn(&self) -> SubBlockPos {
         (self.spawns.get(RealmId::MAIN)).map_or_else(SubBlockPos::default, |spawn| spawn.0)
     }
 
@@ -104,6 +105,7 @@ impl JoinContext<'_, '_> {
                 statuses: Vec::new(),
                 cooldowns: Vec::new(),
                 mode: KeptMode::unsaved(self.modes.table(), self.world_mode()),
+                way: Way::default(),
             };
             self.spawn_player(commands, link, peer, &identity, joined);
             return Ok(());
@@ -118,6 +120,7 @@ impl JoinContext<'_, '_> {
             view_request,
             load_events: 0,
             wait_for: None,
+            found: None,
         });
         Ok(())
     }
@@ -130,6 +133,9 @@ impl JoinContext<'_, '_> {
         }
         if self.tick.0.wrapping_sub(joining.started.0) >= self.limits.load_timeout_ticks {
             return Step::Refuse(JoinRefusal::Timeout);
+        }
+        if let Some(found) = joining.found.take() {
+            return self.found(joining, found);
         }
         if let Some(pending) = joining.load.take() {
             return match pending.try_answer() {
@@ -184,7 +190,7 @@ impl JoinContext<'_, '_> {
         }
     }
 
-    fn answered(&mut self, joining: &Joining, answer: PlayerLoadAnswer) -> Answered {
+    fn answered(&mut self, joining: &mut Joining, answer: PlayerLoadAnswer) -> Answered {
         let identity = &joining.identity;
         Answered::Step(match answer {
             Ok(PlayerLookup::Absent) => {
@@ -218,7 +224,7 @@ impl JoinContext<'_, '_> {
                 if self.sessions.is_of_another(stored.player, identity) {
                     Step::Refuse(JoinRefusal::PlayerOfAnotherIdentity)
                 } else {
-                    self.rejoin(identity, stored)
+                    self.found(joining, Box::new(Found::new(stored)))
                 }
             }
             Err(DbError::Corrupt { .. }) => Step::Refuse(JoinRefusal::Corrupt),
@@ -270,7 +276,7 @@ impl JoinContext<'_, '_> {
             player,
             session: PlayerSession::FIRST,
         };
-        let mode = self.enter_mode(None, &mut inventory, whose);
+        let mode = self.enter_mode(None, &mut inventory, (whose, RealmId::MAIN));
         Step::Spawn {
             player,
             session: PlayerSession::FIRST,
@@ -284,11 +290,27 @@ impl JoinContext<'_, '_> {
             statuses: Vec::new(),
             cooldowns: Vec::new(),
             mode,
+            way: Way::default(),
         }
     }
 
-    /// A player saved before: its session bump in this tick's batch, spawned where it was.
-    fn rejoin(&mut self, identity: &IdentityKey, stored: StoredPlayer) -> Step {
+    /// A player saved before: it comes in as soon as the realm it comes in is open.
+    fn found(&mut self, joining: &mut Joining, mut found: Box<Found>) -> Step {
+        // What it was read with is older than what the server holds: read again.
+        let since = joining.load_events;
+        if (self.saves).player_changed_since(found.stored.player, since) {
+            joining.wait_for = Some(found.stored.player);
+            return Step::Wait;
+        }
+        let Some(comes) = self.comes(&mut found, joining.started) else {
+            joining.found = Some(found);
+            return Step::Wait;
+        };
+        self.rejoin(&joining.identity, found.stored, comes)
+    }
+
+    /// A player saved before: its session bump in this tick's batch, spawned where it `comes`.
+    fn rejoin(&mut self, identity: &IdentityKey, stored: StoredPlayer, comes: Comes) -> Step {
         if self.sessions.online.contains_key(&stored.player) {
             return Step::Refuse(JoinRefusal::AlreadyOnline);
         }
@@ -306,37 +328,20 @@ impl JoinContext<'_, '_> {
             return Step::Wait;
         }
         self.sessions.know(identity.clone(), stored.player);
-        // A saved position outside the world goes to the spawn point of the main realm, and so does one of a realm
-        // that is not open: at the same coordinates of the main one there is another place. Any other is checked
-        // once its chunks are in the world (`placement.rs`).
-        // ponytail: S4c-8 restores the flying mode.
-        let PlayerSnapshot {
-            realm, pos: saved, ..
-        } = stored.snapshot;
-        let lost = if self.spawns.get(realm).is_none() {
-            Some("in a realm that is not open")
-        } else if any_in_world(self.bodies.motion(None), saved) {
-            None
-        } else {
-            Some("outside the world")
-        };
-        if let Some(lost) = lost {
-            warn!(
-                player_id = stored.player.get(),
-                realm = realm.get(),
-                "a returning player was saved {lost}: moved to the spawn point"
-            );
-        }
-        let (realm, feet, at_spawn) = match lost {
-            Some(_) => (RealmId::MAIN, self.main_spawn(), true),
-            None => (realm, saved, false),
-        };
         let mut inventory = Inventory::from_stored(stored.items);
         let whose = SessionPlayer {
             player: stored.player,
             session: join.to(),
         };
-        let mode = self.enter_mode(stored.mode, &mut inventory, whose);
+        let saved = self.save_where_it_comes(&comes, whose, stored.snapshot);
+        let Comes {
+            realm,
+            feet,
+            at_spawn,
+            way,
+            ..
+        } = comes;
+        let mode = self.enter_mode(stored.mode, &mut inventory, (whose, realm));
         // The packs may have changed since: each thing it wears is put back in its slot.
         if let Some((worn, limits)) = self.worn.as_ref().zip(self.inventory_limits.as_ref()) {
             let owner = ItemOwner::Player(whose.player);
@@ -353,13 +358,14 @@ impl JoinContext<'_, '_> {
             realm,
             feet,
             at_spawn,
-            saved: stored.snapshot,
+            saved,
             grants: stored.grants,
             inventory,
             gauges: stored.gauges,
             statuses: stored.statuses,
             cooldowns: stored.cooldowns,
             mode,
+            way,
         }
     }
 
@@ -368,14 +374,19 @@ impl JoinContext<'_, '_> {
         self.world_mode.as_ref().and_then(|mode| mode.0)
     }
 
-    /// The mode the player `whose` enters in, its row being `stored`, and what it holds there.
+    /// The mode the player `whose` enters in, its row being `stored`, and what it holds in that `realm`.
     fn enter_mode(
         &mut self,
         stored: Option<StoredMode>,
         held: &mut Inventory,
-        whose: SessionPlayer,
+        (whose, realm): (SessionPlayer, RealmId),
     ) -> KeptMode {
-        let modes = (self.modes.table(), self.world_mode());
+        let lent = self.lends.get(realm).and_then(|(lent, _)| lent.cloned());
+        let modes = (
+            self.modes.table(),
+            self.world_mode(),
+            lent.unwrap_or_default(),
+        );
         KeptMode::entering(stored, held, modes, whose, &mut self.saves)
     }
 
@@ -405,6 +416,7 @@ impl JoinContext<'_, '_> {
             statuses,
             cooldowns,
             mode: kept,
+            way,
         } = joined;
         // Its rights: from what the world database holds of it. Without the
         // server's rights (an app without commands), none: fail closed, no flight.
@@ -445,7 +457,10 @@ impl JoinContext<'_, '_> {
                 self.worn.as_deref(),
                 self.improves.as_deref(),
             );
-            held = with_given(kinds, &held, &given_by((&inventory, None), items, worn));
+            let of_realm = self.lends.get(realm).and_then(|(_, gives)| gives);
+            let gives = given_by((&inventory, None), items, worn)
+                .and(of_realm.map_or(&[][..], |gives| &gives.0));
+            held = with_given(kinds, &held, &gives);
         }
         // Asked of its body too, and of what lasts on it in the first tick it moves in: a status may let it
         // fly, or keep it from it.
@@ -471,7 +486,7 @@ impl JoinContext<'_, '_> {
                 crate::gaze::SaidHand::default(),
                 (inventory, gauges, held),
                 Cooldowns::entering(cooldowns, *self.tick),
-                kept,
+                (kept, way),
             ))
             .insert(abilities)
             .id();

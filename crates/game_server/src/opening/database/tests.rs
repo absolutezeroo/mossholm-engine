@@ -391,7 +391,7 @@ fn a_world_opens_at_the_hour_it_was_left_at() {
     assert_eq!(world.day.anchor().hour(0), 7_500_000, "the shipped sky's");
     let night = world.day.anchor().forward_to(1_000, 0);
     let mut saves = crate::ChunkSaves::default();
-    assert!(world.day.change(night.clone(), &mut saves));
+    assert!(world.day.change(night.clone(), RealmId::MAIN, &mut saves));
     let value = Some(world.day.record().unwrap());
     let key = MetaKey::DayAnchor;
     world
@@ -435,7 +435,10 @@ fn a_world_opens_with_the_weather_it_was_left_with() {
     let first = world.weather.clone();
     let mut saves = crate::ChunkSaves::default();
     let asked = Some(("mossholm_survival:storm", None));
-    assert_eq!(world.weather.force(asked, 0, &mut saves), Ok(()));
+    assert_eq!(
+        world.weather.force(asked, 0, (RealmId::MAIN, &mut saves)),
+        Ok(())
+    );
     let left = world.weather.clone();
     let key = MetaKey::Weather;
     let value = left.record().unwrap();

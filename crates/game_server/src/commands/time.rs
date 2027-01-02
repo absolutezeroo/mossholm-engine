@@ -4,12 +4,12 @@
 //! `rate` makes the hours pass faster or slower, `freeze` stops them. Only the sky moves: the
 //! world's clock, which what grows is counted in, is never touched.
 
-use crate::realm::MainMut;
+use crate::realm::EachOwn;
 use bevy::prelude::*;
 use game_protocol::ReplyText;
 use game_sim::{DAY_HOURS, DayAnchor, HOUR, HOURS_PER_THOUSANDTH, MAX_RATE, NORMAL_RATE, Skies};
 
-use super::{AppCommandExt, CommandCall, CommandResult};
+use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::roles::TIME;
 use crate::skies::WorldDay;
@@ -43,10 +43,13 @@ fn time(
     In(call): In<CommandCall>,
     clock: Res<'_, WorldClock>,
     skies: Option<Res<'_, Skies>>,
-    mut day: MainMut<'_, '_, WorldDay>,
+    (own, mut days): (OwnPlayer<'_, '_>, EachOwn<'_, '_, WorldDay>),
     mut saves: ResMut<'_, ChunkSaves>,
 ) -> CommandResult {
     let now = clock.ticks();
+    let realm = own.realm(&call);
+    let fixed = || ReplyText::new("mossholm.time.fixed", &[]);
+    let mut day = days.get_mut(realm).ok_or_else(fixed)?;
     let Some(&ArgValue::Choice(action)) = call.args.first() else {
         return Ok(said(day.anchor(), now));
     };
@@ -55,7 +58,7 @@ fn time(
         _ => "",
     };
     if day.anchor().parts.parts().is_empty() {
-        return Err(ReplyText::new("mossholm.time.fixed", &[]));
+        return Err(fixed());
     }
     let names: Vec<&str> = (skies.as_deref())
         .and_then(|skies| skies.world())
@@ -96,9 +99,10 @@ fn time(
     } else {
         said(&next, now)
     };
-    if !day.change(next, &mut saves) {
+    if !day.change(next, realm, &mut saves) {
         return Err(ReplyText::new("mossholm.saves.halted", &[]));
     }
+    days.is_its_own(realm);
     Ok(reply)
 }
 

@@ -287,6 +287,11 @@ pub enum ClientIntent {
     /// counts. It says neither what is thrown, nor where, nor how hard: the server takes its own state of the player
     /// as it lets go. No answer: what flies is told to all who are near ([`crate::WorldToClient::Flights`]).
     LetGo { tick: u32 },
+    /// "I have forgotten the land I was shown": the client's answer to the [`crate::EnterRealm`] of that `epoch` (protocol
+    /// v86, ADR 0109), sent as soon as it has, not once the new land is drawn. Ordered with all it asks: what comes
+    /// before it is of the land left, and the server does nothing of it; what comes after is of the new one. Another
+    /// epoch than the one the server waits for is ignored. No answer: the creatures and the far land follow.
+    RealmEntered { epoch: u32 },
 }
 
 /// Smallest view distance, in chunks, `ClientIntent::SetViewDistance` means: below it the

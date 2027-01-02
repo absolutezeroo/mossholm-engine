@@ -25,6 +25,7 @@ use super::tiles::{FarTiles, Finished};
 use super::{FarTileSlice, FarViewSettings};
 use crate::app_state::AppState;
 use crate::coords::tile_slice_origin;
+use crate::session::land::ShownRealm;
 use crate::terrain::chunks::{Bucket, ChunkEntities, MeshSize};
 use crate::terrain::far::GrantedFarView;
 
@@ -83,7 +84,7 @@ fn the_inbox_applies_tiles_in_order() {
     inbox.push(link, tile_message(b, 7, &flat(20, DRAWN)));
     inbox.push(link, tile_message(a, 2, &flat(30, DRAWN)));
     inbox.push(link, FarToClient::FarView { chunks: 64 });
-    let applied = inbox.apply(&mut tiles, &registry, NO_LIMIT);
+    let applied = inbox.apply(&mut tiles, &mut ShownRealm::default(), &registry, NO_LIMIT);
     assert_eq!(applied.applied, 6);
     assert_eq!(applied.acks, [(link, 3)], "three tiles applied");
     assert_eq!(applied.granted, Some(64));
@@ -97,10 +98,34 @@ fn the_inbox_applies_tiles_in_order() {
     // An unload of a tile not held is nothing.
     inbox.push(link, unload(key(5, 5)));
     inbox.push(link, unload(a));
-    let applied = inbox.apply(&mut tiles, &registry, NO_LIMIT);
+    let applied = inbox.apply(&mut tiles, &mut ShownRealm::default(), &registry, NO_LIMIT);
     assert!(applied.acks.is_empty(), "unloads are not acknowledged");
     assert_eq!(tiles.len(), 1);
     assert_eq!(tiles.revision(a), None);
+}
+
+/// The player is in another realm (ADR 0109): what still comes of the one left is nothing, and no answer is owed for it.
+#[test]
+fn the_tiles_of_a_land_left_are_passed_over() {
+    let registry = registry();
+    let link = link();
+    let mut world = World::new();
+    crate::session::land::enter(&mut world, crate::session::land::tests::told(3));
+    let mut shown = world.resource_mut::<ShownRealm>();
+    let (a, b) = (key(0, 0), key(1, -1));
+    let mut inbox = FarInbox::default();
+    let mut tiles = FarTiles::default();
+    inbox.push(link, tile_message(a, 1, &flat(10, DRAWN)));
+    inbox.push(link, FarToClient::EnterRealm { epoch: 2 });
+    inbox.push(link, tile_message(a, 2, &flat(10, DRAWN)));
+    // It is of the link, whatever the land.
+    inbox.push(link, FarToClient::FarView { chunks: 32 });
+    inbox.push(link, FarToClient::EnterRealm { epoch: 3 });
+    inbox.push(link, tile_message(b, 1, &flat(20, DRAWN)));
+    let applied = inbox.apply(&mut tiles, &mut shown, &registry, NO_LIMIT);
+    assert_eq!(applied.acks, [(link, 1)]);
+    assert_eq!(applied.granted, Some(32));
+    assert_eq!((tiles.revision(a), tiles.revision(b)), (None, Some(1)));
 }
 
 /// A new revision replaces the tile held; the same revision again is the same tile.
@@ -113,7 +138,7 @@ fn a_new_revision_replaces_the_tile() {
     let mut tiles = FarTiles::default();
     inbox.push(link, tile_message(a, 1, &flat(10, DRAWN)));
     inbox.push(link, tile_message(a, 2, &flat(12, DRAWN)));
-    let applied = inbox.apply(&mut tiles, &registry, NO_LIMIT);
+    let applied = inbox.apply(&mut tiles, &mut ShownRealm::default(), &registry, NO_LIMIT);
     assert_eq!(applied.acks, [(link, 2)]);
     assert_eq!(tiles.revision(a), Some(2));
     assert_eq!(tiles.tile(a), Some(&flat(12, DRAWN)));
@@ -158,7 +183,7 @@ fn a_bad_payload_and_an_unknown_block_are_dropped_and_acknowledged() {
     );
     inbox.push(link, tile_message(b, 1, &flat(10, UNKNOWN)));
     inbox.push(link, tile_message(c, 1, &flat(10, DRAWN)));
-    let applied = inbox.apply(&mut tiles, &registry, NO_LIMIT);
+    let applied = inbox.apply(&mut tiles, &mut ShownRealm::default(), &registry, NO_LIMIT);
     assert_eq!(applied.acks, [(link, 3)]);
     assert_eq!(applied.dropped, 2);
     assert_eq!(tiles.dropped(), 2);
@@ -167,7 +192,7 @@ fn a_bad_payload_and_an_unknown_block_are_dropped_and_acknowledged() {
 
     // A bad update keeps the tile held.
     inbox.push(link, tile_message(c, 2, &flat(10, UNKNOWN)));
-    inbox.apply(&mut tiles, &registry, NO_LIMIT);
+    inbox.apply(&mut tiles, &mut ShownRealm::default(), &registry, NO_LIMIT);
     assert_eq!(tiles.revision(c), Some(1));
 }
 
@@ -188,7 +213,12 @@ fn each_applied_tile_is_acknowledged_once() {
     inbox.push(second, tile_message(key(0, 2), 1, &flat(10, DRAWN)));
     let (mut acked, mut frames) = ([0_usize; 2], 0);
     while !inbox.is_empty() {
-        let applied = inbox.apply(&mut tiles, &registry, Duration::ZERO);
+        let applied = inbox.apply(
+            &mut tiles,
+            &mut ShownRealm::default(),
+            &registry,
+            Duration::ZERO,
+        );
         assert_eq!(applied.applied, 1, "at least one, no more without time");
         for (link, count) in applied.acks {
             acked[usize::from(link == second)] += count;
@@ -198,7 +228,7 @@ fn each_applied_tile_is_acknowledged_once() {
     assert_eq!(frames, 8);
     assert_eq!(acked, [5, 2]);
     assert_eq!(
-        inbox.apply(&mut tiles, &registry, NO_LIMIT),
+        inbox.apply(&mut tiles, &mut ShownRealm::default(), &registry, NO_LIMIT),
         Default::default(),
         "an empty inbox acknowledges nothing"
     );
@@ -666,13 +696,13 @@ fn a_flood_of_tiles_stays_bounded_and_acknowledged() {
         inbox.push(link, tile_message(key(x, 0), 1, &flat(10, DRAWN)));
     }
     assert_eq!(inbox.overflowed, 4, "the queue holds 16");
-    let applied = inbox.apply(&mut tiles, &registry, NO_LIMIT);
+    let applied = inbox.apply(&mut tiles, &mut ShownRealm::default(), &registry, NO_LIMIT);
     assert_eq!(tiles.len(), 4, "four tiles held at most");
     assert_eq!(applied.dropped, 12);
     assert_eq!(applied.acks, [(link, 20)], "every tile acknowledged once");
     // A held key still takes its new revision past the bound.
     inbox.push(link, tile_message(key(0, 0), 2, &flat(12, DRAWN)));
-    let applied = inbox.apply(&mut tiles, &registry, NO_LIMIT);
+    let applied = inbox.apply(&mut tiles, &mut ShownRealm::default(), &registry, NO_LIMIT);
     assert_eq!(applied.dropped, 0);
     assert_eq!(tiles.revision(key(0, 0)), Some(2));
     assert!(inbox.is_empty());

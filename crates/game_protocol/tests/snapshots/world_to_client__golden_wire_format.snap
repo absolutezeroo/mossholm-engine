@@ -33,3 +33,5 @@ died, in no words: 16 00 00
 the item 3 breaks at 1.5 2 0: 18 03 80 60 80 80 01 00
 players may harm one another: 19 01
 the projectile 2 leaves as the item 300, another is there, a third ended: 1a 03 00 ac 02 02 01 ac 02 80 60 80 80 01 00 00 a2 04 e5 0c 00 01 01 07 ac 02 00 00 00 00 00 00 00 03 00 02 01 02 04 06 01
+the main realm entered, the first time: 1b 01 00 00 00 00 00 00 00
+a:b entered, under the sky 2, at an hour that stands still, 4 chunks each way, in (-1, 2, 3): 1b ac 02 01 03 61 3a 62 01 02 01 01 04 01 04 06

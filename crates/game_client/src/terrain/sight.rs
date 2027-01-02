@@ -271,7 +271,7 @@ pub fn plugin(app: &mut App) {
                 // That writes the cameras' sizes and matrices; this reads which one is active.
                 .ambiguous_with(CameraUpdateSystems),
         );
-    crate::session::reset_on_leave::<ChunkSight>(app);
+    crate::session::land::reset_with_land::<ChunkSight>(app);
 }
 
 /// Walks from the active 3D camera's chunk when [`should_walk`] says so, and shows exactly the

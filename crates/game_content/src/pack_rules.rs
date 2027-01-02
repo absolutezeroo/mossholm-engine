@@ -213,6 +213,8 @@ pub fn settle(loaded: &mut LoadedPacks, packs: &[PackRules]) -> Result<Settled, 
         load_structures(&sources, loaded).map_err(doing("loading the packs' structures"))?;
 
     let realms = realms_of(packs, loaded).map_err(doing("loading the packs' realms"))?;
+    none_of(statuses::given_by_realms(&realms, loaded))
+        .map_err(doing("loading the statuses that the packs' realms give"))?;
 
     let sources: Vec<_> = named(packs, loaded)
         .map(|(pack, manifest)| EmoteSource {
@@ -340,6 +342,8 @@ fn realms_of(packs: &[PackRules], loaded: &LoadedPacks) -> Result<PackRealms, Lo
         registry: &loaded.registry,
         skies: &loaded.skies,
         dangers: &loaded.rules.dangers,
+        modes: &loaded.modes,
+        statuses: &loaded.rules.statuses,
     };
     load_realms(&sources, names)
 }

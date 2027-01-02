@@ -7,7 +7,7 @@ mod walk;
 
 use bevy::prelude::*;
 use game_content::skies::{SkyRules, secret_draw};
-use game_persistence::MetaKey;
+use game_persistence::{MetaKey, RealmId};
 use game_protocol::{WeatherNow, WeatherSpell};
 use serde::{Deserialize, Serialize};
 
@@ -136,6 +136,14 @@ impl WorldWeather {
         Self::first(Some(rules), secret)
     }
 
+    /// This one of a realm, with what was asked for in it, which it `stored`; or why that cannot be read.
+    pub(crate) fn with_kept(&self, stored: &str) -> Result<Self, String> {
+        Ok(Self {
+            kept: Some(read(stored)?),
+            remembered: self.remembered,
+        })
+    }
+
     /// The text the world's database keeps; `None` when there is nothing to keep.
     pub(crate) fn record(&self) -> Result<Option<String>, serde_json::Error> {
         self.kept.as_ref().map(serde_json::to_string).transpose()
@@ -194,14 +202,14 @@ impl WorldWeather {
         Some((now, present.until))
     }
 
-    /// From `clock` on, the weather `name` for `lasts` ticks, or until someone says otherwise; `None`:
+    /// In `realm`, whose this is, from `clock` on, the weather `name` for `lasts` ticks, or until someone says otherwise; `None`:
     /// the drawn one again. What it was before `clock` stays. Saved with this tick, else nothing
     /// changes.
     pub(crate) fn force(
         &mut self,
         asked: Option<(&str, Option<u64>)>,
         clock: u64,
-        saves: &mut ChunkSaves,
+        (realm, saves): (RealmId, &mut ChunkSaves),
     ) -> Result<(), Refused> {
         let Some(mut kept) = self.kept.clone() else {
             return Ok(());
@@ -238,7 +246,7 @@ impl WorldWeather {
                 return Err(Refused::Halted);
             }
         };
-        if !saves.record_meta(MetaKey::Weather, text) {
+        if !saves.record_meta(realm, MetaKey::Weather, text) {
             return Err(Refused::Halted);
         }
         *self = next;

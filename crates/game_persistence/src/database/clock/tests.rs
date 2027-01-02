@@ -2,8 +2,10 @@
 //! as it was.
 
 use super::*;
-use crate::test_support::{TempDir, block_on, commit, edit, execute, key, open, try_commit};
-use crate::{Outcome, Request};
+use crate::test_support::{
+    TempDir, block_on, commit, edit, execute, key, open, realm_rows, try_commit,
+};
+use crate::{Outcome, RealmId, Request};
 
 /// A tick that saves nothing but the clock.
 fn at(clock: u64) -> TickBatch {
@@ -211,4 +213,70 @@ fn a_tick_writes_only_the_keys_that_are_its_own_and_each_once() {
             Err(DbError::InvalidBatch(_))
         ));
     }
+}
+
+/// What a realm has of its own is that realm's alone, and goes with it.
+#[test]
+fn what_a_realm_has_of_its_own_is_kept_with_it() {
+    let change = |realm, key, value: Option<&str>| RealmMetaChange {
+        realm: RealmId::new(realm).unwrap(),
+        change: MetaChange {
+            key,
+            value: value.map(str::to_owned),
+        },
+    };
+    let batch = |changes: &[RealmMetaChange]| TickBatch {
+        realm_meta: changes.to_vec(),
+        ..TickBatch::default()
+    };
+    let (danger, day) = (MetaKey::Danger, MetaKey::DayAnchor);
+    for refused in [
+        // The main one's are the world's.
+        &[change(0, danger, Some("a:b"))][..],
+        &[change(1, MetaKey::WorldClock, Some("5"))],
+        &[change(1, danger, Some("a:b")), change(1, danger, None)],
+        &[change(1, day, Some(&"x".repeat(MAX_TICK_META_BYTES + 1)))],
+    ] {
+        let refused = check(&batch(refused));
+        assert!(
+            matches!(refused, Err(DbError::InvalidBatch(_))),
+            "{refused:?}"
+        );
+    }
+    let temp = TempDir::new("realm-meta");
+    block_on(async {
+        let db = open(&temp).await;
+        for sql in [
+            "INSERT INTO realm_land (id, hash, format, data) VALUES (1, zeroblob(32), 1, X'0A')",
+            "INSERT INTO realm (name, key, seed, land, generator, state, made) \
+             VALUES ('ns:deep', '', 0, 1, 0, 0, 0), ('ns:high', '', 0, 1, 0, 0, 0)",
+        ] {
+            execute(&db, sql, Vec::new()).await.unwrap();
+        }
+        let first = [
+            change(1, danger, Some("a:b")),
+            change(1, day, Some("one")),
+            change(2, danger, Some("a:c")),
+        ];
+        commit(&db, batch(&first)).await;
+        commit(
+            &db,
+            batch(&[change(1, danger, Some("a:d")), change(1, day, None)]),
+        )
+        .await;
+        let own = async |realm| realm_rows(&db, RealmId::new(realm).unwrap()).await.meta;
+        assert_eq!(own(1).await, [(danger, "a:d".to_owned())]);
+        assert_eq!(own(2).await, [(danger, "a:c".to_owned())]);
+        assert_eq!(own(0).await, []);
+        let main = db.handle(Request::GetMeta(danger)).await;
+        assert!(matches!(main, Ok(Outcome::Meta(None))), "{main:?}");
+        execute(&db, "DELETE FROM realm WHERE id = 1", Vec::new())
+            .await
+            .unwrap();
+        assert_eq!(own(1).await, []);
+        // A realm that is no more: its tick is refused whole.
+        let gone = try_commit(&db, batch(&[change(1, danger, Some("a:b"))])).await;
+        assert!(gone.is_err(), "{gone:?}");
+        db.close().await.unwrap();
+    });
 }

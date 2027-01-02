@@ -10,6 +10,10 @@
 //! not, is acknowledged: one `ClientIntent::TileAck` per link and frame with their count, so the
 //! server's tile window never leaks a slot and each tile is acknowledged exactly once whatever
 //! the queueing. Never acknowledge on receipt.
+//!
+//! Once the player is in another realm (ADR 0109), the tiles of the one left still come, until the mark that says what
+//! follows is of the new one: nothing is done of them, and they are not acknowledged, the server having begun another
+//! count.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -23,10 +27,12 @@ use lightyear::prelude::{MessageReceiver, MessageSender};
 
 use super::tiles::FarTiles;
 use super::{FarMessages, FarViewSettings, GrantedFarView};
+use crate::session::land::{Marked, ShownRealm, forget_with_land};
 
 pub fn plugin(app: &mut App) {
     // `net::far_view` resets the answer with the session.
     app.init_resource::<FarInbox>()
+        .init_resource::<ShownRealm>()
         .init_resource::<GrantedFarView>()
         .add_systems(
             Update,
@@ -42,7 +48,8 @@ pub fn plugin(app: &mut App) {
                 .in_set(FarMessages)
                 .in_set(crate::schedule::ClientSet::Receive),
         );
-    crate::session::reset_on_leave::<FarInbox>(app);
+    // Its messages stay: the mark is among them.
+    forget_with_land(app, |inbox: &mut FarInbox| inbox.overflow_acks.clear());
 }
 
 /// Far messages received and not applied yet, with the link each came from (for its ack),
@@ -141,6 +148,7 @@ impl FarInbox {
     pub fn apply(
         &mut self,
         tiles: &mut FarTiles,
+        shown: &mut ShownRealm,
         registry: &BlockRegistry,
         budget: Duration,
     ) -> FarApplied {
@@ -154,7 +162,10 @@ impl FarInbox {
                 break;
             };
             out.applied += 1;
+            let is_left = shown.awaits(Marked::Far);
             match message {
+                FarToClient::EnterRealm { epoch } => shown.marked(Marked::Far, epoch),
+                FarToClient::Tile { .. } | FarToClient::TileUnload { .. } if is_left => {}
                 FarToClient::Tile {
                     key,
                     revision,
@@ -209,7 +220,7 @@ fn receive_far_messages(
 /// the far view granted, and acknowledges the tiles applied.
 fn apply_far_messages(
     mut inbox: ResMut<'_, FarInbox>,
-    mut tiles: ResMut<'_, FarTiles>,
+    (mut tiles, mut shown): (ResMut<'_, FarTiles>, ResMut<'_, ShownRealm>),
     blocks: Res<'_, Blocks>,
     settings: Res<'_, FarViewSettings>,
     mut granted: ResMut<'_, GrantedFarView>,
@@ -221,7 +232,7 @@ fn apply_far_messages(
     }
     let budget_ms = crate::shading::finite_clamp(settings.inbox_budget_ms, 0.0, 100.0);
     let budget = Duration::from_secs_f32(budget_ms / 1000.0);
-    let applied = inbox.apply(&mut tiles, &blocks.0, budget);
+    let applied = inbox.apply(&mut tiles, &mut shown, &blocks.0, budget);
     for entity in applied.despawn {
         commands.entity(entity).despawn();
     }

@@ -55,6 +55,7 @@ actions! {
     "strike" = ClientIntent::Strike { .. },
     "screen input" = ClientIntent::ScreenInput { .. },
     "screen confirm" = ClientIntent::ScreenConfirm { .. },
+    "realm entered" = ClientIntent::RealmEntered { .. },
 }
 
 /// Actions that no behaviour sends, and why that is right for now.
@@ -75,6 +76,10 @@ const EXCUSED: &[(&str, &str)] = &[
     (
         "tile ack",
         "the bot's own (`bot.rs`); `tests/session.rs` counts them",
+    ),
+    (
+        "realm entered",
+        "the bot's own answer (`bot.rs`) to a server that puts it in another realm",
     ),
     (
         "break part",

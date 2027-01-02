@@ -10,7 +10,7 @@
 //! - `Absent`: a first login; a new `PlayerId` (from the database's floor) and its rows ride
 //!   this tick's batch, and the player spawns at the spawn point, session 1;
 //! - `Found`: the join's session bump rides this tick's batch, and the player spawns at its
-//!   saved position, in the new session;
+//!   saved position, in the new session, once the realm it was in is open (`comes.rs`);
 //! - `Corrupt`, a closed database, a timeout (`player_load_timeout_ms`): the login is refused,
 //!   **never** turned into a new player at the spawn point (its next save would overwrite the
 //!   real row); a transient error is retried until the timeout.
@@ -20,6 +20,7 @@
 //! single-client disconnect before X1). Without a world database (tests), nothing is saved:
 //! each identity gets a player of this run at once.
 
+mod comes;
 mod steps;
 
 use crate::appearance::PlayerLooks;
@@ -36,14 +37,14 @@ use game_sim::{Bodies, GaugeNames, Items, PlayModes, Tick};
 use game_voxel::SubBlockPos;
 use lightyear::prelude::MessageSender;
 
-use super::modes::{KeptMode, WorldMode};
+use super::modes::{KeptMode, Lent, WorldMode};
 use super::pre_game::{LinkPhase, Refusal};
 use crate::edit::EditLimits;
-use crate::gauges::{BodyRules, GaugeRules};
+use crate::gauges::{BodyRules, GaugeRules, RealmGives};
 use crate::inventory::{Improves, Inventory, InventoryLimits, WornItems};
-use crate::realm::Realms;
+use crate::realm::{Realms, WantedRealms};
 use crate::rights::ServerRights;
-use crate::session::{JoinLimits, JoinRefusal, PlayerIds, SessionPlayer, Sessions};
+use crate::session::{JoinLimits, JoinRefusal, PlayerIds, SessionPlayer, Sessions, Way};
 use crate::streaming::StreamingLimits;
 use crate::world::{
     ChunkSaves, SpawnPoint, WorldClock, WorldDatabase, WorldLimits, WorldPlayerLoads,
@@ -74,6 +75,8 @@ pub(crate) struct Joining {
     /// A player whose answer was thrown away: wait until nothing of it is unconfirmed
     /// before loading again.
     wait_for: Option<PlayerId>,
+    /// The player that was found, while the realm it comes in opens.
+    found: Option<Box<comes::Found>>,
 }
 
 impl Joining {
@@ -111,6 +114,8 @@ struct Joined {
     cooldowns: Vec<StoredCooldown>,
     /// The mode it is in.
     mode: KeptMode,
+    /// Where it goes back to from its realm.
+    way: Way,
 }
 
 /// What a join does next.
@@ -144,6 +149,8 @@ enum Step {
         cooldowns: Vec<StoredCooldown>,
         /// The mode it is in.
         mode: KeptMode,
+        /// Where it goes back to from its realm (nowhere for a new player).
+        way: Way,
     },
 }
 
@@ -154,6 +161,10 @@ pub(crate) struct JoinContext<'w, 's> {
     limits: Res<'w, JoinLimits>,
     /// Of each open realm.
     spawns: Realms<'w, 's, &'static SpawnPoint>,
+    /// What each open realm lends whoever is in it.
+    lends: Realms<'w, 's, (Option<&'static Lent>, Option<&'static RealmGives>)>,
+    /// Those that are to open (none in apps without).
+    wanted: Option<ResMut<'w, WantedRealms>>,
     bodies: Res<'w, Bodies>,
     /// This run's roles (`None` in apps without commands: no rights, fail closed).
     rights: Option<Res<'w, ServerRights>>,
@@ -228,6 +239,7 @@ pub(crate) fn advance_joins(
                 statuses,
                 cooldowns,
                 mode,
+                way,
             } => {
                 let identity = joining.identity.clone();
                 let joined = Joined {
@@ -244,6 +256,7 @@ pub(crate) fn advance_joins(
                     statuses,
                     cooldowns,
                     mode,
+                    way,
                 };
                 join.spawn_player(&mut commands, link, remote.0, &identity, joined);
                 true

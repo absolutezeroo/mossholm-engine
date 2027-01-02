@@ -45,10 +45,10 @@ pub struct TargetedPlace(pub Option<Option<RayHit>>);
 pub struct TargetedCreature(pub Option<CreatureId>);
 
 pub fn plugin(app: &mut App) {
-    crate::session::reset_on_leave::<TargetedBlock>(app);
-    crate::session::reset_on_leave::<TargetedSource>(app);
-    crate::session::reset_on_leave::<TargetedPlace>(app);
-    crate::session::reset_on_leave::<TargetedCreature>(app);
+    crate::session::land::reset_with_land::<TargetedBlock>(app);
+    crate::session::land::reset_with_land::<TargetedSource>(app);
+    crate::session::land::reset_with_land::<TargetedPlace>(app);
+    crate::session::land::reset_with_land::<TargetedCreature>(app);
     keep_aiming(app);
     app.add_systems(
         Update,

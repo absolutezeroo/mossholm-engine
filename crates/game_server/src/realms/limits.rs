@@ -1,9 +1,12 @@
 //! How many realms there may be beside the main one, what they may hold, and how long one stays open for nobody.
 
+use std::fmt;
 use std::ops::RangeInclusive;
 
 use bevy::prelude::Resource;
+use game_content::modes::RuleSet;
 use game_sim::TICK_HZ;
+use serde::{Deserialize, Serialize};
 
 /// Default seconds a realm stays open once nobody is in it nor asks for it: who goes out and back finds it.
 pub(crate) const DEFAULT_REALM_IDLE_SECS: u32 = 60;
@@ -31,10 +34,33 @@ pub struct RealmLimits {
     pub opening_at_once: usize,
     /// The chunks loaded in all of them past which no other opens. Who is in one is never refused its land.
     pub chunks_most: usize,
+    /// What no realm may change of what a player may do: one that does never opens.
+    pub modes_never: RuleSet,
+}
+
+/// The setting `realm_modes_never`: rules, by the names a mode's file has for them.
+#[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct NeverLent(Vec<String>);
+
+impl NeverLent {
+    /// Those, or the first name that is no rule's.
+    pub(crate) fn rules(&self) -> Result<RuleSet, &str> {
+        (self.0.iter()).try_fold(RuleSet::NONE, |all, name| {
+            all.and(name).ok_or(name.as_str())
+        })
+    }
+}
+
+impl fmt::Display for NeverLent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "[{}]", self.0.join(", "))
+    }
 }
 
 impl RealmLimits {
-    /// Those of the settings `realm_idle_secs`, `realms_open_most`, `realms_opening_at_once` and `realm_memory_mib`.
+    /// Those of the settings `realm_idle_secs`, `realms_open_most`, `realms_opening_at_once` and `realm_memory_mib`. Any rule may
+    /// be lent.
     pub(crate) fn of(idle_secs: u32, (open, opening): (u32, u32), memory_mib: u32) -> Self {
         // Far below what a `usize` holds: their ranges say so.
         let size = |count: u32| usize::try_from(count).unwrap_or(usize::MAX);
@@ -43,6 +69,7 @@ impl RealmLimits {
             open_most: size(open),
             opening_at_once: size(opening),
             chunks_most: size(memory_mib.saturating_mul(1024) / CHUNK_KIB),
+            modes_never: RuleSet::NONE,
         }
     }
 

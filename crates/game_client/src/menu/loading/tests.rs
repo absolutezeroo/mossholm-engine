@@ -138,6 +138,36 @@ fn the_screen_goes_without_the_land_after_a_while() {
     assert!(!shown(&mut app));
 }
 
+/// Another realm (ADR 0109): the screen is there again, names it, and waits for the land of the arrival, even while the
+/// player is still said to be where it was.
+#[test]
+fn the_screen_comes_back_with_another_land() {
+    let mut app = entered_app();
+    for pos in HOME.neighbourhood() {
+        draw(&mut app, pos);
+    }
+    app.update();
+    assert!(!shown(&mut app));
+    let arrival = HOME.offset(9, 0, 0);
+    let told = game_protocol::EnterRealm {
+        arrival,
+        ..crate::session::land::tests::told(1)
+    };
+    crate::session::land::enter(app.world_mut(), told);
+    app.update();
+    assert!(shown(&mut app), "around the player is not enough");
+    assert!(
+        texts(&mut app)
+            .iter()
+            .any(|text| text == "Entering Deep...")
+    );
+    for pos in arrival.neighbourhood() {
+        draw(&mut app, pos);
+    }
+    app.update();
+    assert!(!shown(&mut app));
+}
+
 #[test]
 fn the_screen_goes_with_a_session_that_ends_first() {
     let mut app = session_app();

@@ -9,7 +9,7 @@ use game_persistence::{
     ItemOp, ItemOwner, ItemSlot, LandGiven, LandLack, LyingPlace, MetaKey, ModSpace, ModWrite,
     ModeSave, NewPlayer, OwedGive, OwedWhat, PermissionActor, PermissionChange, PlayerJoin,
     PlayerSave, PlayerSession, PlayerSnapshot, RealmId, Request, SendError, SkyRow, Stack,
-    StatusSave, SurfaceWrite, TimedRecord, WorkRecord,
+    StatusSave, SurfaceWrite, TimedRecord, WaySave, WorkRecord,
 };
 use game_protocol::{ItemId, PlayerId};
 use game_voxel::SubBlockPos;
@@ -244,8 +244,20 @@ fn of_no_chunk() -> Vec<Kind> {
     vec![
         kind(
             "meta",
-            |saves| assert!(saves.record_meta(MetaKey::DayAnchor, "0".to_owned())),
+            |saves| {
+                assert!(saves.record_meta(RealmId::MAIN, MetaKey::DayAnchor, "0".to_owned()));
+            },
             |batch| batch.meta.len(),
+        ),
+        kind(
+            "realm meta",
+            |saves| {
+                let realm = RealmId::new(3).unwrap();
+                for text in ["a:calm", "a:grim"] {
+                    assert!(saves.record_meta(realm, MetaKey::Danger, text.to_owned()));
+                }
+            },
+            |batch| batch.realm_meta.len(),
         ),
         kind(
             "mod data",
@@ -334,6 +346,17 @@ fn of_no_chunk() -> Vec<Kind> {
                 }));
             },
             |batch| batch.mode_saves.len(),
+        ),
+        kind(
+            "way",
+            |saves| {
+                assert!(saves.record_way(WaySave {
+                    player: player(),
+                    session: PlayerSession::FIRST,
+                    places: Vec::new(),
+                }));
+            },
+            |batch| batch.way_saves.len(),
         ),
         kind(
             "permission",

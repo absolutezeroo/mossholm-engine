@@ -25,7 +25,7 @@ use game_voxel::far::TileKey;
 
 use super::FarLimits;
 use super::rings::{children, desired_tiles, nearest_distance_squared, parent};
-use crate::realm::InRealm;
+use crate::realm::{InRealm, LandMark, LandShown};
 
 /// Bytes a tile message counts on top of its payload (variant, key, revision, length,
 /// lightyear's headers), as a chunk message does.
@@ -70,8 +70,9 @@ pub struct FarChange {
 /// `SetFarView` sent before its player spawns is kept); streams only once its player exists. Its tiles are
 /// those of the realm the link is shown, as the chunks of its stream.
 #[derive(Component, Clone, Debug)]
-#[require(InRealm)]
+#[require(InRealm, LandShown)]
 pub struct TileStream {
+    pub(super) mark: LandMark,
     /// The largest radius granted (the server's cap).
     max_radius: u8,
     /// The radius granted now (0: no far view).
@@ -132,6 +133,7 @@ impl TileStream {
     #[must_use]
     pub fn new(limits: &FarLimits, cooldown_ticks: u32, ack_abuse_threshold: u32) -> Self {
         Self {
+            mark: LandMark::default(),
             max_radius: limits.max_radius.min(FAR_VIEW_MAX),
             radius: 0,
             window: limits.window(),
@@ -159,6 +161,19 @@ impl TileStream {
             superseded_requests: 0,
             clamped_requests: 0,
         }
+    }
+
+    /// The client is shown another land: it holds no tile of it, and owes no answer for those of the one it leaves. The
+    /// view it asked for stays.
+    pub(super) fn leave_land(&mut self) {
+        self.centre = None;
+        self.desired.clear();
+        self.index.clear();
+        self.waiting.clear();
+        self.held.clear();
+        self.outdated.clear();
+        self.stale.clear();
+        self.in_flight = 0;
     }
 
     /// The radius granted now, in chunks (0: no far view).

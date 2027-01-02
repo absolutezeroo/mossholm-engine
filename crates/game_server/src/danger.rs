@@ -4,7 +4,7 @@
 
 use bevy::prelude::*;
 use game_content::dangers::{DangerRules, PackDangers};
-use game_persistence::MetaKey;
+use game_persistence::{MetaKey, RealmId};
 
 use crate::realm::{begins_as_main, follow};
 use crate::schedule::ServerSet;
@@ -53,11 +53,11 @@ impl WorldDanger {
         Self::opened(self.dangers.clone(), Some(name))
     }
 
-    /// It is `name`, one of [`Self::all`], from now on, saved with this tick. Nothing changes (`false`) while the world cannot be
-    /// saved.
+    /// It is `name`, one of [`Self::all`], in `realm`, whose this is, from now on, saved with this tick. Nothing changes (`false`)
+    /// while the world cannot be saved.
     #[must_use]
-    pub(crate) fn change(&mut self, name: &str, saves: &mut ChunkSaves) -> bool {
-        let kept = saves.record_meta(MetaKey::Danger, name.to_owned());
+    pub(crate) fn change(&mut self, name: &str, realm: RealmId, saves: &mut ChunkSaves) -> bool {
+        let kept = saves.record_meta(realm, MetaKey::Danger, name.to_owned());
         if kept {
             self.chosen = Some(name.to_owned());
         }

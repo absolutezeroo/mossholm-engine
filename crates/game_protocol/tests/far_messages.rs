@@ -54,6 +54,7 @@ fn far_message() -> impl Strategy<Value = FarToClient> {
             }),
         wire_key().prop_map(|key| FarToClient::TileUnload { key }),
         any::<u8>().prop_map(|chunks| FarToClient::FarView { chunks }),
+        any::<u32>().prop_map(|epoch| FarToClient::EnterRealm { epoch }),
     ]
 }
 
@@ -168,6 +169,10 @@ fn golden_wire_format() {
             },
         ),
         ("far view 64", FarToClient::FarView { chunks: 64 }),
+        (
+            "the land of the epoch 300 from here on",
+            FarToClient::EnterRealm { epoch: 300 },
+        ),
     ];
     let intents = [
         ("set far view 128", ClientIntent::SetFarView { chunks: 128 }),

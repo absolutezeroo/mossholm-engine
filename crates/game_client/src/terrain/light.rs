@@ -90,9 +90,9 @@ pub fn plugin(app: &mut App) {
                 .in_set(crate::schedule::ClientSet::Terrain)
                 .before(crate::terrain::meshing::run_meshing),
         );
-    crate::session::reset_on_leave::<TerrainLight>(app);
+    crate::session::land::reset_with_land::<TerrainLight>(app);
     // Its thread stops with the session (dropped, never joined).
-    crate::session::reset_on_leave::<LightWorker>(app);
+    crate::session::land::reset_with_land::<LightWorker>(app);
 }
 
 static PUBLISH: Measure = Measure::new("light.publish");

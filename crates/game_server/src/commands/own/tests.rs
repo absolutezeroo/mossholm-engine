@@ -2,7 +2,7 @@
 
 use crate::realm::{InRealm, MainState as _, RealmBlocks, open_realm};
 use bevy::prelude::*;
-use game_persistence::{IdentityKey, PlayerSession, RealmId};
+use game_persistence::{IdentityKey, MetaKey, PlayerSession, RealmId};
 use game_protocol::{CommandFailure, CommandOutcome, MoveInput, PlayerId};
 use game_sim::{Blocks, Items, PlayerInput, SimPos};
 use game_voxel::{BlockPos, SubBlockPos};
@@ -15,9 +15,10 @@ use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::inventory::{Inventory, InventoryLimits, ItemIds, SelectedSlot};
 use crate::mechanisms::{BlockUpdates, trace::MechanismTrace};
 use crate::session::{LinkIdentity, SessionPlayer};
+use crate::world::ChunkSaves;
 
 /// Every command that reads [`OwnPlayer`](super::OwnPlayer), on a thing that is there. A new one is added here.
-const COMMANDS: [&str; 20] = [
+const COMMANDS: [&str; 21] = [
     "apart",
     "body",
     "creature cow",
@@ -32,6 +33,7 @@ const COMMANDS: [&str; 20] = [
     "noclip on",
     "particle a:b",
     "pour water",
+    "realm main",
     "repair",
     "sound a:b",
     "status slowness",
@@ -138,4 +140,81 @@ fn a_command_acts_in_the_realm_of_its_player() {
     let here = world.get::<BlockUpdates>(other).unwrap();
     let main = world.main_state::<BlockUpdates>().unwrap();
     assert_eq!((here.flow.writes(), main.flow.writes()), (1, 0));
+}
+
+/// What an operator says of the hour, the weather, the danger or the blows between players is of the realm they are in, saved as
+/// that realm's, and the main one goes on as it was; the other realm no longer follows it, in that alone.
+#[test]
+fn a_rule_is_changed_in_the_realm_of_its_player() {
+    use crate::between_players::PlayersHarmPlayers;
+    use crate::danger::{WorldDanger, tests::dangers};
+    use crate::realm::{begins_as_main, follow};
+    use crate::skies::{WorldDay, WorldWeather};
+    use bevy::ecs::system::RunSystemOnce;
+
+    let (mut app, link, player) = playing();
+    let skies = game_content::test_support::shipped().skies;
+    let rules = skies.world().map(|(_, rules)| rules);
+    let world = app.world_mut();
+    begins_as_main::<WorldDay>(world);
+    begins_as_main::<WorldWeather>(world);
+    begins_as_main::<WorldDanger>(world);
+    begins_as_main::<PlayersHarmPlayers>(world);
+    world.insert_main(WorldDay::first(rules, 0));
+    world.insert_main(WorldWeather::first(rules, [3; 32]));
+    world.insert_main(WorldDanger::opened(dangers(), None));
+    world.insert_resource(game_sim::Skies(skies));
+    let number = RealmId::new(3).unwrap();
+    let other = open_realm(app.world_mut(), number);
+    app.world_mut().entity_mut(player).insert(InRealm(number));
+    let rights = app.world().get::<Rights>(link).unwrap().clone();
+    let of = |app: &App| {
+        let world = app.world();
+        let day = world.main_state::<WorldDay>().unwrap().clone();
+        let weather = world.main_state::<WorldWeather>().unwrap().clone();
+        let danger = world.main_state::<WorldDanger>().unwrap().clone();
+        let harm = *world.main_state::<PlayersHarmPlayers>().unwrap();
+        (day, weather, danger, harm)
+    };
+    let before = of(&app);
+    let says = |app: &mut App, line: &str| {
+        let outcome = run(app.world_mut(), link, &rights, line, 256);
+        assert!(
+            matches!(outcome, CommandOutcome::Done(_)),
+            "{line}: {outcome:?}"
+        );
+    };
+    // To ask is to change nothing.
+    for line in ["time", "weather", "danger", "pvp"] {
+        says(&mut app, line);
+    }
+    assert!(!app.world().resource::<ChunkSaves>().has_unsent());
+    for line in ["time set 0", "weather set storm", "danger calm"] {
+        says(&mut app, line);
+    }
+    assert_eq!(of(&app), before);
+    let world = app.world();
+    assert_ne!(world.get::<WorldDay>(other), Some(&before.0));
+    assert_ne!(world.get::<WorldWeather>(other), Some(&before.1));
+    let danger = world.get::<WorldDanger>(other).unwrap().name();
+    assert_eq!(danger, Some("mossholm_survival:calm"));
+    let kept = world.resource::<ChunkSaves>().pending_realm_meta();
+    let keys: Vec<_> = kept.iter().map(|of| (of.realm, of.change.key)).collect();
+    let all = [MetaKey::DayAnchor, MetaKey::Weather, MetaKey::Danger];
+    assert_eq!(keys, all.map(|key| (number, key)));
+
+    // From the main one, what was not changed there still comes.
+    app.world_mut()
+        .entity_mut(player)
+        .insert(InRealm(RealmId::MAIN));
+    for line in ["danger hard", "pvp on"] {
+        says(&mut app, line);
+    }
+    let world = app.world_mut();
+    world.run_system_once(follow::<WorldDanger>).unwrap();
+    world.run_system_once(follow::<PlayersHarmPlayers>).unwrap();
+    let danger = world.get::<WorldDanger>(other).unwrap().name();
+    assert_eq!(danger, Some("mossholm_survival:calm"));
+    let harm = world.get::<PlayersHarmPlayers>(other);
+    assert_eq!(harm, Some(&PlayersHarmPlayers(true)));
 }

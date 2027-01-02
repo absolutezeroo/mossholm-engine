@@ -418,6 +418,12 @@ impl PackSkies {
         self.world
     }
 
+    /// The sky at `place` among [`Self::iter`] is over the world from now on, or none: for a client that is shown one
+    /// land after another. A place that is none of theirs is none.
+    pub fn show(&mut self, place: Option<u16>) {
+        self.world = place.filter(|&place| usize::from(place) < self.skies.len());
+    }
+
     /// The sky of a world, with its name; `None`: no pack gives one.
     #[must_use]
     pub fn world(&self) -> Option<(&str, &SkyRules)> {

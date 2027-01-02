@@ -52,7 +52,7 @@ fn open_beside(net: &mut Net) -> Entity {
 }
 
 /// The entity and the number of the player that is not `host`.
-fn other(net: &mut Net, host: PlayerId) -> (Entity, PlayerId) {
+pub(crate) fn other(net: &mut Net, host: PlayerId) -> (Entity, PlayerId) {
     let world = net.server.world_mut();
     (world.query::<(Entity, &SessionPlayer)>().iter(world))
         .map(|(entity, session)| (entity, session.player))
@@ -61,7 +61,7 @@ fn other(net: &mut Net, host: PlayerId) -> (Entity, PlayerId) {
 }
 
 /// `guest` leaves, and its row is written.
-fn leave(net: &mut Net, guest: &mut Guest, player: PlayerId) {
+pub(crate) fn leave(net: &mut Net, guest: &mut Guest, player: PlayerId) {
     let entity = guest.entity;
     guest.app.world_mut().trigger(Disconnect { entity });
     guest.step_until(net, "the guest leaves", |net, _| {
@@ -301,7 +301,12 @@ fn a_script_is_told_no_place_of_another_realm() {
 }
 
 /// The realm `mymod:arena`, a flat land whose ground is at `ground`, is one that the server may open.
-fn describe_arena(net: &mut Net, ground: i32) {
+pub(crate) fn describe_arena(net: &mut Net, ground: i32) {
+    describe_arena_that(net, ground, "");
+}
+
+/// The same, whose file `says` this besides.
+pub(crate) fn describe_arena_that(net: &mut Net, ground: i32, says: &str) {
     let registry = registry();
     let loaded = game_content::test_support::shipped();
     let manifest = game_content::pack::parse_manifest(
@@ -310,7 +315,7 @@ fn describe_arena(net: &mut Net, ground: i32) {
     )
     .unwrap();
     let file = format!(
-        r#"(generation: flat(top: {ground}, layers: [(block: "mossholm_survival:stone", thick: 9)]))"#
+        r#"(generation: flat(top: {ground}, layers: [(block: "mossholm_survival:stone", thick: 9)]){says})"#
     );
     let source = RealmSource {
         dir: "content/mymod",
@@ -323,6 +328,8 @@ fn describe_arena(net: &mut Net, ground: i32) {
         registry: &registry,
         skies: &loaded.skies,
         dangers: &loaded.rules.dangers,
+        modes: &loaded.modes,
+        statuses: &loaded.rules.statuses,
     };
     let realms = load_realms(&[source], names).unwrap();
     let maker = LandMaker {
@@ -342,7 +349,7 @@ fn describe_arena(net: &mut Net, ground: i32) {
 }
 
 /// Somebody asks for the arena: its number once it is open.
-fn arena(net: &mut Net) -> Option<RealmId> {
+pub(crate) fn arena(net: &mut Net) -> Option<RealmId> {
     let world = net.server.world_mut();
     let (limits, now) = (*world.resource::<RealmLimits>(), *world.resource::<Tick>());
     let of = RealmName::only("mymod:arena");
@@ -354,7 +361,7 @@ fn arena(net: &mut Net) -> Option<RealmId> {
 }
 
 /// What is in `cell` of the arena; `None` while it is not open, or its chunk not loaded.
-fn in_arena(net: &mut Net, cell: BlockPos) -> Option<BlockId> {
+pub(crate) fn in_arena(net: &mut Net, cell: BlockPos) -> Option<BlockId> {
     let world = net.server.world_mut();
     let (number, _) = world.resource::<WorldRealms>().open().next()?;
     // The entity of a realm that is open is the one it is opened on.
@@ -422,10 +429,11 @@ fn a_realm_closes_behind_its_last_player_and_opens_as_it_was_left() {
     let open = |net: &Net| net.server.world().resource::<WorldRealms>().open().count();
     net.step_until(|net| open(net) == 0);
 
-    net.step_until(|net| arena(net).is_some());
-    assert_eq!(arena(&mut net), Some(number));
+    // Nobody asks for it but the guest, who joins: it opens for them.
     let mut guest = Guest::join(&mut net);
+    assert_eq!(open(&net), 1);
     guest.step_until(&mut net, "the guest is there again", stands);
+    assert_eq!(arena(&mut net), Some(number));
     assert_eq!(in_arena(&mut net, ground), Some(BlockId::AIR));
     let beside = BlockPos::new(ground.x + 1, ground.y, ground.z);
     assert_eq!(in_arena(&mut net, beside), stone);

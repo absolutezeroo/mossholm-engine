@@ -142,8 +142,8 @@ pub(crate) fn tell(weather: &mut SkyWeather, now: WeatherNow) {
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<SkyWeather>()
         .init_resource::<WeatherShares>();
-    crate::session::reset_on_leave::<SkyWeather>(app);
-    crate::session::reset_on_leave::<WeatherShares>(app);
+    crate::session::land::reset_with_land::<SkyWeather>(app);
+    crate::session::land::reset_with_land::<WeatherShares>(app);
 }
 
 #[cfg(test)]

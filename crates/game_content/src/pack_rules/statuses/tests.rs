@@ -404,3 +404,57 @@ fn a_pack_changes_the_statuses_of_another() {
         "{wrong}"
     );
 }
+
+/// What a realm gives is held to what an item that is worn gives: it comes and goes with the player.
+#[test]
+fn a_realm_gives_what_it_alone_decides_of() {
+    let mut loaded = shipped();
+    loaded.rules.statuses = load(
+        &[],
+        &[
+            ("light.ron", "(body: (gravity: -50))"),
+            ("short.ron", r#"(lasts_s: 5, then: "m:after")"#),
+            ("after.ron", "()"),
+            ("fed.ron", r#"(gauges: [(gauge: "m:life", once: 5)])"#),
+        ],
+    )
+    .unwrap();
+    let manifest = parse_manifest(MANIFEST).unwrap();
+    let wrong = |status: &str| {
+        let file = format!(r#"(generation: empty, arrival: (0, 0, 0), statuses: ["{status}"])"#);
+        let source = crate::realms::RealmSource {
+            dir: "content/m",
+            manifest: &manifest,
+            files: &[("moon.ron", file.as_str())],
+            lands: &[],
+            changes: &[],
+        };
+        let names = crate::realms::RealmNames {
+            registry: &loaded.registry,
+            skies: &loaded.skies,
+            dangers: &loaded.rules.dangers,
+            modes: &loaded.modes,
+            statuses: &loaded.rules.statuses,
+        };
+        let realms = crate::realms::load_realms(&[source], names).unwrap();
+        let found = given_by_realms(&realms, &loaded);
+        let found: Vec<_> = found.iter().map(ToString::to_string).collect();
+        found.join("\n")
+    };
+    assert_eq!(wrong("m:light"), "");
+    for (status, at, expected) in [
+        ("m:short", "realm `m:moon`", "it has no `lasts_s`"),
+        ("m:fed", "realm `m:moon`", "it moves no gauge at `once`"),
+        (
+            "m:after",
+            "status `m:short`",
+            "it gives `m:after`, which realm `m:moon` gives to whoever is there",
+        ),
+    ] {
+        let told = wrong(status);
+        assert!(
+            told.contains(at) && told.contains(expected),
+            "{status}: {told}"
+        );
+    }
+}

@@ -4,6 +4,7 @@ use crate::realm::MainMut;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::skies::SkyRules;
+use game_persistence::RealmId;
 use game_script::{Event, TimePartEvent, WeatherChangedEvent};
 use game_sim::{DAY_HOURS, DayAnchor, HOUR, MAX_RATE, NORMAL_RATE, Skies, TICK_HZ};
 
@@ -151,7 +152,7 @@ impl Sky<'_, '_> {
         {
             return Ok(());
         }
-        let forced = self.weather.force(Some((name, lasts)), now, saves);
+        let forced = (self.weather).force(Some((name, lasts)), now, (RealmId::MAIN, saves));
         forced.map_err(refused)?;
         self.settle(now);
         Ok(())
@@ -162,7 +163,7 @@ impl Sky<'_, '_> {
         if !self.weather.is_forced(rules, now) {
             return Ok(());
         }
-        self.weather.force(None, now, saves).map_err(refused)?;
+        (self.weather.force(None, now, (RealmId::MAIN, saves))).map_err(refused)?;
         self.settle(now);
         Ok(())
     }
@@ -177,7 +178,7 @@ impl Sky<'_, '_> {
             return Err("the sky has no day".to_owned());
         }
         let next = ask(self.day.anchor());
-        if !self.day.change(next, saves) {
+        if !self.day.change(next, RealmId::MAIN, saves) {
             return Err("the world can no longer be saved".to_owned());
         }
         self.settle(now);

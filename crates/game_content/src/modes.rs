@@ -17,11 +17,13 @@ use crate::changed_files::{Changeable, Said};
 use crate::{ContentError, ParseError, parse_ron_borrowed};
 
 mod load;
+mod rule_set;
 
 #[cfg(test)]
 mod tests;
 
 pub use load::{ModeSource, load_modes, modes_of};
+pub use rule_set::RuleSet;
 
 /// The most modes a set of packs may have.
 pub const MAX_MODES: usize = 64;

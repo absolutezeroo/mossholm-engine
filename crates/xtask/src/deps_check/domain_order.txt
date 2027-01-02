@@ -51,7 +51,9 @@ domain opening
 domain metrics
 domain consuming
 domain drawing
+domain interrupted
 domain mode_switch
+domain passage
 domain commands
 domain lan
 domain item_use

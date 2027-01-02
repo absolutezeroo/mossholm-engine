@@ -81,7 +81,7 @@ pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<LocalEditCooldown>(app);
     crate::session::reset_on_leave::<SelectedBlock>(app);
     crate::session::reset_on_leave::<Hotbar>(app);
-    crate::session::reset_on_leave::<Mining>(app);
+    crate::session::land::reset_with_land::<Mining>(app);
     hand::plugin(app);
     consuming::plugin(app);
     striking::plugin(app);

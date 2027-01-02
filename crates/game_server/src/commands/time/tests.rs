@@ -15,6 +15,7 @@ fn server_app() -> App {
     let day = WorldDay::first(rules, clock.ticks());
     let mut app = App::new();
     app.add_plugins(plugin)
+        .init_resource::<crate::session::Sessions>()
         .init_resource::<ChunkSaves>()
         .insert_resource(clock)
         .insert_main(day)

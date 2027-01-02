@@ -349,3 +349,24 @@ fn the_settings_of_the_creatures_reach_their_limits() {
     assert!(!limits.change_blocks);
     assert!(of(2, 7).strike_players && of(2, 7).change_blocks);
 }
+
+/// Each rule is listed where the operator reads of them, and one there is not is refused.
+#[test]
+fn realms_may_be_kept_from_changing_rules() {
+    use game_content::modes::RuleSet;
+
+    let template = crate::config::ServerConfig::template().unwrap();
+    for rule in RuleSet::known() {
+        assert!(template.contains(rule), "{rule}");
+    }
+    let set = config(Some("(realm_modes_never: [\"fly\", \"catalogue\"])"), &[]);
+    let never = set.realm_limits().modes_never;
+    assert_eq!(
+        Some(never),
+        (RuleSet::NONE.and("catalogue")).and_then(|set| set.and("fly"))
+    );
+    assert_eq!(config(None, &[]).realm_limits().modes_never, RuleSet::NONE);
+    let found = errors(Some("(realm_modes_never: [\"fly\", \"flying\"])"), &[]);
+    let fields: Vec<_> = found.iter().map(|(field, _)| field.as_str()).collect();
+    assert_eq!(fields, ["realm_modes_never"]);
+}

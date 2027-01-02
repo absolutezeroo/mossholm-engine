@@ -50,7 +50,7 @@ pub(crate) use death::{
     DEATH_LINES_S_RANGE, DEFAULT_DEATH_LINES_S, Dead, DeathRecap, boxes_of_living,
 };
 pub(crate) use explain::{Explains, shown};
-pub(crate) use given::{GivenKinds, ItemsGive, with_given};
+pub(crate) use given::{GivenKinds, ItemsGive, RealmGives, with_given};
 pub(crate) use harm::{BodyRules, HarmWaits, Where, WorldHarm, harms_landing, harms_there};
 use harm::{Harmed, Hit, Killer};
 use news::Ends;

@@ -11,6 +11,7 @@ mod cooldown;
 mod gauge;
 mod mode;
 mod status;
+mod way;
 
 use std::num::NonZeroU32;
 
@@ -30,6 +31,8 @@ pub use mode::{MAX_ASIDE_SETS, MAX_MODE_NAME_LEN, ModeSave, StoredAside, StoredM
 pub use status::{
     MAX_SAVED_STATUSES, MAX_STATUS_LEFT, MAX_STATUS_NAME_LEN, StatusSave, StoredStatus,
 };
+pub(crate) use way::WayRow;
+pub use way::{MAX_WAY_PLACES, WayPlace, WaySave};
 
 /// Whether `name` may be a gauge's, a status's, a cooldown's or a mode's: `pack:name`, of at most `longest` bytes.
 pub(crate) fn valid_name(name: &str, longest: usize) -> bool {

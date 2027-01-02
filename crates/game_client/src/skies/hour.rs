@@ -11,7 +11,7 @@ use game_protocol::DayTime;
 use game_sim::{DayAnchor, DayParts, HOUR, MAX_RATE, Skies, TICK_HZ, Tick};
 
 use crate::schedule::ClientSet;
-use crate::session::reset_on_leave;
+use crate::session::land::{ShownRealm, reset_with_land};
 
 #[cfg(test)]
 pub(super) mod tests;
@@ -183,12 +183,21 @@ impl Told {
     }
 }
 
+/// The parts of the day the server counts in: those of the world's sky, whichever is over the land shown, or those of an
+/// hour that stands still where the realm has its own (ADR 0109).
+fn parts_told(skies: Option<&Skies>, shown: Option<&ShownRealm>) -> Option<DayParts> {
+    if shown.is_some_and(ShownRealm::has_own_day) {
+        return Some(DayAnchor::still(0).parts);
+    }
+    let skies = skies?;
+    let home = shown.map_or(skies.world_index(), |shown| shown.home_sky(skies))?;
+    let (_, rules) = skies.at(home)?;
+    Some(DayParts::of(rules))
+}
+
 /// `WorldToClient::DayTime` applied, in the order of the world's messages.
 pub(crate) fn tell(world: &mut World, time: DayTime) {
-    let parts = (world.get_resource::<Skies>())
-        .and_then(|skies| skies.world())
-        .map(|(_, rules)| DayParts::of(rules))
-        .unwrap_or_default();
+    let parts = parts_told(world.get_resource(), world.get_resource()).unwrap_or_default();
     if let Some(mut hour) = world.get_resource_mut::<SkyTime>() {
         hour.tell(time, parts);
     }
@@ -202,7 +211,7 @@ pub(super) fn plugin(app: &mut App) {
             // Once what the server said is applied.
             follow.in_set(ClientSet::Scene),
         );
-    reset_on_leave::<SkyTime>(app);
+    reset_with_land::<SkyTime>(app);
 }
 
 pub(crate) fn follow(

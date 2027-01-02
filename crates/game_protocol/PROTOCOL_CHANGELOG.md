@@ -5,6 +5,13 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v86 — 2027-01-02
+
+- A player goes from one realm to another (ADR 0109). `WorldToClient::EnterRealm`, last, on the `World` channel, before the first chunk of the new one: its epoch, a varint of 32 bits; an option of the name of its file; an option of a varint of 16 bits, its sky by its place in the registry snapshot; one raw byte, 0 or 1, whether `DayTime` counts its hour in a day of its own; an option of a varint of 16 bits, how far it goes in chunks each way; the chunk of the arrival. Since this version a `ChunkData`, a `BlockChanged` and all that names a place are of the realm of the last one, the main one until the first.
+- Its mark on two other channels, sent once the client answered: `FarToClient::EnterRealm { epoch }`, last, and `CreaturesToClient::EnterRealm { epoch }`, last. Between `WorldToClient::EnterRealm` and the mark of its epoch, a client throws away what comes on that channel.
+- `ClientIntent::RealmEntered { epoch }`, last, on the intents' channel. Until it comes the server does nothing of what names a place or a creature, and takes acknowledgements of chunks and tiles for those of the land left.
+- Goldens, for the owner's review: `world_to_client__golden_wire_format` (two lines added), `edit_messages__golden_wire_format`, `far_messages__golden_wire_format` and `creature_messages__golden_wire_format` (one each); `PROTOCOL_VERSION` 86: the LAN token request's and announcement's version byte becomes `56` (`tests/lan_golden.rs`).
+
 ## v85 — 2027-01-01
 
 - What a player died of (ADR 0086). `WorldToClient::Died` ends with a count, 5 at most, of lines, the last thing first: one raw byte of variant, 0 a harm, its name then a varint of 32 bits, what it took in thousandths, or 1 a protection that ended, the name of its status; then a varint of 16 bits, how many seconds before. None when the gauge that killed is not its player's to see, nor for one who entered the world dead.

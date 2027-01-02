@@ -70,7 +70,9 @@ fn split(messages: Vec<FarToClient>) -> (Vec<(TileKey, u32)>, Vec<TileKey>) {
                 sent.push((key.key(), revision));
             }
             FarToClient::TileUnload { key } => unloaded.push(key.key()),
-            FarToClient::FarView { .. } => panic!("no answer from next_tiles"),
+            FarToClient::FarView { .. } | FarToClient::EnterRealm { .. } => {
+                panic!("no answer from next_tiles")
+            }
         }
     }
     (sent, unloaded)

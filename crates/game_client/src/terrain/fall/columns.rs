@@ -24,6 +24,7 @@ use game_voxel::{
 
 use super::copies::KeptCopies;
 use super::{FallSettings, PieceMeshes};
+use crate::session::land::OfLand;
 use crate::terrain::light::{LightWorker, TerrainLight};
 use crate::terrain::meshing::MeshingSettings;
 
@@ -560,7 +561,7 @@ pub(super) fn spawn_drops(
             } else {
                 Visibility::Hidden
             },
-            DespawnOnExit(crate::app_state::AppState::Session),
+            (OfLand, DespawnOnExit(crate::app_state::AppState::Session)),
         ));
         if let Some(bounds) = copy.drawn.bounds {
             entity.insert(bounds);

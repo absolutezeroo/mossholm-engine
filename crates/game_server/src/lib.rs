@@ -40,6 +40,7 @@ mod flights;
 mod gauges;
 mod gaze;
 mod intents;
+mod interrupted;
 mod inventory;
 mod item_use;
 mod joining;
@@ -52,6 +53,7 @@ mod metrics;
 mod mode_switch;
 mod opening;
 mod pack_files;
+mod passage;
 mod player_interest;
 mod protected;
 mod rate;
@@ -276,7 +278,7 @@ impl Plugin for ServerPlugin {
                 (streaming::plugin, sending::plugin),
                 // The far view (ADR 0046): after the chunks, from what they leave.
                 far::plugin,
-                realms::plugin,
+                (realms::plugin, passage::plugin),
                 (world::plugin, opening::plugin),
                 metrics::plugin,
                 shutdown::plugin,

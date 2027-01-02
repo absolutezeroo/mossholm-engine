@@ -34,6 +34,7 @@ use super::moving::MovingParts;
 use super::moving::passages::{CellWritten, LiveParts};
 use super::vertex::looks::LookNumbers;
 use crate::coords::chunk_origin;
+use crate::session::land::OfLand;
 
 pub use build::{bucket_mesh, build_mesh, packed_mesh, to_bevy_mesh};
 #[cfg(test)]
@@ -102,9 +103,9 @@ pub fn plugin(app: &mut App) {
         .init_resource::<Appearances>();
     // Chunk entities carry `DespawnOnExit(AppState::Session)`; their table and the looks
     // (resolved against the session's registry) go too (ADR 0028).
-    crate::session::reset_on_leave::<ChunkEntities>(app);
-    crate::session::reset_on_leave::<Drops>(app);
-    crate::session::reset_on_leave::<SeenAfar>(app);
+    crate::session::land::reset_with_land::<ChunkEntities>(app);
+    crate::session::land::reset_with_land::<Drops>(app);
+    crate::session::land::reset_with_land::<SeenAfar>(app);
     crate::session::reset_on_leave::<Appearances>(app);
 }
 
@@ -354,7 +355,7 @@ impl ChunkMeshes<'_, '_> {
         let origin = chunk_origin(pos);
         let mut entity = self.commands.spawn((
             TerrainChunk,
-            DespawnOnExit(crate::app_state::AppState::Session),
+            (OfLand, DespawnOnExit(crate::app_state::AppState::Session)),
             Mesh3d(handle.clone()),
             Transform::from_translation(origin),
         ));

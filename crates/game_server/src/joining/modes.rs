@@ -2,10 +2,13 @@
 //! world's ([`WorldMode`]). [`KeptMode`] is what the world database holds of it, with the sets of slots the
 //! player's other modes have; `game_sim::PlayerMode`, on the same entity, is its number, which everybody reads.
 //!
-//! One path changes it once the player is in the world, `mode_switch::ModeSwitch::change`.
+//! A realm may lend both ([`Lent`], ADR 0109): the mode in force is then the realm's, and so is the set of slots. Nothing
+//! of it is written as the player's choice, which it finds again wherever it goes from there.
+//!
+//! One path changes them once the player is in the world, `mode_switch::ModeSwitch`.
 
 use bevy::prelude::*;
-use game_content::modes::{ModeRules, ModeTable};
+use game_content::modes::ModeTable;
 use game_persistence::{ModeSave, StoredMode};
 
 use crate::inventory::{AsideSets, Inventory};
@@ -20,6 +23,23 @@ mod tests;
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub struct WorldMode(pub Option<u8>);
 
+/// What a realm lends whoever is in it: on the realm, and on each player what its own lends it.
+#[derive(Component, Clone, PartialEq, Eq, Default, Debug)]
+pub(crate) struct Lent {
+    /// The number of the mode they are in, whatever theirs is.
+    pub(crate) mode: Option<u8>,
+    /// The set of slots they hold, whatever their mode's is.
+    pub(crate) set: Option<String>,
+}
+
+impl Lent {
+    /// The name of the set of slots of who is in the mode `mode` of `modes`, empty for the one without a name.
+    pub(crate) fn set_in<'a>(&'a self, modes: &'a ModeTable, mode: Option<u8>) -> &'a str {
+        let of_mode = || modes.get(mode?)?.1.inventory.as_deref();
+        self.set.as_deref().or_else(of_mode).unwrap_or_default()
+    }
+}
+
 /// On a player: its mode as the world database holds it, and what its other modes hold. Written as it enters, then
 /// by `mode_switch` alone.
 #[derive(Component, Clone, PartialEq, Eq, Default, Debug)]
@@ -27,32 +47,29 @@ pub(crate) struct KeptMode {
     /// The mode chosen for it, by its full name; `None` follows the world's. One no pack has any more stays
     /// written, for the day it comes back: the player is in the world's meanwhile.
     pub(crate) chosen: Option<String>,
-    /// The number of the one it is in.
+    /// The number of the one it is in: what its realm lends, else its own.
     pub(crate) now: Option<u8>,
+    /// What its realm lends it. Written nowhere.
+    pub(crate) lent: Lent,
     /// The set of slots its own stacks are, empty for the one without a name.
     pub(crate) holds: String,
     pub(crate) aside: AsideSets,
 }
 
-/// The name of the set of slots of a mode of these `rules`.
-pub(crate) fn set_of(rules: &ModeRules) -> &str {
-    rules.inventory.as_deref().unwrap_or_default()
-}
-
-/// The set of slots of the mode numbered `mode`.
-fn set_in(modes: &ModeTable, mode: Option<u8>) -> &str {
-    mode.and_then(|mode| modes.get(mode))
-        .map_or("", |(_, rules)| set_of(rules))
+/// The number of the mode of a player that chose `chosen`, in a world whose players start in `world`.
+pub(crate) fn own_mode(chosen: Option<&str>, modes: &ModeTable, world: Option<u8>) -> Option<u8> {
+    chosen.and_then(|name| modes.number(name)).or(world)
 }
 
 impl KeptMode {
     /// That of the player `whose`, which enters holding `held` with the row `stored`, in a world whose players
-    /// start in `world`. The mode it is in may have another set than when it left, its pack gone or back or
-    /// its file changed: they are exchanged here, in the batch of its join. The saves accept edits.
+    /// start in `world` and a realm that lends `lent`. The mode it is in may have another set than when it left, its pack
+    /// gone or back, its file changed or its realm another: they are exchanged here, in the batch of its join. The saves
+    /// accept edits.
     pub(super) fn entering(
         stored: Option<StoredMode>,
         held: &mut Inventory,
-        (modes, world): (&ModeTable, Option<u8>),
+        (modes, world, lent): (&ModeTable, Option<u8>, Lent),
         whose: SessionPlayer,
         saves: &mut ChunkSaves,
     ) -> Self {
@@ -60,32 +77,36 @@ impl KeptMode {
         let (chosen, aside) = stored.map_or_else(Default::default, |stored| {
             (stored.mode, AsideSets::from_stored(stored.aside))
         });
-        let now = (chosen.as_deref())
-            .and_then(|name| modes.number(name))
-            .or(world);
-        let set = set_in(modes, now);
+        let own = own_mode(chosen.as_deref(), modes, world);
+        let now = lent.mode.or(own);
+        let set = lent.set_in(modes, now).to_owned();
         // One never saved holds the set of the mode it is in: written down, for the day that mode changes.
-        let holds = kept.clone().unwrap_or_else(|| set.to_owned());
+        let holds = kept.clone().unwrap_or_else(|| set.clone());
         let mut this = Self {
             chosen,
             now,
+            lent,
             holds,
             aside,
         };
         let mut changed = kept.is_none() && now.is_some();
         if this.holds != set {
-            let sets = (this.holds.as_str(), set);
+            let sets = (this.holds.as_str(), set.as_str());
             match this.aside.exchange(saves, whose.player, held, sets) {
                 Ok(()) => {
-                    set.clone_into(&mut this.holds);
+                    this.holds = set;
                     changed = true;
                 }
-                // It keeps what it holds, and comes in all the same.
-                Err(why) => warn!(
-                    player_id = whose.player.get(),
-                    ?why,
-                    "a returning player keeps the stacks of another mode"
-                ),
+                // It keeps what it holds, and comes in all the same. Nothing is lent it then: what a mode gives for
+                // nothing would be among its own.
+                Err(why) => {
+                    (this.now, this.lent) = (own, Lent::default());
+                    warn!(
+                        player_id = whose.player.get(),
+                        ?why,
+                        "a returning player keeps the stacks of another mode"
+                    );
+                }
             }
         }
         if changed {
@@ -98,7 +119,7 @@ impl KeptMode {
     pub(super) fn unsaved(modes: &ModeTable, world: Option<u8>) -> Self {
         Self {
             now: world,
-            holds: set_in(modes, world).to_owned(),
+            holds: Lent::default().set_in(modes, world).to_owned(),
             ..Self::default()
         }
     }

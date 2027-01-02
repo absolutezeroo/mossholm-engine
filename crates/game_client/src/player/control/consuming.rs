@@ -162,7 +162,7 @@ impl Consuming {
 }
 
 pub(super) fn plugin(app: &mut App) {
-    crate::session::reset_on_leave::<Consuming>(app);
+    crate::session::land::reset_with_land::<Consuming>(app);
     app.init_resource::<Consuming>().add_observer(shift);
 }
 

@@ -1,4 +1,6 @@
-//! What the world keeps by name, one text a key: the `world_meta` table.
+//! What the world keeps by name, one text a key: the `world_meta` table; and what a realm has of its own of it: `realm_meta`.
+
+use crate::RealmId;
 
 /// A key of the `world_meta` table. Typed, so that no key is a free string.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -73,9 +75,27 @@ impl MetaKey {
     }
 }
 
+impl MetaKey {
+    /// Those a realm beside the main one may have a value of its own for (`realm_meta`).
+    pub const OF_REALMS: [Self; 4] = [
+        Self::DayAnchor,
+        Self::Weather,
+        Self::PlayersHarmPlayers,
+        Self::Danger,
+    ];
+}
+
 /// A `world_meta` change of a tick or of a [`Rewrite`](crate::Rewrite): the key set to a value, or deleted (`None`).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct MetaChange {
     pub key: MetaKey,
     pub value: Option<String>,
+}
+
+/// A change of what a realm beside the main one has of its own, by a tick.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct RealmMetaChange {
+    pub realm: RealmId,
+    /// Of a key of [`MetaKey::OF_REALMS`].
+    pub change: MetaChange,
 }

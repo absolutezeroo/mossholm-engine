@@ -104,11 +104,11 @@ fn a_change_is_saved_with_its_tick_or_not_made() {
         day.anchor().forward_to(5, 7 * HOUR),
     );
     // Two in one tick: the last one is the world's.
-    assert!(day.change(first, &mut saves));
-    assert!(day.change(second.clone(), &mut saves));
+    assert!(day.change(first, RealmId::MAIN, &mut saves));
+    assert!(day.change(second.clone(), RealmId::MAIN, &mut saves));
     assert_eq!(day.anchor(), &second);
     assert!(saves.has_unsent());
     saves.halt("test");
-    assert!(!day.change(second.at_rate(9, 0), &mut saves));
+    assert!(!day.change(second.at_rate(9, 0), RealmId::MAIN, &mut saves));
     assert_eq!(day.anchor(), &second);
 }

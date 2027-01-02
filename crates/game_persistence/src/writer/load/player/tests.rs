@@ -18,9 +18,9 @@ use crate::test_support::{
 use crate::writer::load::LoadRequest;
 use crate::{
     CooldownSave, DbError, DbSettings, GaugeSave, IdentityKey, ItemOp, ItemOwner, ItemSlot,
-    ModeSave, NewPlayer, PlayerJoin, PlayerLoads, PlayerSave, PlayerSession, PlayerSnapshot,
-    RealmId, Request, Stack, StatusSave, StoredCooldown, StoredGauge, StoredGrants, StoredMode,
-    StoredStack, StoredStatus, TickBatch, TryLoadError, WorldDb,
+    ModeSave, NamedRealm, NewPlayer, PlayerJoin, PlayerLoads, PlayerSave, PlayerSession,
+    PlayerSnapshot, RealmId, Request, Stack, StatusSave, StoredCooldown, StoredGauge, StoredGrants,
+    StoredMode, StoredStack, StoredStatus, TickBatch, TryLoadError, WayPlace, WaySave, WorldDb,
 };
 
 fn id(raw: u32) -> PlayerId {
@@ -126,6 +126,8 @@ fn a_player_load_answers_absent_found_or_corrupt() {
         statuses: Vec::new(),
         cooldowns: Vec::new(),
         mode: None,
+        way: Vec::new(),
+        realms: Vec::new(),
     };
     assert_eq!(found(load(&player_loads, dev(7))), created);
     // Another identity is another player, or nobody.
@@ -214,6 +216,8 @@ fn a_join_committed_during_a_load_does_not_reach_it() {
                 statuses: Vec::new(),
                 cooldowns: Vec::new(),
                 mode: None,
+                way: Vec::new(),
+                realms: Vec::new(),
             }
         );
         // The next load sees the join.
@@ -593,6 +597,116 @@ fn a_player_is_loaded_with_its_gauges_its_statuses_and_its_cooldowns() {
     let loaded = found(load(&player_loads, dev(7)));
     assert_eq!((loaded.gauges, loaded.statuses), (held, lasting));
     assert_eq!(loaded.cooldowns, waiting);
+    drop((client, player_loads));
+    writer.shutdown().unwrap();
+}
+
+/// The places come back in the order they were left, whole in place of those before, and what no server writes is refused.
+#[test]
+fn a_player_comes_back_with_the_places_it_left() {
+    let temp = TempDir::new("player-load-way");
+    let WorldDb {
+        mut client,
+        player_loads,
+        writer,
+        ..
+    } = open_world(&temp, DbSettings::default());
+    let place = |realm, x, yaw| WayPlace {
+        realm: RealmId::new(realm).unwrap(),
+        pos: SubBlockPos::new(x, 8192, i32::MIN),
+        yaw,
+    };
+    let of = |places: &[WayPlace]| WaySave {
+        player: id(1),
+        session: PlayerSession::FIRST,
+        places: places.to_vec(),
+    };
+    let most: Vec<WayPlace> = (0..8).map(|n| place(n, -4096, u16::MAX)).collect();
+    let batch = TickBatch {
+        way_saves: vec![of(&most)],
+        ..creating(1, 7, 10)
+    };
+    client.call_blocking(Request::CommitTick(batch)).unwrap();
+    client
+        .call_blocking(Request::CommitTick(creating(2, 8, 10)))
+        .unwrap();
+    let way = |raw| {
+        load(&player_loads, IdentityKey::dev_client(raw)).map(|answer| match answer {
+            PlayerLookup::Found(stored) => stored.way,
+            PlayerLookup::Absent => panic!("no player"),
+        })
+    };
+    assert_eq!(way(7).unwrap(), most);
+    assert_eq!(way(8).unwrap(), []);
+
+    let fewer = [place(0, 1, 2), place(3, 4, 5)];
+    for places in [&fewer[..], &[], &fewer] {
+        let batch = TickBatch {
+            way_saves: vec![of(places)],
+            ..TickBatch::default()
+        };
+        client.call_blocking(Request::CommitTick(batch)).unwrap();
+        assert_eq!(way(7).unwrap(), places);
+    }
+    execute(&temp, "UPDATE player_way SET depth = 7 WHERE depth = 0");
+    let refused = way(7);
+    let corrupt = matches!(
+        refused,
+        Err(DbError::Corrupt {
+            table: "player_way",
+            ..
+        })
+    );
+    assert!(corrupt, "{refused:?}");
+    drop((client, player_loads));
+    writer.shutdown().unwrap();
+}
+
+/// Each realm that a place of the player is of comes by its name, once, but for one that is ending.
+#[test]
+fn a_player_comes_back_with_the_names_of_its_realms() {
+    let temp = TempDir::new("player-load-realms");
+    let WorldDb {
+        mut client,
+        player_loads,
+        writer,
+        ..
+    } = open_world(&temp, DbSettings::default());
+    let place = |realm| WayPlace {
+        realm: RealmId::new(realm).unwrap(),
+        pos: SubBlockPos::new(1, 2, 3),
+        yaw: 0,
+    };
+    let batch = TickBatch {
+        way_saves: vec![WaySave {
+            player: id(1),
+            session: PlayerSession::FIRST,
+            places: [0, 2, 3, 1].map(place).to_vec(),
+        }],
+        ..creating(1, 7, 10)
+    };
+    client.call_blocking(Request::CommitTick(batch)).unwrap();
+    execute(
+        &temp,
+        "INSERT INTO realm_land (id, hash, format, data) VALUES (1, zeroblob(32), 1, x'00')",
+    );
+    execute(
+        &temp,
+        "INSERT INTO realm (id, name, key, seed, land, generator, state, made) VALUES \
+         (1, 'a:one', '', 0, 1, 0, 0, 0), (2, 'a:two', 'k', 0, 1, 0, 0, 0), \
+         (3, 'a:over', '', 0, 1, 0, 1, 0), (4, 'a:other', '', 0, 1, 0, 0, 0)",
+    );
+    execute(&temp, "UPDATE player_state SET realm = 2 WHERE player = 1");
+    let named = |id, name: &str, key: &str| NamedRealm {
+        id: RealmId::new(id).unwrap(),
+        name: name.to_owned(),
+        key: key.to_owned(),
+    };
+    let stored = found(load(&player_loads, IdentityKey::dev_client(7)));
+    assert_eq!(
+        stored.realms,
+        [named(1, "a:one", ""), named(2, "a:two", "k")]
+    );
     drop((client, player_loads));
     writer.shutdown().unwrap();
 }

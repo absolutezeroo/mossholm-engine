@@ -1,4 +1,5 @@
-//! A player put in another mode (ADR 0099), whoever asks: [`ModeSwitch::change`] is the one path. What the player was
+//! A player put in another mode (ADR 0099), whoever asks: [`ModeSwitch::change`] is the one path, and [`ModeSwitch::lend`]
+//! that of a realm which lends its own (ADR 0109), until the player leaves it. What the player was
 //! at ends (its mining, what it consumes, the screen it has open, with what lay in a grid given back), its stacks
 //! are exchanged for those of the new mode's set in the tick's transaction, and the abilities follow in the same
 //! tick (`joining::follow_rights`). Nothing of that asks what a mode is called.
@@ -6,15 +7,11 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::modes::ModeTable;
-use game_net::{Act, PlayerAction};
 use game_sim::{GameModes, PlayerMode, VoxelWorld};
-use lightyear::prelude::ControlledBy;
 
-use crate::consuming::Consuming;
-use crate::drawing::Drawing;
-use crate::edit::EditLimiter;
+use crate::interrupted::Interrupts;
 use crate::inventory::{GridsBack, ItemSystem, NotExchanged};
-use crate::joining::{KeptMode, set_of};
+use crate::joining::{KeptMode, Lent, WorldMode, own_mode};
 use crate::realm::{RealmBlocks, Realms};
 use crate::screens::ScreenSession;
 use crate::session::SessionPlayer;
@@ -30,6 +27,8 @@ pub(crate) enum NotChanged {
     NotSaving,
     /// The player has as many sets of slots aside as one may.
     TooManySets,
+    /// The realm the player is in says which.
+    OfRealm,
 }
 
 /// The player is in another mode, for whoever listens. Its stacks and its mode are already those.
@@ -42,13 +41,7 @@ pub(crate) struct ModeChanged {
 }
 
 /// A player whose mode may change.
-type Changing = (
-    &'static SessionPlayer,
-    &'static mut KeptMode,
-    (Option<&'static mut Consuming>, Option<&'static mut Drawing>),
-    Option<&'static mut PlayerAction>,
-    Option<&'static ControlledBy>,
-);
+type Changing = (&'static SessionPlayer, &'static mut KeptMode);
 
 /// Changes the modes of players, in a system that has only this to do.
 #[derive(SystemParam)]
@@ -88,10 +81,19 @@ impl ModeChanger<'_, '_> {
 #[derive(SystemParam)]
 pub(crate) struct ModeSwitch<'w, 's> {
     modes: Option<Res<'w, GameModes>>,
+    of_world: Option<Res<'w, WorldMode>>,
     players: Query<'w, 's, Changing>,
-    limiters: Query<'w, 's, &'static mut EditLimiter>,
+    interrupts: Interrupts<'w, 's>,
     grids: GridsBack<'w, 's>,
     commands: Commands<'w, 's>,
+}
+
+/// What a player is to be in from now on.
+struct Becomes {
+    /// What is kept as its own.
+    chosen: Option<String>,
+    now: Option<u8>,
+    lent: Lent,
 }
 
 impl ModeSwitch<'_, '_> {
@@ -110,20 +112,85 @@ impl ModeSwitch<'_, '_> {
         items: &mut ItemSystem<'_, '_>,
         world: Option<&VoxelWorld>,
     ) -> Result<Option<ModeChanged>, NotChanged> {
-        let modes = self.modes.as_ref().ok_or(NotChanged::NoMode)?;
-        let (name, rules) = modes.0.get(to).ok_or(NotChanged::NoMode)?;
-        let (&whose, mut kept, (consuming, drawing), action, owner) =
+        let (name, _) = (self.modes())
+            .and_then(|modes| modes.get(to))
+            .ok_or(NotChanged::NoMode)?;
+        let chosen = Some(name.to_owned());
+        let (_, kept) = self.players.get(player).map_err(|_| NotChanged::NoPlayer)?;
+        if kept.lent.mode.is_some() {
+            return Err(NotChanged::OfRealm);
+        }
+        let becomes = Becomes {
+            chosen,
+            now: Some(to),
+            lent: kept.lent.clone(),
+        };
+        self.becomes(player, becomes, screen, items, world)
+    }
+
+    /// As [`Self::change`], for a `player` that goes to a realm which lends it `lent`: what it chose stays its own, and it is
+    /// in that again where nothing is lent. `world` is the land it leaves.
+    pub(crate) fn lend(
+        &mut self,
+        player: Entity,
+        lent: Lent,
+        screen: Option<Mut<'_, ScreenSession>>,
+        items: &mut ItemSystem<'_, '_>,
+        world: Option<&VoxelWorld>,
+    ) -> Result<Option<ModeChanged>, NotChanged> {
+        let (_, kept) = self.players.get(player).map_err(|_| NotChanged::NoPlayer)?;
+        if kept.lent == lent {
+            return Ok(None);
+        }
+        let chosen = kept.chosen.clone();
+        let of_world = self.of_world.as_ref().and_then(|mode| mode.0);
+        let own = (self.modes()).map_or(of_world, |modes| {
+            own_mode(chosen.as_deref(), modes, of_world)
+        });
+        let becomes = Becomes {
+            chosen,
+            now: lent.mode.or(own),
+            lent,
+        };
+        self.becomes(player, becomes, screen, items, world)
+    }
+
+    /// What `player`, whose open `screen` this is, was at ends, and what lay in a grid is given back, or thrown in its
+    /// `world`.
+    pub(crate) fn leaves_off(
+        &mut self,
+        player: Entity,
+        screen: Option<Mut<'_, ScreenSession>>,
+        items: &mut ItemSystem<'_, '_>,
+        world: Option<&VoxelWorld>,
+    ) {
+        self.interrupts.interrupt(player, screen);
+        self.grids.give_back(player, items, world);
+    }
+
+    fn becomes(
+        &mut self,
+        player: Entity,
+        Becomes { chosen, now, lent }: Becomes,
+        screen: Option<Mut<'_, ScreenSession>>,
+        items: &mut ItemSystem<'_, '_>,
+        world: Option<&VoxelWorld>,
+    ) -> Result<Option<ModeChanged>, NotChanged> {
+        let none = ModeTable::default();
+        let modes = self.modes.as_ref().map_or(&none, |modes| &modes.0);
+        let (&whose, mut kept) =
             (self.players.get_mut(player)).map_err(|_| NotChanged::NoPlayer)?;
         if !items.saves().accepts_edits() {
             return Err(NotChanged::NotSaving);
         }
         let from = kept.now;
-        let set = set_of(rules);
+        let set = lent.set_in(modes, now).to_owned();
         // One that came in with the stacks of another set, which could not go aside then, gets its own now.
-        if from == Some(to) && set == kept.holds {
+        if from == now && set == kept.holds {
+            kept.lent = lent;
             // Chosen from now on, whatever the world's is.
-            if kept.chosen.as_deref() != Some(name) {
-                kept.chosen = Some(name.to_owned());
+            if kept.chosen != chosen {
+                kept.chosen = chosen;
                 kept.save(items.saves(), whose);
             }
             return Ok(None);
@@ -133,7 +200,7 @@ impl ModeSwitch<'_, '_> {
             // thrown stays there, and goes aside with the rest.
             self.grids.give_back(player, items, world);
             let kept = &mut *kept;
-            let sets = (kept.holds.as_str(), set);
+            let sets = (kept.holds.as_str(), set.as_str());
             items
                 .exchange_sets(player, &mut kept.aside, sets)
                 .map_err(|why| match why {
@@ -141,34 +208,19 @@ impl ModeSwitch<'_, '_> {
                     NotExchanged::NoInventory => NotChanged::NoPlayer,
                     NotExchanged::TooMany => NotChanged::TooManySets,
                 })?;
-            set.clone_into(&mut kept.holds);
+            kept.holds = set;
         }
-        (kept.chosen, kept.now) = (Some(name.to_owned()), Some(to));
+        (kept.chosen, kept.now, kept.lent) = (chosen, now, lent);
         kept.save(items.saves(), whose);
-        if let Some(mut screen) = screen {
-            screen.dismiss();
-            screen.set_opening(None);
-        }
-        if let Some(mut consuming) = consuming {
-            consuming.cut_short();
-        }
-        if let Some(mut drawing) = drawing {
-            drawing.cut_short();
-        }
-        // Mining, consuming or drawing: all are over.
-        if let Some(mut action) = action
-            && action.act != Act::Nothing
-        {
-            action.act = Act::Nothing;
-        }
-        if let Some(owner) = owner
-            && let Ok(mut limiter) = self.limiters.get_mut(owner.owner)
-        {
-            limiter.stop_mining();
-        }
-        if from == Some(to) {
+        self.interrupts.interrupt(player, screen);
+        if from == now {
             return Ok(None);
         }
+        let Some(to) = now else {
+            // Packs that have modes say which one players start in, so nobody goes from one to none.
+            self.commands.entity(player).remove::<PlayerMode>();
+            return Ok(None);
+        };
         self.commands.entity(player).insert(PlayerMode(to));
         Ok(Some(ModeChanged { player, from, to }))
     }

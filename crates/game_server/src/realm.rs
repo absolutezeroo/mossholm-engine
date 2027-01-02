@@ -22,18 +22,23 @@ use game_persistence::RealmId;
 mod blocks;
 mod follows;
 mod open;
+mod shown;
+mod wanted;
 
 #[cfg(test)]
 mod tests;
 
 pub use blocks::RealmBlocks;
 pub(crate) use blocks::plugin;
-pub(crate) use follows::{begins_as_main, differs, follow};
+pub(crate) use follows::{EachOwn, begins_as_main, differs, follow};
 pub use open::{InRealm, RealmChunk, open_realm};
 pub(crate) use open::{
     RealmCloses, RealmFile, Realms, Turns, begins_as, close_realm, entity_of, is_kept_open,
     keeps_open,
 };
+pub(crate) use shown::{LandLeft, LandMark, LandShown, Marked, forgets_with_land};
+pub use wanted::RealmName;
+pub(crate) use wanted::{Wanted, WantedRealms};
 
 /// On the entity of the realm every world has. There is one, made by the first state put in it ([`MainState`]).
 /// Seen by the crate for the signature of [`follow`] alone: a state of the main realm is asked for with [`Main`].

@@ -758,6 +758,12 @@ pub fn insert_world(
             biomes,
             columns,
         };
+        if let Some(mut bodies) = app
+            .world_mut()
+            .get_resource_mut::<crate::gauges::BodyRules>()
+        {
+            bodies.give_realms(&realms);
+        }
         let realms = WorldRealms::new(&realms, meta.seed, maker)
             .context("describing the realms of the packs")?;
         app.insert_resource(realms);

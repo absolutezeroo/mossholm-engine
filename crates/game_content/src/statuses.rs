@@ -275,6 +275,17 @@ pub enum Allows {
     Glide,
 }
 
+impl Allows {
+    /// As files write it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Fly => "fly",
+            Self::Glide => "glide",
+        }
+    }
+}
+
 /// The statuses of a set of packs, by name (`pack:name`).
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct PackStatuses(pub(crate) BTreeMap<String, StatusRules>);

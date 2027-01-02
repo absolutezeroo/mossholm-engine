@@ -102,7 +102,7 @@ impl MovingTables {
 /// The parts themselves, in every client (a headless one has none on their way).
 pub fn plugin(app: &mut App) {
     app.init_resource::<MovingParts>();
-    crate::session::reset_on_leave::<MovingParts>(app);
+    crate::session::land::reset_with_land::<MovingParts>(app);
 }
 
 /// Drawing them: the windowed client only.

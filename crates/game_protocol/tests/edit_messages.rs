@@ -218,6 +218,15 @@ proptest! {
     }
 
     #[test]
+    fn realm_entered_roundtrip(epoch in any::<u32>()) {
+        let msg = ClientIntent::RealmEntered { epoch };
+        let bytes = encode(&msg);
+        prop_assert!(bytes.len() <= MAX_INTENT_SIZE);
+        prop_assert_eq!(postcard::from_bytes::<ClientIntent>(&bytes).unwrap(), msg);
+        prop_assert!(postcard::from_bytes::<ClientIntent>(&bytes[..bytes.len() - 1]).is_err());
+    }
+
+    #[test]
     fn stop_mining_roundtrip(tick in any::<u32>()) {
         let msg = ClientIntent::StopMining { tick };
         let bytes = encode(&msg);
@@ -303,7 +312,7 @@ fn largest_messages_hit_the_max_size() {
 
 #[test]
 fn invalid_bytes_are_rejected() {
-    // ClientIntent variant 23 does not exist (yet; 22 is `LetGo`, the last).
+    // ClientIntent variant 24 does not exist (yet; 23 is `RealmEntered`, the last).
     assert!(postcard::from_bytes::<ClientIntent>(&[14, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<ClientIntent>(&[15]).is_ok());
     assert!(postcard::from_bytes::<ClientIntent>(&[16, 0, 0]).is_ok());
@@ -311,7 +320,8 @@ fn invalid_bytes_are_rejected() {
     assert!(postcard::from_bytes::<ClientIntent>(&[20, 0, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<ClientIntent>(&[21, 0, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<ClientIntent>(&[22, 0]).is_ok());
-    assert!(postcard::from_bytes::<ClientIntent>(&[23, 0, 0, 0, 0]).is_err());
+    assert!(postcard::from_bytes::<ClientIntent>(&[23, 0]).is_ok());
+    assert!(postcard::from_bytes::<ClientIntent>(&[24, 0, 0, 0, 0]).is_err());
     // An item that is neither, and a creature cut off.
     assert!(postcard::from_bytes::<ClientIntent>(&[20, 0, 2, 0]).is_err());
     assert!(postcard::from_bytes::<ClientIntent>(&[20, 0, 1, 0]).is_err());
@@ -634,6 +644,10 @@ fn golden_wire_format() {
             },
         ),
         ("let go", ClientIntent::LetGo { tick: 1000 }),
+        (
+            "the land of the epoch 300 entered",
+            ClientIntent::RealmEntered { epoch: 300 },
+        ),
     ];
     let world = [
         (

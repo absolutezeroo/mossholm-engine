@@ -207,6 +207,7 @@ pub fn plugin(app: &mut App) {
                 // What it moves is no camera.
                 .ambiguous_with(crate::shading::particles::ShowsParticles),
         )
+        .add_systems(crate::session::land::LeaveLand, clear_drawn_mask)
         .add_systems(
             OnExit(crate::app_state::AppState::Session),
             clear_drawn_mask.in_set(crate::session::SessionReset),

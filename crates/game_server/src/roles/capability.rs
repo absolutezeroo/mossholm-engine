@@ -65,6 +65,10 @@ pub const PVP: &str = "mossholm.pvp";
 /// The capability to say how dangerous the world is (ADR 0108): `/danger`. A rule of the world: no cheat.
 pub const DANGER: &str = "mossholm.danger";
 
+/// The capability to go to a realm, and to send there who ranks below: `/realm` (ADR 0109). A cheat: one leaves a danger by
+/// it, and a pack says how its realms are entered.
+pub const REALM: &str = "mossholm.realm";
+
 /// The capability to see which realms are open and why one does not open: `/realms` (ADR 0109). It opens none: no cheat.
 pub const REALMS: &str = "mossholm.realms";
 
@@ -139,6 +143,7 @@ pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
         false,
     ),
     (DANGER, "Say how dangerous the world is", "admin", false),
+    (REALM, "Go to a realm", "admin", true),
     (REALMS, "See which realms are open", "admin", false),
     (SCRIPTS, "Load the mods' scripts again", "admin", false),
     (

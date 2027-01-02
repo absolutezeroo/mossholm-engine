@@ -1421,6 +1421,7 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<StruckPlayers>();
     Creatures::begin(app.world_mut(), Creatures::default());
     app.register_required_components::<ChunkStream, tell::KnownCreatures>();
+    crate::realm::forgets_with_land::<tell::KnownCreatures>(app);
     app.add_systems(
         FixedUpdate,
         // From where the players are once they moved.

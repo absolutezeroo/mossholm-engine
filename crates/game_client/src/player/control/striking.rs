@@ -300,7 +300,7 @@ impl Before<'_> {
 }
 
 pub(super) fn plugin(app: &mut App) {
-    crate::session::reset_on_leave::<Striking>(app);
+    crate::session::land::reset_with_land::<Striking>(app);
     crate::session::reset_on_leave::<PlayersHarmPlayers>(app);
     app.init_resource::<Striking>()
         .init_resource::<PlayersHarmPlayers>()

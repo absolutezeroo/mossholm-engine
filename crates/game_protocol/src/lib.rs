@@ -22,6 +22,7 @@ mod lying;
 mod names;
 mod player;
 mod pre_game;
+mod realm;
 mod ui;
 mod world;
 
@@ -71,6 +72,7 @@ pub use pre_game::{
     MAX_SNAPSHOT_LEN, MAX_WORLD_PACKS, PreGameToClient, PreGameToServer, RefusalReason,
     RegistrySnapshot, SnapshotPayload, SnapshotTooLarge, WireContentHash, WorldPackIds,
 };
+pub use realm::EnterRealm;
 pub use ui::{
     Container, FIRST_GRID_SLOT, FIRST_WORN_SLOT, Improved, InputAnswer, InputValue, LABEL_BAR_FULL,
     Label, LabelLine, ListExtent, ListRow, MAX_GONE_ROWS, MAX_IMPROVED, MAX_LABEL_ARG_BYTES,
@@ -90,4 +92,4 @@ pub use world::{
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing
 /// or reordering a variant or field) increments this value and adds an entry to
 /// `PROTOCOL_CHANGELOG.md`. Checked by `cargo xtask protocol-check`.
-pub const PROTOCOL_VERSION: u32 = 85;
+pub const PROTOCOL_VERSION: u32 = 86;

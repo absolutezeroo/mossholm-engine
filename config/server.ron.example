@@ -677,6 +677,11 @@
     // Seconds a realm stays open once nobody is in it nor on their way to it.
     // Range: 5 to 86400.
     realm_idle_secs: 60,
+    // What no realm may change of what a player may do, by the mode or the statuses its file
+    // gives whoever is there: one that does never opens. [] lets them all. Any of free_blocks,
+    // free_items, breaks_at_once, drops, harmed, drained, sensed, noclip, builds, interacts,
+    // picks_up, throws, strikes, catalogue, fly, max_fly_speed, more_reach and glide.
+    realm_modes_never: [],
     // Milliseconds a stop request (Ctrl+C, closing the window) gives the final save:
     // it waits for the world database at most this long minus
     // shutdown_close_reserve_ms (what is not saved by then is replayed from the

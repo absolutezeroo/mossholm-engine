@@ -30,7 +30,7 @@ use game_content::realms::{
     Generation, KEPT_GENERATION_FORMAT, MAX_REALM_NAME_BYTES, PackRealms, realm_seed,
 };
 use game_persistence::{
-    ChunkLoads, DbError, NewRealm, Outcome, RealmId, RealmRows, Reply, Request, RequestId,
+    ChunkLoads, DbError, MetaKey, NewRealm, Outcome, RealmId, RealmRows, Reply, Request, RequestId,
     SendError, StoredLand, StoredRealm,
 };
 use game_sim::Tick;
@@ -40,7 +40,8 @@ use game_worldgen::GENERATOR_VERSION;
 use crate::creatures::{Creatures, StoredIndex};
 use crate::inventory::OwedGives;
 use crate::lying::Lying;
-use crate::realm::{RealmBlocks, RealmFile, Realms};
+pub use crate::realm::RealmName;
+use crate::realm::{MainState as _, RealmBlocks, RealmFile, Realms, Wanted, WantedRealms};
 use crate::schedule::{ServerSet, running};
 use crate::world::{
     ChunkGeneration, ChunkSaves, SaveMark, WorkPlaces, WorldClock, WorldDatabase, WorldLimits,
@@ -50,47 +51,33 @@ use crate::world::{
 use land::Said;
 pub(crate) use land::biome_numbers;
 pub use land::{LandColumns, LandMaker, RealmLand, open_land};
-pub use limits::RealmLimits;
 pub(crate) use limits::{
     DEFAULT_REALM_IDLE_SECS, DEFAULT_REALM_MEMORY_MIB, DEFAULT_REALMS_OPEN_MOST,
     DEFAULT_REALMS_OPENING_AT_ONCE, REALM_IDLE_SECS_RANGE, REALM_MEMORY_MIB_RANGE,
     REALMS_OPEN_MOST_RANGE, REALMS_OPENING_AT_ONCE_RANGE,
 };
+pub use limits::{NeverLent, RealmLimits};
+pub(crate) use rules::ComesBackTo;
 use rules::RealmRules;
 pub(crate) use usage::{RealmUse, RealmsInUse};
 
 pub(crate) fn plugin(app: &mut App) {
-    app.init_resource::<RealmLimits>().add_systems(
-        Update,
-        (
-            // A realm that opens has its first chunks made in this tick's turn.
-            open_realms
-                .in_set(ServerSet::Arrive)
-                .before(crate::world::collect_generated),
-            closing::close_empty_realms.in_set(ServerSet::Unload),
-        )
-            .run_if(running),
-    );
-}
-
-/// Which realm: the file that describes it, and whose it is among those of that file.
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
-pub struct RealmName {
-    /// `pack:name`.
-    pub name: String,
-    /// Empty for the only one of its file.
-    pub key: String,
-}
-
-impl RealmName {
-    /// The only one of the file `name`.
-    #[must_use]
-    pub fn only(name: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            key: String::new(),
-        }
-    }
+    app.init_resource::<RealmLimits>()
+        .init_resource::<WantedRealms>()
+        .init_main::<ComesBackTo>()
+        .add_systems(
+            Update,
+            (
+                // What is wanted from below is asked for as the rest is.
+                answer_wanted.in_set(ServerSet::Arrive).before(open_realms),
+                // A realm that opens has its first chunks made in this tick's turn.
+                open_realms
+                    .in_set(ServerSet::Arrive)
+                    .before(crate::world::collect_generated),
+                closing::close_empty_realms.in_set(ServerSet::Unload),
+            )
+                .run_if(running),
+        );
 }
 
 /// How far a realm that somebody asked for is.
@@ -109,6 +96,10 @@ pub enum RealmRefused {
     TooMany,
     #[error("the realms that are open hold as much land as they may")]
     TooMuchLand,
+    #[error(
+        "its mode or its statuses change `{0}`, which this server keeps as it is (`realm_modes_never`)"
+    )]
+    NeverLent(&'static str),
     #[error("the world cannot be saved any more")]
     Unsaved,
     #[error("the world's database did not answer: {0}")]
@@ -120,7 +111,7 @@ pub enum RealmRefused {
 
 impl RealmRefused {
     /// Whether it may be otherwise a little later, with nobody doing anything.
-    const fn passes(&self) -> bool {
+    pub(crate) const fn passes(&self) -> bool {
         matches!(self, Self::Unread(_) | Self::TooMany | Self::TooMuchLand)
     }
 }
@@ -195,6 +186,8 @@ struct Prepared {
     lying: Lying,
     owed: OwedGives,
     creatures: StoredIndex,
+    /// What commands changed in it.
+    kept: Vec<(MetaKey, String)>,
     land: RealmLand,
 }
 
@@ -265,8 +258,20 @@ impl WorldRealms {
             known.asked = now;
             return known.stage.said().map_err(Clone::clone);
         }
-        if !self.described.contains_key(&of.name) {
+        let Some(described) = self.described.get(&of.name) else {
             return Err(RealmRefused::Unknown(of.name.clone()));
+        };
+        if let Some(rule) = described.rules.changes.first_shared(limits.modes_never) {
+            // Kept for who asks how it is, and told once while somebody asks for it.
+            let why = RealmRefused::NeverLent(rule);
+            warn!(realm = of.name, %why, "a realm does not open");
+            let known = Known {
+                asked: now,
+                stage: Stage::refused(why.clone()),
+                told: Some(why.clone()),
+            };
+            self.known.insert(of.clone(), known);
+            return Err(why);
         }
         // What a row has room for.
         if of.key.len() > MAX_REALM_NAME_BYTES {
@@ -297,6 +302,12 @@ impl WorldRealms {
                 Stage::Open(open) => Some((open.number, name)),
                 _ => None,
             })
+    }
+
+    /// By which the realm `number` is asked for, while it is open.
+    pub(crate) fn name_of(&self, number: RealmId) -> Option<&RealmName> {
+        let mut open = self.open();
+        open.find_map(|(other, name)| (other == number).then_some(name))
     }
 
     /// Those the packs describe.
@@ -333,6 +344,28 @@ impl WorldRealms {
         };
         true
     }
+}
+
+/// Asks for each realm that is wanted by who cannot ask here, and says what becomes of it.
+fn answer_wanted(
+    mut wanted: ResMut<'_, WantedRealms>,
+    mut realms: Option<ResMut<'_, WorldRealms>>,
+    (limits, tick): (Res<'_, RealmLimits>, Res<'_, Tick>),
+) {
+    if wanted.is_empty() {
+        return;
+    }
+    wanted.answer(|of| {
+        let Some(realms) = &mut realms else {
+            return Wanted::Never;
+        };
+        match realms.ask(of, &limits, *tick) {
+            Ok(RealmState::Opening) => Wanted::Opens,
+            Ok(RealmState::Open(number)) => Wanted::Open(number),
+            Err(why) if why.passes() => Wanted::Opens,
+            Err(_) => Wanted::Never,
+        }
+    });
 }
 
 /// What a realm is made with, beside what the packs say.
@@ -486,12 +519,14 @@ async fn prepare(
         lying,
         owed,
         creatures,
+        meta,
     } = rows;
     Ok(Prepared {
         seed: stored.seed,
         lying: Lying::stored_in(lying.into_iter().map(|chunk| chunk.pos())),
         owed: OwedGives::stored_in(owed, &maker.items),
         creatures: creatures.into(),
+        kept: meta,
         land,
     })
 }
@@ -509,6 +544,7 @@ fn make(
         lying,
         owed,
         creatures,
+        kept,
         land,
     } = prepared;
     let clock = world.get_resource::<WorldClock>().copied();
@@ -516,6 +552,7 @@ fn make(
     let mut realm = world.entity_mut(entity);
     realm.insert((lying, owed, RealmFile(Some(name.name.as_str().into()))));
     rules.give(&mut realm, seed);
+    rules.give_kept(&mut realm, kept, clock.unwrap_or_default());
     if let (Some(mut there), Some(clock)) = (world.get_mut::<Creatures>(entity), clock) {
         there.stored(creatures, clock);
     }

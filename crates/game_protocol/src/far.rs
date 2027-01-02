@@ -34,6 +34,9 @@ pub enum FarToClient {
     /// The far view radius the server applies, in chunks (0: none), its answer to
     /// `ClientIntent::SetFarView`.
     FarView { chunks: u8 },
+    /// What comes from here on is of the realm of that [`crate::EnterRealm`] (protocol v86, ADR 0109): a tile that comes
+    /// before it, once the client left the land it is of, is nothing to it. Sent once the client answered.
+    EnterRealm { epoch: u32 },
 }
 
 /// A tile's key on the wire: a far view level and the tile's position in tiles of that level,

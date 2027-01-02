@@ -25,7 +25,8 @@ use crate::{
     PlayerSnapshot, RealmId, SkyRow, StoredAside, StoredCapability, StoredCellData, StoredCooldown,
     StoredCreatures, StoredFluids, StoredGauge, StoredGrants, StoredLying, StoredMode,
     StoredPlayer, StoredStack, StoredStatus, StoredTimed, StoredTrait, StoredTrust, StoredWork,
-    SurfaceEntry, TickBatch, TimedRecord, WorkRecord, WorldDb, WorldProbe, latest_schema_version,
+    SurfaceEntry, TickBatch, TimedRecord, WayPlace, WorkRecord, WorldDb, WorldProbe,
+    latest_schema_version,
 };
 
 const WORLD: i64 = 20_261_210_120_000;
@@ -59,11 +60,12 @@ const CREATURE_TRAITS: i64 = 20_261_231_180_000;
 const CREATURE_LACK: i64 = 20_261_231_210_000;
 const LYING_GATHERED: i64 = 20_270_101_120_000;
 const REALMS: i64 = 20_270_102_120_000;
+const REALM_META: i64 = 20_270_102_190_000;
 
 /// Each committed migration and the SHA-384 of its text, which every world it was applied to
 /// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
 /// line here never changes.
-const MIGRATIONS: [(i64, &str); 35] = [
+const MIGRATIONS: [(i64, &str); 36] = [
     (
         WORLD,
         "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
@@ -204,11 +206,15 @@ const MIGRATIONS: [(i64, &str); 35] = [
         REALMS,
         "27ff381fec162178fe732cb498a809b5605b46407487434d6b89a8dbf7799bd0500eb3bda010e0b5fb9e2ae8d52de031",
     ),
+    (
+        REALM_META,
+        "c28bde57dd14d0662c9c4220450b027ebac313b54faa1cf29a58c7b138f6478ef533327fce4eeeef1806ee03d750b658",
+    ),
 ];
 
 /// What each migration's tables were first given, by the columns they had then: chunk `key(1)`
 /// (blocks 1 below y 16, air above; two edits), one player with a role and a grant.
-const ROWS: [(i64, &[&str]); 28] = [
+const ROWS: [(i64, &[&str]); 29] = [
     (
         WORLD,
         &[
@@ -396,6 +402,10 @@ const ROWS: [(i64, &[&str]); 28] = [
              VALUES (1, 0, 0, -4096, 8192, 12288, 300)",
         ],
     ),
+    (
+        REALM_META,
+        &["INSERT INTO realm_meta (realm, key, value) VALUES (1, 'danger', 'ns:grim')"],
+    ),
 ];
 
 /// A closed world at `path` as a build whose last migration was `version` left it.
@@ -576,6 +586,16 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
                     }],
                 }],
             }),
+            way: has(REALMS)
+                .then(|| WayPlace {
+                    realm: RealmId::MAIN,
+                    pos: SubBlockPos::new(-4096, 8192, 12288),
+                    yaw: 300,
+                })
+                .into_iter()
+                .collect(),
+            // It is in none beside the main one, nor was.
+            realms: Vec::new(),
         })
     } else {
         PlayerLookup::Absent
@@ -773,11 +793,11 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
         "{what}"
     );
     probe.close().unwrap();
-    check_realms(path, has(REALMS), what);
+    check_realms(path, (has(REALMS), has(REALM_META)), what);
 }
 
 /// The realms of the closed world at `path`: those that [`old_world`] made if it knew of them, and nobody in any.
-fn check_realms(path: &Path, made: bool, what: &str) {
+fn check_realms(path: &Path, (made, changed): (bool, bool), what: &str) {
     type Land = (i64, Vec<u8>, i64, Vec<u8>);
     type Realm = (i64, String, String, i64, i64, i64, i64, i64);
     type Way = (i64, i64, i64, i64, i64, i64, i64);
@@ -802,7 +822,14 @@ fn check_realms(path: &Path, made: bool, what: &str) {
             .fetch_one(&mut connection)
             .await
             .unwrap();
+        let own: Vec<(i64, String, String)> =
+            sqlx::query_as("SELECT realm, key, value FROM realm_meta")
+                .fetch_all(&mut connection)
+                .await
+                .unwrap();
         connection.close().await.unwrap();
+        let danger = (1, "danger".to_owned(), "ns:grim".to_owned());
+        assert_eq!(own, Vec::from_iter(changed.then_some(danger)), "{what}");
         if made {
             let realm = ("ns:deep".to_owned(), "player/1".to_owned());
             assert_eq!(lands, [(1, vec![0; 32], 1, vec![10])], "{what}");

@@ -1,11 +1,12 @@
 //! `/pvp [on|off]` (capability `mossholm.pvp`; ADR 0101): says whether players may harm one another in this world, or
-//! has it be so from then on. A rule of the world and no cheat: it gives nobody anything.
+//! has it be so from then on. A rule of the world and no cheat: it gives nobody anything. Typed in a realm beside the main
+//! one, it is of that realm.
 
-use crate::realm::MainMut;
+use crate::realm::EachOwn;
 use bevy::prelude::*;
 use game_protocol::ReplyText;
 
-use super::{AppCommandExt, CommandCall, CommandResult};
+use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::between_players::PlayersHarmPlayers;
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::roles::PVP;
@@ -30,15 +31,23 @@ pub(super) fn register(app: &mut App) {
 
 fn pvp(
     In(call): In<CommandCall>,
-    mut rule: MainMut<'_, '_, PlayersHarmPlayers>,
+    (own, mut rules): (OwnPlayer<'_, '_>, EachOwn<'_, '_, PlayersHarmPlayers>),
     mut saves: ResMut<'_, ChunkSaves>,
 ) -> CommandResult {
-    if let Some(&ArgValue::Choice(state)) = call.args.first()
-        && !rule.change(state == ON, &mut saves)
-    {
-        return Err(ReplyText::new("mossholm.saves.halted", &[]));
+    let realm = own.realm(&call);
+    let mut harm = false;
+    if let Some(mut rule) = rules.get_mut(realm) {
+        if let Some(&ArgValue::Choice(state)) = call.args.first()
+            && !rule.change(state == ON, realm, &mut saves)
+        {
+            return Err(ReplyText::new("mossholm.saves.halted", &[]));
+        }
+        harm = rule.0;
     }
-    let key = if rule.0 {
+    if !call.args.is_empty() {
+        rules.is_its_own(realm);
+    }
+    let key = if harm {
         "mossholm.pvp.on"
     } else {
         "mossholm.pvp.off"
@@ -71,6 +80,7 @@ mod tests {
     fn server_app() -> App {
         let mut app = App::new();
         app.add_plugins(plugin)
+            .init_resource::<crate::session::Sessions>()
             .init_resource::<ChunkSaves>()
             .init_main::<PlayersHarmPlayers>();
         app

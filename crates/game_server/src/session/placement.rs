@@ -70,7 +70,31 @@ pub struct Placing {
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Teleported;
 
+/// What moves a player that is in the world to `feet`: placed there as one who joins is, once the land around is loaded
+/// (`mark`), and saved there until then.
+pub(crate) fn put_at(
+    feet: SubBlockPos,
+    mark: Placing,
+) -> (SimPos, PrevSimPos, SimVel, Placing, Teleported) {
+    (
+        SimPos(feet),
+        PrevSimPos(feet),
+        SimVel(SubBlockPos::new(0, 0, 0)),
+        mark,
+        Teleported,
+    )
+}
+
 impl Placing {
+    /// The mark of a player put at a place since `since`, which may be built over.
+    pub(crate) fn at_place(since: Tick) -> Self {
+        Self {
+            since,
+            noclip: false,
+            at_spawn: false,
+        }
+    }
+
     /// The mark of a player put at the spawn point at `since`.
     pub fn at_spawn(since: Tick) -> Self {
         Self {

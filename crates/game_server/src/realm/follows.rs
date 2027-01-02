@@ -4,9 +4,11 @@
 use std::marker::PhantomData;
 
 use bevy::ecs::component::Mutable;
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use game_persistence::RealmId;
 
-use super::{MainRealm, MainState as _, open};
+use super::{MainRealm, MainState as _, Realms, open};
 
 /// On a realm whose `T` is the main one's.
 #[derive(Component)]
@@ -25,6 +27,30 @@ pub(crate) fn begins_as_main<T: Component + Clone + Default>(world: &mut World) 
 /// `realm` has a `T` of its own from now on.
 pub(crate) fn differs<T: Component>(realm: &mut EntityWorldMut<'_>, own: T) {
     realm.insert(own).remove::<AsInMain<T>>();
+}
+
+/// The state `T` of any open realm, for whoever changes that of one alone. What is changed in the main realm is so in those that
+/// follow it; what is changed in another is that one's own ([`Self::is_its_own`]).
+#[derive(SystemParam)]
+pub(crate) struct EachOwn<'w, 's, T: Component<Mutability = Mutable>> {
+    states: Realms<'w, 's, (Entity, &'static mut T)>,
+    following: Query<'w, 's, (), With<AsInMain<T>>>,
+    commands: Commands<'w, 's>,
+}
+
+impl<T: Component<Mutability = Mutable>> EachOwn<'_, '_, T> {
+    pub(crate) fn get_mut(&mut self, realm: RealmId) -> Option<Mut<'_, T>> {
+        self.states.get_mut(realm).map(|(_, state)| state)
+    }
+
+    /// The state of `realm` was changed: it does not follow the main one's any more.
+    pub(crate) fn is_its_own(&mut self, realm: RealmId) {
+        if let Some((entity, _)) = self.states.get(realm)
+            && self.following.contains(entity)
+        {
+            self.commands.entity(entity).remove::<AsInMain<T>>();
+        }
+    }
 }
 
 /// Gives the realms whose `T` is the main one's what it became.

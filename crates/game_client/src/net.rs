@@ -41,16 +41,17 @@ mod tests;
 use bevy::prelude::*;
 
 pub fn plugin(app: &mut App) {
-    // A session's world state (ADR 0028).
-    crate::session::reset_on_leave::<world_sync::WorldInbox>(app);
-    crate::session::reset_on_leave::<world_sync::ChunkRevisions>(app);
-    crate::session::reset_on_leave::<crate::skies::biomes::BiomeMaps>(app);
-    crate::session::reset_on_leave::<crate::skies::cover::SkyAbove>(app);
-    crate::session::reset_on_leave::<edits::PredictedEdits>(app);
+    // A session's world state (ADR 0028), most of it of the land shown (ADR 0109).
+    crate::session::land::forget_with_land(app, world_sync::WorldInbox::leave_land);
+    crate::session::land::reset_with_land::<world_sync::ChunkRevisions>(app);
+    crate::session::land::reset_with_land::<crate::skies::biomes::BiomeMaps>(app);
+    crate::session::land::reset_with_land::<crate::skies::cover::SkyAbove>(app);
+    crate::session::land::forget_with_land(app, edits::PredictedEdits::leave_land);
     crate::session::reset_on_leave::<view_distance::GrantedViewDistance>(app);
     crate::session::reset_on_leave::<view_distance::ViewLimit>(app);
     // The block inspector's edits: emptied, its capacity kept.
     app.init_resource::<edit_trace::EditTrace>()
+        .add_systems(crate::session::land::LeaveLand, edit_trace::clear_edit_trace)
         .add_systems(
             OnExit(crate::app_state::AppState::Session),
             (

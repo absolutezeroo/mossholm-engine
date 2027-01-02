@@ -4,6 +4,7 @@
 use std::time::{Duration, Instant};
 
 use game_content::items::ItemRegistry;
+use game_content::modes::RuleSet;
 use game_content::realms::{RealmNames, RealmSource, load_realms};
 use game_content::worldgen::WorldBiomes;
 use game_persistence::{ChunkKey, DbSettings, OwedGive, OwedWhat, WorldDb, WriterThread};
@@ -11,7 +12,7 @@ use game_voxel::registry::BlockDef;
 use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkPos, LocalPos};
 
 use super::*;
-use crate::realm::{InRealm, MainState as _, RealmBlocks, Realms, entity_of};
+use crate::realm::{InRealm, entity_of};
 use crate::streaming::{ChunkStream, Interest, StreamingLimits};
 use crate::test_support::{TempDir, WriteLock, shipped_content};
 use crate::world::{
@@ -34,6 +35,8 @@ fn described(files: &[(&str, &str)]) -> PackRealms {
         registry: &registry,
         skies: &pack.content.skies,
         dangers: &pack.rules.dangers,
+        modes: &pack.content.modes,
+        statuses: &pack.rules.statuses,
     };
     let source = RealmSource {
         dir: "content/mymod",
@@ -70,6 +73,7 @@ const LIMITS: RealmLimits = RealmLimits {
     open_most: 2,
     opening_at_once: 1,
     chunks_most: 10_000,
+    modes_never: RuleSet::NONE,
 };
 
 impl Running {
@@ -235,7 +239,9 @@ fn a_realm_opens_stays_for_who_is_in_it_and_is_found_again_as_it_was() {
 fn a_realm_has_what_its_file_says_and_the_rest_from_the_world() {
     use crate::between_players::PlayersHarmPlayers;
     use crate::danger::WorldDanger;
+    use crate::gauges::{BodyRules, RealmGives};
     use crate::inventory::DropsOnDeath;
+    use crate::joining::Lent;
     use crate::realm::{begins_as_main, follow};
     use crate::skies::{RealmSky, WorldDay, WorldWeather};
     use game_sim::{HOUR, Skies};
@@ -246,7 +252,8 @@ fn a_realm_has_what_its_file_says_and_the_rest_from_the_world() {
     let (sky, rules) = skies.world().unwrap();
     let says = FLAT.strip_suffix(')').unwrap();
     let night = format!(
-        r#"{says}, sky: "{sky}", hour: 0, danger: "mossholm_survival:calm", players_harm: true, on_death: Keep)"#
+        r#"{says}, sky: "{sky}", hour: 0, danger: "mossholm_survival:calm", players_harm: true, on_death: Keep,
+            mode: "mossholm_survival:creative", statuses: ["mossholm_survival:aiming"])"#
     );
     let files = [("arena.ron", FLAT), ("night.ron", night.as_str())];
     let mut running = Running::new(&temp, realms_of(&files, registry));
@@ -262,6 +269,13 @@ fn a_realm_has_what_its_file_says_and_the_rest_from_the_world() {
     world.insert_main(DropsOnDeath(true));
     world.init_main::<RealmSky>();
     world.insert_resource(Skies(skies.clone()));
+    let free = pack.content.modes.number("mossholm_survival:creative");
+    world.insert_resource(game_sim::GameModes(pack.content.modes));
+    let names = game_sim::GaugeNames::default();
+    let bodies = BodyRules::new(Arc::default(), Arc::default(), &names)
+        .with_statuses(&pack.rules.statuses, &names);
+    let aiming = bodies.statuses.number("mossholm_survival:aiming").unwrap();
+    world.insert_resource(bodies);
     (running.app).add_systems(
         Update,
         (follow::<PlayersHarmPlayers>, follow::<WorldDanger>),
@@ -283,6 +297,11 @@ fn a_realm_has_what_its_file_says_and_the_rest_from_the_world() {
     assert_eq!(world.get::<WorldWeather>(alike), Some(&weather));
     assert_eq!(world.get::<RealmSky>(alike), Some(&RealmSky(None)));
     assert_eq!(world.get::<DropsOnDeath>(alike), Some(&DropsOnDeath(true)));
+    assert_eq!(world.get::<Lent>(alike), Some(&Lent::default()));
+    let lent = world.get::<Lent>(own).unwrap();
+    assert_eq!((lent.mode, &lent.set), (free, &None));
+    assert!(free.is_some());
+    assert_eq!(world.get::<RealmGives>(own).unwrap().0, [aiming]);
     for clock in [0, 1_000_000] {
         let hour = world.get::<WorldDay>(own).unwrap().anchor().hour(clock);
         assert_eq!(hour / HOUR, 0);
@@ -308,6 +327,22 @@ fn a_realm_has_what_its_file_says_and_the_rest_from_the_world() {
     running.tick();
     assert_eq!(of(&running, alike), (named("hard"), false));
     assert_eq!(of(&running, own), (named("calm"), true));
+
+    // What a command changed in it, over its file, found again the day it opens.
+    let world = running.app.world_mut();
+    let kept = vec![
+        (MetaKey::Danger, "mossholm_survival:hard".to_owned()),
+        (MetaKey::PlayersHarmPlayers, "no".to_owned()),
+        (MetaKey::DayAnchor, day.record().unwrap()),
+        (MetaKey::Weather, "nothing that can be read".to_owned()),
+    ];
+    let rules = world.resource::<WorldRealms>().described["mymod:night"]
+        .rules
+        .clone();
+    rules.give_kept(&mut world.entity_mut(own), kept, WorldClock::at(0));
+    assert_eq!(of(&running, own), (named("hard"), false));
+    let hour = running.app.world().get::<WorldDay>(own).unwrap();
+    assert_eq!(hour.anchor().hour(0), 0, "its file says the hour");
     running.close();
 }
 
@@ -486,7 +521,10 @@ fn a_realm_whose_land_cannot_be_made_says_why() {
 fn a_realm_is_refused_to_whom_it_cannot_be_given() {
     let temp = TempDir::new("realms", "refused");
     let (registry, _) = shipped_content();
-    let mut running = Running::new(&temp, realms_of(&[("arena.ron", FLAT)], registry));
+    let free = FLAT.strip_suffix(')').unwrap();
+    let free = format!(r#"{free}, mode: "mossholm_survival:creative")"#);
+    let files = [("arena.ron", FLAT), ("free.ron", free.as_str())];
+    let mut running = Running::new(&temp, realms_of(&files, registry));
     let arena = |key: &str| RealmName {
         key: key.to_owned(),
         ..of_file("arena")
@@ -496,6 +534,18 @@ fn a_realm_is_refused_to_whom_it_cannot_be_given() {
         running.ask(&none),
         Err(RealmRefused::Unknown("mymod:none".to_owned()))
     );
+    // Neither its mode nor its statuses change a rule that the server keeps.
+    let world = running.app.world_mut();
+    let never = RuleSet::NONE.and("fly").unwrap();
+    world.resource_mut::<RealmLimits>().modes_never = never;
+    assert_eq!(
+        running.ask(&of_file("free")),
+        Err(RealmRefused::NeverLent("fly"))
+    );
+    let realms = running.app.world().resource::<WorldRealms>();
+    let said = realms.state_of("mymod:free").unwrap();
+    assert_eq!(said, Err(&RealmRefused::NeverLent("fly")));
+
     let long = running.ask(&arena(&"k".repeat(65)));
     assert!(matches!(long, Err(RealmRefused::Broken(_))), "{long:?}");
 

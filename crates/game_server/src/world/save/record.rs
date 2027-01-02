@@ -8,7 +8,8 @@ use bevy::prelude::*;
 use game_persistence::{
     CooldownSave, CreatureWrite, FluidRecord, GaugeSave, ItemOp, ItemOwner, JournalEdit, LandGiven,
     LandLack, LyingPlace, MetaChange, MetaKey, ModWrite, ModeSave, NewPlayer, OwedGive,
-    PermissionChange, PlayerJoin, PlayerSave, SkyRow, StatusSave, SurfaceWrite, WorkRecord,
+    PermissionChange, PlayerJoin, PlayerSave, RealmId, RealmMetaChange, SkyRow, StatusSave,
+    SurfaceWrite, WaySave, WorkRecord,
 };
 use game_protocol::{ItemId, PlayerId};
 use game_sim::Tick;
@@ -187,6 +188,22 @@ impl ChunkSaves {
         true
     }
 
+    /// Records `save`, the places a player goes back to (ADR 0109), as [`Self::record_player_save`].
+    #[must_use]
+    pub(crate) fn record_way(&mut self, save: WaySave) -> bool {
+        if self.halted {
+            return false;
+        }
+        self.players.way(save);
+        true
+    }
+
+    /// The places players go back to, not taken into a batch yet.
+    #[cfg(test)]
+    pub(crate) fn pending_ways(&self) -> Vec<Vec<game_persistence::WayPlace>> {
+        self.players.pending_ways()
+    }
+
     /// The modes not taken into a batch yet.
     #[cfg(test)]
     pub(crate) fn pending_modes(&self) -> Vec<ModeSave> {
@@ -199,18 +216,31 @@ impl ChunkSaves {
         self.players.pending_cooldowns()
     }
 
-    /// `text`, what the world keeps under `key` and counts from its clock (the day's anchor), rides
-    /// the tick's batch with that clock, in place of what waits there. Refused (`false`, nothing
-    /// recorded) while halted: the change must then not be applied either.
+    /// `text`, what `realm` keeps under `key` and may count from the world's clock (the day's anchor), rides
+    /// the tick's batch with that clock, in place of what waits there. What the main one keeps is the world's. Refused
+    /// (`false`, nothing recorded) while halted: the change must then not be applied either.
     #[must_use]
-    pub(crate) fn record_meta(&mut self, key: MetaKey, text: String) -> bool {
+    pub(crate) fn record_meta(&mut self, realm: RealmId, key: MetaKey, text: String) -> bool {
         if self.halted {
             return false;
         }
-        self.rows.meta.retain(|change| change.key != key);
         let value = Some(text);
-        self.rows.meta.push(MetaChange { key, value });
+        let change = MetaChange { key, value };
+        if realm.is_main() {
+            self.rows.meta.retain(|other| other.key != key);
+            self.rows.meta.push(change);
+        } else {
+            let others = &mut self.rows.realm_meta;
+            others.retain(|other| (other.realm, other.change.key) != (realm, key));
+            others.push(RealmMetaChange { realm, change });
+        }
         true
+    }
+
+    /// What realms beside the main one changed of their own, not taken into a batch yet.
+    #[cfg(test)]
+    pub(crate) fn pending_realm_meta(&self) -> &[RealmMetaChange] {
+        &self.rows.realm_meta
     }
 
     /// What mods changed of what they keep, to ride the tick's batch with what the same events

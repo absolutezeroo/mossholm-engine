@@ -56,7 +56,7 @@ pub(crate) fn snapshot(
 }
 
 /// Records `now` as `session`'s save if it differs from `last`. Returns whether it did.
-fn save_if_changed(
+pub(crate) fn save_if_changed(
     saves: &mut ChunkSaves,
     session: SessionPlayer,
     last: &mut LastSaved,

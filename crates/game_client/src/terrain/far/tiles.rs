@@ -20,6 +20,7 @@ use game_voxel::{SurfaceTile, far::TileKey};
 
 use crate::app_state::AppState;
 use crate::coords::tile_slice_origin;
+use crate::session::land::OfLand;
 use crate::terrain::chunks::MeshSize;
 use crate::terrain::culling::fixed_bounds;
 use crate::terrain::material::TerrainMaterial;
@@ -28,7 +29,7 @@ pub fn plugin(app: &mut App) {
     // A session's tiles: a new store drops the tasks (cancelled); the entities carry
     // `DespawnOnExit(AppState::Session)`.
     app.init_resource::<FarTiles>();
-    crate::session::reset_on_leave::<FarTiles>(app);
+    crate::session::land::reset_with_land::<FarTiles>(app);
 }
 
 /// Marks the entity of one vertical slice of a far tile's mesh.
@@ -333,7 +334,7 @@ impl FarTiles {
             let handle = meshes.add(mesh);
             let mut entity = commands.spawn((
                 FarTileSlice { key, slice },
-                DespawnOnExit(AppState::Session),
+                (OfLand, DespawnOnExit(AppState::Session)),
                 Mesh3d(handle.clone()),
                 Transform {
                     translation: tile_slice_origin(key, slice),

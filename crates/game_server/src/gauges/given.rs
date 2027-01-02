@@ -3,13 +3,15 @@
 //! followed here every tick ([`Lasting::follow_items`]).
 //!
 //! What is held or worn alone decides of them: one that something else gave goes, one that something else took off
-//! comes back.
+//! comes back. What a realm gives whoever is in it ([`RealmGives`]) is counted with them: never saved as the player's, it goes as the
+//! player leaves, however it leaves.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::Component;
 use game_content::improvements::{Change, PackImprovements};
 use game_content::items::HeldItems;
+use game_content::realms::PackRealms;
 use game_protocol::BoundedList;
 use game_sim::{MAX_STATUSES, Status, Statuses};
 
@@ -22,7 +24,7 @@ pub(crate) struct GivenKinds {
     held: BTreeMap<String, Vec<u16>>,
     worn: BTreeMap<String, Vec<u16>>,
     drawn: BTreeMap<String, Vec<u16>>,
-    /// All those an item gives.
+    /// All those an item or a realm gives.
     decided: BTreeSet<u16>,
 }
 
@@ -61,6 +63,12 @@ impl GivenKinds {
         });
         self.decided.extend(given);
         self
+    }
+
+    /// These, with what the packs' realms give whoever is in them.
+    pub fn add_realms(&mut self, packs: &PackRealms, statuses: &StatusKinds) {
+        let given = packs.iter().flat_map(|(_, realm)| &realm.statuses);
+        (self.decided).extend(given.filter_map(|status| statuses.number(status)));
     }
 
     /// The same of an item that is drawn.
@@ -102,13 +110,17 @@ impl GivenKinds {
         self.worn.get(name).map_or(&[], Vec::as_slice)
     }
 
-    /// Whether items alone decide of the status `kind`.
+    /// Whether items and realms alone decide of the status `kind`.
     pub fn decides(&self, kind: u16) -> bool {
         self.decided.contains(&kind)
     }
 }
 
-/// On a player: the statuses its items give it now, by number, and how many times each.
+/// On a realm: the statuses it gives whoever is in it, by number (ADR 0109).
+#[derive(Component, Clone, PartialEq, Eq, Debug, Default)]
+pub(crate) struct RealmGives(pub Vec<u16>);
+
+/// On a player: the statuses its items and its realm give it now, by number, and how many times each.
 #[derive(Component, Clone, PartialEq, Eq, Debug, Default)]
 pub(crate) struct ItemsGive(BTreeMap<u16, u8>);
 
@@ -151,7 +163,7 @@ pub(crate) fn with_given(kinds: &StatusKinds, held: &Statuses, gives: &ItemsGive
 }
 
 impl Lasting<'_, '_> {
-    /// Gives and takes off those the player's items decide of: `gives` says which it has.
+    /// Gives and takes off those the player's items and its realm decide of: `gives` says which it has.
     pub(super) fn follow_items(&mut self, gives: &ItemsGive) {
         let bodies = self.bodies;
         if bodies.given.decided.is_empty() {

@@ -8,6 +8,8 @@ use game_protocol::{CreatureEvent, CreatureName, CreaturesToClient};
 use game_voxel::ItemTypeId;
 use lightyear::prelude::MessageReceiver;
 
+use crate::session::land::{Marked, ShownRealm};
+
 /// The most events that wait: far above what one frame brings.
 const MOST_WAITING: usize = 64 * 1024;
 
@@ -50,8 +52,9 @@ pub(super) fn plugin(app: &mut App) {
     // Every frame: lightyear drops unread messages in `Last`.
     app.init_resource::<CreaturesTold>()
         .init_resource::<CreaturesTake>()
+        .init_resource::<ShownRealm>()
         .add_systems(Update, receive.in_set(crate::schedule::ClientSet::Receive));
-    crate::session::reset_on_leave::<CreaturesTold>(app);
+    crate::session::land::reset_with_land::<CreaturesTold>(app);
     crate::session::reset_on_leave::<CreaturesTake>(app);
 }
 
@@ -59,10 +62,14 @@ fn receive(
     mut links: Query<'_, '_, &mut MessageReceiver<CreaturesToClient>>,
     mut told: ResMut<'_, CreaturesTold>,
     mut take: ResMut<'_, CreaturesTake>,
+    mut shown: ResMut<'_, ShownRealm>,
 ) {
     for mut receiver in &mut links {
         for message in receiver.receive() {
             match message {
+                CreaturesToClient::EnterRealm { epoch } => shown.marked(Marked::Creatures, epoch),
+                // Of a land left since (ADR 0109): none of them is in the one shown.
+                CreaturesToClient::Events { .. } if shown.awaits(Marked::Creatures) => {}
                 // A client that draws nothing takes none of them.
                 CreaturesToClient::Events { events } => {
                     if told.0.len() < MOST_WAITING {

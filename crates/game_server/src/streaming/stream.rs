@@ -37,7 +37,7 @@ use game_voxel::ChunkPos;
 use super::interest::MAX_BELOW;
 use super::order::ViewTables;
 use super::{Availability, ChunkBytes, ClientChunks, MAX_STREAMING_RADIUS, MAX_WINDOW};
-use crate::realm::InRealm;
+use crate::realm::{InRealm, LandShown};
 
 pub use limits::{
     ACK_ABUSE_THRESHOLD_RANGE, DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES,
@@ -143,7 +143,7 @@ pub fn message_cost(message: &WorldToClient) -> usize {
 /// are those of one realm, the one the client is shown ([`InRealm`]): it goes to another as a new stream, put in
 /// together with its realm, so that what it held is given back to the one it leaves ([`super::ChunkHolders`]).
 #[derive(Component, Clone, Debug)]
-#[require(UnconfirmedBytes, InRealm)]
+#[require(UnconfirmedBytes, InRealm, LandShown)]
 pub struct ChunkStream {
     chunks: ClientChunks,
     bytes_per_tick: i64,
@@ -243,6 +243,19 @@ impl ChunkStream {
             ground_layers: limits.ground_layers.clamp(0, MAX_BELOW),
             ground_cooldown_left: 0,
             ground_changes: 0,
+        }
+    }
+
+    /// The stream of the land the client is shown next, which holds nothing of it: the view it asked for, its bounds and
+    /// what it owes of them stay, being those of the link.
+    pub(crate) fn of_next_land(&self) -> Self {
+        let (interest, window) = (self.chunks.interest(), self.chunks.window());
+        Self {
+            chunks: ClientChunks::new(interest, window).with_view_bonus(self.chunks.view_bonus()),
+            leaving: VecDeque::new(),
+            heading_cooldown_left: 0,
+            ground_cooldown_left: 0,
+            ..self.clone()
         }
     }
 

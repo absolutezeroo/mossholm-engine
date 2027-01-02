@@ -5,7 +5,7 @@
 
 use bevy::prelude::*;
 use game_net::WorldChannel;
-use game_persistence::MetaKey;
+use game_persistence::{MetaKey, RealmId};
 use game_protocol::WorldToClient;
 use lightyear::prelude::MessageSender;
 
@@ -34,11 +34,12 @@ impl PlayersHarmPlayers {
         }
     }
 
-    /// So it is from now on, saved with this tick. Nothing changes (`false`) while the world cannot be saved.
+    /// So it is in `realm`, whose this is, from now on, saved with this tick. Nothing changes (`false`) while the world cannot be
+    /// saved.
     #[must_use]
-    pub(crate) fn change(&mut self, harm: bool, saves: &mut ChunkSaves) -> bool {
+    pub(crate) fn change(&mut self, harm: bool, realm: RealmId, saves: &mut ChunkSaves) -> bool {
         let text = if harm { YES } else { NO };
-        let kept = saves.record_meta(MetaKey::PlayersHarmPlayers, text.to_owned());
+        let kept = saves.record_meta(realm, MetaKey::PlayersHarmPlayers, text.to_owned());
         if kept {
             self.0 = harm;
         }
@@ -107,7 +108,7 @@ mod tests {
         let mut saves = ChunkSaves::default();
         for harm in [true, false] {
             let mut rule = PlayersHarmPlayers(!harm);
-            assert!(rule.change(harm, &mut saves));
+            assert!(rule.change(harm, RealmId::MAIN, &mut saves));
             assert_eq!(rule.0, harm);
             let text = if harm { YES } else { NO };
             assert_eq!(PlayersHarmPlayers::opened(Some(text)), (rule, None));
@@ -121,7 +122,7 @@ mod tests {
         let mut saves = ChunkSaves::default();
         saves.halt("a test");
         let mut rule = PlayersHarmPlayers::default();
-        assert!(!rule.change(true, &mut saves));
+        assert!(!rule.change(true, RealmId::MAIN, &mut saves));
         assert!(!rule.0);
     }
 }

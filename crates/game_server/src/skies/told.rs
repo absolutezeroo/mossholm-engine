@@ -14,7 +14,7 @@ use game_sim::{Skies, Tick};
 use lightyear::prelude::MessageSender;
 
 use super::{RealmSky, WorldDay, WorldWeather};
-use crate::realm::{InRealm, Realms};
+use crate::realm::{InRealm, LandLeft, Realms};
 use crate::session::{Sessions, time_passes};
 use crate::streaming::ChunkStream;
 use crate::world::{WorldClock, WorldLimits};
@@ -64,6 +64,13 @@ pub(super) fn tell_day(
 /// This link was told the weather of that realm.
 #[derive(Component)]
 pub(crate) struct ToldWeather(RealmId);
+
+/// The client forgets the sky with the land it leaves, be the next of the same realm.
+pub(super) fn leave_land(left: On<'_, '_, LandLeft>, mut commands: Commands<'_, '_>) {
+    if let Ok(mut link) = commands.get_entity(left.link) {
+        link.try_remove::<(ToldDay, ToldWeather)>();
+    }
+}
 
 /// What was last told of the weather of a realm, and the tick from which it is something else.
 type Last = Option<(WeatherNow, Option<u64>)>;

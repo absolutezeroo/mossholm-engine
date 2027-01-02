@@ -94,7 +94,7 @@ impl Explains<'_> {
                 let by_items = kind.is_some_and(|kind| self.bodies.given.decides(kind));
                 let left = match left {
                     Some(left) => format!(" for {}", seconds(u64::from(left))),
-                    None if by_items => " by what it holds".to_owned(),
+                    None if by_items => " by what it holds or where it is".to_owned(),
                     None => String::new(),
                 };
                 format!("{}{left}", times(short(held.name.as_str()), held.times))

@@ -33,6 +33,7 @@ pub(crate) fn plugin(app: &mut App) {
     app.init_main::<RealmSky>();
     begins_as_main::<WorldDay>(app.world_mut());
     begins_as_main::<WorldWeather>(app.world_mut());
+    app.add_observer(told::leave_land);
     app.add_systems(
         Update,
         // Before the chunks: a client that enters knows the hour and the weather before it draws

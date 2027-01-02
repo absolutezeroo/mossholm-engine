@@ -9,6 +9,7 @@ use crate::changed_files::{ChangeSource, Changed, Own, changed};
 use crate::checks::named_files;
 use crate::gauges::may_name;
 use crate::harms::PackHarms;
+use crate::realms::PackRealms;
 use crate::statuses::{
     Again, Allows, Cannot, HANDS_REACH_RANGE, MAX_BODY_PERCENT, MAX_PACK_STATUSES,
     MAX_STATUS_FILE_BYTES, MAX_STATUS_GAUGES, MAX_STATUS_MS, MAX_STATUS_NAME_BYTES, PackStatuses,
@@ -166,6 +167,90 @@ pub fn load_statuses<S: AsRef<str>>(
     }
 }
 
+/// Each status that something gives when it happens, with what does, but for a status that another follows.
+fn given_at_once<'a>(
+    loaded: &'a LoadedPacks,
+    harms: &'a PackHarms,
+) -> impl Iterator<Item = (String, &'a str)> {
+    let struck = (loaded.rules.improvements.given_struck())
+        .map(|(status, name)| (format!("improvement `{name}`"), status));
+    let gauges = loaded.gauges.iter().flat_map(move |(gauge, rules)| {
+        let given = rules.gives.iter().map(|given| &*given.status);
+        given.map(move |status| (loaded.gauge_at(gauge), status))
+    });
+    let of_harms = harms.iter().filter_map(|(harm, rules)| {
+        let status = rules.gives.as_deref()?;
+        Some((format!("harm `{harm}`"), status))
+    });
+    let fluids = loaded.rules.fluids.iter().filter_map(|(block, rule)| {
+        let status = rule.contact.gives.as_deref()?;
+        Some((format!("block `{block}`"), status))
+    });
+    let blocks = (loaded.rules.responds.deeds()).filter_map(|(block, does)| match does {
+        BodyDeed::Give { status, .. } => Some((format!("block `{block}`"), &**status)),
+        BodyDeed::End { .. } | BodyDeed::Harm { .. } => None,
+    });
+    let consumed = loaded.rules.consumed.iter().flat_map(|(item, rules)| {
+        let given = rules.gives.iter().map(|given| &*given.status);
+        given.map(move |status| (format!("item `{item}`"), status))
+    });
+    (gauges.chain(of_harms).chain(fluids).chain(struck))
+        .chain(blocks)
+        .chain(consumed)
+}
+
+/// What is wrong with the statuses that `realms` give whoever is in them: they are held to what items give for as long as
+/// they are worn. Once the statuses of `loaded` are read.
+pub(super) fn given_by_realms(realms: &PackRealms, loaded: &LoadedPacks) -> Vec<ContentError> {
+    let rules = &loaded.rules;
+    let mut by_realms: BTreeMap<&str, String> = BTreeMap::new();
+    let mut found = Vec::new();
+    for (realm, def) in realms.iter() {
+        let realm = format!("realm `{realm}`");
+        for status in &def.statuses {
+            // One that is not there is told where the realms are read.
+            let Some(status_rules) = rules.statuses.0.get(status) else {
+                continue;
+            };
+            let mut wrong = Vec::new();
+            if status_rules.lasts_s.is_some() {
+                wrong.push("it has no `lasts_s`");
+            }
+            // Gone out of and come back to, it would do it again.
+            if status_rules.gauges.iter().any(|moved| moved.once != 0) {
+                wrong.push("it moves no gauge at `once`");
+            }
+            for wrong in wrong {
+                let message = format!("it gives `{status}` to whoever is there: {wrong}");
+                found.push(problem(&realm, message));
+            }
+            by_realms.entry(status).or_insert_with(|| realm.clone());
+        }
+    }
+    if by_realms.is_empty() {
+        return found;
+    }
+    let followed = rules.statuses.0.iter().filter_map(|(name, one)| {
+        let then = one.then.as_deref()?;
+        Some((format!("status `{name}`"), then))
+    });
+    let given = given_at_once(loaded, &rules.harms).chain(followed);
+    let given = given.map(|(at, status)| (at, status, "gives"));
+    let fluids = rules.fluids.iter().flat_map(|(block, rule)| {
+        let ended = rule.contact.ends.iter();
+        ended.map(move |status| (format!("block `{block}`"), &**status, "ends"))
+    });
+    // A block says the same in each of its states.
+    let twice: BTreeSet<(String, &str, &str)> = given.chain(fluids).collect();
+    for (at, status, does) in twice {
+        if let Some(realm) = by_realms.get(status) {
+            let message = format!("it {does} `{status}`, which {realm} gives to whoever is there");
+            found.push(problem(&at, message));
+        }
+    }
+    found
+}
+
 /// What is wrong with the statuses items give for as long as they are held, which nothing else may give.
 fn given_by_items(
     written: &BTreeMap<String, Written<'_>>,
@@ -214,28 +299,6 @@ fn given_by_items(
             found.push(problem(&at, unknown(status)));
         }
     }
-    let struck = (improvements.given_struck())
-        .map(|(status, name)| (format!("improvement `{name}`"), status));
-    let gauges = loaded.gauges.iter().flat_map(|(gauge, rules)| {
-        let given = rules.gives.iter().map(|given| &*given.status);
-        given.map(move |status| (loaded.gauge_at(gauge), status))
-    });
-    let of_harms = harms.iter().filter_map(|(harm, rules)| {
-        let status = rules.gives.as_deref()?;
-        Some((format!("harm `{harm}`"), status))
-    });
-    let fluids = loaded.rules.fluids.iter().filter_map(|(block, rule)| {
-        let status = rule.contact.gives.as_deref()?;
-        Some((format!("block `{block}`"), status))
-    });
-    let blocks = (loaded.rules.responds.deeds()).filter_map(|(block, does)| match does {
-        BodyDeed::Give { status, .. } => Some((format!("block `{block}`"), &**status)),
-        BodyDeed::End { .. } | BodyDeed::Harm { .. } => None,
-    });
-    let consumed = loaded.rules.consumed.iter().flat_map(|(item, rules)| {
-        let given = rules.gives.iter().map(|given| &*given.status);
-        given.map(move |status| (format!("item `{item}`"), status))
-    });
     // Ended by a fluid, it would end and begin again at every tick.
     for (block, rule) in &loaded.rules.fluids {
         for status in &rule.contact.ends {
@@ -250,12 +313,8 @@ fn given_by_items(
         let then = one.rules.then.as_deref()?;
         Some((one.file.clone(), then))
     });
-    let others = (gauges.chain(of_harms).chain(fluids).chain(struck))
-        .chain(blocks)
-        .chain(consumed)
-        .chain(followed);
     // A block says the same in each of its states.
-    let twice: BTreeSet<(String, &str)> = others
+    let twice: BTreeSet<(String, &str)> = (given_at_once(loaded, harms).chain(followed))
         .filter(|(_, status)| by_items.contains_key(status))
         .collect();
     for (at, status) in twice {

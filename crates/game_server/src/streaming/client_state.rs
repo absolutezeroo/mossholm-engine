@@ -136,6 +136,10 @@ impl ClientChunks {
         self
     }
 
+    pub(super) const fn view_bonus(&self) -> u8 {
+        self.view_bonus
+    }
+
     /// Follows the player's heading (`MoveInput::yaw`): when its sector changes (with
     /// hysteresis, `order::next_sector`), the order becomes that sector's and the queue
     /// restarts from its first chunk. Returns whether it changed. The sector's table comes

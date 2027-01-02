@@ -48,6 +48,6 @@ pub fn plugin(app: &mut App) {
                 .run_if(resource_exists::<Blocks>)
                 .in_set(ClientSet::Scene),
         );
-    crate::session::reset_on_leave::<BlocksWritten>(app);
-    crate::session::reset_on_leave::<Happened>(app);
+    crate::session::land::reset_with_land::<BlocksWritten>(app);
+    crate::session::land::reset_with_land::<Happened>(app);
 }

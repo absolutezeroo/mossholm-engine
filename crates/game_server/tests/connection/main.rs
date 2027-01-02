@@ -33,6 +33,7 @@ mod lying;
 mod modes;
 mod movement;
 mod particles;
+mod passage;
 mod players;
 mod pre_game;
 mod realms;

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use game_content::improvements::PackImprovements;
 use game_content::items::{ConsumedItems, HeldItems};
+use game_content::realms::PackRealms;
 use game_content::statuses::PackStatuses;
 use game_protocol::{ContentName, PlayerId};
 use game_sim::{
@@ -84,6 +85,11 @@ impl BodyRules {
     pub fn with_improvements(mut self, packs: &PackImprovements) -> Self {
         self.given = self.given.and_improvements(packs, &self.statuses);
         self
+    }
+
+    /// What the packs' realms give whoever is in them is theirs and the items' alone to give.
+    pub fn give_realms(&mut self, packs: &PackRealms) {
+        self.given.add_realms(packs, &self.statuses);
     }
 
     pub fn kind(&self, kind: u16) -> Option<&HarmKind> {

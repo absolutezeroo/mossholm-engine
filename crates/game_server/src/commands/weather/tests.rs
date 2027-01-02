@@ -14,6 +14,7 @@ fn server_app() -> App {
     let weather = WorldWeather::first(rules, [3; 32]);
     let mut app = App::new();
     app.add_plugins(plugin)
+        .init_resource::<crate::session::Sessions>()
         .init_resource::<ChunkSaves>()
         .insert_resource(WorldClock::at(90))
         .insert_main(weather)

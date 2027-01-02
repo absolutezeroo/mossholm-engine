@@ -6,6 +6,8 @@
 
 use std::sync::Arc;
 
+use crate::DbError;
+
 /// The most bytes of a land: what its table takes.
 pub const MAX_STORED_LAND_BYTES: usize = 16 * 1024 * 1024;
 
@@ -63,6 +65,34 @@ pub struct NewRealm {
     pub generator: u32,
     /// The world's clock.
     pub made: u64,
+}
+
+/// The most bytes of the name of a realm, and of its key: what its table takes.
+pub(crate) const MAX_STORED_NAME_BYTES: usize = 64;
+
+/// A realm that may be entered, as one asks for it to be opened again: a row says only its number.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct NamedRealm {
+    pub id: RealmId,
+    /// As [`NewRealm::name`] and [`NewRealm::key`].
+    pub name: String,
+    pub key: String,
+}
+
+impl NamedRealm {
+    /// That of a row `id`, `name`, `key`, whose texts are `None` past [`MAX_STORED_NAME_BYTES`].
+    pub(crate) fn from_db(
+        (id, name, key): (i64, Option<String>, Option<String>),
+    ) -> Result<Self, DbError> {
+        let realm = u32::try_from(id).ok().and_then(RealmId::new);
+        match (realm, name, key) {
+            (Some(id), Some(name), Some(key)) => Ok(Self { id, name, key }),
+            _ => Err(DbError::corrupt(
+                "realm",
+                format!("the realm {id} has no number, name or key that one may have"),
+            )),
+        }
+    }
 }
 
 /// A realm of the world, as it was made.

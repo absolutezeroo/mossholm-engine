@@ -801,6 +801,7 @@ impl Lying {
 pub(crate) struct LyingTurn;
 
 pub(crate) fn plugin(app: &mut App) {
+    crate::realm::forgets_with_land::<tell::KnownLying>(app);
     app.init_resource::<LyingLimits>()
         .init_resource::<LyingRules>()
         .init_main::<Lying>();

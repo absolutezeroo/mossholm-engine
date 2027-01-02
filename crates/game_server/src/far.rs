@@ -187,6 +187,7 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<FarWorks>()
         .init_resource::<crate::world::WorkPlaces>()
         .add_observer(systems::give_tile_stream)
+        .add_observer(systems::leave_land)
         .add_observer(FarWorks::forget_realm)
         .add_systems(
             Update,

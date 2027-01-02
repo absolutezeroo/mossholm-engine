@@ -19,8 +19,8 @@ use game_net::{
     PROTOCOL_ID, PreGameChannel, WriteMoveInput,
 };
 use game_protocol::{
-    ClientIntent, CreaturesToClient, FarToClient, MoveInput, PreGameToClient, PreGameToServer,
-    RefusalReason, RegistrySnapshot, WireContentHash, WorldToClient,
+    ClientIntent, CreaturesToClient, EnterRealm, FarToClient, MoveInput, PreGameToClient,
+    PreGameToServer, RefusalReason, RegistrySnapshot, WireContentHash, WorldToClient,
 };
 use game_sim::{LocalTickPlugin, SimPlugin};
 use game_voxel::{BlockFlags, BlockId, BlockRegistry};
@@ -73,9 +73,16 @@ pub struct BotStats {
     /// for the chunks). None come unless the bot asks for a far view (`session.rs`).
     pub tiles_received: u64,
     pub tiles_acked: u64,
+    /// The realms it was told it is in (ADR 0109), each answered in the frame it was told.
+    pub realms_entered: u64,
     /// Every world message received.
     pub world_messages: u64,
 }
+
+/// The realm this bot was told it is in, until its far view follows: what still comes of the one left is not
+/// acknowledged, the server having begun another count.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct AwaitedFar(Option<u32>);
 
 /// The bot's protocol: pre-game answer, chunk acknowledgements, input.
 pub struct BotPlugin;
@@ -84,6 +91,7 @@ impl Plugin for BotPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(crate::session::plugin)
             .init_resource::<BotStats>()
+            .init_resource::<AwaitedFar>()
             .init_resource::<BotInput>()
             .init_resource::<Answers>()
             .init_resource::<MayRun>()
@@ -94,7 +102,7 @@ impl Plugin for BotPlugin {
                     follow_connection,
                     answer_pre_game,
                     read_world,
-                    read_far,
+                    read_far.after(read_world),
                     drop_creatures,
                     follow_player,
                 ),
@@ -299,7 +307,8 @@ fn answer_pre_game(
 
 /// Reads every world message in the frame it arrives (lightyear drops unread ones in `Last`)
 /// and acknowledges the chunks received, so that the server's in-flight window never leaks. The
-/// answers are kept for the behaviour, which runs after.
+/// answers are kept for the behaviour, which runs after. Told of another realm, it says so and forgets the chunks of the
+/// one left that it has not acknowledged, as a client does: it keeps none of them.
 fn read_world(
     mut clients: Query<
         '_,
@@ -310,16 +319,21 @@ fn read_world(
         ),
     >,
     mut stats: ResMut<'_, BotStats>,
+    mut awaited: ResMut<'_, AwaitedFar>,
     mut answers: ResMut<'_, Answers>,
     mut may_run: ResMut<'_, MayRun>,
 ) {
     answers.0.clear();
     for (mut receiver, mut sender) in &mut clients {
-        let mut chunks = 0_u64;
+        // Those received, and those still to be acknowledged.
+        let (mut chunks, mut owed) = (0_u64, 0_u64);
         for message in receiver.receive() {
             stats.world_messages += 1;
             match message {
-                WorldToClient::ChunkData { .. } => chunks += 1,
+                WorldToClient::ChunkData { .. } => {
+                    chunks += 1;
+                    owed += 1;
+                }
                 WorldToClient::ChunkUnload { .. } => stats.chunk_unloads += 1,
                 WorldToClient::CommandNames { first, names } => {
                     if first {
@@ -328,11 +342,17 @@ fn read_world(
                     let names = names.as_slice().iter().map(|name| name.as_str().to_owned());
                     may_run.0.extend(names);
                 }
+                WorldToClient::EnterRealm(EnterRealm { epoch, .. }) => {
+                    owed = 0;
+                    stats.realms_entered += 1;
+                    awaited.0 = Some(epoch);
+                    sender.send::<IntentChannel>(ClientIntent::RealmEntered { epoch });
+                }
                 other => answers.0.extend(Answer::of(other)),
             }
         }
         stats.chunks_received += chunks;
-        for count in acks(chunks) {
+        for count in acks(owed) {
             sender.send::<IntentChannel>(ClientIntent::ChunkAck { count });
             stats.chunks_acked += u64::from(count);
         }
@@ -348,7 +368,7 @@ fn drop_creatures(mut clients: Query<'_, '_, &mut MessageReceiver<CreaturesToCli
 }
 
 /// Acknowledges the far view's tiles in the frame they arrive, whoever asked for them: the
-/// server's window is full otherwise, and its far view stops.
+/// server's window is full otherwise, and its far view stops. Not those of a realm it has left.
 fn read_far(
     mut clients: Query<
         '_,
@@ -358,13 +378,18 @@ fn read_far(
             &mut MessageSender<ClientIntent>,
         ),
     >,
+    mut awaited: ResMut<'_, AwaitedFar>,
     mut stats: ResMut<'_, BotStats>,
 ) {
     for (mut receiver, mut sender) in &mut clients {
-        let tiles = receiver
-            .receive()
-            .filter(|message| matches!(message, FarToClient::Tile { .. }))
-            .count() as u64;
+        let mut tiles = 0_u64;
+        for message in receiver.receive() {
+            match message {
+                FarToClient::Tile { .. } if awaited.0.is_none() => tiles += 1,
+                FarToClient::EnterRealm { epoch } if awaited.0 == Some(epoch) => awaited.0 = None,
+                _ => {}
+            }
+        }
         stats.tiles_received += tiles;
         for count in acks(tiles) {
             sender.send::<IntentChannel>(ClientIntent::TileAck { count });

@@ -501,14 +501,17 @@ impl ServerConfig {
 
     /// How many realms there may be beside the main one, and for how long (validated by `load`).
     pub fn realm_limits(&self) -> RealmLimits {
-        RealmLimits::of(
-            self.realm_idle_secs.value,
-            (
-                self.realms_open_most.value,
-                self.realms_opening_at_once.value,
-            ),
-            self.realm_memory_mib.value,
-        )
+        RealmLimits {
+            modes_never: self.realm_modes_never.value.rules().unwrap_or_default(),
+            ..RealmLimits::of(
+                self.realm_idle_secs.value,
+                (
+                    self.realms_open_most.value,
+                    self.realms_opening_at_once.value,
+                ),
+                self.realm_memory_mib.value,
+            )
+        }
     }
 
     /// How long before a death what harmed is said of it (validated by `load`).

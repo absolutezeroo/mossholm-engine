@@ -18,9 +18,11 @@ use crate::item::{MAX_PLAYER_STACKS, StoredStack, aside_columns, stacks_of};
 use crate::permission::{MAX_GRANTS, StoredGrants, capability_from_db, role_from_db};
 use crate::player::{
     MAX_ASIDE_SETS, MAX_COOLDOWN_NAME_LEN, MAX_GAUGE_NAME_LEN, MAX_MODE_NAME_LEN,
-    MAX_SAVED_COOLDOWNS, MAX_SAVED_STATUSES, MAX_STATUS_NAME_LEN, MAX_STORED_GAUGES, ModeRow,
-    StoredAside, StoredCooldown, StoredGauge, StoredMode, StoredStatus, player_id_from_db,
+    MAX_SAVED_COOLDOWNS, MAX_SAVED_STATUSES, MAX_STATUS_NAME_LEN, MAX_STORED_GAUGES,
+    MAX_WAY_PLACES, ModeRow, StoredAside, StoredCooldown, StoredGauge, StoredMode, StoredStatus,
+    WayPlace, WayRow, player_id_from_db,
 };
+use crate::realm::{MAX_STORED_NAME_BYTES, NamedRealm};
 use crate::{DbError, IdentityKey, PlayerSession, PlayerSnapshot};
 
 #[cfg(test)]
@@ -49,6 +51,10 @@ pub struct StoredPlayer {
     pub cooldowns: Vec<StoredCooldown>,
     /// The mode it is in and the sets of slots it has aside; `None` for one never saved.
     pub mode: Option<StoredMode>,
+    /// The places it goes back to, from the oldest.
+    pub way: Vec<WayPlace>,
+    /// The realms that `snapshot` and `way` are of and that may still be entered, by number; the main one has no name.
+    pub realms: Vec<NamedRealm>,
 }
 
 /// What the database knows of an identity.
@@ -136,7 +142,7 @@ impl PendingPlayerLoad {
     }
 }
 
-/// `identity`'s player, state, grants, items, gauges, statuses, cooldowns and mode, read in **one** read transaction: they are the
+/// `identity`'s player, state, grants, items, gauges, statuses, cooldowns, mode, way back and the realms it may come in, read in **one** read transaction: they are the
 /// ones committed with the identity seen, never a later tick's rows beside an earlier one (the
 /// same rule as a chunk's checkpoint and journal).
 ///
@@ -208,6 +214,25 @@ pub(super) async fn load_player_with(
     .fetch_all(&mut *tx)
     .await?;
     let mode = mode_of(&mut tx, player).await?;
+    let way: Vec<WayRow> = sqlx::query_as(
+        "SELECT depth, realm, x, y, z, yaw FROM player_way WHERE player = ?1 \
+         ORDER BY depth LIMIT ?2",
+    )
+    .bind(player)
+    .bind(i64::try_from(MAX_WAY_PLACES + 1).unwrap_or(i64::MAX))
+    .fetch_all(&mut *tx)
+    .await?;
+    // No more than the places it has.
+    let realms: Vec<(i64, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT id, CASE WHEN length(CAST(name AS BLOB)) <= ?2 THEN name END, \
+         CASE WHEN length(CAST(key AS BLOB)) <= ?2 THEN key END FROM realm \
+         WHERE state = 0 AND id IN (SELECT realm FROM player_state WHERE player = ?1 \
+         UNION SELECT realm FROM player_way WHERE player = ?1) ORDER BY id",
+    )
+    .bind(player)
+    .bind(i64::try_from(MAX_STORED_NAME_BYTES).unwrap_or(i64::MAX))
+    .fetch_all(&mut *tx)
+    .await?;
     tx.commit().await?;
     let player = player_id_from_db("player_identity", player)?;
     let Some((session, x, y, z, yaw, flying, noclip, realm)) = state else {
@@ -278,6 +303,10 @@ pub(super) async fn load_player_with(
         statuses,
         cooldowns,
         mode,
+        way: WayPlace::all_from_db(way)?,
+        realms: (realms.into_iter())
+            .map(NamedRealm::from_db)
+            .collect::<Result<_, _>>()?,
     }))
 }
 

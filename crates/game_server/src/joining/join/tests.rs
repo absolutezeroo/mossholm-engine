@@ -1,8 +1,8 @@
 //! The pure parts of joins. The joins themselves run
 //! against the real server and client in `tests/connection/players.rs`.
 
-use crate::realm::{InRealm, MainState as _, open_realm};
-use game_persistence::{DbError, PlayerLookup, RealmId, StoredPlayer};
+use crate::realm::{InRealm, MainState as _, RealmName, Wanted, WantedRealms, open_realm};
+use game_persistence::{DbError, NamedRealm, PlayerLookup, RealmId, StoredPlayer, WayPlace};
 use game_protocol::{MoveInput, RefusalReason};
 use game_sim::{MoveAbilities, MoveState};
 use lightyear::prelude::PeerId;
@@ -46,6 +46,7 @@ fn joining_app(identity: &IdentityKey) -> (App, game_persistence::ManualPlayerLo
                 view_request: None,
                 load_events: 0,
                 wait_for: None,
+                found: None,
             },
         ))
         .id();
@@ -194,6 +195,8 @@ fn a_player_known_under_another_identity_is_refused() {
             statuses: Vec::new(),
             cooldowns: Vec::new(),
             mode: None,
+            way: Vec::new(),
+            realms: Vec::new(),
         })));
     app.update();
     let sessions = app.world().resource::<Sessions>();
@@ -368,6 +371,8 @@ fn a_returning_player_gets_its_stored_role_and_grants() {
                 statuses: Vec::new(),
                 cooldowns: Vec::new(),
                 mode: None,
+                way: Vec::new(),
+                realms: Vec::new(),
             })));
         app.update();
     };
@@ -448,6 +453,8 @@ fn a_player_who_left_dead_is_dead_as_it_enters() {
                 statuses: Vec::new(),
                 cooldowns: Vec::new(),
                 mode: None,
+                way: Vec::new(),
+                realms: Vec::new(),
             })));
         app.update();
         let world = app.world_mut();
@@ -486,6 +493,8 @@ fn a_load_that_predates_a_permission_change_is_loaded_again() {
             statuses: Vec::new(),
             cooldowns: Vec::new(),
             mode: None,
+            way: Vec::new(),
+            realms: Vec::new(),
         }))
     };
     let identity = IdentityKey::dev_client(1);
@@ -568,6 +577,8 @@ fn a_load_that_predates_the_commit_of_an_earlier_change_is_loaded_again() {
             statuses: Vec::new(),
             cooldowns: Vec::new(),
             mode: None,
+            way: Vec::new(),
+            realms: Vec::new(),
         }))
     };
     let identity = IdentityKey::dev_client(1);
@@ -653,6 +664,8 @@ fn a_configured_admin_spawns_admin() {
             statuses: Vec::new(),
             cooldowns: Vec::new(),
             mode: None,
+            way: Vec::new(),
+            realms: Vec::new(),
         })));
     app.update();
     assert_eq!(
@@ -697,6 +710,8 @@ fn a_player_saved_flying_comes_back_flying_only_if_it_may_still_fly() {
                 statuses: Vec::new(),
                 cooldowns: Vec::new(),
                 mode: None,
+                way: Vec::new(),
+                realms: Vec::new(),
             })));
         app.update();
         let world = app.world_mut();
@@ -798,6 +813,8 @@ fn a_player_saved_flying_by_a_status_comes_back_flying_with_it() {
                 statuses: statuses.into_iter().collect(),
                 cooldowns: Vec::new(),
                 mode: None,
+                way: Vec::new(),
+                realms: Vec::new(),
             })));
         app.update();
         let world = app.world_mut();
@@ -811,53 +828,142 @@ fn a_player_saved_flying_by_a_status_comes_back_flying_with_it() {
     assert!(!comes_back(Some("other:winged")), "of a pack that is gone");
 }
 
-/// A player saved in a realm comes back in it, and its link is shown that one, while it is open; else it comes to
-/// the spawn point of the main one, never to the same numbers there.
-#[test]
-fn a_player_comes_back_in_its_realm_while_it_is_open() {
+/// A player saved at [`THERE`] in the realm 3, as the database has it: the realms its places are of that are still there,
+/// and the place it left for that one.
+fn saved_in_a_realm(realms: &[u32], way: &[(u32, SubBlockPos)]) -> StoredPlayer {
+    let number = |raw| RealmId::new(raw).unwrap();
+    let realms = realms.iter().map(|&raw| NamedRealm {
+        id: number(raw),
+        name: format!("m:r{raw}"),
+        key: String::new(),
+    });
+    let way = way.iter().map(|&(raw, pos)| WayPlace {
+        realm: number(raw),
+        pos,
+        yaw: 0,
+    });
+    StoredPlayer {
+        items: Vec::new(),
+        player: PlayerId::new(5).unwrap(),
+        session: PlayerSession::FIRST,
+        snapshot: PlayerSnapshot {
+            realm: number(3),
+            pos: THERE,
+            yaw: 0,
+            flying: false,
+            noclip: false,
+        },
+        grants: StoredGrants::default(),
+        gauges: Vec::new(),
+        statuses: Vec::new(),
+        cooldowns: Vec::new(),
+        mode: None,
+        way: way.collect(),
+        realms: realms.collect(),
+    }
+}
+
+const THERE: SubBlockPos = SubBlockPos::new(900, 80 << 12, 5);
+
+/// The join of `stored`, its player loaded.
+fn joins_in_a_realm(stored: StoredPlayer) -> (App, Entity) {
+    let (mut app, manual, link) = joining_app(&IdentityKey::dev_client(1));
+    app.init_resource::<WantedRealms>();
+    app.update();
+    let asked = manual.next().unwrap();
+    asked.answer(Ok(PlayerLookup::Found(stored)));
+    app.update();
+    (app, link)
+}
+
+/// Where the player came, if it did: its realm, its place, and whether that is a spawn point.
+fn came(app: &mut App, link: Entity) -> Option<(u32, SubBlockPos, bool)> {
     use crate::session::Placing;
     use game_sim::SimPos;
 
-    let number = RealmId::new(3).unwrap();
-    let saved = SubBlockPos::new(900, 80 << 12, 5);
-    for (is_open, comes_back) in [
-        (true, (number, saved, false)),
-        (false, (RealmId::MAIN, SubBlockPos::new(0, 0, 0), true)),
-    ] {
-        let (mut app, manual, link) = joining_app(&IdentityKey::dev_client(1));
-        if is_open {
-            let other = open_realm(app.world_mut(), number);
-            let spawn = SpawnPoint(SubBlockPos::new(1, 1, 1));
-            app.world_mut().entity_mut(other).insert(spawn);
-        }
+    let world = app.world_mut();
+    let mut players = world.query::<(&InRealm, &SimPos, &Placing)>();
+    let (&InRealm(realm), pos, placing) = players.iter(world).next()?;
+    let came = (realm.get(), pos.0, placing.at_spawn);
+    assert_eq!(world.get::<InRealm>(link), Some(&InRealm(realm)));
+    Some(came)
+}
+
+/// The realm 3 opens, as `realms` has it.
+fn opens(app: &mut App) {
+    let other = open_realm(app.world_mut(), RealmId::new(3).unwrap());
+    let spawn = SpawnPoint(SubBlockPos::new(1, 1, 1));
+    app.world_mut().entity_mut(other).insert(spawn);
+}
+
+/// A player saved in a realm waits for it to open, and comes back where it was.
+#[test]
+fn a_player_comes_back_in_its_realm_once_it_is_open() {
+    let (mut app, link) = joins_in_a_realm(saved_in_a_realm(&[3], &[]));
+    for _ in 0..3 {
+        assert_eq!(came(&mut app, link), None);
+        let mut wanted = app.world_mut().resource_mut::<WantedRealms>();
+        assert!(!wanted.is_empty());
+        wanted.answer(|name| {
+            assert_eq!(name, &RealmName::only("m:r3"));
+            Wanted::Opens
+        });
         app.update();
-        manual
-            .next()
-            .unwrap()
-            .answer(Ok(PlayerLookup::Found(StoredPlayer {
-                items: Vec::new(),
-                player: PlayerId::new(5).unwrap(),
-                session: PlayerSession::FIRST,
-                snapshot: PlayerSnapshot {
-                    realm: number,
-                    pos: saved,
-                    yaw: 0,
-                    flying: false,
-                    noclip: false,
-                },
-                grants: StoredGrants::default(),
-                gauges: Vec::new(),
-                statuses: Vec::new(),
-                cooldowns: Vec::new(),
-                mode: None,
-            })));
-        app.update();
-        let world = app.world_mut();
-        let mut players = world.query::<(&InRealm, &SimPos, &Placing)>();
-        let (&InRealm(realm), pos, placing) = players.single(world).unwrap();
-        assert_eq!((realm, pos.0, placing.at_spawn), comes_back);
-        assert_eq!(world.get::<InRealm>(link), Some(&InRealm(realm)));
     }
+    opens(&mut app);
+    app.update();
+    assert_eq!(came(&mut app, link), Some((3, THERE, false)));
+    let saves = app.world().resource::<ChunkSaves>();
+    assert!(
+        saves.pending_player_saves().is_empty(),
+        "it is where its row says"
+    );
+}
+
+/// What becomes of its realm, where a player comes: the last place of its way back whose realm opens, else the spawn point
+/// of the main one, never the same numbers there. Its rows say so in the batch of its join.
+#[test]
+fn a_player_whose_realm_does_not_open_comes_one_place_back() {
+    let before = SubBlockPos::new(-700, 70 << 12, 9);
+    let origin = SubBlockPos::new(0, 0, 0);
+    // The realms that are still there, the way back, and where the player comes.
+    for (realms, way, comes) in [
+        (&[][..], &[][..], (0, origin, true)),
+        (&[3], &[], (0, origin, true)),
+        (&[3], &[(0, before)], (0, before, false)),
+        // A place of a realm that is gone, and one of a realm that does not open either.
+        (&[3], &[(0, before), (7, origin)], (0, before, false)),
+        (&[3, 7], &[(0, before), (7, origin)], (0, before, false)),
+        (&[3, 7], &[(7, origin)], (0, origin, true)),
+    ] {
+        let (mut app, link) = joins_in_a_realm(saved_in_a_realm(realms, way));
+        for _ in 0..realms.len() {
+            let mut wanted = app.world_mut().resource_mut::<WantedRealms>();
+            wanted.answer(|_| Wanted::Never);
+            app.update();
+        }
+        assert_eq!(came(&mut app, link), Some(comes), "{realms:?} {way:?}");
+        let saves = app.world().resource::<ChunkSaves>();
+        let [saved] = saves.pending_player_saves()[..] else {
+            panic!("{realms:?} {way:?}: it is not saved where it comes");
+        };
+        let at = (saved.snapshot.realm.get(), saved.snapshot.pos);
+        assert_eq!(at, (comes.0, comes.1));
+        assert_eq!(saves.pending_ways(), [Vec::new()], "nothing is left of it");
+    }
+}
+
+/// A realm that never says anything keeps nobody out: the player comes one place back before its login is given up.
+#[test]
+fn a_realm_that_takes_too_long_is_not_waited_for() {
+    let (mut app, link) = joins_in_a_realm(saved_in_a_realm(&[3], &[]));
+    let longest = JoinLimits::default().load_timeout_ticks;
+    app.insert_resource(Tick(longest / 2 - 1));
+    app.update();
+    assert_eq!(came(&mut app, link), None);
+    app.insert_resource(Tick(longest / 2));
+    app.update();
+    assert!(came(&mut app, link).is_some_and(|(realm, _, at_spawn)| realm == 0 && at_spawn));
 }
 
 /// ADR 0055: a player enters the world with the body players get, named in what is replicated.
@@ -892,6 +998,8 @@ fn a_player_enters_with_the_players_body() {
                 statuses: Vec::new(),
                 cooldowns: Vec::new(),
                 mode: None,
+                way: Vec::new(),
+                realms: Vec::new(),
             })));
         app.update();
         let world = app.world_mut();
@@ -946,6 +1054,8 @@ fn a_player_saved_noclipping_comes_back_noclipping_only_if_it_may_still() {
                 statuses: Vec::new(),
                 cooldowns: Vec::new(),
                 mode: None,
+                way: Vec::new(),
+                realms: Vec::new(),
             })));
         app.update();
         let world = app.world_mut();

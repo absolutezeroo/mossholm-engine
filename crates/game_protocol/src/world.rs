@@ -237,6 +237,9 @@ pub enum WorldToClient {
     Flights {
         events: BoundedList<crate::FlightEvent, { crate::MAX_FLIGHT_EVENTS }>,
     },
+    /// The player is in another realm (protocol v86, ADR 0109): before the first chunk of it, and before anything else
+    /// that is told of it on this channel.
+    EnterRealm(crate::EnterRealm),
 }
 
 /// Longest key of a [`WorldToClient::Died`], in bytes: the longest a language file may have.

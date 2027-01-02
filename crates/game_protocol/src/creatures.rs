@@ -31,6 +31,9 @@ pub enum CreaturesToClient {
         /// So is an empty hand.
         bare: bool,
     },
+    /// What comes from here on is of the realm of that [`crate::EnterRealm`] (protocol v86, ADR 0109), as
+    /// [`crate::FarToClient::EnterRealm`]. The client knows no creature of it yet.
+    EnterRealm { epoch: u32 },
 }
 
 impl CreaturesToClient {

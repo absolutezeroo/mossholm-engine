@@ -1,17 +1,26 @@
-//! What is in each player's hand and what it wears give it statuses (ADR 0086): which ones is worked out again
-//! only when its hand or what it holds changes ([`count_given`]). `gauges` gives them and takes them off.
+//! What is in each player's hand, what it wears and the realm it is in give it statuses (ADR 0086, 0109): which ones is
+//! worked out again only when one of them changes ([`count_given`]). `gauges` gives them and takes them off.
 
 use bevy::prelude::*;
 use game_sim::Items;
 
 use super::{Improves, Inventory, SelectedSlot, WornItems, given_by};
-use crate::gauges::{BodyRules, ItemsGive};
+use crate::gauges::{BodyRules, ItemsGive, RealmGives};
+use crate::realm::{InRealm, Realms};
 
 /// On a player: the slot of the item it draws (`crate::drawing`), if it draws one, which gives what it does then.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub(crate) struct Draws(pub Option<u16>);
 
-/// Says what the items of each player whose inventory or hand changed give it.
+/// Who has other items than a moment ago, or is elsewhere.
+type Otherwise = Or<(
+    Changed<Inventory>,
+    Changed<SelectedSlot>,
+    Changed<Draws>,
+    Changed<InRealm>,
+)>;
+
+/// Says what the items of each player whose inventory, hand or realm changed give it, and its realm.
 pub(super) fn count_given(
     items: Option<Res<'_, Items>>,
     bodies: Option<Res<'_, BodyRules>>,
@@ -19,14 +28,21 @@ pub(super) fn count_given(
     mut players: Query<
         '_,
         '_,
-        (&Inventory, &SelectedSlot, &Draws, &mut ItemsGive),
-        Or<(Changed<Inventory>, Changed<SelectedSlot>, Changed<Draws>)>,
+        (
+            &Inventory,
+            &SelectedSlot,
+            &Draws,
+            Option<&InRealm>,
+            &mut ItemsGive,
+        ),
+        Otherwise,
     >,
+    realms: Realms<'_, '_, Option<&'static RealmGives>>,
 ) {
     let (Some(items), Some(bodies)) = (items, bodies) else {
         return;
     };
-    for (inventory, selected, draws, mut gives) in &mut players {
+    for (inventory, selected, draws, of, mut gives) in &mut players {
         let held = (inventory, Some(*selected));
         let all = given_by(
             held,
@@ -38,7 +54,9 @@ pub(super) fn count_given(
             kind.is_some_and(|kind| !kind.is_worn_out(held.wear))
         });
         let drawn = drawn.map_or(&[][..], |held| bodies.given.drawn(&held.name));
-        gives.set_if_neq(all.and(drawn));
+        let of_realm = of.and_then(|of| realms.get(of.0)).flatten();
+        let of_realm = of_realm.map_or(&[][..], |gives| &gives.0);
+        gives.set_if_neq(all.and(drawn).and(of_realm));
     }
 }
 
@@ -106,6 +124,35 @@ mod tests {
                 ItemsGive::of(expected.iter().copied()),
                 "{slot} {draws:?}"
             );
+        }
+    }
+
+    /// What its realm gives comes with it and goes with it, whatever it holds.
+    #[test]
+    fn a_realm_gives_whoever_is_in_it() {
+        use game_persistence::RealmId;
+
+        let mut app = App::new();
+        app.insert_resource(Items(shipped().items))
+            .insert_resource(BodyRules::default())
+            .add_systems(Update, count_given);
+        let other = RealmId::new(4).unwrap();
+        let world = app.world_mut();
+        crate::realm::open_realm(world, RealmId::MAIN);
+        let realm = crate::realm::open_realm(world, other);
+        world.entity_mut(realm).insert(RealmGives(vec![3, 5]));
+        let player = world
+            .spawn((Inventory::default(), InRealm(RealmId::MAIN)))
+            .id();
+        for (realm, expected) in [
+            (RealmId::MAIN, &[][..]),
+            (other, &[3, 5]),
+            (RealmId::MAIN, &[]),
+        ] {
+            app.world_mut().entity_mut(player).insert(InRealm(realm));
+            app.update();
+            let gives = app.world().get::<ItemsGive>(player).unwrap();
+            assert_eq!(*gives, ItemsGive::of(expected.iter().copied()), "{realm:?}");
         }
     }
 }

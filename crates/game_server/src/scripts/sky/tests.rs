@@ -97,10 +97,10 @@ fn what_others_change_is_told_once() {
     let others = |mut weather: MainMut<'_, '_, WorldWeather>,
                   mut day: MainMut<'_, '_, WorldDay>,
                   mut saves: ResMut<'_, ChunkSaves>| {
-        let asked = weather.force(Some((STORM, None)), CLOCK, &mut saves);
+        let asked = weather.force(Some((STORM, None)), CLOCK, (RealmId::MAIN, &mut saves));
         assert!(asked.is_ok());
         let night = day.anchor().forward_to(CLOCK, 20 * HOUR);
-        assert!(day.change(night, &mut saves));
+        assert!(day.change(night, RealmId::MAIN, &mut saves));
     };
     app.world_mut().run_system_once(others).unwrap();
     let told = run(&mut app, id, Ask::Nothing).told;

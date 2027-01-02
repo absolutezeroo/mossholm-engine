@@ -6,6 +6,9 @@
 //! The player comes before the first chunk, so the screen then waits for the player's chunk and
 //! those around it (`ChunkSight::is_drawn_around`), and goes anyway after
 //! `ConnectionSettings::land_timeout_ms`: a chunk may never come. It also goes with the session.
+//!
+//! It is there again each time the player is put in another realm (ADR 0109), which it names, until the
+//! land is drawn where the player arrives.
 //! While it is up the player's controls are off (`player::input_gate`).
 
 use std::time::Duration;
@@ -27,6 +30,7 @@ use crate::local_player::LocalPlayer;
 use crate::net::connection::ConnectionSettings;
 use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
 use crate::session::LeaveSession;
+use crate::session::land::{EnterLand, ShownRealm};
 use crate::terrain::sight::ChunkSight;
 use crate::texts::Texts;
 use crate::ui::theme::UiTheme;
@@ -50,6 +54,7 @@ pub(super) struct LoadingText;
 
 pub fn plugin(app: &mut App) {
     app.add_systems(OnEnter(AppState::Session), open_loading)
+        .add_systems(EnterLand, wait_for_land)
         .add_systems(
             Update,
             follow_loading
@@ -72,6 +77,9 @@ pub fn plugin(app: &mut App) {
 
 /// What the client waits for once the player is there.
 const LAND_TEXT: &str = "mossholm.loading.land";
+
+/// The same, in a realm other than the main one.
+const REALM_TEXT: &str = "mossholm.loading.realm";
 
 /// The text of what the client waits for in `phase` (`None`: the session's phase is not known
 /// yet).
@@ -129,6 +137,23 @@ fn open_loading(
     }
 }
 
+/// Another land is shown: the one there is waits from now, or another opens.
+fn wait_for_land(
+    mut screens: Query<'_, '_, &mut LoadingScreen>,
+    state: Res<'_, State<AppState>>,
+    mut commands: Commands<'_, '_>,
+) {
+    if *state.get() != AppState::Session {
+        return;
+    }
+    if screens.is_empty() {
+        commands.run_system_cached(open_loading);
+    }
+    for mut screen in &mut screens {
+        screen.waited = Duration::ZERO;
+    }
+}
+
 /// Cancel leaves the session (`LeaveSession` acts only in a session, once).
 fn cancel_loading(
     activate: On<'_, '_, Activate>,
@@ -148,10 +173,12 @@ pub(super) struct LandAround<'w, 's> {
     sight: Option<Res<'w, ChunkSight>>,
     asked: Option<Res<'w, ViewDistance>>,
     granted: Option<Res<'w, GrantedViewDistance>>,
+    realm: Option<Res<'w, ShownRealm>>,
 }
 
 impl LandAround<'_, '_> {
-    /// Whether the land is drawn around the local player; `None` while there is no player.
+    /// Whether the land is drawn around the local player, and where it was put in its realm: what it is told of its own
+    /// place comes beside the land, and may still be of the one left. `None` while there is no player.
     fn is_drawn(&self) -> Option<bool> {
         let feet = self.players.iter().next()?;
         let Some(sight) = &self.sight else {
@@ -161,7 +188,15 @@ impl LandAround<'_, '_> {
             self.asked.as_deref().copied().unwrap_or_default(),
             self.granted.as_deref().copied().unwrap_or_default(),
         );
-        Some(feet.is_some_and(|feet| sight.is_drawn_around(feet.0.block().chunk(), view)))
+        let arrival = self.realm.as_ref().and_then(|realm| realm.arrival());
+        let arrived = arrival.is_none_or(|arrival| sight.is_drawn_around(arrival, view));
+        let around = |feet: &SimPos| sight.is_drawn_around(feet.0.block().chunk(), view);
+        Some(arrived && feet.is_some_and(around))
+    }
+
+    /// What players read of the realm the player was put in; `None` in the main one.
+    fn realm_name(&self, texts: &Texts) -> Option<String> {
+        Some(texts.name("realm", self.realm.as_ref()?.name()?))
     }
 }
 
@@ -229,11 +264,12 @@ pub(super) fn follow_loading(
             for mut bar in &mut bars {
                 bar.set_if_neq(Visibility::Hidden);
             }
-            texts.get(if drawn.is_some() {
-                LAND_TEXT
-            } else {
-                loading_text(phase.map(|phase| *phase.get()))
-            })
+            let phase = phase.map(|phase| *phase.get());
+            match land.realm_name(&texts) {
+                Some(realm) => texts.say(REALM_TEXT, &[&realm]),
+                None if drawn.is_some() => texts.get(LAND_TEXT),
+                None => texts.get(loading_text(phase)),
+            }
         }
     };
     for mut line in &mut lines {

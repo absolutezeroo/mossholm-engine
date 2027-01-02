@@ -13,6 +13,8 @@
 //! (`ClientIdInUse`). A later session spawns a new client entity (a connect token expires, an
 //! in-memory link cannot be reused).
 
+pub mod land;
+
 use std::collections::BTreeMap;
 
 use bevy::ecs::component::Mutable;
@@ -212,6 +214,7 @@ pub struct SessionReset;
 const LEAVING_FRAMES: u32 = 2;
 
 pub fn plugin(app: &mut App) {
+    land::plugin(app);
     app.add_observer(leave_on_request)
         .add_systems(
             Update,
@@ -231,7 +234,7 @@ pub fn plugin(app: &mut App) {
                 .in_set(SessionReset),
         );
     // The registry is the session's (installed by the handshake) and the world its server's.
-    reset_on_leave::<VoxelWorld>(app);
+    land::reset_with_land::<VoxelWorld>(app);
     app.add_systems(
         OnExit(AppState::Session),
         remove_registry.in_set(SessionReset),
@@ -239,7 +242,8 @@ pub fn plugin(app: &mut App) {
 }
 
 /// Resets the resource `R` to its default when a session ends, if the app has it (a headless
-/// app lacks the windowed plugins' resources).
+/// app lacks the windowed plugins' resources). What is of the land shown and not of the session goes with
+/// [`land::reset_with_land`].
 pub fn reset_on_leave<R: Resource<Mutability = Mutable> + Default>(app: &mut App) {
     app.add_systems(OnExit(AppState::Session), reset::<R>.in_set(SessionReset));
 }

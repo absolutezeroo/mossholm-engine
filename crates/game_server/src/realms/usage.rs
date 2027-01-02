@@ -42,10 +42,8 @@ impl RealmsInUse<'_, '_> {
     pub(crate) fn each(&self) -> Vec<RealmUse> {
         let used = |&number: &RealmId| {
             let (blocks, generator) = self.lands.get(number)?;
-            let named = self.named.as_ref().and_then(|named| {
-                let mut open = named.open();
-                open.find_map(|(other, name)| (other == number).then_some(name))
-            });
+            let named = self.named.as_ref();
+            let named = named.and_then(|named| named.name_of(number));
             let (name, key) = named.map_or((MAIN_REALM, ""), |named| {
                 (named.name.as_str(), named.key.as_str())
             });

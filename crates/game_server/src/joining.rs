@@ -18,14 +18,14 @@ use crate::session::SessionPlayer;
 
 pub(crate) use abilities::{follow_rights, move_abilities};
 pub use assets::{ServedAssets, ServedAssetsError};
-pub(crate) use join::Joining;
+pub(crate) use join::{Joining, advance_joins};
 pub use modes::WorldMode;
-pub(crate) use modes::{KeptMode, set_of};
+pub(crate) use modes::{KeptMode, Lent, own_mode};
 pub use pre_game::{
     ContentSnapshot, LinkPhase, PreGameViolations, WorldContentError, insert_world_registry,
 };
-pub(crate) use saves::GaugeSaves;
 pub use saves::LastSaved;
+pub(crate) use saves::{GaugeSaves, save_if_changed};
 
 pub(crate) fn plugin(app: &mut App) {
     app.register_required_components::<SessionPlayer, modes::KeptMode>();

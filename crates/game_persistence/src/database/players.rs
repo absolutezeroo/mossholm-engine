@@ -9,9 +9,9 @@ use game_protocol::PlayerId;
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
 use crate::player::{
-    CooldownSave, GaugeSave, MAX_SAVED_COOLDOWNS, MAX_SAVED_GAUGES, MAX_SAVED_STATUSES, ModeSave,
-    NewPlayer, PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot, StatusSave, StoredCooldown,
-    StoredGauge, StoredStatus,
+    CooldownSave, GaugeSave, MAX_SAVED_COOLDOWNS, MAX_SAVED_GAUGES, MAX_SAVED_STATUSES,
+    MAX_WAY_PLACES, ModeSave, NewPlayer, PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot,
+    StatusSave, StoredCooldown, StoredGauge, StoredStatus, WaySave,
 };
 use crate::{DbError, TickBatch};
 
@@ -100,6 +100,13 @@ pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
     let modes = (batch.mode_saves.iter()).map(|save| (save.player, save.session, save.valid()));
     once_in_its_session(modes, &starting, |player| {
         format!("the mode of player {player} is saved twice, in another session or as it cannot be")
+    })?;
+    let ways = batch.way_saves.iter().map(|save| {
+        let sound = save.places.len() <= MAX_WAY_PLACES;
+        (save.player, save.session, sound)
+    });
+    once_in_its_session(ways, &starting, |player| {
+        format!("the way back of player {player} is saved twice, in another session or too long")
     })
 }
 
@@ -356,6 +363,36 @@ pub(super) async fn write_modes(
                 .bind(name)
                 .execute(&mut **tx)
                 .await?;
+        }
+    }
+    Ok(())
+}
+
+/// The tick's ways back: each player's rows, all in place of those it had, only if the database holds its session.
+pub(super) async fn write_ways(
+    tx: &mut Transaction<'static, Sqlite>,
+    saves: &[WaySave],
+) -> Result<(), DbError> {
+    for save in saves {
+        let player = in_session(tx, save.player, save.session).await?;
+        sqlx::query("DELETE FROM player_way WHERE player = ?1")
+            .bind(player)
+            .execute(&mut **tx)
+            .await?;
+        for (depth, place) in (0_i64..).zip(&save.places) {
+            sqlx::query(
+                "INSERT INTO player_way (player, depth, realm, x, y, z, yaw) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            )
+            .bind(player)
+            .bind(depth)
+            .bind(i64::from(place.realm.get()))
+            .bind(i64::from(place.pos.x))
+            .bind(i64::from(place.pos.y))
+            .bind(i64::from(place.pos.z))
+            .bind(i64::from(place.yaw))
+            .execute(&mut **tx)
+            .await?;
         }
     }
     Ok(())

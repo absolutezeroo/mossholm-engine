@@ -103,12 +103,12 @@ pub(crate) fn plugin(app: &mut App) {
                 .run_if(resource_exists::<Blocks>)
                 .in_set(ClientSet::Scene),
         );
-    crate::session::reset_on_leave::<ParticlesTold>(app);
+    crate::session::land::reset_with_land::<ParticlesTold>(app);
     crate::session::reset_on_leave::<given::Givers>(app);
     crate::session::reset_on_leave::<air::Air>(app);
-    crate::session::reset_on_leave::<Starts>(app);
-    crate::session::reset_on_leave::<Pool>(app);
-    crate::session::reset_on_leave::<ShownParticles>(app);
+    crate::session::land::reset_with_land::<Starts>(app);
+    crate::session::land::reset_with_land::<Pool>(app);
+    crate::session::land::reset_with_land::<ShownParticles>(app);
 }
 
 /// Starts what this frame starts, moves every particle, and says what is drawn.

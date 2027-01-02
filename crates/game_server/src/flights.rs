@@ -259,6 +259,7 @@ pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<FlightLimits>()
         .init_resource::<FlightRules>()
         .init_main::<Flights>()
+        .add_observer(tell::leave_land)
         .add_systems(
             FixedPostUpdate,
             // Every tick, those simulated together in a late frame included. What flew before what is thrown now, which

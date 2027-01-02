@@ -90,6 +90,18 @@ fn a_fluid_layer_is_checked_with_its_chunk() {
     );
 }
 
+/// ADR 0109: what waited to be taken out of a land goes with it; the messages are of the next one.
+#[test]
+fn a_land_left_keeps_its_messages_and_not_its_unloads() {
+    let mut inbox = WorldInbox::default();
+    let link = World::new().spawn_empty().id();
+    let message = WorldToClient::ChunkUnload { pos: ORIGIN };
+    inbox.queue.push(link, 0, message);
+    inbox.unloads.insert(ORIGIN);
+    inbox.leave_land();
+    assert_eq!((inbox.waiting(), inbox.pending_unloads()), (1, 0));
+}
+
 #[test]
 fn chunk_acks_cover_the_count_once() {
     assert_eq!(chunk_acks(0).count(), 0);

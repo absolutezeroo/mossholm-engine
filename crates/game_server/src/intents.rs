@@ -25,6 +25,7 @@ use crate::gaze::SaidHand;
 use crate::inventory::{UiRequest, UiRequests};
 use crate::item_use::UsingItem;
 use crate::joining::{Joining, LinkPhase, PreGameViolations};
+use crate::realm::LandShown;
 use crate::schedule::{ServerSet, Step};
 use crate::session::{LinkIdentity, Sessions};
 use crate::streaming::ChunkStream;
@@ -79,6 +80,9 @@ pub(crate) fn plugin(app: &mut App) {
 /// pending one ([`AppearanceRequest`]; `appearance::apply_appearances` applies it under the
 /// cooldown).
 ///
+/// A player just put in another realm (ADR 0109) is heard of it once its client says that it forgot the land it was shown
+/// ([`LandShown`]); what it did in that land before ([`is_of_a_land`]) is dropped, its commands answered as refused.
+///
 /// At most `max_intents_per_frame` intents are read ([`drop_excess`]).
 pub(crate) fn read_intents(
     mut links: Query<
@@ -91,6 +95,7 @@ pub(crate) fn read_intents(
             &mut HeldEdits,
             Option<&LinkIdentity>,
             Option<&mut PreGameViolations>,
+            Option<&mut LandShown>,
         ),
         With<ClientOf>,
     >,
@@ -132,7 +137,7 @@ pub(crate) fn read_intents(
     let max_requests = limits
         .max_requests_per_frame
         .min(MAX_EDIT_REQUESTS_PER_FRAME);
-    for (link, mut receiver, mut limiter, mut held, identity, violations) in &mut links {
+    for (link, mut receiver, mut limiter, mut held, identity, violations, mut land) in &mut links {
         if !receiver.has_messages() {
             continue;
         }
@@ -155,7 +160,27 @@ pub(crate) fn read_intents(
         };
         let mut messages = receiver.receive();
         for message in messages.by_ref().take(intent_limits.max_per_frame) {
+            // Sent before the client forgot the land it was shown (ADR 0109): in the order of its messages, this one is
+            // of the land left.
+            if land.as_ref().is_some_and(|land| !land.is_entered()) && is_of_a_land(&message) {
+                match message {
+                    ClientIntent::Command { request_id, .. }
+                        if command_lines < MAX_COMMANDS_PER_FRAME =>
+                    {
+                        command_lines += 1;
+                        frame_commands.push_late(link, request_id);
+                    }
+                    _ => debug!(?link, "an intent of the land left ignored"),
+                }
+                continue;
+            }
             match message {
+                ClientIntent::RealmEntered { epoch } => {
+                    let awaited = land.as_mut().is_some_and(|land| land.answer(epoch));
+                    if !awaited {
+                        debug!(?link, epoch, "the answer to no land awaited ignored");
+                    }
+                }
                 ClientIntent::EditRequest { .. } if requests >= max_requests => {
                     limiter.dropped = limiter.dropped.saturating_add(1);
                 }
@@ -370,6 +395,38 @@ pub(crate) fn read_intents(
     }
 }
 
+/// Whether `intent` names a place, a creature or a chunk of the land the client was shown when it sent it, or does
+/// something there: nothing of another land.
+fn is_of_a_land(intent: &ClientIntent) -> bool {
+    match intent {
+        ClientIntent::EditRequest { .. }
+        | ClientIntent::Mine { .. }
+        | ClientIntent::StopMining { .. }
+        | ClientIntent::ChunkAck { .. }
+        | ClientIntent::TileAck { .. }
+        | ClientIntent::Consume { .. }
+        | ClientIntent::LetGo { .. }
+        | ClientIntent::UseItem { .. }
+        | ClientIntent::UseOn { .. }
+        | ClientIntent::Strike { .. }
+        | ClientIntent::Command { .. } => true,
+        // Of the player and of its client. A screen is known by its session, which ended with the passage.
+        ClientIntent::SetViewDistance { .. }
+        | ClientIntent::SetFarView { .. }
+        | ClientIntent::SetAppearance(_)
+        | ClientIntent::Slot(_)
+        | ClientIntent::OpenInventory
+        | ClientIntent::ScreenAction { .. }
+        | ClientIntent::ScreenInput { .. }
+        | ClientIntent::ScreenConfirm { .. }
+        | ClientIntent::CloseScreen { .. }
+        | ClientIntent::Hold { .. }
+        | ClientIntent::Emote { .. }
+        | ClientIntent::ComeBack
+        | ClientIntent::RealmEntered { .. } => false,
+    }
+}
+
 /// Drops what a link sent past `max_intents_per_frame`: its frame counts as one violation, which
 /// refuses the link at `pre_game_violation_limit`. `debug` only: a client could drive a `warn`.
 fn drop_excess(
@@ -457,7 +514,8 @@ pub(crate) fn read_intents_without_player(
                 | ClientIntent::ChunkAck { .. }
                 | ClientIntent::Command { .. }
                 | ClientIntent::SetAppearance(_)
-                | ClientIntent::TileAck { .. } => dropped += 1,
+                | ClientIntent::TileAck { .. }
+                | ClientIntent::RealmEntered { .. } => dropped += 1,
             }
         }
         drop_excess(link, messages, violations);

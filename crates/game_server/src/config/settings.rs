@@ -110,7 +110,7 @@ use crate::player_interest::{
 use crate::protected::SAFE_SPAWN_RANGE;
 use crate::realms::{
     DEFAULT_REALM_IDLE_SECS, DEFAULT_REALM_MEMORY_MIB, DEFAULT_REALMS_OPEN_MOST,
-    DEFAULT_REALMS_OPENING_AT_ONCE, REALM_IDLE_SECS_RANGE, REALM_MEMORY_MIB_RANGE,
+    DEFAULT_REALMS_OPENING_AT_ONCE, NeverLent, REALM_IDLE_SECS_RANGE, REALM_MEMORY_MIB_RANGE,
     REALMS_OPEN_MOST_RANGE, REALMS_OPENING_AT_ONCE_RANGE,
 };
 use crate::rights::{AdminList, MAX_INITIAL_ADMINS};
@@ -1777,6 +1777,12 @@ server_settings! {
                 REALM_IDLE_SECS_RANGE.start(),
                 REALM_IDLE_SECS_RANGE.end()
             );
+        /// What no realm may change of what a player may do (`realms.rs`).
+        realm_modes_never: NeverLent = NeverLent::default(), none then check_modes_never,
+            "What no realm may change of what a player may do, by the mode or the statuses its file\n\
+             gives whoever is there: one that does never opens. [] lets them all. Any of free_blocks,\n\
+             free_items, breaks_at_once, drops, harmed, drained, sensed, noclip, builds, interacts,\n\
+             picks_up, throws, strikes, catalogue, fly, max_fly_speed, more_reach and glide.";
         /// From a stop request to the world closed, in ms (`shutdown::run`'s final save).
         shutdown_save_timeout_ms: u32 = DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,
             range(SHUTDOWN_SAVE_TIMEOUT_MS_RANGE),

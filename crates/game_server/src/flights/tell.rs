@@ -9,7 +9,7 @@ use lightyear::prelude::MessageSender;
 
 use super::Flights;
 use crate::lying::LyingLimits;
-use crate::realm::{InRealm, Realms};
+use crate::realm::{InRealm, LandLeft, Realms};
 use crate::streaming::{ChunkStream, distance_squared};
 
 /// Every how many ticks each flight is looked at for the links that hold its chunk since: they come over time.
@@ -29,6 +29,20 @@ pub(super) fn tell_flights(
         if let Some(mut flights) = flying {
             tell_in((&mut flights, realm), &limits, &mut links);
         }
+    }
+}
+
+/// The client forgets what flies in the land it leaves: should it come back there, it is told of it as anyone is.
+pub(super) fn leave_land(
+    left: On<'_, '_, LandLeft>,
+    mut realms: Realms<'_, '_, &'static mut Flights>,
+) {
+    let Some(mut flights) = realms.get_mut(left.from) else {
+        return;
+    };
+    let Flights { flying, over, .. } = &mut *flights;
+    for flies in (flying.values_mut()).chain(over.iter_mut().map(|over| &mut over.flies)) {
+        flies.told.remove(&left.link);
     }
 }
 

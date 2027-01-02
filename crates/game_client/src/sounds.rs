@@ -98,11 +98,11 @@ pub(crate) fn plugin(app: &mut App) {
                 .chain()
                 .in_set(ClientSet::Debug),
         );
-    crate::session::reset_on_leave::<SoundsTold>(app);
+    crate::session::land::reset_with_land::<SoundsTold>(app);
     crate::session::reset_on_leave::<given::Makers>(app);
     crate::session::reset_on_leave::<places::Ambiences>(app);
-    crate::session::reset_on_leave::<Surroundings>(app);
-    crate::session::reset_on_leave::<weather::Struck>(app);
+    crate::session::land::reset_with_land::<Surroundings>(app);
+    crate::session::land::reset_with_land::<weather::Struck>(app);
     crate::session::reset_on_leave::<Subtitles>(app);
     let left = OnExit(crate::app_state::AppState::Session);
     app.add_systems(

@@ -14,11 +14,11 @@ use crate::chunk::{
 };
 use crate::creature::{CreatureWrite, LandGiven, LandLack};
 use crate::item::{ItemOp, LyingWrite, OwedChunk};
-use crate::meta::MetaChange;
+use crate::meta::{MetaChange, RealmMetaChange};
 use crate::mod_data::ModWrite;
 use crate::permission::PermissionChange;
 use crate::player::{
-    CooldownSave, GaugeSave, ModeSave, NewPlayer, PlayerJoin, PlayerSave, StatusSave,
+    CooldownSave, GaugeSave, ModeSave, NewPlayer, PlayerJoin, PlayerSave, StatusSave, WaySave,
 };
 
 /// What a tick saves, in the order it is written: new players first (anything citing a
@@ -76,6 +76,8 @@ pub struct TickBatch {
     pub cooldown_saves: Vec<CooldownSave>,
     /// The modes players are in and the sets of slots they have aside (ADR 0099), each player at most once.
     pub mode_saves: Vec<ModeSave>,
+    /// The places players go back to (ADR 0109), each player at most once.
+    pub way_saves: Vec<WaySave>,
     /// Changes of players' roles and grants, in the order the server made them,
     /// each with its audit row.
     pub permissions: Vec<PermissionChange>,
@@ -83,6 +85,8 @@ pub struct TickBatch {
     /// key once, and only those a tick writes. In the clock's own transaction, so a crash takes both
     /// back together.
     pub meta: Vec<MetaChange>,
+    /// The same of the realms beside the main one (ADR 0109): each key once for a realm.
+    pub realm_meta: Vec<RealmMetaChange>,
     /// What mods' scripts changed of what they keep (ADR 0050), each key once: in the
     /// transaction of the blocks and items the same events made.
     pub mod_data: Vec<ModWrite>,
@@ -119,8 +123,10 @@ impl TickBatch {
             status_saves,
             cooldown_saves,
             mode_saves,
+            way_saves,
             permissions,
             meta,
+            realm_meta,
             mod_data,
             clock,
         } = self;
@@ -146,8 +152,10 @@ impl TickBatch {
             && status_saves.is_empty()
             && cooldown_saves.is_empty()
             && mode_saves.is_empty()
+            && way_saves.is_empty()
             && permissions.is_empty()
             && meta.is_empty()
+            && realm_meta.is_empty()
             && mod_data.is_empty()
             && clock.is_none()
     }

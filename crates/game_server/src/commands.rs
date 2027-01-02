@@ -21,6 +21,7 @@
 //!   run after the players', at most [`CONSOLE_LINES_PER_TICK`] per tick, through the same
 //!   parser, registry and handlers, as the owner, the issuer being [`Issuer::Console`].
 
+mod about;
 mod apart;
 mod body;
 mod builtin;
@@ -40,6 +41,7 @@ mod own;
 mod particle;
 mod permissions;
 mod pvp;
+mod realm;
 mod realms;
 mod repair;
 mod sound;
@@ -210,12 +212,21 @@ impl AppCommandExt for App {
 /// The command lines read this frame, by link, in arrival order.
 #[derive(Resource, Default)]
 pub struct FrameCommands {
-    lines: Vec<(Entity, u32, CommandLine)>,
+    /// Without its line, one that is not to be run.
+    lines: Vec<(Entity, u32, Option<CommandLine>)>,
 }
+
+/// To a player that typed a command in the realm it left: the places it names are of another land.
+const WRITTEN_BEFORE: &str = "mossholm.realm.written_before";
 
 impl FrameCommands {
     pub fn push(&mut self, link: Entity, request_id: u32, line: CommandLine) {
-        self.lines.push((link, request_id, line));
+        self.lines.push((link, request_id, Some(line)));
+    }
+
+    /// One written before its player was shown the realm it is in (ADR 0109): answered, and not run.
+    pub fn push_late(&mut self, link: Entity, request_id: u32) {
+        self.lines.push((link, request_id, None));
     }
 }
 
@@ -270,6 +281,7 @@ pub(crate) fn plugin(app: &mut App) {
     particle::register(app);
     pvp::register(app);
     danger::register(app);
+    realm::register(app);
     realms::register(app);
     sound::register(app);
     why::register(app);
@@ -350,7 +362,13 @@ pub(crate) fn dispatch_commands(world: &mut World) {
             continue;
         };
         let outcome = if limiter.take_token(now) {
-            run(world, link, &rights, line.as_str(), max_bytes)
+            match line {
+                Some(line) => run(world, link, &rights, line.as_str(), max_bytes),
+                None => {
+                    let why = CommandFailure::Refused(ReplyText::new(WRITTEN_BEFORE, &[]));
+                    failed(why, 0, 0)
+                }
+            }
         } else if limiter.silenced() {
             // A flood past the bucket: no more answers until a token is taken again, so a
             // client cannot keep the server replying at its own pace.

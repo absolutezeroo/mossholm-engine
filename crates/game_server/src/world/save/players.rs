@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use game_persistence::{
     CooldownSave, GaugeSave, ItemOp, ItemOwner, ModeSave, NewPlayer, PermissionChange, PlayerJoin,
-    PlayerSave, RequestId, StatusSave, TickBatch,
+    PlayerSave, RequestId, StatusSave, TickBatch, WaySave,
 };
 use game_protocol::PlayerId;
 
@@ -37,6 +37,8 @@ pub(super) struct PlayerRows {
     cooldowns: BTreeMap<PlayerId, CooldownSave>,
     /// The modes of players and the sets of slots they have aside, not taken into a batch yet: likewise.
     modes: BTreeMap<PlayerId, ModeSave>,
+    /// The places players go back to, not taken into a batch yet: likewise.
+    ways: BTreeMap<PlayerId, WaySave>,
     /// Permission changes, in the order they were made (each with its audit row; written
     /// after the player rows).
     permissions: Vec<PermissionChange>,
@@ -155,6 +157,13 @@ impl PlayerRows {
         self.modes.insert(save.player, save);
     }
 
+    /// `save` replaces what was recorded of the places its player goes back to and not taken into a batch yet.
+    pub(super) fn way(&mut self, save: WaySave) {
+        self.touch(save.player);
+        self.confirmations.recorded(save.player);
+        self.ways.insert(save.player, save);
+    }
+
     /// Rows recorded and not taken into a batch yet.
     pub(super) fn has_pending(&self) -> bool {
         !self.new_players.is_empty()
@@ -164,6 +173,7 @@ impl PlayerRows {
             || !self.statuses.is_empty()
             || !self.cooldowns.is_empty()
             || !self.modes.is_empty()
+            || !self.ways.is_empty()
             || !self.permissions.is_empty()
             || !self.items.is_empty()
     }
@@ -192,6 +202,12 @@ impl PlayerRows {
         self.modes.values().cloned().collect()
     }
 
+    /// The places players go back to, not taken into a batch yet (tests).
+    #[cfg(test)]
+    pub(super) fn pending_ways(&self) -> Vec<Vec<game_persistence::WayPlace>> {
+        self.ways.values().map(|save| save.places.clone()).collect()
+    }
+
     /// Moves the pending rows into `batch`.
     pub(super) fn take_into(&mut self, batch: &mut TickBatch) {
         batch.new_players.append(&mut self.new_players);
@@ -211,6 +227,9 @@ impl PlayerRows {
         batch
             .mode_saves
             .extend(std::mem::take(&mut self.modes).into_values());
+        batch
+            .way_saves
+            .extend(std::mem::take(&mut self.ways).into_values());
         batch.permissions.append(&mut self.permissions);
         batch.items.append(&mut self.items);
         self.in_batch.append(&mut self.gathered);
@@ -236,6 +255,7 @@ impl PlayerRows {
             .chain(self.statuses.keys().copied())
             .chain(self.cooldowns.keys().copied())
             .chain(self.modes.keys().copied())
+            .chain(self.ways.keys().copied())
             .chain(self.permissions.iter().map(PermissionChange::target))
             .chain(self.items.iter().flat_map(holders))
             .chain(self.gathered.iter().copied())
@@ -250,6 +270,7 @@ impl PlayerRows {
         self.statuses.clear();
         self.cooldowns.clear();
         self.modes.clear();
+        self.ways.clear();
         self.permissions.clear();
         self.items.clear();
         self.gathered.clear();
@@ -278,6 +299,7 @@ pub(super) fn batch_players(batch: &TickBatch) -> Vec<PlayerId> {
         .chain(batch.status_saves.iter().map(|save| save.player))
         .chain(batch.cooldown_saves.iter().map(|save| save.player))
         .chain(batch.mode_saves.iter().map(|save| save.player))
+        .chain(batch.way_saves.iter().map(|save| save.player))
         .chain(batch.permissions.iter().map(PermissionChange::target))
         .chain(batch.items.iter().flat_map(holders))
         .collect();

@@ -224,6 +224,17 @@ impl ServerConfig {
         }
     }
 
+    /// `then` check of `realm_modes_never`: rules there are.
+    pub(super) fn check_modes_never(&self, errors: &mut ConfigErrors) {
+        if let Err(name) = self.realm_modes_never.value.rules() {
+            errors.push(ConfigError {
+                field: "realm_modes_never".to_owned(),
+                origin: self.realm_modes_never.origin.clone(),
+                message: format!("no rule of a mode is called {name:?}"),
+            });
+        }
+    }
+
     /// `then` check of `log_filter`: a filter `tracing` can read.
     pub(super) fn check_log_filter(&self, errors: &mut ConfigErrors) {
         if let Err(e) = EnvFilter::builder().parse(&self.log_filter.value) {

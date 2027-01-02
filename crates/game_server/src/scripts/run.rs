@@ -20,8 +20,8 @@ use game_script::{
     Hook, Pos, ScreensShowListCommand, Space, Tick, read_scalar,
 };
 use game_sim::{
-    Blocks, Bodies, BodyState, GaugeNames, Items, PlayModes, PlayerInput, PlayerMode, PrevSimPos,
-    Recipes, SimPos, SimVel, Statuses, VoxelWorld,
+    Blocks, Bodies, BodyState, GaugeNames, Items, PlayModes, PlayerInput, PlayerMode, Recipes,
+    SimPos, Statuses, VoxelWorld,
 };
 use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 
@@ -51,7 +51,7 @@ use crate::mechanisms::networks::Networks;
 use crate::mode_switch::{ModeSwitch, NotChanged};
 use crate::protected::{Area, AreaRules, Areas};
 use crate::screens::{Displays, Lists, OnScreen, PackScreens, ScreenSession};
-use crate::session::{Placing, SessionPlayer, Sessions, Teleported, any_in_world};
+use crate::session::{Placing, SessionPlayer, Sessions, any_in_world, put_at};
 use crate::world::{ChunkGenerator, LoadedChunks, WorldClock, WorldLimits};
 
 mod displays;
@@ -310,6 +310,9 @@ impl Present<'_, '_> {
             Err(NotChanged::NotSaving) => Err("the world does not save now".to_owned()),
             Err(NotChanged::TooManySets) => {
                 Err("the player has as many inventories aside as one may".to_owned())
+            }
+            Err(NotChanged::OfRealm) => {
+                Err("the realm the player is in says which mode they are in".to_owned())
             }
         }
     }
@@ -610,7 +613,9 @@ pub(super) fn run_scripts(
                             Some("that is past the world's edge for a player".to_owned())
                         }
                         Ok(entity) => {
-                            commands.entity(entity).insert(put_at(cell, *tick));
+                            commands
+                                .entity(entity)
+                                .insert(put_at(feet_of(cell), Placing::at_place(*tick)));
                             // Where later handlers find the player.
                             if let Some(seen) = looked.players.get_mut(&to.player) {
                                 seen.feet = Some((cell.x, cell.y, cell.z));
@@ -1090,27 +1095,6 @@ fn warn_of(missed: &Missed) {
         script,
         "the scripts could not do all they asked; last refused: {why}"
     );
-}
-
-/// What moves a player to `cell`, its feet in the middle of it: placed there as one who joins
-/// is, once the world around is loaded ([`crate::session::Placing`]).
-fn put_at(
-    cell: BlockPos,
-    since: game_sim::Tick,
-) -> (SimPos, PrevSimPos, SimVel, Placing, Teleported) {
-    let feet = feet_of(cell);
-    let mark = Placing {
-        since,
-        noclip: false,
-        at_spawn: false,
-    };
-    (
-        SimPos(feet),
-        PrevSimPos(feet),
-        SimVel(SubBlockPos::new(0, 0, 0)),
-        mark,
-        Teleported,
-    )
 }
 
 /// The saved row of the area `name` of `pack`, `None` once released.

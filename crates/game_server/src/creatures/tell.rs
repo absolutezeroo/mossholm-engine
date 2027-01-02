@@ -18,7 +18,7 @@ use super::mind::Shown;
 use super::senses::Other;
 use super::{Creature, CreatureLimits, Creatures, Kind, KindId, Kinds, Mark};
 use crate::player_interest::PlayerInterest;
-use crate::realm::{InRealm, Realms};
+use crate::realm::{InRealm, LandMark, LandShown, Marked, Realms};
 use crate::session::{LinkControls, Sessions};
 use crate::streaming::{ChunkStream, distance_squared};
 
@@ -36,6 +36,7 @@ pub(crate) struct KnownCreatures {
     centre: Option<ChunkPos>,
     /// Ticks until it is looked at again.
     wait: u32,
+    mark: LandMark,
 }
 
 impl KnownCreatures {
@@ -259,16 +260,26 @@ pub(crate) fn tell_creatures(
             &mut KnownCreatures,
             &mut MessageSender<CreaturesToClient>,
             Option<&LinkControls>,
-            &InRealm,
+            (&InRealm, &LandShown),
         ),
     >,
 ) {
-    for (mut stream, mut known, mut sender, controls, shown) in &mut links {
+    for (mut stream, mut known, mut sender, controls, (shown, land)) in &mut links {
         let Some(creatures) = realms.get(shown.0) else {
             continue;
         };
+        if stream.cut_off() {
+            continue;
+        }
+        match known.mark.of(*land) {
+            Marked::NotYet => continue,
+            Marked::First(epoch) => {
+                sender.send::<CreatureChannel>(CreaturesToClient::EnterRealm { epoch });
+            }
+            Marked::Already => {}
+        }
         // There are none, and there were none: a world without creatures costs nothing.
-        if stream.cut_off() || (creatures.all.is_empty() && known.known.is_empty()) {
+        if creatures.all.is_empty() && known.known.is_empty() {
             continue;
         }
         let near = (stream.chunks().centre(), limits.told_radius);

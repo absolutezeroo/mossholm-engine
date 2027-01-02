@@ -333,8 +333,8 @@ pub(crate) fn plugin(app: &mut App) {
                 .run_if(resource_exists::<Blocks>)
                 .in_set(ClientSet::Scene),
         );
-    crate::session::reset_on_leave::<LyingTold>(app);
-    crate::session::reset_on_leave::<Lying>(app);
+    crate::session::land::reset_with_land::<LyingTold>(app);
+    crate::session::land::reset_with_land::<Lying>(app);
 }
 
 /// Takes what the server told, and moves what moves.

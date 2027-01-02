@@ -37,6 +37,7 @@ use super::meshing::MeshingSettings;
 use super::models::ModelMesh;
 use super::moving::passages::LiveParts;
 use super::moving::quads::PartQuads;
+use crate::session::land::OfLand;
 
 pub mod columns;
 mod copies;
@@ -113,7 +114,7 @@ pub fn plugin(app: &mut App) {
                 .in_set(crate::schedule::ClientSet::Terrain)
                 .before(apply_light_results),
         );
-    crate::session::reset_on_leave::<copies::KeptCopies>(app);
+    crate::session::land::reset_with_land::<copies::KeptCopies>(app);
 }
 
 /// What draws the falls. It moves its own entities' transforms: a fixed order with what moves others, which
@@ -369,7 +370,7 @@ fn start_falls(
             },
             Transform::from_translation(pivot(fall.cut)),
             Visibility::default(),
-            DespawnOnExit(crate::app_state::AppState::Session),
+            (OfLand, DespawnOnExit(crate::app_state::AppState::Session)),
         ));
     }
 }

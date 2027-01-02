@@ -16,9 +16,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::dangers::PackDangers;
 use crate::gauges::may_name;
+use crate::items::MAX_GIVEN;
+use crate::modes::{MAX_MODE_NAME_BYTES, ModeTable, RuleSet, is_mode_name};
 use crate::named::one_named;
 use crate::pack::{OnDeath, PackManifest};
 use crate::skies::PackSkies;
+use crate::statuses::PackStatuses;
 use crate::worldgen::{
     FragmentSource, WorldgenSettings, fragment_file, load_worldgen, merge_worldgen,
 };
@@ -69,6 +72,34 @@ pub struct RealmFile {
     /// What becomes of the stacks of a player who dies there, `Keep` or `Drop`. Without it, as in the world.
     #[serde(default)]
     pub on_death: Option<OnDeath>,
+    /// Where a player who died there comes back: `main`, where one comes in the main realm; `arrival`, where one comes in this
+    /// one; `way_back`, where they were before they came. Without it, `main`.
+    #[serde(default)]
+    pub comes_back: ComesBack,
+    /// The mode players are in there, `pack:name`: a file of `rules/modes/` of this pack or of one it depends on. Their own
+    /// stays theirs, and they are in it again once they leave. Without it, they keep their own. `realm_modes_never` of
+    /// `server.ron` may refuse what it lets them do.
+    #[serde(default)]
+    pub mode: Option<String>,
+    /// The set of slots they hold there, `pack:name`, whatever their mode: what they held is put aside until they leave, and
+    /// what they held there waits for them. Realms and modes that write the same one share it. Without it, that of
+    /// their mode. A `mode` that gives things for nothing (`free_blocks`, `free_items`, `catalogue`) needs one, here or its own.
+    #[serde(default)]
+    pub inventory: Option<String>,
+    /// The statuses they have there, `pack:name`, up to 8, each a file of `rules/statuses/` without `lasts_s`, moving no gauge at
+    /// `once`. They go as soon as the player leaves. Realms and items alone give such a status: nothing else does.
+    #[serde(default)]
+    pub statuses: Vec<String>,
+}
+
+/// Where a player who died in a realm comes back.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ComesBack {
+    #[default]
+    Main,
+    Arrival,
+    WayBack,
 }
 
 /// What makes the land of a realm.
@@ -260,6 +291,15 @@ pub struct RealmDef {
     pub danger: Option<String>,
     pub players_harm: Option<bool>,
     pub on_death: Option<OnDeath>,
+    pub comes_back: ComesBack,
+    /// A mode of the packs.
+    pub mode: Option<String>,
+    /// A set of slots.
+    pub inventory: Option<String>,
+    /// Statuses of the packs.
+    pub statuses: Vec<String>,
+    /// What its mode and its statuses change of what a player may do.
+    pub changes: RuleSet,
 }
 
 impl RealmDef {
@@ -325,6 +365,8 @@ pub struct RealmNames<'a> {
     pub registry: &'a BlockRegistry,
     pub skies: &'a PackSkies,
     pub dangers: &'a PackDangers,
+    pub modes: &'a ModeTable,
+    pub statuses: &'a PackStatuses,
 }
 
 /// Every realm of `packs`, every error collected.
@@ -536,6 +578,10 @@ fn judge<'a>(
         danger,
         players_harm,
         on_death,
+        comes_back,
+        mode,
+        inventory,
+        statuses,
     } = realm;
     let mut wrong = Vec::new();
     if arrival.is_none() && generation == GenerationFile::Empty {
@@ -579,6 +625,14 @@ fn judge<'a>(
     if hour.is_some_and(|hour| !(0.0..=24.0).contains(&hour)) {
         wrong.push("`hour`: expected 0 to 24".to_owned());
     }
+    let lent = (mode.as_deref(), inventory.as_deref(), &*statuses);
+    let changes = match changes_of(pack, lent, names) {
+        Ok(changes) => changes,
+        Err(why) => {
+            wrong.extend(why);
+            RuleSet::default()
+        }
+    };
     match generation {
         Some(generation) if wrong.is_empty() => Ok(RealmDef {
             generation,
@@ -588,9 +642,78 @@ fn judge<'a>(
             danger,
             players_harm,
             on_death,
+            comes_back,
+            mode,
+            inventory,
+            statuses,
+            changes,
         }),
         // Nothing to add when it is its land that is refused.
         _ => Err(wrong.into_iter().map(|why| problem(file, why)).collect()),
+    }
+}
+
+/// What a realm of `pack` changes for whoever is in it, by what it lends: a mode, a set of slots and statuses. Or all that is
+/// wrong with them.
+fn changes_of(
+    pack: &PackManifest,
+    (mode, inventory, statuses): (Option<&str>, Option<&str>, &[String]),
+    names: RealmNames<'_>,
+) -> Result<RuleSet, Vec<String>> {
+    let mut wrong = Vec::new();
+    let modes = names.modes;
+    let rules = mode.and_then(|mode| modes.get(modes.number(mode)?));
+    if let Some(mode) = mode {
+        wrong.extend(unknown(pack, "mode", mode, |_| rules.is_some()));
+        // Whoever leaves is in a mode again.
+        if modes.first().is_none() {
+            wrong.push("`mode`: no pack says the mode players start in (`first_mode`)".to_owned());
+        }
+    }
+    // What is had for nothing there would be had outside too.
+    if let Some((name, rules)) = rules
+        && inventory.is_none()
+        && rules.inventory.is_none()
+        && (rules.free_blocks || rules.free_items || rules.catalogue)
+    {
+        wrong.push(format!(
+            "`mode`: `{name}` gives things for nothing, say the `inventory` they stay in"
+        ));
+    }
+    if let Some(slots) = inventory {
+        if is_mode_name(slots) {
+            let named = may_name(pack, "set of slots", slots).err();
+            wrong.extend(named.map(|why| format!("`inventory`: {why}")));
+        } else {
+            wrong.push(format!(
+                "`inventory`: `{slots}` is no `pack:name` of at most {MAX_MODE_NAME_BYTES} bytes"
+            ));
+        }
+    }
+    if statuses.len() > MAX_GIVEN {
+        wrong.push(format!("`statuses`: at most {MAX_GIVEN}"));
+    }
+    let mut changes = rules.map_or_else(RuleSet::default, |(_, rules)| RuleSet::changed_by(rules));
+    for (place, status) in statuses.iter().enumerate() {
+        let found = names.statuses.0.get(status);
+        let named = (may_name(pack, "status", status))
+            .and_then(|()| found.ok_or_else(|| format!("no status `{status}`")));
+        match named {
+            Ok(rules) => {
+                for allowed in &rules.allows {
+                    changes = changes.and(allowed.name()).unwrap_or(changes);
+                }
+            }
+            Err(why) => wrong.push(format!("`statuses`: {why}")),
+        }
+        if statuses.iter().take(place).any(|other| other == status) {
+            wrong.push(format!("`statuses`: `{status}` twice"));
+        }
+    }
+    if wrong.is_empty() {
+        Ok(changes)
+    } else {
+        Err(wrong)
     }
 }
 

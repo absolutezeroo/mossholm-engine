@@ -20,7 +20,7 @@ use super::looks::{SkyLooks, take_again};
 use super::weather::{SkyWeather, WeatherShares};
 use crate::content::DrawnLook;
 use crate::schedule::ClientSet;
-use crate::session::reset_on_leave;
+use crate::session::land::reset_with_land;
 use crate::shading::ShadingSettings;
 use crate::shading::fog::{FitsFog, OpenFog};
 use crate::shading::sky::falling::{FallingMaterial, FallsMaterial};
@@ -58,7 +58,7 @@ pub(super) fn plugin(app: &mut App) {
                 show.in_set(ClientSet::Scene).after(follow),
             ),
         );
-    reset_on_leave::<BiomeShares>(app);
+    reset_with_land::<BiomeShares>(app);
 }
 
 /// Towards which side the horizon is lit: the one of the disc that leads; without one, where the

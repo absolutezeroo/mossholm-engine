@@ -1705,6 +1705,8 @@ fn creatures_come_from_the_biomes_of_their_own_realms() {
         registry: &loaded.registry,
         skies: &loaded.skies,
         dangers: &crate::dangers::PackDangers::default(),
+        modes: &loaded.modes,
+        statuses: &loaded.rules.statuses,
     };
     let realms = crate::realms::load_realms(&[source], names).unwrap();
     for (says, unknown) in [

@@ -137,7 +137,7 @@ impl ItemLooks {
 }
 
 pub(super) fn plugin(app: &mut App) {
-    crate::session::reset_on_leave::<BreaksTold>(app);
+    crate::session::land::reset_with_land::<BreaksTold>(app);
     app.init_resource::<Drawn>()
         .init_resource::<ItemLooks>()
         .init_resource::<BreaksTold>()

@@ -9,5 +9,6 @@ nothing: 00 00
 300 calls `alarm`: 00 01 04 ac 02 05 61 6c 61 72 6d
 my_mod:deer takes the items 4 and 300, and no empty hand: 01 0b 6d 79 5f 6d 6f 64 3a 64 65 65 72 02 04 ac 02 00
 a:b takes an empty hand: 01 03 61 3a 62 00 01
+the land of the epoch 300 from here on: 02 ac 02
 a `my_mod:cut` hurts 300, which dies: 00 02 05 ac 02 0a 6d 79 5f 6d 6f 64 3a 63 75 74 06 ac 02
 `bare` is seen of 300, and nothing of 5: 00 02 07 ac 02 01 04 62 61 72 65 07 05 00

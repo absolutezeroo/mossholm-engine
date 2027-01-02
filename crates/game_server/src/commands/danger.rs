@@ -1,12 +1,13 @@
 //! `/danger [name]` (capability `mossholm.danger`; ADR 0108): says how dangerous this world is and how it may be, or has it be
-//! so from then on, by the name of a file of `rules/dangers/` of its packs. A rule of the world and no cheat.
+//! so from then on, by the name of a file of `rules/dangers/` of its packs. A rule of the world and no cheat. Typed in a realm
+//! beside the main one, it is of that realm.
 
-use crate::realm::MainMut;
+use crate::realm::EachOwn;
 use bevy::prelude::*;
 use game_content::dangers::PackDangers;
 use game_protocol::ReplyText;
 
-use super::{AppCommandExt, CommandCall, CommandResult, joined};
+use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer, joined};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::danger::WorldDanger;
 use crate::roles::DANGER;
@@ -26,24 +27,26 @@ pub(super) fn register(app: &mut App) {
 
 fn danger(
     In(call): In<CommandCall>,
-    mut world: MainMut<'_, '_, WorldDanger>,
+    (own, mut dangers): (OwnPlayer<'_, '_>, EachOwn<'_, '_, WorldDanger>),
     mut saves: ResMut<'_, ChunkSaves>,
 ) -> CommandResult {
+    let realm = own.realm(&call);
+    let none = || ReplyText::new("mossholm.danger.none", &[]);
+    let mut world = dangers.get_mut(realm).ok_or_else(none)?;
     let all = listed(world.all());
     if let Some(ArgValue::Word(word)) = call.args.first() {
         let name = world.all().named(word).map(str::to_owned);
         let name = name.ok_or_else(|| ReplyText::new("mossholm.danger.unknown", &[word, &all]))?;
-        if !world.change(&name, &mut saves) {
+        if !world.change(&name, realm, &mut saves) {
             return Err(ReplyText::new("mossholm.saves.halted", &[]));
         }
     }
-    match world.name() {
-        Some(name) => Ok(ReplyText::new(
-            "mossholm.danger.now",
-            &[short(world.all(), name), &all],
-        )),
-        None => Err(ReplyText::new("mossholm.danger.none", &[])),
+    let said = (world.name())
+        .map(|name| ReplyText::new("mossholm.danger.now", &[short(world.all(), name), &all]));
+    if !call.args.is_empty() {
+        dangers.is_its_own(realm);
     }
+    said.ok_or_else(none)
 }
 
 /// `name` without its pack, or whole where that would name another too.
@@ -84,6 +87,7 @@ mod tests {
     fn an_operator_says_how_dangerous_the_world_is() {
         let mut app = App::new();
         app.add_plugins(plugin)
+            .init_resource::<crate::session::Sessions>()
             .init_resource::<ChunkSaves>()
             .insert_main(WorldDanger::opened(dangers(), None));
         for (line, key, now) in [

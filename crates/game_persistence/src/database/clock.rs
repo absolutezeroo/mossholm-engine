@@ -3,9 +3,11 @@
 //! and read when the world opens. Beside it, what a tick changes of what is counted from it
 //! ([`TickBatch::meta`]).
 
+use std::collections::BTreeSet;
+
 use sqlx::{Sqlite, Transaction};
 
-use crate::{DbError, MetaChange, MetaKey, TickBatch};
+use crate::{DbError, MetaChange, MetaKey, RealmMetaChange, TickBatch};
 
 #[cfg(test)]
 mod tests;
@@ -59,6 +61,19 @@ pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
         };
         return Err(DbError::InvalidBatch(format!("`{name}`: {refused}")));
     }
+    let mut named = BTreeSet::new();
+    for RealmMetaChange { realm, change } in &batch.realm_meta {
+        let (name, number) = (change.key.as_str(), realm.get());
+        let value = change.value.as_deref().unwrap_or_default();
+        let sound = !realm.is_main()
+            && MetaKey::OF_REALMS.contains(&change.key)
+            && value.len() <= MAX_TICK_META_BYTES;
+        if !(sound && named.insert((number, name))) {
+            let message =
+                format!("`{name}` of realm {number}: not its own, too long or written twice");
+            return Err(DbError::InvalidBatch(message));
+        }
+    }
     match batch.clock {
         Some(clock) if clock > MAX_WORLD_CLOCK => Err(DbError::InvalidBatch(format!(
             "the world's clock at {clock}, past {MAX_WORLD_CLOCK}"
@@ -107,6 +122,30 @@ pub(super) async fn write_meta(
             .bind(key.as_str())
             .bind(value.as_str()),
             None => sqlx::query("DELETE FROM world_meta WHERE key = ?1").bind(key.as_str()),
+        };
+        query.execute(&mut **tx).await?;
+    }
+    Ok(())
+}
+
+/// Writes what the tick changed of what realms have of their own. One whose realm has no row fails: nobody is in such a
+/// realm.
+pub(super) async fn write_realm_meta(
+    tx: &mut Transaction<'static, Sqlite>,
+    changes: &[RealmMetaChange],
+) -> Result<(), DbError> {
+    for RealmMetaChange { realm, change } in changes {
+        let query = match &change.value {
+            Some(value) => sqlx::query(
+                "INSERT INTO realm_meta (realm, key, value) VALUES (?1, ?2, ?3) \
+                 ON CONFLICT (realm, key) DO UPDATE SET value = excluded.value",
+            )
+            .bind(i64::from(realm.get()))
+            .bind(change.key.as_str())
+            .bind(value.as_str()),
+            None => sqlx::query("DELETE FROM realm_meta WHERE realm = ?1 AND key = ?2")
+                .bind(i64::from(realm.get()))
+                .bind(change.key.as_str()),
         };
         query.execute(&mut **tx).await?;
     }

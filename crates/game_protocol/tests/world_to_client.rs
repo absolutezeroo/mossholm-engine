@@ -6,11 +6,11 @@ mod wire;
 use game_protocol::{
     BIOME_COLUMNS, BiomeRun, BlockPush, BoundedList, BoundedText, ChangedCell, ChunkBiomes,
     ChunkPayload, ContentName, DayTime, DeathLine, DeathPart, EffectName, EmoteName, EncodedChunk,
-    FallenColumn, FlightEnd, FlightEvent, FlightId, Flying, GaugeNow, GaugesNow, ItemBroke,
-    LyingEnd, LyingEvent, LyingId, LyingStack, MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN,
-    MAX_DEATH_LINES, MAX_FALLEN_COLUMNS, MAX_FLIGHT_EVENTS, MAX_LYING_EVENTS, MAX_PUSHED_CELLS,
-    MAX_TOLD_GAUGES, ParticlesStarted, PayloadTooLarge, Points, SkyMask, SoundName, SoundStarted,
-    StartsAt, WeatherNow, WeatherSpell, WorldToClient,
+    EnterRealm, FallenColumn, FlightEnd, FlightEvent, FlightId, Flying, GaugeNow, GaugesNow,
+    ItemBroke, LyingEnd, LyingEvent, LyingId, LyingStack, MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN,
+    MAX_CONTENT_NAME_BYTES, MAX_DEATH_LINES, MAX_FALLEN_COLUMNS, MAX_FLIGHT_EVENTS,
+    MAX_LYING_EVENTS, MAX_PUSHED_CELLS, MAX_TOLD_GAUGES, ParticlesStarted, PayloadTooLarge, Points,
+    SkyMask, SoundName, SoundStarted, StartsAt, WeatherNow, WeatherSpell, WorldToClient,
 };
 use game_voxel::{
     BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, Face, ItemTypeId, SubBlockPos,
@@ -40,6 +40,24 @@ const MAX_ENCODED_SIZE: usize = 1
 )]
 fn encoded(bytes: Vec<u8>) -> ChunkPayload {
     ChunkPayload::Encoded(EncodedChunk::try_from(bytes).unwrap())
+}
+
+fn enter_realm() -> impl Strategy<Value = EnterRealm> {
+    (
+        (any::<u32>(), proptest::option::of("[a-z]{1,8}:[a-z_]{1,8}")),
+        (proptest::option::of(any::<u16>()), any::<bool>()),
+        (proptest::option::of(any::<u16>()), chunk_pos()),
+    )
+        .prop_map(
+            |((epoch, realm), (sky, own_day), (edge, arrival))| EnterRealm {
+                epoch,
+                realm: realm.and_then(|name| ContentName::new(&name)),
+                sky,
+                own_day,
+                edge,
+                arrival,
+            },
+        )
 }
 
 fn chunk_pos() -> impl Strategy<Value = ChunkPos> {
@@ -324,6 +342,7 @@ fn message() -> impl Strategy<Value = WorldToClient> {
             })
         }),
         any::<bool>().prop_map(WorldToClient::PlayersHarmPlayers),
+        enter_realm().prop_map(WorldToClient::EnterRealm),
         proptest::collection::vec(flight(), 0..=MAX_FLIGHT_EVENTS).prop_map(|events| {
             WorldToClient::Flights {
                 events: BoundedList::new(events).expect("at most the bound"),
@@ -649,8 +668,12 @@ fn unknown_variants_are_rejected() {
     // 17 `Particles`, ADR 0083; 18 `Sound`, ADR 0084; 19 `Notice`,
     // ADR 0050; 20 `EmotesOffered`, ADR 0050; 21 `Gauges` and 22 `Died`, ADR 0086; 23 `Lying`,
     // ADR 0091; 24 `ItemBroke`, protocol v60; 25 `PlayersHarmPlayers`, ADR 0101; 26 `Flights`,
-    // ADR 0106).
-    assert!(postcard::from_bytes::<WorldToClient>(&[27, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // ADR 0106; 27 `EnterRealm`, ADR 0109).
+    assert!(postcard::from_bytes::<WorldToClient>(&[28, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    assert!(postcard::from_bytes::<WorldToClient>(&[27, 1, 0, 0, 0, 0, 0, 0, 0]).is_ok());
+    // A realm whose name is none, one cut short.
+    assert!(postcard::from_bytes::<WorldToClient>(&[27, 1, 1, 1, 97, 0, 0, 0, 0, 0, 0]).is_err());
+    assert!(postcard::from_bytes::<WorldToClient>(&[27, 1, 0, 0, 0, 0, 0, 0]).is_err());
     // Players who neither may harm one another nor may not.
     assert!(postcard::from_bytes::<WorldToClient>(&[25, 1]).is_ok());
     assert!(postcard::from_bytes::<WorldToClient>(&[25, 2]).is_err());
@@ -1094,6 +1117,28 @@ fn golden_wire_format() {
                 .unwrap(),
             },
         ),
+        (
+            "the main realm entered, the first time",
+            WorldToClient::EnterRealm(EnterRealm {
+                epoch: 1,
+                realm: None,
+                sky: None,
+                own_day: false,
+                edge: None,
+                arrival: ChunkPos::new(0, 0, 0),
+            }),
+        ),
+        (
+            "a:b entered, under the sky 2, at an hour that stands still, 4 chunks each way, in (-1, 2, 3)",
+            WorldToClient::EnterRealm(EnterRealm {
+                epoch: 300,
+                realm: ContentName::new("a:b"),
+                sky: Some(2),
+                own_day: true,
+                edge: Some(4),
+                arrival: ChunkPos::new(-1, 2, 3),
+            }),
+        ),
     ];
     let dump: String = cases
         .iter()
@@ -1121,6 +1166,20 @@ fn gauges_are_bounded_by_their_count() {
     let read = |count| postcard::from_bytes::<GaugesNow>(&encode(&told(count)));
     assert!(read(MAX_TOLD_GAUGES).is_ok());
     assert!(read(MAX_TOLD_GAUGES + 1).is_err());
+}
+
+/// ADR 0109: the widest is far within one packet.
+#[test]
+fn a_realm_entered_is_one_packet() {
+    let widest = WorldToClient::EnterRealm(EnterRealm {
+        epoch: u32::MAX,
+        realm: ContentName::new(&format!("a:{}", "b".repeat(MAX_CONTENT_NAME_BYTES - 2))),
+        sky: Some(u16::MAX),
+        own_day: true,
+        edge: Some(u16::MAX),
+        arrival: ChunkPos::new(i32::MIN, i32::MIN, i32::MIN),
+    });
+    assert!(encode(&widest).len() <= 100);
 }
 
 /// ADR 0091: as many events as a message may carry, each the widest, fit in one packet, and one more is

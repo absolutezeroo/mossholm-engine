@@ -5,12 +5,12 @@ use std::num::{NonZeroU8, NonZeroU16};
 
 use game_persistence::{
     Checkpoint, ChunkBlob, ChunkKey, ColumnKey, CreatureKey, CreatureRecord, CreatureWrite,
-    IdentityKey, ItemOp, ItemOwner, ItemSlot, JournalEdit, LandGiven, MetaChange, MetaKey,
-    ModEntry, ModSpace, ModWrite, ModeSave, NewPlayer, PermissionActor, PermissionChange,
+    IdentityKey, ItemOp, ItemOwner, ItemSlot, JournalEdit, LandGiven, MAX_WAY_PLACES, MetaChange,
+    MetaKey, ModEntry, ModSpace, ModWrite, ModeSave, NewPlayer, PermissionActor, PermissionChange,
     PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot, RealmId, SURFACE_COLUMNS, SkyRow,
     SkyWrite, Stack, StoredAside, StoredCapability, StoredGauge, StoredGrants, StoredMode,
     StoredPlayer, StoredStack, StoredStatus, StoredTimed, SurfaceEntry, SurfaceWrite, TickBatch,
-    TimedRecord, TimedRelease, TimedWrite,
+    TimedRecord, TimedRelease, TimedWrite, WayPlace, WaySave,
 };
 use game_protocol::{ChunkPayload, EncodedChunk, ItemId, PlayerId};
 use game_voxel::{
@@ -159,6 +159,7 @@ pub(super) struct Workload {
     next_item: ItemId,
     /// The changes of mode (ADR 0099), on their own sequence.
     modes_rng: Rng,
+    ways_rng: Rng,
     /// What mods keep (ADR 0050), and its own sequence.
     mods_rng: Rng,
     mods: BTreeMap<(&'static str, String), Vec<u8>>,
@@ -206,6 +207,7 @@ impl Workload {
             items: BTreeMap::new(),
             next_item: ItemId::new(1).unwrap(),
             modes_rng: Rng(seed ^ 0x4D4F_4445_5321),
+            ways_rng: Rng(seed ^ 0x0057_4159_5321),
             mods_rng: Rng(seed ^ 0x004D_4F44_5321),
             mods: BTreeMap::new(),
             creatures_rng: Rng(seed ^ 0x4352_4541_5453),
@@ -229,6 +231,7 @@ impl Workload {
             ..TickBatch::default()
         };
         self.next_players(&mut batch);
+        self.next_ways(&mut batch);
         self.next_permissions(&mut batch);
         let has_players = !batch.new_players.is_empty()
             || !batch.joins.is_empty()
@@ -403,6 +406,39 @@ impl Workload {
         for model in &mut self.players {
             let owner = ItemOwner::Player(model.stored.player);
             model.stored.items = held_by(&self.items, owner);
+        }
+    }
+
+    /// Now and then a player goes to another realm: where it was is the last place it goes back to, in the tick that
+    /// says where it is.
+    fn next_ways(&mut self, batch: &mut TickBatch) {
+        for model in &mut self.players {
+            if self.ways_rng.below(6) != 0 {
+                continue;
+            }
+            let left = model.stored.snapshot;
+            let way = &mut model.stored.way;
+            if way.len() == MAX_WAY_PLACES {
+                way.remove(0);
+            }
+            way.push(WayPlace {
+                realm: left.realm,
+                pos: left.pos,
+                yaw: left.yaw,
+            });
+            let (player, session) = (model.stored.player, model.stored.session);
+            batch.way_saves.push(WaySave {
+                player,
+                session,
+                places: way.clone(),
+            });
+            model.stored.snapshot = snapshot(&mut self.ways_rng);
+            batch.player_saves.retain(|save| save.player != player);
+            batch.player_saves.push(PlayerSave {
+                player,
+                session,
+                snapshot: model.stored.snapshot,
+            });
         }
     }
 
@@ -778,6 +814,8 @@ impl Workload {
                     statuses: Vec::new(),
                     cooldowns: Vec::new(),
                     mode: None,
+                    way: Vec::new(),
+                    realms: Vec::new(),
                 },
                 role: None,
                 grants: BTreeMap::new(),

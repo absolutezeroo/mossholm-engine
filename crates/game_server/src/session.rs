@@ -1,6 +1,6 @@
 //! Whose the players are: the identity of a link (`identity.rs`), the players of this run (`sessions.rs`), where
-//! each is placed (`placement.rs`), what each waits for before it uses items again (`cooldowns.rs`), and whether
-//! somebody plays, so that the world's time passes (`presence.rs`). How one enters and is saved is in `joining`,
+//! each is placed (`placement.rs`), what each waits for before it uses items again (`cooldowns.rs`), where it goes back to
+//! from another realm (`way.rs`), and whether somebody plays, so that the world's time passes (`presence.rs`). How one enters and is saved is in `joining`,
 //! above.
 
 mod cooldowns;
@@ -10,6 +10,7 @@ mod limits;
 pub(crate) mod placement;
 mod presence;
 mod sessions;
+mod way;
 
 use bevy::prelude::*;
 
@@ -26,13 +27,15 @@ pub use limits::{
     PRE_GAME_VIOLATION_LIMIT_RANGE, SAVE_INTERVAL_TICKS_RANGE,
 };
 pub use placement::{DEFAULT_MAX_RISE_BLOCKS, MAX_RISE_BLOCKS_RANGE, Placing};
-pub(crate) use placement::{Teleported, any_in_world, place_players, posture_at};
+pub(crate) use placement::{Teleported, any_in_world, place_players, posture_at, put_at};
 pub(crate) use presence::time_passes;
 pub(crate) use sessions::LinkControls;
 pub use sessions::{JoinRefusal, SessionPlayer, Sessions};
+pub(crate) use way::{Place, Way};
 
 pub(crate) fn plugin(app: &mut App) {
     app.register_required_components::<SessionPlayer, Cooldowns>();
+    app.register_required_components::<SessionPlayer, Way>();
     app.init_resource::<JoinLimits>()
         .init_resource::<Sessions>()
         .configure_sets(

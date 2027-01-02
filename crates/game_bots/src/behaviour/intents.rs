@@ -77,7 +77,8 @@ impl IntentKind {
             | ClientIntent::ScreenAction { .. }
             | ClientIntent::ScreenInput { .. }
             | ClientIntent::ScreenConfirm { .. }
-            | ClientIntent::CloseScreen { .. } => None,
+            | ClientIntent::CloseScreen { .. }
+            | ClientIntent::RealmEntered { .. } => None,
         }
     }
 

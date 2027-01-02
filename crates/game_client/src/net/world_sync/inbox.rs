@@ -131,6 +131,9 @@ fn memory_of(message: &WorldToClient) -> usize {
         | WorldToClient::ItemBroke(_)
         | WorldToClient::PlayersHarmPlayers(_)
         | WorldToClient::Weather(_) => 0,
+        WorldToClient::EnterRealm(told) => {
+            (told.realm.as_ref()).map_or(0, |name| name.as_str().len())
+        }
         WorldToClient::Gauges(now) => size_of_val(now.gauges.as_slice()),
         WorldToClient::Lying { events } => size_of_val(events.as_slice()),
         WorldToClient::Flights { events } => size_of_val(events.as_slice()),
@@ -154,6 +157,13 @@ fn memory_of(message: &WorldToClient) -> usize {
 }
 
 impl WorldInbox {
+    /// The land shown is left: what waited to be taken out of it goes with it. The messages stay, which are all of the
+    /// next one.
+    pub(in crate::net) fn leave_land(&mut self) {
+        self.unloads.clear();
+        self.fall = None;
+    }
+
     /// Whether the answer to an edit arrived and waits its turn.
     pub(super) fn holds_an_ack(&self) -> bool {
         self.queue

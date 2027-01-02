@@ -282,8 +282,10 @@ fn batch_chunks(batch: &TickBatch) -> Vec<RealmChunk> {
         status_saves: _,
         cooldown_saves: _,
         mode_saves: _,
+        way_saves: _,
         permissions: _,
         meta: _,
+        realm_meta: _,
         mod_data: _,
         clock: _,
     } = batch;

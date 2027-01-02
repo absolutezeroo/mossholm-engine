@@ -100,6 +100,13 @@ impl PredictedEdits {
         seq
     }
 
+    /// The land they were made in is left: nothing of them is to be put back, and no ack of theirs comes. The numbers
+    /// go on, by which the server knows an edit from one it was sent before.
+    pub(super) fn leave_land(&mut self) {
+        self.pending.clear();
+        self.server.clear();
+    }
+
     /// Whether an edit awaits its ack.
     pub fn is_waiting(&self) -> bool {
         !self.pending.is_empty()
@@ -229,6 +236,19 @@ mod tests {
             cell,
             fluid: BlockId::AIR,
         }
+    }
+
+    /// The server knows an edit it was sent twice by its number: those of the next land go on from there.
+    #[test]
+    fn a_land_left_takes_its_predictions_and_not_their_numbers() {
+        let mut predicted = PredictedEdits::default();
+        let first = predicted.predict(&applied(P, STONE, BlockId::AIR));
+        predicted.leave_land();
+        assert!(!predicted.is_waiting());
+        assert_eq!(predicted.server_contents(P), None);
+        assert!(predicted.acknowledge(first, None).is_empty());
+        let next = predicted.predict(&applied(P, DIRT, BlockId::AIR));
+        assert_eq!(next, first + 1);
     }
 
     #[test]

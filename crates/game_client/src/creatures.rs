@@ -428,8 +428,8 @@ pub(crate) fn plugin(app: &mut App) {
                 .run_if(resource_exists::<Blocks>)
                 .in_set(ClientSet::Scene),
         );
-    crate::session::reset_on_leave::<Creatures>(app);
-    crate::session::reset_on_leave::<Called>(app);
+    crate::session::land::reset_with_land::<Creatures>(app);
+    crate::session::land::reset_with_land::<Called>(app);
 }
 
 /// Takes what the server told, and moves what moves.
