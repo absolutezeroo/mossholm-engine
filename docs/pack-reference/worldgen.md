@@ -1051,7 +1051,9 @@ an earlier one only if its `into` names that one's block.
 | `taper` | number | `0.6` | How much thinner its ends are: 0 as thick as the middle, 1 a point. |
 | `rise` | number | `1.0` | The steepest it runs, in blocks up for each block across, 0 to 8: 0 lies flat, 1 climbs at 45° at most. |
 | `y_scale` | number | `1.0` | How flat its section is, 0.25 to 4: 2 is half as thick up and down as across, a seam. |
-| `fill` | number | `1.0` | The share of its blocks that are there, above 0 to 1: less leaves rock in it. |
+| `fill` | number | `1.0` | The share of its blocks that are there, above 0 to 1: less leaves rock in it. Its shells are whole, and so is a `hollow` one: 1. |
+| `shells` | list of [VeinShell](#veinshell) | allowed | What lies around its block, from the outside in, at most 4: each takes its part of the `radius`. |
+| `hollow` | [VeinHollow](#veinhollow) | allowed | Air in its middle, its block being a wall around it. It opens nothing: near the ground, near a cave or near what holds a fluid the wall is whole, and none is where a pool of the caves may be. A kind laid before it, in the order of the file, leaves its blocks inside. |
 | `region` | [VeinRegion](#veinregion) | allowed | Only where this noise is above its threshold: rich regions, and others without any; left out, everywhere. |
 | `where` | text | allowed | A field: only the veins whose middle is where it is above 0. It may read the biomes and the provinces (`province(..)`), not the courses. Left out, everywhere. |
 | `biomes` | list of text | allowed | Only under these biomes, by name or by tag (`"#ns:tag"`); every one when empty. |
@@ -1091,6 +1093,33 @@ The radius of a vein's middle, in blocks.
 |---|---|---|---|
 | `min` | number | refused | 0.5 or more. |
 | `max` | number | refused | `min` or more, 16 at most. |
+
+## VeinShell
+
+A layer around a vein's block.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `block` | text | refused | As the vein's own: a full solid block that needs no support. It is the same in every rock. |
+| `thick` | number | refused | 0.5 to 16 blocks. |
+
+## VeinHollow
+
+The air in the middle of a vein.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `lining` | number | refused | How thick the vein's block is around it, inside the shells: 0.5 to 16 blocks. Where the whole is no thicker than its walls, there is no air. |
+| `floor` | [VeinFloor](#veinfloor) | allowed | What stands on its floor. |
+
+## VeinFloor
+
+What stands on the floor of a hollow vein.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `block` | text | refused | Any block of one cell, in any of its states (`"ns:block[lit=true]"`), that asks for nothing but a floor. |
+| `chance` | number | refused | The chance, above 0 to 1, of each cell of air over the floor. |
 
 ## VeinRegion
 

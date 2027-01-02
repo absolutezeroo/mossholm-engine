@@ -17,7 +17,7 @@
 //! not sited: a pool never plugs one.
 
 use game_content::worldgen::{CavePools, FieldGraph, NoiseSettings};
-use game_voxel::{BlockRegistry, CHUNK_SIZE};
+use game_voxel::{BlockPos, BlockRegistry, CHUNK_SIZE};
 
 use crate::WorldGenError;
 use crate::column::COLUMNS;
@@ -226,6 +226,22 @@ impl Pools {
         }
         wet.retain(|(_, columns)| columns.iter().any(|&bits| bits != 0));
         (!wet.is_empty()).then_some(Pooled(wet))
+    }
+
+    /// Whether a bowl or the rock under it is in the cells from `from` to `to`, wherever its family is told to be: once
+    /// too often where it is not.
+    pub(crate) fn may_be_in(&self, from: BlockPos, to: BlockPos) -> bool {
+        let mut levels = self.levels.iter().filter(|level| {
+            level.surface >= from.y && level.surface - level.depth - level.bed < to.y
+        });
+        let places = |level: &Level| {
+            let mut all = (from.z..=to.z).flat_map(|z| (from.x..=to.x).map(move |x| (x, z)));
+            all.any(|(x, z)| {
+                let bottom = level.bottom(x, z);
+                bottom <= level.surface && bottom - level.bed <= to.y
+            })
+        };
+        levels.any(places)
     }
 
     /// Whether `tube`, in the chunk column whose corner is `(x0, z0)`, carves a cell of a bowl.

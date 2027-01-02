@@ -252,7 +252,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::fluids`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `light::hood`, `light::sky` and 329 more
 - **`spatial::face`** `crates/game_voxel/src/spatial/face.rs`: The six faces of a block.
   - uses: `spatial::coords`
-  - used by: `appearance`, `appearance::axes`, `appearance::model`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::why`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes` and 107 more
+  - used by: `appearance`, `appearance::axes`, `appearance::model`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::why`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes` and 108 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `shape`, `shape::ramp`, `game_content::bodies`, `game_content::bodies::units`, `game_content::items::lying`, `game_content::items::places`, `game_content::items::strikes`, `game_content::modes`, `game_content::projectiles`, `game_content::statuses`, `game_protocol::creatures`, `game_protocol::flight` and 121 more
@@ -1659,7 +1659,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - uses: `game_voxel::far`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::blocks::components::fluid`, `game_content::worldgen`, `game_content::worldgen::surface`, `game_content::worldgen::validate`, `(crate root)`, `biome`, `caves`, `column`, `courses::settle`, `features`, `ground`, `hash`, `rocks`, `sea`, `veins`, `work`
 - **`caves`** `crates/game_worldgen/src/caves.rs`: Caves (ADR 0015 caves amendment, plan `docs/specs/caves.md`, steps C2 to C4): carved after stratification, from `worldgen.ron`'s `caves` (`game_content::worldgen::CaveSettings`).
   - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::worldgen`, `game_content::worldgen::caves`, `game_content::worldgen::caves::biomes`, `game_content::worldgen::fields::graph`, `game_content::worldgen::geology`, `(crate root)`, `caves::entrances`, `caves::pools`, `column`, `density`, `fields::mask`, `hash`, `noise`, `rocks`, `sea`
-  - used by: `(crate root)`, `build`, `caves::biomes`, `caves::entrances`, `caves::field`, `chunk`
+  - used by: `(crate root)`, `build`, `caves::biomes`, `caves::entrances`, `caves::field`, `chunk`, `veins`
 - **`caves::biomes`** `crates/game_worldgen/src/caves/biomes.rs`: What a cave biome puts in the caves carved: the covers and scatters of floors and ceilings, the tapered stacks and the large formations, each cell chosen by a hash of its anchor.
   - uses: `game_voxel::block_id`, `game_voxel::spatial::coords`, `game_content::worldgen::caves::biomes`, `biome`, `caves`, `climate`, `column`, `hash`, `rocks`
   - used by: `(crate root)`
@@ -1764,7 +1764,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - used by: `(crate root)`, `build`, `caves`, `caves::biomes`, `chunk`
 - **`sea`** `crates/game_worldgen/src/sea.rs`: The sea (ADR 0047): with a `sea` in the settings, every cell of **terrain air** at or below `sea_level` holds a source of its fluid, in the chunk's fluid layer beside its blocks.
   - uses: `game_voxel::block_id`, `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::fluid`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::worldgen`, `(crate root)`, `column`, `courses`, `courses::settle`
-  - used by: `(crate root)`, `build`, `caves`, `caves::entrances`, `caves::field`, `caves::pools`, `chunk`, `column`, `far`, `game_server::world::acquire`
+  - used by: `(crate root)`, `build`, `caves`, `caves::entrances`, `caves::field`, `caves::pools`, `chunk`, `column`, `far`, `veins`, `game_server::world::acquire`
 - **`spline`** `crates/game_worldgen/src/spline.rs`: Monotone cubic Hermite splines with Steffen's tangents (M.
   - used by: `courses`, `courses::channel`, `fields`
 - **`surface`** `crates/game_worldgen/src/surface.rs`: Which surface rule covers a column (`game_content::worldgen::SurfaceRule`, `docs/specs/worldgen.md` step M3): asked once, when the column is computed, so chunks, tops, features and far tiles agree.
@@ -1773,7 +1773,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
 - **`tops`** `crates/game_worldgen/src/tops.rs`: The highest sky blocker and the highest block of each column of a chunk column, terrain and features; under a cave entrance, found in the chunks generated.
   - uses: `game_voxel::block_id`, `game_voxel::spatial::coords`, `(crate root)`, `caves::entrances`, `column`, `work`
 - **`veins`** `crates/game_worldgen/src/veins.rs`: Veins: lodes of a block laid in the rock, from the `veins` of the settings (`game_content::worldgen::VeinSettings`, `docs/specs/veins.md`).
-  - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::worldgen`, `game_content::worldgen::fields::graph`, `game_content::worldgen::geology`, `game_content::worldgen::veins`, `(crate root)`, `biome`, `column`, `fields::mask`, `hash`, `noise`
+  - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::face`, `game_content::worldgen`, `game_content::worldgen::fields::graph`, `game_content::worldgen::geology`, `game_content::worldgen::veins`, `(crate root)`, `biome`, `caves`, `column`, `fields::mask`, `hash`, `noise`, `sea`
   - used by: `(crate root)`, `build`, `chunk`
 - **`work`** `crates/game_worldgen/src/work.rs`: What generating cost, counted where the work happens (`reports/Performance regression tooling.md`, stage 1): how many chunk columns were sampled, features drawn, cave fields evaluated, and which exit each chunk took.
   - used by: `(crate root)`, `build`, `chunk`, `far`, `tops`

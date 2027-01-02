@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 33,
+    version: 34,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -122,6 +122,11 @@
         "mossholm_survival:in_ash_lands": province("mossholm_survival:ash_lands"),
         "mossholm_survival:in_grey_shield": province("mossholm_survival:grey_shield"),
         "mossholm_survival:in_white_karst": province("mossholm_survival:white_karst"),
+        // Where geodes hide.
+        "mossholm_survival:has_geodes": max([
+            field("mossholm_survival:in_ash_lands"),
+            field("mossholm_survival:in_grey_shield"),
+        ]),
         // Above 0 where there are caves whatever the regions say: in the limestone, and under the ice.
         "mossholm_survival:always_caves": max([
             field("mossholm_survival:in_white_karst"),
@@ -2928,6 +2933,31 @@
     // copper need a stone pickaxe, gold an iron one (`mining` in each block's file). An ore wears the rock it lies in
     // (`geology.rocks`).
     veins: [
+        (
+            // Geodes: a crust of calcite, a wall of amethyst, and crystals grown in the dark inside. First of all: an
+            // ore laid before would be left in the air. `hollow` opens nothing by itself (`docs/specs/veins.md`).
+            salt: "mossholm_survival:geodes",
+            block: "mossholm_survival:amethyst_block",
+            into: [
+                "mossholm_survival:stone",
+                "mossholm_survival:granite",
+                "mossholm_survival:diorite",
+                "mossholm_survival:andesite",
+                "mossholm_survival:tuff",
+            ],
+            cell: 64,
+            chance: 0.12,
+            heights: level([(at: -200, share: 0.0), (at: -120, share: 1.0), (at: 0, share: 1.0), (at: 40, share: 0.0)]),
+            length: (min: 0, max: 5),
+            radius: (min: 4.0, max: 6.5),
+            taper: 0.3,
+            shells: [(block: "mossholm_survival:calcite", thick: 1.0)],
+            hollow: Some((
+                lining: 1.2,
+                floor: Some((block: "mossholm_survival:crystal_bud[stage=3]", chance: 0.3)),
+            )),
+            where: Some("mossholm_survival:has_geodes"),
+        ),
         (
             // Flat seams, the first thing found.
             salt: "mossholm_survival:coal_seams",
