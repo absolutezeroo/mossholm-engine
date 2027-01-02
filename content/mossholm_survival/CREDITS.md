@@ -35,7 +35,8 @@ models of `tools/plants/flora.py`:
 `plants_07.png`, `plants_08.png`, `plants_09.png`, `plants_10.png`, `plants_11.png`, `plants_12.png`,
 `plants_13.png`, `plants_14.png`, `plants_15.png`, `plants_16.png`, `plants_17.png`, `plants_18.png`,
 `plants_19.png`, `plants_20.png`, `plants_21.png`, `plants_22.png`, `plants_23.png`, `plants_24.png`,
-`plants_25.png`, `plants_26.png`, `plants_27.png`, `plants_28.png`, `plants_29.png`, `plants_30.png`.
+`plants_25.png`, `plants_26.png`, `plants_27.png`, `plants_28.png`, `plants_29.png`, `plants_30.png`,
+`plants_31.png`.
 
 ## Items
 

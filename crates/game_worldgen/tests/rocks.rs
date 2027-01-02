@@ -1,0 +1,169 @@
+//! The shipped rocks (`docs/specs/geography.md`, delivery 3): the countries lie under the whole land whatever grows
+//! over them, and every world begins over rock that a tool is made of.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use game_content::worldgen::WorldgenSettings;
+use game_voxel::{BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, LocalPos};
+use game_worldgen::WorldGenerator;
+
+/// What breaks into what a tool is made of (`#mossholm_survival:tool_rock`).
+const ROCKS: [&str; 6] = ["stone", "granite", "diorite", "andesite", "calcite", "tuff"];
+
+#[expect(clippy::unwrap_used, reason = "test helper: the shipped pack loads")]
+fn shipped() -> (BlockRegistry, WorldgenSettings) {
+    let registry = game_content::test_support::shipped_registry();
+    let settings = game_content::worldgen::load_worldgen(
+        include_str!("../../../content/mossholm_survival/world/worldgen.ron"),
+        &registry,
+    );
+    (registry, settings.unwrap())
+}
+
+#[expect(
+    clippy::unwrap_used,
+    reason = "test helper: the shipped pack generates"
+)]
+fn generator(seed: u64, registry: &BlockRegistry, settings: &WorldgenSettings) -> WorldGenerator {
+    let fluids = game_content::test_support::shipped_fluids();
+    WorldGenerator::with_fluids(seed, settings, registry, &fluids).unwrap()
+}
+
+/// No country is rare, and none is the business of one biome.
+#[test]
+fn a_province_lies_under_three_biomes() {
+    let (registry, settings) = shipped();
+    for seed in [1, 42] {
+        let generator = generator(seed, &registry, &settings);
+        let mut over: BTreeMap<&str, BTreeMap<&str, usize>> = BTreeMap::new();
+        let line = || (-20_000..=20_000).step_by(320);
+        for (x, z) in line().flat_map(|z| line().map(move |x| (x, z))) {
+            let at = generator.estimate(x, z);
+            if at.surface <= settings.sea_level {
+                continue;
+            }
+            let province = generator.province(x, z).unwrap();
+            let biome = generator.biome_name(at.biome).unwrap();
+            *over.entry(province).or_default().entry(biome).or_default() += 1;
+        }
+        let provinces = &settings.geology.as_ref().unwrap().provinces;
+        assert_eq!(over.len(), provinces.len(), "seed {seed}: {over:?}");
+        let all: usize = over.values().flat_map(BTreeMap::values).sum();
+        for (province, biomes) in &over {
+            let own: usize = biomes.values().sum();
+            assert!(own * 12 > all, "seed {seed}, {province}: {own} of {all}");
+            let common = biomes.values().filter(|&&cells| cells * 20 > own);
+            assert!(common.count() >= 3, "seed {seed}, {province}: {biomes:?}");
+        }
+    }
+}
+
+/// Where a world begins one digs to a rock for the first tools, and there is one country around.
+#[test]
+fn every_start_finds_tool_rock() {
+    let (registry, settings) = shipped();
+    for seed in 0..10 {
+        let generator = generator(seed, &registry, &settings);
+        for (x, z) in [(0, 0), (150, -150), (-300, 200)] {
+            let around = generator.province(x, z);
+            assert_eq!(around, Some("mossholm_survival:old_basin"), "seed {seed}");
+        }
+        let top = generator.column(5, 5).height;
+        // The two chunks that hold the thirty blocks, each made once.
+        let mut chunks = BTreeMap::new();
+        let found: BTreeSet<&str> = (top - 30..=top)
+            .filter_map(|y| {
+                let (pos, local) = BlockPos::new(5, y, 5).split();
+                let chunk = chunks
+                    .entry(pos)
+                    .or_insert_with(|| generator.generate_chunk(pos));
+                registry.name(chunk.get(local))
+            })
+            .filter_map(|name| name.strip_prefix("mossholm_survival:"))
+            .collect();
+        let any = ROCKS.iter().any(|rock| found.contains(rock));
+        assert!(any, "seed {seed}: {found:?}");
+    }
+}
+
+const MINERALS: [&str; 4] = ["coal", "iron", "copper", "gold"];
+
+/// The chunk columns, at most `most`, whose four corners and middle are in the province `name`, on the land.
+fn inside(generator: &WorldGenerator, name: &str, most: usize) -> Vec<(i32, i32)> {
+    let places = (0..1000).map(|i| ((i * 97) % 1000 - 500, (i * 61) % 1000 - 500));
+    let within = places.filter(|&(cx, cz)| {
+        let (x, z) = (cx * CHUNK_SIZE, cz * CHUNK_SIZE);
+        let around = [(0, 0), (31, 0), (0, 31), (31, 31), (16, 16)];
+        generator.estimate(x + 16, z + 16).surface > 4
+            && (around.iter()).all(|&(dx, dz)| generator.province(x + dx, z + dz) == Some(name))
+    });
+    within.take(most).collect()
+}
+
+/// Under each country one finds what the first tools need, and each is best at one mineral; but for the limestone,
+/// whose caves are the reason to go there.
+#[test]
+fn each_province_has_what_it_needs_and_what_is_its_own() {
+    let (registry, settings) = shipped();
+    let generator = generator(42, &registry, &settings);
+    let mineral = |block| {
+        let name = registry.name(block)?.strip_suffix("_ore")?;
+        MINERALS.iter().position(|mineral| name.ends_with(mineral))
+    };
+    let provinces = &settings.geology.as_ref().unwrap().provinces;
+    let mut each: BTreeMap<&str, [f64; 4]> = BTreeMap::new();
+    for province in provinces {
+        let places = inside(&generator, &province.name, 24);
+        assert!(places.len() > 12, "{}: {}", province.name, places.len());
+        let (mut all, mut shallow) = ([0_u32; 4], [0_u32; 4]);
+        for &(cx, cz) in &places {
+            let ground = generator.estimate(cx * 32 + 16, cz * 32 + 16).surface;
+            let mut near = [false; 4];
+            for cy in -11..=ground.div_euclid(CHUNK_SIZE) {
+                let pos = ChunkPos::new(cx, cy, cz);
+                let chunk = generator.generate_chunk(pos);
+                for at in LocalPos::all() {
+                    if let Some(one) = mineral(chunk.get(at)) {
+                        all[one] += 1;
+                        near[one] |= ground - pos.block(at).y <= 60;
+                    }
+                }
+            }
+            for (count, near) in shallow.iter_mut().zip(near) {
+                *count += u32::from(near);
+            }
+        }
+        // Within a chunk or two of wherever one digs.
+        for one in 0..2 {
+            let found = shallow[one] as usize;
+            let rock = MINERALS[one];
+            assert!(
+                found * 3 > places.len(),
+                "{rock} in {}: {found}",
+                province.name
+            );
+        }
+        let own = all.map(|count| f64::from(count) / places.len() as f64);
+        each.insert(&province.name, own);
+    }
+    println!("blocks of each mineral in a chunk column: {each:#?}");
+    for (name, best) in [
+        ("old_basin", 0),
+        ("grey_shield", 1),
+        ("ash_lands", 2),
+        ("granite_massif", 3),
+    ] {
+        let name = format!("mossholm_survival:{name}");
+        let others = each.iter().filter(|&(&other, _)| other != name);
+        let mut others: Vec<f64> = others.map(|(_, all)| all[best]).collect();
+        others.sort_by(f64::total_cmp);
+        // Between the two in the middle.
+        let middle = (others[1] + others[2]) / 2.0;
+        let own = each[name.as_str()][best];
+        assert!(
+            own > 1.5 * middle,
+            "{} in {name}: {own}, elsewhere {middle}",
+            MINERALS[best]
+        );
+    }
+}

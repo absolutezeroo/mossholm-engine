@@ -156,6 +156,10 @@ def _name(rock, mineral):
     return f"{mineral}_ore" if rock == "stone" else f"{rock}_{mineral}_ore"
 
 
+# The metals the land lays in another rock than stone (`geology.rocks` of the pack's `worldgen.ron`); coal is in each. The others are drawn, and wait.
+LAID = {("granite", "iron"), ("diorite", "iron"), ("andesite", "iron"), ("calcite", "iron"), ("diorite", "copper"), ("andesite", "copper"), ("tuff", "copper"),
+        ("granite", "gold"), ("tuff", "gold")}
+
 PICTURES = {_name(rock, mineral): Picture(f"{BLOCKS}{_name(rock, mineral)}.png", lambda rock=rock, mineral=mineral: lode(mineral, rock), "block", beside=_beside(rock, "dirt"),
                                           meta=GLEAMS[mineral].meta(_name(rock, mineral)) if mineral in GLEAMS else None,
-                                          waits="no block is an ore of this rock yet" if mineral in GLEAMS and rock != "stone" else None) for rock in ROCKS for mineral in MINERALS}
+                                          waits="no block is an ore of this rock yet" if mineral in GLEAMS and rock != "stone" and (rock, mineral) not in LAID else None) for rock in ROCKS for mineral in MINERALS}

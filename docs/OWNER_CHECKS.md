@@ -24,6 +24,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     between two rivers; no water that hangs or runs out of its bed. Away from rivers: a bog with its dark pools, an oasis in the
     middle of a desert.
 3g. **Clay, peat and reeds**: their pictures, beside the blocks around them; peat burns in a furnace, half as long as coal.
+3h. **The countries of rock** (`docs/specs/geography-3-regional-underground.md`, task 4), in a new world: a bare cliff shows its bands of rock, a
+    little folded, and the same from 300 blocks away; the line where two countries meet, upright from top to bottom, is not ugly; the five rocks side
+    by side; stone tools made of each rock's cobbles. `worldmap --layer provinces` says where each country is.
 4. **Water.** A river, a fall, the sea's edge. Dig a bank: the water flows. Pour and drain it with
    `/pour` and `/drain`.
 5. **Caves.** Go down an entrance: size of the rooms, stalactites and stalagmites, cave biomes.
@@ -92,6 +95,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     green and not yet the biome's? Do they stop too near (`UNTIL` of `tools/plants/to_pack.py`, 6 chunks)? How many frames a
     second in a plain, against an old world? Break grass by hand (seeds, one time in eight) and with a hoe (itself);
     place a block on grass, then on a flower: the first gives way. Pour water over them. The tab Nature has all 46.
+    Their images were all drawn again (the owner saw the boards, not the game): do the veins of the leaves shimmer from
+    afar? Is the spike of a foxglove, painted and not tinted, the green of its leaves? The fruit of the prickly pear,
+    which hung in the air, stands on its pad.
 11d. **Slopes** (ADR 0008 and ADR 0034, amendments of 2026-12-25). Place `oak_planks_slope` and
     `cobblestone_slope` in a line up a hill: walk, run, jump and sneak up and down, turn on one, walk
     across. Does the view stay smooth? The outline, the cracks, and how the sides are lit.
@@ -126,6 +132,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     without a moon darker (0.12) without being black? Turn slowly at night: the stars must not twinkle.
     Are the sizes good (9 and 7 degrees), are there too many stars (1,000)? From under water, nothing of it shows.
     The two pictures come from `tools/sky_textures/build.py`.
+    Drawn again on 2027-01-02, at 32 pixels: is the sun's halo clean at noon and at dusk, can the dark part of the moon be guessed?
 
 11i. **Clouds** (ADR 0080, step 9). Neither built, tested nor measured yet. From the ground, from above (F4, or flying)
     and from inside one, at noon, dusk and night: are they the right height (192), size (cells of 16) and number
@@ -150,6 +157,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     roof and into a house: dry inside, still falling outside the window? Break the roof, then put it back. At
     night, is it dim enough? Then the cost on a weak card: `cargo xtask fly-bench` in the rain with off, near, far.
     The pictures come from `tools/sky_textures/build.py`.
+    Rain and snow have pictures twice as fine since 2027-01-02: is the rain still seen from afar, does a flake have a shape near?
 11m. **Strikes and flashes** (ADR 0081, step 15). Neither built nor tested yet. `/weather set storm`, wait (2 a minute),
     by day and by night, with Options, Video, Flashes on reduced (the default), then full, then off: does a strike
     look right behind the hills and under the clouds, is the light of "full" soft enough, too soft? Then
@@ -164,6 +172,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     a desert, sand; in caves and in water, dust. The emote `cheer`, its confetti (new: keep it?). Options, Video, Particles:
     off, reduced, full. Change a number of `assets/particles/falling_leaf.ron` and press F3+R.
     `/particle mossholm_survival:lava_ember`. The pictures come from `tools/particle_textures/build.py`.
+    Smoke, leaves, needles, petals and bubbles were drawn again on 2027-01-02: does the smoke tear softly over a torch and lava?
 11o. **Sounds** (ADR 0084), by ear, the agent having heard none: only their waves were looked at. Break, place and mine
     blocks of every kind, walk, run and sneak on them, jump, fall from high; open a door and a gate, press a button, move
     a piston; fell a tree. Is each kind the right one, and as loud as the others? In a cave, a small room and open land:
@@ -510,6 +519,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
   "Put the oak, the turf and three coats in the pack". The same of the bears, the boar, the moose and its female, the reindeer, the ibex, the roebuck, the doe, the arctic fox (in its three
   coats: does its shoulder still flicker?), the marmot and the badger: revert "Give twelve more animals the new hair"; and of the roe, the female of the
   ibex, the wolf pup and the cubs of the two bears: revert "Give two females and three young the new hair".
+- **A sleek coat for cattle, horses and asses** (2027-01-02): the cow, the bull, the calf, the horse, the foal, the donkey, its foal and the pack donkey, in all their colours: does one see the
+  shoulder and the haunch in the sun and in the shade, and no line where the two halves of a back meet? If not: revert "Put the sleek coats in the packs".
+- **A calmer coat for seven furred animals and thirteen young** (2027-01-03): the rabbit, the lynx, the goat, the raccoon, the otter, the beaver, the squirrel, and the young of the rabbit, the goat,
+  the lynx, the raccoon, the deer, the roe, the moose, the reindeer, the ibex, the two foxes, the badger and the marmot: beside their parents, is it one family? From ten blocks, are they calm? If not:
+  revert "Put the calmer coats in the pack".
 - **The four ores of stone drawn again** (2027-01-02): in a cave, by a torch, from 3 and from 20 blocks: is each told by its form, the gold in its broken vein, the iron in its leaves? Does the light still go
   over the metal now and then? Where two blocks of copper touch, does the vein go on? To go back: revert "Put the four ores of stone in the pack".
 
@@ -541,7 +555,7 @@ of each)? In the dark it must not show: it is drawn on the metal, which the torc
 Python, nothing was seen in the game. In creative, tab Building, each rock in a row: are the five drawn in the bar, each told from the others? Build a house of the bricks of one: do they go on over the corner and
 from block to block? A chiseled block on a side, on top: is its figure upright? In survival, with the blocks given by a command: break granite (it gives its cobbles), cook these back, polish (four in a square), make
 bricks (four polished), chisel (two polished, one over the other), crack (cook the bricks), add a block of moss. Then the slabs, stairs, slopes and
-walls of cobbles, polished rock and bricks: do the courses of a stair follow those of the block behind it, does a wall of granite join one of stone, does a slab of calcite share a cell with one of tuff? Nothing places the five rocks underground yet.
+walls of cobbles, polished rock and bricks: do the courses of a stair follow those of the block behind it, does a wall of granite join one of stone, does a slab of calcite share a cell with one of tuff? Nothing places the five rocks underground yet. The cobbles of the five were drawn again on 2027-01-02 (granite's was ugly, in blotches): a wall, stairs and a slab of each, and the mossy ones, near and from afar.
 
 **Earth, coarse earth, podzol, grass, sand and gravel are ours** (`tools/pixel_art/art/soils.py`), looked at in Python only. Beside Faithful's: `target/pixel_art/soils_before_after.png`, and for earth `dirt_before_after.png` (the third), for coarse earth (A) and podzol (B) `forest_before_after.png`, where they were made.
 In the game, grass first, in two biomes of another green: from a hill, does one count the blocks? Is its fringe one with its top? A beach: sand, or paste? Gravel turns on its top alone

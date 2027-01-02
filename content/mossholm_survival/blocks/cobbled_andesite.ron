@@ -2,6 +2,6 @@
 // What is left of `andesite` when it is broken; heat makes it whole again.
 // `color` is only the map colour; the in-game look is in assets/blocks/cobbled_andesite.ron.
 (
-    color: (134, 135, 134), tags: ["mossholm_survival:rock"],
-    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
+    color: (134, 135, 134), tags: ["mossholm_survival:rock", "mossholm_survival:tool_rock"],
+    mining: (ticks: 80, tool: "mossholm_survival:pickaxe", requires_tool: true),
 )
