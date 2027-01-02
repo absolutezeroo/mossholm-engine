@@ -29,7 +29,7 @@ mod tests;
 mod works;
 mod worn;
 
-use crate::realm::MainState as _;
+use crate::realm::{MainState as _, begins_as_main};
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 use std::ops::RangeInclusive;
@@ -311,6 +311,7 @@ impl Inventory {
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_observer(worn::wear_by_harm);
+    begins_as_main::<DropsOnDeath>(app.world_mut());
     app.init_resource::<InventoryLimits>()
         .init_resource::<SlotActionLimits>()
         .init_resource::<crate::gaze::GazeLimits>()
@@ -465,7 +466,7 @@ pub(crate) fn plugin(app: &mut App) {
             (
                 (lying::remember_footing, lying::leave_stacks)
                     .chain()
-                    .run_if(resource_exists::<lying::DropsOnDeath>)
+                    .run_if(lying::drops_somewhere)
                     .run_if(resource_exists::<game_sim::Blocks>),
                 lying::lie,
             )

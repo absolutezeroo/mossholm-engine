@@ -58,6 +58,11 @@ impl WorldDay {
         Self::opened(None, rules, clock).0
     }
 
+    /// It is `hour` for ever, in the units of `game_sim::HOUR`.
+    pub(crate) fn still(hour: u32) -> Self {
+        Self(DayAnchor::still(hour))
+    }
+
     #[must_use]
     pub fn anchor(&self) -> &DayAnchor {
         &self.0

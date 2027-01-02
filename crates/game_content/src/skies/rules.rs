@@ -421,6 +421,19 @@ impl PackSkies {
     /// The sky of a world, with its name; `None`: no pack gives one.
     #[must_use]
     pub fn world(&self) -> Option<(&str, &SkyRules)> {
-        self.iter().nth(usize::from(self.world?))
+        self.at(self.world?)
+    }
+
+    /// The sky at `place` among [`Self::iter`], with its name.
+    #[must_use]
+    pub fn at(&self, place: u16) -> Option<(&str, &SkyRules)> {
+        self.iter().nth(usize::from(place))
+    }
+
+    /// The place among [`Self::iter`] of the sky `name`.
+    #[must_use]
+    pub fn place_of(&self, name: &str) -> Option<u16> {
+        let place = (self.skies).binary_search_by(|(other, _)| other.as_str().cmp(name));
+        place.ok().and_then(|place| u16::try_from(place).ok())
     }
 }

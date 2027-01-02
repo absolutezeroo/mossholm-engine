@@ -225,6 +225,87 @@ fn a_realm_opens_stays_for_who_is_in_it_and_is_found_again_as_it_was() {
     running.close();
 }
 
+/// What its file says is its own, and stays; the rest is as in the world, then and after a command.
+#[test]
+fn a_realm_has_what_its_file_says_and_the_rest_from_the_world() {
+    use crate::between_players::PlayersHarmPlayers;
+    use crate::danger::WorldDanger;
+    use crate::inventory::DropsOnDeath;
+    use crate::realm::{begins_as_main, follow};
+    use crate::skies::{RealmSky, WorldDay, WorldWeather};
+    use game_sim::{HOUR, Skies};
+
+    let temp = TempDir::new("realms", "rules");
+    let (registry, pack) = shipped_content();
+    let skies = pack.content.skies;
+    let (sky, rules) = skies.world().unwrap();
+    let says = FLAT.strip_suffix(')').unwrap();
+    let night = format!(
+        r#"{says}, sky: "{sky}", hour: 0, danger: "mossholm_survival:calm", players_harm: true, on_death: Keep)"#
+    );
+    let files = [("arena.ron", FLAT), ("night.ron", night.as_str())];
+    let mut running = Running::new(&temp, realms_of(&files, registry));
+    let world = running.app.world_mut();
+    begins_as_main::<WorldDay>(world);
+    begins_as_main::<WorldWeather>(world);
+    begins_as_main::<WorldDanger>(world);
+    begins_as_main::<PlayersHarmPlayers>(world);
+    begins_as_main::<DropsOnDeath>(world);
+    world.insert_main(WorldDay::first(Some(rules), 0));
+    world.insert_main(WorldWeather::first(Some(rules), [3; 32]));
+    world.insert_main(WorldDanger::opened(pack.rules.dangers.clone(), None));
+    world.insert_main(DropsOnDeath(true));
+    world.init_main::<RealmSky>();
+    world.insert_resource(Skies(skies.clone()));
+    (running.app).add_systems(
+        Update,
+        (follow::<PlayersHarmPlayers>, follow::<WorldDanger>),
+    );
+
+    let (arena, night) = (of_file("arena"), of_file("night"));
+    let open = |running: &mut Running, of| {
+        let number = running.comes_to(of).unwrap();
+        // It stays, however long the other one takes to open.
+        running.enters(number);
+        running.entity(number).unwrap()
+    };
+    let alike = open(&mut running, &arena);
+    let own = open(&mut running, &night);
+    let world = running.app.world_mut();
+    let day = world.main_state::<WorldDay>().unwrap().clone();
+    let weather = world.main_state::<WorldWeather>().unwrap().clone();
+    assert_eq!(world.get::<WorldDay>(alike), Some(&day));
+    assert_eq!(world.get::<WorldWeather>(alike), Some(&weather));
+    assert_eq!(world.get::<RealmSky>(alike), Some(&RealmSky(None)));
+    assert_eq!(world.get::<DropsOnDeath>(alike), Some(&DropsOnDeath(true)));
+    for clock in [0, 1_000_000] {
+        let hour = world.get::<WorldDay>(own).unwrap().anchor().hour(clock);
+        assert_eq!(hour / HOUR, 0);
+    }
+    assert_ne!(world.get::<WorldWeather>(own), Some(&weather));
+    assert_eq!(world.get::<DropsOnDeath>(own), Some(&DropsOnDeath(false)));
+
+    // As commands do.
+    world.insert_main(PlayersHarmPlayers(true));
+    let hard = Some("mossholm_survival:hard".to_owned());
+    world.insert_main(WorldDanger::opened(pack.rules.dangers, hard));
+    running.tick();
+    let of = |running: &Running, realm| {
+        let world = running.app.world();
+        let danger = world.get::<WorldDanger>(realm).unwrap().name();
+        let harm = world.get::<PlayersHarmPlayers>(realm).unwrap().0;
+        (danger.map(str::to_owned), harm)
+    };
+    let named = |name: &str| Some(format!("mossholm_survival:{name}"));
+    assert_eq!(of(&running, alike), (named("hard"), true));
+    assert_eq!(of(&running, own), (named("calm"), true));
+    running.app.insert_main(PlayersHarmPlayers(false));
+    running.tick();
+    assert_eq!(of(&running, alike), (named("hard"), false));
+    assert_eq!(of(&running, own), (named("calm"), true));
+    running.close();
+}
+
 /// Who asks once and goes away keeps nothing open.
 #[test]
 fn a_realm_nobody_enters_closes_by_itself() {

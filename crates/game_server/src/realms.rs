@@ -14,6 +14,7 @@
 mod closing;
 mod land;
 mod limits;
+mod rules;
 #[cfg(test)]
 mod tests;
 
@@ -38,6 +39,7 @@ use crate::creatures::Creatures;
 use crate::inventory::OwedGives;
 use crate::lying::Lying;
 use crate::schedule::{ServerSet, running};
+use crate::skies::RealmSky;
 use crate::world::{
     ChunkGeneration, ChunkSaves, SaveMark, WorkPlaces, WorldClock, WorldDatabase, WorldLimits,
     WorldLoads, ticks_since,
@@ -46,6 +48,7 @@ use crate::world::{
 pub(crate) use land::biome_numbers;
 pub use land::{LandColumns, LandMaker, RealmLand, open_land};
 pub use limits::RealmLimits;
+use rules::RealmRules;
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<RealmLimits>().add_systems(
@@ -126,6 +129,7 @@ struct Described {
     /// Its land, as a world keeps it.
     land: Vec<u8>,
     arrival: Option<BlockPos>,
+    rules: RealmRules,
 }
 
 /// The realms the packs describe, and those that somebody asked for. Absent from an app that was given no world.
@@ -171,6 +175,7 @@ struct Open {
 
 /// All that the entity of a realm is made of.
 struct Prepared {
+    seed: u64,
     rows: RealmRows,
     land: RealmLand,
 }
@@ -198,6 +203,7 @@ impl WorldRealms {
                 let described = Described {
                     land: realm.generation.to_kept()?.into_bytes(),
                     arrival: realm.arrival,
+                    rules: RealmRules::of(realm, &maker.skies),
                 };
                 Ok((name.to_owned(), described))
             })
@@ -347,13 +353,10 @@ fn open_realms(
                 }
             }
             Stage::Found(stored) => {
-                let arrival = describes.and_then(|describes| describes.arrival);
-                let work = prepare(
-                    loads.0.clone(),
-                    Arc::clone(maker),
-                    (**stored).clone(),
-                    arrival,
-                );
+                let said = describes.map_or_else(Default::default, |describes| {
+                    (describes.rules.sky, describes.arrival)
+                });
+                let work = prepare(loads.0.clone(), Arc::clone(maker), (**stored).clone(), said);
                 let pool = generation.pool(world.generation_threads());
                 let work = places.0.run(Kind::Chunks, pool.thread_num(), work);
                 Stage::Preparing(stored.id, pool.spawn(work))
@@ -365,8 +368,15 @@ fn open_realms(
                     None => continue,
                     Some(Ok(prepared)) => {
                         let (name, now) = (name.clone(), *tick);
+                        let rules = describes.map(|describes| describes.rules.clone());
                         commands.queue(move |world: &mut World| {
-                            make(world, &name, (number, now), prepared);
+                            make(
+                                world,
+                                &name,
+                                (number, now),
+                                prepared,
+                                rules.unwrap_or_default(),
+                            );
                         });
                         Stage::Made
                     }
@@ -395,25 +405,36 @@ fn open_realms(
     }
 }
 
-/// Reads what the realm `stored` has beside its chunks, and makes what makes its land.
+/// Reads what the realm `stored` has beside its chunks, and makes what makes its land, under this sky and where players come as
+/// its file says.
 async fn prepare(
     loads: ChunkLoads,
     maker: Arc<LandMaker>,
     stored: StoredRealm,
-    arrival: Option<BlockPos>,
+    (sky, arrival): (RealmSky, Option<BlockPos>),
 ) -> Result<Prepared, RealmRefused> {
     let rows = (loads.load_realm(stored.id).await).map_err(|error| RealmRefused::from(&error))?;
     // A panic fails this realm, not the server.
-    let made = catch_unwind(AssertUnwindSafe(|| maker.make(&stored, arrival)));
+    let made = catch_unwind(AssertUnwindSafe(|| maker.make(&stored, sky, arrival)));
     let land = made
         .unwrap_or_else(|_| Err("the generator of its land panicked".to_owned()))
         .map_err(RealmRefused::Broken)?;
-    Ok(Prepared { rows, land })
+    Ok(Prepared {
+        seed: stored.seed,
+        rows,
+        land,
+    })
 }
 
-/// Makes the entity of a realm with all it has, at the tick `now`.
-fn make(world: &mut World, name: &RealmName, (number, now): (RealmId, Tick), prepared: Prepared) {
-    let Prepared { rows, land } = prepared;
+/// Makes the entity of a realm with all it has and its own `rules`, at the tick `now`.
+fn make(
+    world: &mut World,
+    name: &RealmName,
+    (number, now): (RealmId, Tick),
+    prepared: Prepared,
+    rules: RealmRules,
+) {
+    let Prepared { seed, rows, land } = prepared;
     let RealmRows {
         lying,
         owed,
@@ -426,7 +447,9 @@ fn make(world: &mut World, name: &RealmName, (number, now): (RealmId, Tick), pre
     let clock = world.get_resource::<WorldClock>().copied();
     let entity = open_land(world, number, land);
     let lying = Lying::stored_in(lying.into_iter().map(|chunk| chunk.pos()));
-    world.entity_mut(entity).insert((lying, owed));
+    let mut realm = world.entity_mut(entity);
+    realm.insert((lying, owed));
+    rules.give(&mut realm, seed);
     if let (Some(mut there), Some(clock)) = (world.get_mut::<Creatures>(entity), clock) {
         there.stored(creatures, clock);
     }

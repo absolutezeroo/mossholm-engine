@@ -1,7 +1,7 @@
 //! Throwing and picking up, headless: who gets what, what stays, and that no item appears or goes without its
 //! operation.
 
-use crate::realm::{InRealm, MainState as _, RealmBlocks, open_realm};
+use crate::realm::{InRealm, MainState as _, RealmBlocks, entity_of, open_realm};
 use std::sync::{Arc, LazyLock};
 
 use bevy::ecs::system::RunSystemOnce as _;
@@ -496,7 +496,8 @@ fn what_a_script_puts_there_comes_from_it() {
 #[test]
 fn what_the_dead_leave_has_no_source() {
     let mut app = game();
-    app.init_resource::<LyingRules>();
+    app.init_resource::<LyingRules>()
+        .insert_main(DropsOnDeath(true));
     let player = join(&mut app, 1, 5 * U, &[(0, BLOCK, 5)]);
     let fell = (Dead::default(), Footing::default());
     app.world_mut().entity_mut(player).insert(fell);
@@ -954,9 +955,15 @@ fn what_two_players_have_just_thrown_stays_apart() {
 
 /// Lava one cell deep in the middle of the floor, from `x` 10 to 13.
 fn lava(app: &mut App) {
+    let main = entity_of(app.world(), RealmId::MAIN).unwrap();
+    lava_of(app, main);
+}
+
+/// [`lava`] in the realm of that entity.
+fn lava_of(app: &mut App, realm: Entity) {
     let lava = BLOCKS.type_of("mossholm_survival:lava").unwrap();
     let lava = BLOCKS.default_state(lava).unwrap();
-    let mut world = app.world_mut().main_state_mut::<RealmBlocks>().unwrap();
+    let mut world = app.world_mut().get_mut::<RealmBlocks>(realm).unwrap();
     for z in 8..24 {
         for x in 10..14 {
             let cell = BlockPos::new(x, -1, z);
@@ -1001,7 +1008,7 @@ pub(super) fn deadly() -> App {
     let mut app = game();
     lava(&mut app);
     packs_say(&mut app, "()");
-    app.init_resource::<DropsOnDeath>();
+    app.insert_main(DropsOnDeath(true));
     app.add_systems(Update, (remember_footing, leave_stacks).chain().before(lie));
     app
 }
@@ -1069,6 +1076,34 @@ fn who_dies_in_what_destroys_leaves_all_where_they_stood() {
     let (_, id) = places.in_chunk(HERE).next().unwrap();
     assert_eq!(places.get(id).unwrap().body.at.x, 9 * U);
     assert_eq!(held(&app, fell), [(0, BLOCK.to_owned(), 5)]);
+}
+
+/// Each realm says what becomes of what the dead held, and where one stood in another realm is no place in this one.
+#[test]
+fn who_dies_leaves_all_where_their_realm_says_so() {
+    let mut app = deadly();
+    let (number, realm) = other_realm(&mut app);
+    app.world_mut()
+        .entity_mut(realm)
+        .insert(DropsOnDeath(false));
+    let keeps = join(&mut app, 1, 5 * U, &[(0, BLOCK, 9)]);
+    app.world_mut().entity_mut(keeps).insert(InRealm(number));
+    app.world_mut().entity_mut(keeps).insert(Dead::default());
+    ticks(&mut app, 3);
+    assert_eq!(held(&app, keeps), [(0, BLOCK.to_owned(), 9)]);
+
+    // It stood in the main realm, and falls in lava as soon as it is in the other one.
+    app.world_mut().entity_mut(realm).insert(DropsOnDeath(true));
+    lava_of(&mut app, realm);
+    let passed = join(&mut app, 2, 5 * U, &[(0, BLOCK, 4)]);
+    put(&mut app, passed, 9 * U, true);
+    ticks(&mut app, 1);
+    put(&mut app, passed, 12 * U, false);
+    let mut player = app.world_mut().entity_mut(passed);
+    player.insert((InRealm(number), Dead::default()));
+    ticks(&mut app, 3);
+    assert_eq!(held(&app, passed), [(0, BLOCK.to_owned(), 4)]);
+    assert_eq!(lying(&app), []);
 }
 
 proptest! {

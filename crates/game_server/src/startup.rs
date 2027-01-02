@@ -22,7 +22,7 @@ use game_content::{
     loot::PackLoot,
     missing::ConsentToken,
     modes::{ModeRules, modes_of},
-    pack::{OnDeath, PackManifest},
+    pack::PackManifest,
     pack_rules::PackRules,
     skins::WardrobePack,
 };
@@ -34,6 +34,7 @@ use crate::cheats::CheatMark;
 use crate::creatures::{Creatures, HowLoud, Kinds, Perils, Spawns, WorldDaylight, what_hurts};
 use crate::emotes::EmoteRules;
 use crate::far::TileGenerator;
+use crate::inventory::DropsOnDeath;
 use crate::joining::WorldMode;
 use crate::loot::LootRules;
 use crate::mechanisms::ContentRules;
@@ -169,9 +170,7 @@ pub fn insert_world_rules(app: &mut App, rules: WorldRules) {
     let world = app.world_mut();
     world.insert_resource(CheatMark::new(rules.cheats_used));
     world.insert_resource(WorldMode(rules.mode));
-    if rules.on_death == OnDeath::Drop {
-        world.init_resource::<crate::inventory::DropsOnDeath>();
-    }
+    world.insert_main(DropsOnDeath::of(rules.on_death));
     match world.get_resource_mut::<ServerRights>() {
         Some(mut rights) => rights.cheats_allowed = rules.allow_cheats,
         // Never: `ServerPlugin` inserts them; a server without them runs no command.
@@ -587,9 +586,10 @@ pub fn generate_world(
             opened
         }
     };
+    let sky = world.content.skies.world().map(|(_, rules)| rules);
     let spawn = opened
         .context("loading or generating the spawn area")?
-        .with_biome_numbers(biome_numbers(&world.content.skies, &world.worldgen));
+        .with_biome_numbers(biome_numbers(sky, &world.worldgen));
     debug!(seed, world = %world.dir.display(), "world seed");
     info!(
         worldgen_version = world.worldgen.version,
@@ -722,13 +722,6 @@ pub fn insert_world(
     insert_scripts(app, &scripts, &mod_data);
     watch_scripts(app, content_dir, &packs);
     Creatures::begin(app.world_mut(), creatures_there);
-    // A realm that opens has those of the world, until it says its own.
-    let sky = (day.clone(), weather.clone());
-    begins_as(app.world_mut(), move |_| sky.0.clone());
-    begins_as(app.world_mut(), move |_| sky.1.clone());
-    begins_as(app.world_mut(), move |_| players_harm);
-    let of_the_world = danger.clone();
-    begins_as(app.world_mut(), move |_| of_the_world.clone());
     app.insert_resource(database)
         .insert_resource(clock)
         .insert_main(day)

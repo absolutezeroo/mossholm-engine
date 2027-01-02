@@ -223,6 +223,20 @@ impl DayAnchor {
         }
     }
 
+    /// It is `hour`, always, whatever the sky says of its day.
+    #[must_use]
+    pub fn still(hour: u32) -> Self {
+        // A tick a thousandth of an hour: it is exactly the one a pack writes.
+        let parts = DayParts(vec![DayPart {
+            from: 0,
+            ticks: DAY_HOURS / HOURS_PER_THOUSANDTH,
+        }]);
+        Self {
+            rate: 0,
+            ..Self::first_day(parts, hour, 0)
+        }
+    }
+
     /// The moment it is at `clock`: the anchor's own for a time before it. The largest day never
     /// ends.
     #[must_use]

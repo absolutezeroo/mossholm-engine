@@ -5,10 +5,10 @@ use game_persistence::RealmId;
 
 use super::{
     InRealm, Main, MainMut, MainRealm, MainState as _, RealmBlocks, Realms, Turns, begins_as,
-    open_realm, plugin,
+    begins_as_main, differs, follow, open_realm, plugin,
 };
 
-#[derive(Component, Default, PartialEq, Debug)]
+#[derive(Component, Clone, Default, PartialEq, Debug)]
 struct Count(u32);
 
 #[derive(Resource, Default)]
@@ -214,6 +214,28 @@ fn a_state_may_begin_otherwise_than_with_its_default() {
     let opened = open_realm(world, realm(1));
     assert_eq!(world.get::<Count>(opened), Some(&Count(5)));
     assert_eq!(app.main_state::<Count>(), Some(&Count(0)), "open already");
+}
+
+/// What a command changes in the main realm is so in the others, whenever they opened, but in one that says its own.
+#[test]
+fn a_realm_follows_the_main_one_until_it_says_otherwise() {
+    let mut app = App::new();
+    begins_as_main::<Count>(app.world_mut());
+    app.insert_main(Count(1))
+        .add_systems(Update, follow::<Count>);
+    let alike = open_realm(app.world_mut(), realm(1));
+    let own = open_realm(app.world_mut(), realm(2));
+    differs(&mut app.world_mut().entity_mut(own), Count(50));
+    let counts = |app: &App| [alike, own].map(|realm| app.world().get::<Count>(realm).unwrap().0);
+    assert_eq!(counts(&app), [1, 50]);
+    app.update();
+    app.main_state_mut::<Count>().unwrap().0 = 2;
+    app.update();
+    assert_eq!(counts(&app), [2, 50]);
+    let later = open_realm(app.world_mut(), realm(3));
+    assert_eq!(app.world().get::<Count>(later), Some(&Count(2)));
+    app.update();
+    assert_eq!(counts(&app), [2, 50]);
 }
 
 /// A query would leave the realm out, and the system would do nothing for it.

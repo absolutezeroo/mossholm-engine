@@ -925,7 +925,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `dangers`, `realms`, `renamed`, `screens::component`, `screens::look`, `screens::style`, `skies::load`, `skies::looks::load`
 - **`pack`** `crates/game_content/src/pack.rs`: `pack.ron`: what a pack is, which version, and what it needs.
   - uses: `game_voxel::names`, `(crate root)`, `renamed`
-  - used by: `(crate root)`, `animations`, `animations::load`, `appearance`, `appearance::particles`, `assets`, `block_names`, `blocks`, `blocks::components::check`, `blocks::idle`, `blocks::packs`, `blocks::packs::choice` and 87 more
+  - used by: `(crate root)`, `animations`, `animations::load`, `appearance`, `appearance::particles`, `assets`, `block_names`, `blocks`, `blocks::components::check`, `blocks::idle`, `blocks::packs`, `blocks::packs::choice` and 89 more
 - **`pack_rules`** `crates/game_content/src/pack_rules.rs`: What is read of a set of packs once their blocks, items and screens are loaded (`load_packs`): what harms, lasts, is worn, made, given, lives and runs.
   - uses: `(crate root)`, `blocks::components::movers`, `blocks::components::reservoirs`, `blocks::components::senses`, `blocks::packs`, `creatures`, `creatures::load`, `creatures::spawns`, `dangers`, `emotes`, `improvements::load`, `loot`, `pack`, `realms`, `recipes`, `recipes::load`, `renamed`, `scripts`, `skies::rules`, `slot_rules`, `worldgen`, `worn`
   - used by: `game_server::startup`
@@ -973,7 +973,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `blocks::packs`
 - **`realms`** `crates/game_content/src/realms.rs`: Realms (ADR 0109): the lands a world has beside its main one.
   - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::spatial::coords`, `(crate root)`, `dangers`, `gauges::load`, `named`, `pack`, `skies::rules`, `worldgen`
-  - used by: `pack_rules`, `pack_rules::renamed`, `game_server::realms`, `game_server::realms::land`, `game_server::world::folder`
+  - used by: `pack_rules`, `pack_rules::renamed`, `game_server::realms`, `game_server::realms::land`, `game_server::realms::rules`, `game_server::world::folder`
 - **`recipes`** `crates/game_content/src/recipes.rs`: Recipes (ADR 0092): what is made of what, and in which kind of place.
   - uses: `game_voxel::item`, `game_voxel::names`, `items`, `items::wear`, `screens`
   - used by: `content_hash`, `pack_rules`, `recipes::fits`, `recipes::grids`, `recipes::load`, `recipes::loops`, `recipes::rivals`, `report`, `report::making`, `slot_rules`, `snapshot`, `snapshot::decode` and 16 more
@@ -1095,7 +1095,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 - **`skies`** `crates/game_content/src/skies.rs`: Skies (ADR 0080, ADR 0081): how long a day is and how its hours pass, which biomes vary, which weather may follow which.
   - used by: `skies::load`, `skies::looks::load`, `skies::rules`, `skies::slots`, `snapshot::decode`
 - **`skies::draw`** `crates/game_content/src/skies/draw.rs`: A draw that tells nothing of the secret it is made with.
-  - used by: `game_server::skies::weather::walk`
+  - used by: `game_server::skies::weather`, `game_server::skies::weather::walk`
 - **`skies::load`** `crates/game_content/src/skies/load.rs`: Reads the rules of the skies of a set of packs (`world/skies/<name>.ron`), every error collected.
   - uses: `game_voxel::emission`, `(crate root)`, `named`, `skies`, `skies::rules`, `skies::slots`
   - used by: `blocks::packs`, `blocks::packs::rules`, `game_server::creatures::lab`, `game_server::creatures::lab::load`, `game_server::creatures::light`, `game_server::creatures::over`, `game_server::creatures::spawns`, `game_server::mechanisms::rules`
@@ -1113,7 +1113,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `skies::looks::load`
 - **`skies::rules`** `crates/game_content/src/skies/rules.rs`: The rules of a sky once its files are put together, in integers, as they travel in the snapshot; and what holds for them, whoever wrote them: a pack or a server that may be hostile.
   - uses: `game_voxel::names`, `game_voxel::registry`, `skies`
-  - used by: `blocks::packs`, `content_hash`, `pack_rules`, `realms`, `report`, `skies::load`, `skies::looks`, `snapshot`, `snapshot::decode`, `game_sim::day`, `game_sim::world`, `game_client::particles::air` and 13 more
+  - used by: `blocks::packs`, `content_hash`, `pack_rules`, `realms`, `report`, `skies::load`, `skies::looks`, `snapshot`, `snapshot::decode`, `game_sim::day`, `game_sim::world`, `game_client::particles::air` and 15 more
 - **`skies::slots`** `crates/game_content/src/skies/slots.rs`: What several packs may write of one sky: which file a name leads to, and who fills each slot.
   - uses: `game_voxel::names`, `game_voxel::registry`, `(crate root)`, `pack`, `skies`
   - used by: `blocks::packs`, `skies::load`, `skies::looks::load`, `test_support`, `game_client::content`
@@ -1458,7 +1458,7 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
 - **`probe::stacks`** `crates/game_persistence/src/probe/stacks.rs`: How large the stacks of a world are and who holds them, for a check of what other packs would make of them: read only, by item, never a stack's data.
   - uses: `game_protocol::item`, `error`, `item`, `probe`
 - **`realm`** `crates/game_persistence/src/realm.rs`: `RealmId`: which of a world's realms a row is of (ADR 0109).
-  - used by: `chunk::key`, `database::realms`, `item`, `player`, `request`, `writer::load`, `writer::load::container`, `writer::load::realm`, `game_server::commands::own`, `game_server::commands::why`, `game_server::creatures`, `game_server::creatures::harmed` and 61 more
+  - used by: `chunk::key`, `database::realms`, `item`, `player`, `request`, `writer::load`, `writer::load::container`, `writer::load::realm`, `game_server::commands::own`, `game_server::commands::why`, `game_server::creatures`, `game_server::creatures::harmed` and 62 more
 - **`request`** `crates/game_persistence/src/request.rs`: What the server asks of its world database (`Request`) and what comes back (`Reply`).
   - uses: `game_voxel::registry`, `game_protocol::item`, `batch`, `chunk::batch`, `chunk::key`, `chunk::sky`, `error`, `meta`, `mod_data`, `realm`
   - used by: `database`, `database::rename`, `database::rewrite`, `error`, `probe`, `writer`, `game_server::cheats`, `game_server::inventory::ids`, `game_server::opening::check`, `game_server::opening::database`, `game_server::opening::missing_content::removal`, `game_server::opening::prefill` and 11 more
@@ -1540,7 +1540,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `game_bots::session`, `game_client::character::looks`, `game_server::appearance`
 - **`day`** `crates/game_sim/src/day.rs`: What hour it is (ADR 0080): a pure function of the world's clock and of the record kept when the hour was last set (`DayAnchor`).
   - uses: `game_content::skies::rules`, `(crate root)`
-  - used by: `game_client::skies::hour`, `game_server::commands::time`, `game_server::creatures`, `game_server::creatures::lab`, `game_server::creatures::lab::load`, `game_server::creatures::light`, `game_server::creatures::mind`, `game_server::creatures::rules`, `game_server::scripts::sky`, `game_server::skies::day`
+  - used by: `game_client::skies::hour`, `game_server::commands::time`, `game_server::creatures`, `game_server::creatures::lab`, `game_server::creatures::lab::load`, `game_server::creatures::light`, `game_server::creatures::mind`, `game_server::creatures::rules`, `game_server::realms::rules`, `game_server::scripts::sky`, `game_server::skies::day`
 - **`edit`** `crates/game_sim/src/edit.rs`: Block edit rules (break / place), shared by client prediction and the authoritative server.
   - uses: `game_voxel::block_id`, `game_voxel::cell`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::recipes::worked`, `(crate root)`, `edit::resolve`, `edit::writes`, `world`
   - used by: `edit::pours`, `edit::resolve`, `edit::writes`, `game_bots::behaviour::builder`, `game_bots::behaviour::intents`, `game_bots::behaviour::script`, `game_client::net::edit_trace`, `game_client::net::edits`, `game_client::player::control::editing`, `game_server::edit`, `game_server::edit::check`, `game_server::edit::frame::noted` and 8 more
@@ -1637,7 +1637,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `game_server::explain`, `game_server::mechanisms::timed`, `game_server::mechanisms::timed::arrival`, `game_server::mechanisms::timed::updates`
 - **`world`** `crates/game_sim/src/world.rs`: Voxel world as seen by the simulation.
   - uses: `game_voxel::block_id`, `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::gauges`, `game_content::items`, `game_content::recipes`, `game_content::skies::rules`, `world::chunks`, `world::fields`
-  - used by: `edit`, `edit::pours`, `edit::resolve`, `edit::worked`, `edit::writes`, `flight`, `gauges`, `physics::cling`, `physics::collision`, `physics::collision::climb`, `physics::edge`, `physics::fields` and 228 more
+  - used by: `edit`, `edit::pours`, `edit::resolve`, `edit::worked`, `edit::writes`, `flight`, `gauges`, `physics::cling`, `physics::collision`, `physics::collision::climb`, `physics::edge`, `physics::fields` and 229 more
 - **`world::chunks`** `crates/game_sim/src/world/chunks.rs`: The loaded chunks, each with all its layers in one entry of a hash table: a cell is read with one lookup, whatever it holds.
   - uses: `game_voxel::block_id`, `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::spatial::coords`
   - used by: `world`
@@ -3117,14 +3117,14 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 
 - **`(crate root)`** `crates/game_server/src/lib.rs`
-  - uses: `game_sim`, `game_net`, `appearance`, `between_players`, `cheats`, `commands`, `consuming`, `creatures`, `drawing`, `edit`, `effects`, `emotes`, `explain`, `far`, `flights`, `gauges`, `gaze`, `intents`, `inventory`, `item_use`, `joining`, `lan`, `lying`, `metrics`, `opening::database`, `player_interest`, `realm::blocks`, `realms`, `schedule`, `scripts`, `sending`, `session`, `shutdown`, `skies`, `streaming::stream::systems`, `striking`, `world`
+  - uses: `game_sim`, `game_net`, `appearance`, `between_players`, `cheats`, `commands`, `consuming`, `creatures`, `danger`, `drawing`, `edit`, `effects`, `emotes`, `explain`, `far`, `flights`, `gauges`, `gaze`, `intents`, `inventory`, `item_use`, `joining`, `lan`, `lying`, `metrics`, `opening::database`, `player_interest`, `realm::blocks`, `realms`, `schedule`, `scripts`, `sending`, `session`, `shutdown`, `skies`, `streaming::stream::systems`, `striking`, `world`
   - used by: `startup`, `game_server (bin)`, `game::folder`, `game::integrated::thread`, `game::solo`
 - **`appearance`** `crates/game_server/src/appearance.rs`: Players' looks (ADR 0043 and its amendment of 2026-12-21): a client declares its look by names (`ClientIntent::SetAppearance`), the server resolves it against its own player character (`game_content::skins::resolve_look`: never refused, unknown names fall back to the defaults) and replicates the result as `game_net::PlayerAppearance` on the player.
   - uses: `game_content::skins`, `game_content::skins::resolve`, `game_protocol::appearance`, `game_sim`, `game_sim::appearance`, `game_net::protocol`, `schedule`
   - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `intents`, `joining::join`, `joining::join::steps`, `startup`
 - **`between_players`** `crates/game_server/src/between_players.rs`: Whether players may harm one another in this world (ADR 0101): no, unless an operator said so (`/pvp`).
-  - uses: `game_protocol::world`, `game_persistence::meta`, `game_net::protocol`, `realm`, `realm::open`, `schedule`, `streaming::stream`, `world::save`
-  - used by: `(crate root)`, `commands::pvp`, `opening::database`, `striking::players`
+  - uses: `game_protocol::world`, `game_persistence::meta`, `game_net::protocol`, `realm::follows`, `realm::open`, `schedule`, `streaming::stream`, `world::save`
+  - used by: `(crate root)`, `commands::pvp`, `opening::database`, `realms::rules`, `striking::players`
 - **`cheats`** `crates/game_server/src/cheats.rs`: Recording that a cheat was used in this world (ADR 0031): the first use is written once in the world database (`world_meta` `cheats_used`, with its UTC date), which the world list shows.
   - uses: `game_content::modes`, `game_persistence::error`, `game_persistence::meta`, `game_persistence::request`, `game_sim::modes`, `game_sim::physics::player`, `schedule`, `session::sessions`, `world::database`, `world::folder::meta`, `world::save`
   - used by: `(crate root)`, `commands`, `startup`
@@ -3316,7 +3316,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`creatures::mind::touched`** `crates/game_server/src/creatures/mind/touched.rs`: What becomes of a creature that a player uses something on (ADR 0102): which of its rules that is, what it feels of it, and the deed it begins.
   - uses: `game_voxel::item`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_protocol::input`, `game_protocol::player`, `game_persistence::creature`, `creatures`, `creatures::mind`, `creatures::mind::steps`, `creatures::rules`, `creatures::senses`
 - **`creatures::over`** `crates/game_server/src/creatures/over.rs`: What is over and around the creatures at a tick: the hour, the weather and the sky, the light that reaches them, and what lies on the ground.
-  - uses: `game_voxel::emission`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::skies::load`, `game_persistence::realm`, `game_sim`, `game_sim::world`, `creatures`, `creatures::light`, `lying`, `realm::open`, `skies::day`, `skies::weather`, `world::clock`, `world::sky`
+  - uses: `game_voxel::emission`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::skies::load`, `game_persistence::realm`, `game_sim`, `game_sim::world`, `creatures`, `creatures::light`, `lying`, `realm::open`, `skies`, `skies::day`, `skies::weather`, `world::clock`, `world::sky`
   - used by: `commands::why`, `creatures`, `creatures::breeds`, `creatures::grown`, `creatures::lab`, `creatures::lab::load`, `creatures::mind`, `creatures::touched`, `explain`
 - **`creatures::paths`** `crates/game_server/src/creatures/paths.rs`: The way a body finds round what stands before it: a search (A*) over the places it can stand on, made of the same steps as it walks by (`Around::reaches`).
   - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `creatures::way`
@@ -3361,8 +3361,8 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::block_id`, `game_voxel::item`, `game_voxel::spatial::coords`, `game_content::blocks::drops`, `game_persistence::realm`, `game_sim::world`, `creatures`, `inventory::lying::owed`, `loot`, `lying`, `realm::open`, `world::generation::generator`, `world::save`
   - used by: `creatures`, `creatures::harmed`, `creatures::touched`, `item_use`
 - **`danger`** `crates/game_server/src/danger.rs`: How dangerous this world is (ADR 0108): one of the files of `rules/dangers/` of its packs, which an operator changes (`/danger`).
-  - uses: `game_content::dangers`, `game_persistence::meta`, `world::save`
-  - used by: `commands::danger`, `creatures`, `creatures::spawns`, `opening::database`
+  - uses: `game_content::dangers`, `game_persistence::meta`, `realm::follows`, `schedule`, `world::save`
+  - used by: `(crate root)`, `commands::danger`, `creatures`, `creatures::spawns`, `opening::database`, `realms::rules`
 - **`drawing`** `crates/game_server/src/drawing.rs`: Items that are drawn, and those thrown at once (ADR 0106): a player holds its use on what is in its hand, which gathers power, and lets go of it.
   - uses: `game_voxel::item`, `game_content::items::throws`, `game_protocol::item`, `game_sim`, `game_sim::modes`, `game_sim::strike`, `game_sim::world`, `game_net::seen`, `consuming`, `edit::limiter`, `gauges`, `gauges::death`, `inventory::given`, `inventory::requests`, `inventory::system`, `lying`, `rights`, `schedule`, `session::cooldowns`, `session::placement`, `session::sessions`, `ticks`
   - used by: `(crate root)`, `flights`, `flights::shoot`, `intents`, `mode_switch`, `striking`
@@ -3557,7 +3557,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_protocol::edit`, `game_sim`, `appearance`, `commands`, `commands::limiter`, `consuming`, `creatures::touched`, `drawing`, `edit::held`, `edit::limiter`, `emotes`, `far::stream`, `gauges::death`, `gaze`, `inventory::requests`, `item_use`, `joining::join`, `joining::pre_game`, `schedule`, `session::identity`, `session::sessions`, `streaming::stream`, `striking`
   - used by: `(crate root)`, `config::settings`, `config::settings::limits`
 - **`inventory`** `crates/game_server/src/inventory.rs`: The server's inventories (ADR 0024): what each player holds, authoritative while the server runs and journaled in the tick that changed it.
-  - uses: `game_content::recipes`, `game_content::screens`, `game_protocol::item`, `game_protocol::ui`, `game_protocol::world`, `game_persistence::item`, `game_sim::world`, `edit::holds`, `edit::stock`, `edit::systems`, `effects`, `gauges`, `gaze`, `inventory::broken`, `inventory::containers`, `inventory::given`, `inventory::ids`, `inventory::improved`, `inventory::lying`, `inventory::lying::death`, `inventory::lying::gives`, `inventory::movers`, `inventory::requests`, `inventory::sensed`, `inventory::sync`, `inventory::system`, `inventory::works`, `inventory::worn`, `lying`, `lying::tell`, `realm`, `schedule`, `screens`, `screens::displays`, `screens::lists`, `screens::shown`, `session::cooldowns`, `world::save`
+  - uses: `game_content::recipes`, `game_content::screens`, `game_protocol::item`, `game_protocol::ui`, `game_protocol::world`, `game_persistence::item`, `game_sim::world`, `edit::holds`, `edit::stock`, `edit::systems`, `effects`, `gauges`, `gaze`, `inventory::broken`, `inventory::containers`, `inventory::given`, `inventory::ids`, `inventory::improved`, `inventory::lying`, `inventory::lying::death`, `inventory::lying::gives`, `inventory::movers`, `inventory::requests`, `inventory::sensed`, `inventory::sync`, `inventory::system`, `inventory::works`, `inventory::worn`, `lying`, `lying::tell`, `realm`, `realm::follows`, `schedule`, `screens`, `screens::displays`, `screens::lists`, `screens::shown`, `session::cooldowns`, `world::save`
   - used by: `(crate root)`, `commands::apart`, `config::settings`, `config::settings::limits`, `creatures`, `creatures::harmed`, `flights::way`, `inventory::actions`, `inventory::actions::crafting`, `inventory::aside`, `inventory::asked`, `inventory::containers` and 27 more
 - **`inventory::actions`** `crates/game_server/src/inventory/actions.rs`: What a slot action does (ADR 0025): checked against the inventory, and the open container (ADR 0088), as the server holds them, then worked out in full as item operations before anything is journaled or changed, so a refused action changes nothing.
   - uses: `game_content::items`, `game_content::items::held`, `game_content::items::wear`, `game_content::recipes`, `game_content::screens::definition`, `game_protocol::item`, `game_protocol::ui`, `game_persistence::item`, `game_persistence::item::batch`, `inventory`, `inventory::chances`, `inventory::data`, `inventory::takes`
@@ -3607,8 +3607,8 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_protocol::lying`, `game_persistence::item`, `game_persistence::item::batch`, `game_sim`, `game_sim::world`, `inventory::asked`, `inventory::ids`, `inventory::inside`, `inventory::lying`, `inventory::movers`, `inventory::system`
   - used by: `inventory::lying`
 - **`inventory::lying::death`** `crates/game_server/src/inventory/lying/death.rs`: What a player who dies leaves (ADR 0091), in a world whose `on_death` says so: every stack they hold lies where they died, or where they last stood when that place would destroy it.
-  - uses: `game_voxel::spatial::fixed`, `game_persistence::item`, `game_sim::physics::body`, `game_sim::physics::lying`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `gauges::death`, `inventory`, `inventory::lying`, `inventory::system`, `lying::rules`, `realm::blocks`, `realm::open`, `session::placement`, `session::sessions`
-  - used by: `inventory`, `startup`
+  - uses: `game_voxel::spatial::fixed`, `game_content::pack`, `game_persistence::item`, `game_persistence::realm`, `game_sim::physics::body`, `game_sim::physics::lying`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `gauges::death`, `inventory`, `inventory::lying`, `inventory::system`, `lying::rules`, `realm::blocks`, `realm::open`, `session::placement`, `session::sessions`
+  - used by: `inventory`, `realms::rules`, `startup`
 - **`inventory::lying::gives`** `crates/game_server/src/inventory/lying/gives.rs`: What comes out of the blocks that go (ADR 0092): the items `crate::loot` draws, and the stacks of a container that is there no more (ADR 0088).
   - uses: `game_voxel::item`, `game_voxel::mining`, `game_voxel::spatial::coords`, `game_protocol::lying`, `game_persistence::item`, `game_persistence::item::batch`, `game_persistence::realm`, `game_sim`, `game_sim::mining`, `game_sim::modes`, `game_sim::physics::lying`, `game_sim::world`, `edit`, `edit::gone`, `edit::holds`, `inventory`, `inventory::actions`, `inventory::containers`, `inventory::lying`, `inventory::lying::owed`, `inventory::requests`, `inventory::system`, `loot`, `lying`, `realm::blocks`, `realm::open`, `world::block_data`, `world::generation::generator`, `world::save`
   - used by: `inventory`
@@ -3938,25 +3938,31 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `edit::limiter`, `inventory::requests`
 - **`realm`** `crates/game_server/src/realm.rs`: The realms of the server (ADR 0109): each is an entity that carries its own state as components.
   - uses: `game_persistence::realm`, `realm::open`
-  - used by: `between_players`, `commands::danger`, `commands::pvp`, `commands::time`, `commands::weather`, `creatures::kept`, `edit`, `edit::systems`, `effects`, `far`, `flights`, `inventory` and 19 more
+  - used by: `commands::danger`, `commands::pvp`, `commands::time`, `commands::weather`, `creatures::kept`, `edit`, `edit::systems`, `effects`, `far`, `flights`, `inventory`, `lying` and 20 more
 - **`realm::blocks`** `crates/game_server/src/realm/blocks.rs`: `RealmBlocks`: the blocks of a realm, and the two systems of the simulation that go through them, which a game with a single world has from `game_sim` itself (`game_sim::OneWorldPlugin`).
   - uses: `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `realm`, `realm::open`
   - used by: `(crate root)`, `commands::body`, `commands::creature`, `commands::fluid`, `creatures`, `creatures::harmed`, `creatures::kept`, `creatures::spawns`, `creatures::touched`, `creatures::ways`, `drawing::asked`, `edit::systems` and 25 more
+- **`realm::follows`** `crates/game_server/src/realm/follows.rs`: What a realm has as the main one has it: the hour, the weather, the rules its file does not say.
+  - uses: `realm`, `realm::open`
+  - used by: `between_players`, `danger`, `inventory`, `realms::rules`, `skies`
 - **`realm::open`** `crates/game_server/src/realm/open.rs`: The realms that are open, each an entity found by its number, and `Realms`, by which a system reads or changes the state of any of them.
   - uses: `game_voxel::spatial::coords`, `game_persistence::chunk::key`, `game_persistence::realm`
-  - used by: `between_players`, `commands::body`, `commands::creature`, `commands::fluid`, `commands::own`, `commands::particle`, `commands::sound`, `commands::why`, `creatures`, `creatures::eats`, `creatures::harmed`, `creatures::kept` and 75 more
+  - used by: `between_players`, `commands::body`, `commands::creature`, `commands::fluid`, `commands::own`, `commands::particle`, `commands::sound`, `commands::why`, `creatures`, `creatures::eats`, `creatures::harmed`, `creatures::kept` and 76 more
 - **`realms`** `crates/game_server/src/realms.rs`: The realms beside the main one, opened and closed while the server runs (ADR 0109).
-  - uses: `game_voxel::spatial::coords`, `game_work`, `game_content`, `game_content::realms`, `game_persistence::error`, `game_persistence::realm`, `game_persistence::request`, `game_persistence::writer::load`, `game_persistence::writer::load::realm`, `game_sim`, `game_sim::world`, `game_worldgen`, `creatures`, `inventory::lying::owed`, `lying`, `realms::closing`, `realms::limits`, `schedule`, `world`, `world::clock`, `world::database`, `world::generation`, `world::generation::progress`, `world::limits`, `world::places`, `world::save`, `world::save::marks`
+  - uses: `game_voxel::spatial::coords`, `game_work`, `game_content`, `game_content::realms`, `game_persistence::error`, `game_persistence::realm`, `game_persistence::request`, `game_persistence::writer::load`, `game_persistence::writer::load::realm`, `game_sim`, `game_sim::world`, `game_worldgen`, `creatures`, `inventory::lying::owed`, `lying`, `realms::closing`, `realms::limits`, `realms::rules`, `schedule`, `skies`, `world`, `world::clock`, `world::database`, `world::generation`, `world::generation::progress`, `world::limits`, `world::places`, `world::save`, `world::save::marks`
   - used by: `(crate root)`, `opening::database`, `realms::closing`, `startup`
 - **`realms::closing`** `crates/game_server/src/realms/closing.rs`: A realm closes once it is of no use and nothing of it would be lost: nobody was in it nor asked for it for a while, no state of its own keeps it open (`realm::keeps_open`: its chunks unload as they are saved, what flies there ends), and then all that was recorded is on disk.
   - uses: `game_persistence::realm`, `game_sim`, `far::build`, `realm::open`, `realms`, `realms::limits`, `world`, `world::generation::generator`, `world::generation::progress`, `world::limits`, `world::save`, `world::save::marks`
   - used by: `realms`
 - **`realms::land`** `crates/game_server/src/realms/land.rs`: What makes the land of a realm beside the main one, from what the world keeps of it: a generation as the main land's, in the same memory for all of them, or layers that compute nothing.
-  - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::blocks::components::fluid`, `game_content::realms`, `game_content::skies::rules`, `game_content::worldgen`, `game_persistence::realm`, `game_worldgen`, `game_worldgen::build`, `game_worldgen::flat`, `far::build`, `realm::open`, `world::generation::generator`, `world::spawn`
+  - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::blocks::components::fluid`, `game_content::realms`, `game_content::skies::rules`, `game_content::worldgen`, `game_persistence::realm`, `game_worldgen`, `game_worldgen::build`, `game_worldgen::flat`, `far::build`, `realm::open`, `skies`, `world::generation::generator`, `world::spawn`
   - used by: `startup`
 - **`realms::limits`** `crates/game_server/src/realms/limits.rs`: How many realms there may be beside the main one, and how long one stays open for nobody.
   - uses: `game_sim`
   - used by: `realms`, `realms::closing`
+- **`realms::rules`** `crates/game_server/src/realms/rules.rs`: What the file of a realm says of it, beside its land: its sky, its hour, how dangerous it is, whether players harm one another there and what the dead leave.
+  - uses: `game_content::pack`, `game_content::realms`, `game_content::skies::rules`, `game_sim::day`, `game_sim::world`, `between_players`, `danger`, `inventory::lying::death`, `realm`, `realm::follows`, `skies`, `skies::day`, `skies::weather`
+  - used by: `realms`
 - **`rights`** `crates/game_server/src/rights.rs`: What a link may do (ADR 0031): the rights that its role and its grants give it on this server, and what they come to for its player.
   - uses: `game_content::modes`, `game_protocol::player`, `game_persistence::permission`, `game_persistence::player`, `game_sim::physics::player`, `command::spec`, `roles::capability`, `roles::role`
   - used by: `commands`, `config::settings`, `config::settings::checks`, `creatures::touched`, `drawing`, `edit::systems`, `item_use`, `joining::abilities`, `joining::join`, `joining::join::steps`, `joining::pre_game`, `scripts::tell` and 3 more
@@ -3972,7 +3978,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`round_robin`** `crates/game_server/src/round_robin.rs`: Sorted keys walked in turn, from where the last tick stopped: what is behind every per-tick cap.
   - used by: `creatures`, `edit::frame::scheduled`, `mechanisms::flow::schedule`, `mechanisms::responses::updates`, `mechanisms::signals::updates`, `mechanisms::spreads::updates`, `mechanisms::timed::updates`, `world::generation`, `world::save::first_save`, `world::unload`
 - **`schedule`** `crates/game_server/src/schedule.rs`: The stages of a server tick in `Update`, in order: every `Update` system of the server goes in one `ServerSet`, so the order between stages is written once, here: a system is ordered against what runs in another stage by its stage alone, never by naming that stage's systems.
-  - used by: `(crate root)`, `appearance`, `between_players`, `cheats`, `commands`, `consuming`, `creatures`, `drawing`, `edit::systems`, `effects`, `explain`, `failures` and 28 more
+  - used by: `(crate root)`, `appearance`, `between_players`, `cheats`, `commands`, `consuming`, `creatures`, `danger`, `drawing`, `edit::systems`, `effects`, `explain` and 29 more
 - **`screens`** `crates/game_server/src/screens.rs`: Screen sessions (ADR 0071): only the server opens a screen, a player has at most one, and what a client asks of it names its session, so that nothing asked of a closed screen is ever done.
   - uses: `game_voxel::spatial::coords`, `game_content::screens::definition`, `game_protocol::item`, `game_protocol::ui`, `game_net::protocol`, `screens::inputs`, `screens::shown`, `streaming::stream`
   - used by: `gauges::death`, `inventory`, `inventory::containers`, `inventory::opened`, `inventory::requests`, `inventory::requests::slot`, `inventory::sensed`, `inventory::works`, `item_use`, `joining::pre_game`, `mode_switch`, `screens::inputs` and 8 more
@@ -4096,17 +4102,17 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `log_writer`
   - used by: `game_server (bin)`, `game`
 - **`skies`** `crates/game_server/src/skies.rs`: The skies, the server's side: what hour it is (`day`, ADR 0080) and what weather (`weather`, ADR 0081), which the players' clients compute from what they are told when either changes.
-  - uses: `realm`, `schedule`, `skies::told`, `world::sky`
-  - used by: `(crate root)`
+  - uses: `game_content::skies::rules`, `realm`, `realm::follows`, `schedule`, `skies::told`, `world::sky`
+  - used by: `(crate root)`, `creatures::over`, `realms`, `realms::land`, `realms::rules`, `skies::told`
 - **`skies::day`** `crates/game_server/src/skies/day.rs`: What the world's hour is computed from (`WorldDay`, ADR 0080): an anchor over the world's clock, so nothing is counted here, and time that stands still (a world paused, or empty) stops the hour with it.
   - uses: `game_content::skies::rules`, `game_persistence::meta`, `game_sim::day`, `world::save`
-  - used by: `commands::time`, `creatures`, `creatures::lab`, `creatures::over`, `creatures::spawns`, `opening::database`, `scripts::judge`, `scripts::sky`, `skies::told`
+  - used by: `commands::time`, `creatures`, `creatures::lab`, `creatures::over`, `creatures::spawns`, `opening::database`, `realms::rules`, `scripts::judge`, `scripts::sky`, `skies::told`
 - **`skies::told`** `crates/game_server/src/skies/told.rs`: The hour and the weather told to the clients.
-  - uses: `game_protocol::world`, `game_persistence::realm`, `game_sim`, `game_sim::world`, `game_net::protocol`, `realm::open`, `session::presence`, `session::sessions`, `skies::day`, `skies::weather`, `streaming::stream`, `world::clock`, `world::limits`
+  - uses: `game_protocol::world`, `game_persistence::realm`, `game_sim`, `game_sim::world`, `game_net::protocol`, `realm::open`, `session::presence`, `session::sessions`, `skies`, `skies::day`, `skies::weather`, `streaming::stream`, `world::clock`, `world::limits`
   - used by: `skies`
 - **`skies::weather`** `crates/game_server/src/skies/weather.rs`: What weather it is (`WorldWeather`, ADR 0081), at any date of the world's clock: the one a person asked for then, else the one the world's own secret draws (`walk`).
-  - uses: `game_content::skies::rules`, `game_protocol::world`, `game_persistence::meta`, `skies::weather::walk`, `world::save`
-  - used by: `commands::weather`, `creatures::over`, `opening::database`, `scripts::judge`, `scripts::sky`, `skies::told`, `skies::weather::walk`
+  - uses: `game_content::skies::draw`, `game_content::skies::rules`, `game_protocol::world`, `game_persistence::meta`, `skies::weather::walk`, `world::save`
+  - used by: `commands::weather`, `creatures::over`, `opening::database`, `realms::rules`, `scripts::judge`, `scripts::sky`, `skies::told`, `skies::weather::walk`
 - **`skies::weather::walk`** `crates/game_server/src/skies/weather/walk.rs`: The weather that nobody chose: running time cut into epochs, each a walk from the sky's first weather, drawn with the world's secret (ADR 0081).
   - uses: `game_content::skies::draw`, `game_content::skies::rules`, `game_sim`, `skies::weather`
   - used by: `skies::weather`

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use bevy::prelude::{Entity, World};
 use game_content::blocks::FluidRule;
 use game_content::realms::{Generation, KEPT_GENERATION_FORMAT, block_named};
-use game_content::skies::PackSkies;
+use game_content::skies::{PackSkies, SkyRules};
 use game_content::worldgen::WorldgenSettings;
 use game_persistence::{RealmId, StoredRealm};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
@@ -15,6 +15,7 @@ use game_worldgen::{ColumnCaches, FlatLand, GENERATOR_VERSION, WorldGenerator};
 
 use crate::far::TileGenerator;
 use crate::realm::open_realm;
+use crate::skies::RealmSky;
 use crate::world::ChunkGenerator;
 use crate::world::spawn::{SPAWN_COLUMN, SpawnPoint, spawn_feet};
 
@@ -69,14 +70,15 @@ pub struct LandMaker {
 }
 
 impl LandMaker {
-    /// The land of `realm` as the world keeps it, whatever its pack says now; where players come in it is `arrival`, else the
-    /// ground nearest the middle. Or why it cannot be made: the packs may have lost a block it is made of.
+    /// The land of `realm`, under `sky`, as the world keeps it, whatever its pack says now; where players come in it is `arrival`,
+    /// else the ground nearest the middle. Or why it cannot be made: the packs may have lost a block it is made of.
     ///
     /// The land of an older version of the generator is made by this one where nobody went, as the main land is: the world
     /// would not have opened unless a person agreed to it.
     pub(super) fn make(
         &self,
         realm: &StoredRealm,
+        sky: RealmSky,
         arrival: Option<BlockPos>,
     ) -> Result<RealmLand, String> {
         if realm.land.format != KEPT_GENERATION_FORMAT || realm.generator > GENERATOR_VERSION {
@@ -87,7 +89,7 @@ impl LandMaker {
         let kept = Generation::of_kept(text, &self.registry).map_err(|error| error.to_string())?;
         let (generator, tiles, ground) = match kept {
             Generation::Land(land) => {
-                return self.generated(realm.seed, &land.settings, arrival);
+                return self.generated(realm.seed, &land.settings, sky, arrival);
             }
             Generation::Flat { top, layers } => {
                 let layers: Vec<(BlockId, u16)> = (layers.iter())
@@ -126,6 +128,7 @@ impl LandMaker {
         &self,
         seed: u64,
         settings: &WorldgenSettings,
+        sky: RealmSky,
         arrival: Option<BlockPos>,
     ) -> Result<RealmLand, String> {
         let generator = |columns| {
@@ -135,10 +138,11 @@ impl LandMaker {
         };
         let chunks = generator(&self.columns.chunks)?;
         let tiles = generator(&self.columns.tiles)?.sharing_courses(&chunks);
+        let sky = sky.rules(&self.skies).map(|(_, rules)| rules);
         let feet = arrival.map_or_else(|| spawn_feet(&chunks), standing_in);
         Ok(RealmLand {
             generator: ChunkGenerator::new(Arc::new(chunks))
-                .with_biome_numbers(biome_numbers(&self.skies, settings)),
+                .with_biome_numbers(biome_numbers(sky, settings)),
             tiles: TileGenerator::new(Arc::new(tiles)),
             spawn: SpawnPoint(feet),
         })
@@ -152,10 +156,9 @@ fn standing_in(cell: BlockPos) -> SubBlockPos {
     SubBlockPos::new(corner.x + half, corner.y, corner.z + half)
 }
 
-/// The number on the wire of each biome of a land (ADR 0019), by its index in the settings the world keeps of it, which may
+/// The number on the wire of each biome of a land under a sky of these rules (ADR 0019), by its index in the settings the world keeps of it, which may
 /// not have those the packs name today.
-pub(crate) fn biome_numbers(skies: &PackSkies, land: &WorldgenSettings) -> Vec<u8> {
-    let sky = skies.world().map(|(_, rules)| rules);
+pub(crate) fn biome_numbers(sky: Option<&SkyRules>, land: &WorldgenSettings) -> Vec<u8> {
     let biomes = land.biomes.iter();
     biomes
         .map(|biome| sky.map_or(0, |sky| sky.biome_number(&biome.name)))

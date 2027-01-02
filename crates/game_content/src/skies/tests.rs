@@ -463,7 +463,11 @@ fn rules_that_no_file_gives_are_refused() {
         let skies = names.iter().map(|name| ((*name).to_owned(), good.clone()));
         PackSkies::new(skies.collect(), world)
     };
-    assert!(named(&["a:a", "a:b"], Some(1)).is_ok());
+    let two = named(&["a:a", "a:b"], Some(1)).unwrap();
+    assert_eq!(two.place_of("a:a"), Some(0));
+    assert_eq!(two.place_of("a:b"), two.world_index());
+    assert_eq!(two.at(1), two.world());
+    assert_eq!((two.place_of("a:c"), two.at(2)), (None, None));
     assert_eq!(named(&["a:a"], Some(1)), Err(PackSkiesError::World(1)));
     assert!(named(&["a:b", "a:a"], None).is_err());
     assert!(named(&["a:a", "a:a"], None).is_err());

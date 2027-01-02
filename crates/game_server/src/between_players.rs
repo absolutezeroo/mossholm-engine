@@ -9,7 +9,7 @@ use game_persistence::MetaKey;
 use game_protocol::WorldToClient;
 use lightyear::prelude::MessageSender;
 
-use crate::realm::{InRealm, MainState as _, Realms};
+use crate::realm::{InRealm, Realms, begins_as_main, follow};
 use crate::schedule::{ServerSet, Step};
 use crate::streaming::ChunkStream;
 use crate::world::ChunkSaves;
@@ -51,12 +51,16 @@ impl PlayersHarmPlayers {
 pub(crate) struct Told(bool);
 
 pub(crate) fn plugin(app: &mut App) {
-    app.init_main::<PlayersHarmPlayers>().add_systems(
+    begins_as_main::<PlayersHarmPlayers>(app.world_mut());
+    app.add_systems(
         Update,
         // One after the other with the senders of this channel.
-        tell.in_set(ServerSet::Send)
-            .in_set(Step::TellPlayersHarm)
-            .after(Step::TellWeather)
+        (
+            follow::<PlayersHarmPlayers>,
+            tell.in_set(Step::TellPlayersHarm).after(Step::TellWeather),
+        )
+            .chain()
+            .in_set(ServerSet::Send)
             .run_if(crate::schedule::running),
     );
 }

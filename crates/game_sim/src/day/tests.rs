@@ -41,6 +41,18 @@ fn any_parts() -> impl Strategy<Value = DayParts> {
     })
 }
 
+/// Every hour a pack may write, at any clock.
+#[test]
+fn an_hour_that_stands_still_is_the_one_written() {
+    for hour in [0, 1, 7_501, 12_000, 23_999] {
+        let still = DayAnchor::still(at(hour));
+        for clock in [0, 1_000, u64::MAX] {
+            assert_eq!(still.hour(clock), at(hour));
+            assert_eq!(still.moment(clock).day, 0);
+        }
+    }
+}
+
 /// Each part spreads its hours over its own time, midnight is an hour like another, and the number
 /// of the day goes up with its first part.
 #[test]

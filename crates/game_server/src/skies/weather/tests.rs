@@ -199,6 +199,22 @@ fn a_weather_asked_for_holds_until_it_ends() {
     assert_eq!(weather.at(&rules, 50_000_000), drawn.at(&rules, 50_000_000));
 }
 
+/// The sky of a realm has a weather of its own: not the world's nor another realm's, the same each time it opens, and not
+/// told by its seed alone.
+#[test]
+fn each_realm_under_its_own_sky_has_its_own_weather() {
+    let rules = shipped();
+    let world = weather(&rules);
+    let realm = world.beside(&rules, 5);
+    assert_eq!(realm, world.beside(&rules, 5));
+    let of_another_world = WorldWeather::first(Some(&rules), [8; 32]).beside(&rules, 5);
+    for other in [&world, &world.beside(&rules, 6), &of_another_world] {
+        assert_ne!(realm, *other);
+        let same = |clock| realm.at(&rules, clock) == other.at(&rules, clock);
+        assert!(!(0..20).map(|epoch| epoch * EPOCH + EPOCH / 2).all(same));
+    }
+}
+
 /// Dates past what anything asks for are forgotten; too many near ones are refused, and nothing changes.
 #[test]
 fn a_world_remembers_so_many() {

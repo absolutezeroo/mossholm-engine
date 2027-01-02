@@ -50,7 +50,7 @@ use crate::streaming::ChunkHolders;
 use crate::world::{ChunkSaves, WorldClock, WorldLoads};
 
 use asked::{Asking, Refusals};
-pub(crate) use death::{DropsOnDeath, Footing, leave_stacks, remember_footing};
+pub(crate) use death::{DropsOnDeath, Footing, drops_somewhere, leave_stacks, remember_footing};
 pub(crate) use gives::{
     Carrying, ChangesGives, GivesJudge, Giving, give_blocks, stop_if_cut_short,
 };

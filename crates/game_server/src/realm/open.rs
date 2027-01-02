@@ -199,15 +199,20 @@ pub(crate) fn begins_as<T: Component>(
     world: &mut World,
     begin: impl Fn(RealmId) -> T + Send + Sync + 'static,
 ) {
+    begins_by::<T>(world, move |number, realm| {
+        realm.insert(begin(number));
+    });
+}
+
+/// As [`begins_as`], `begin` putting the state `T` in the realm itself.
+pub(super) fn begins_by<T: Component>(
+    world: &mut World,
+    begin: impl Fn(RealmId, &mut EntityWorldMut<'_>) + Send + Sync + 'static,
+) {
     let mut beginnings = world.get_resource_or_init::<Beginnings>();
     let of = TypeId::of::<T>();
     beginnings.0.retain(|(other, _)| *other != of);
-    beginnings.0.push((
-        of,
-        Arc::new(move |number, realm| {
-            realm.insert(begin(number));
-        }),
-    ));
+    beginnings.0.push((of, Arc::new(begin)));
 }
 
 /// The entity of the realm `number`, opened with what its plugins begin with unless it is open already.

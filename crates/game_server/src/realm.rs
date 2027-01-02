@@ -20,6 +20,7 @@ use bevy::prelude::*;
 use game_persistence::RealmId;
 
 mod blocks;
+mod follows;
 mod open;
 
 #[cfg(test)]
@@ -27,14 +28,16 @@ mod tests;
 
 pub use blocks::RealmBlocks;
 pub(crate) use blocks::plugin;
+pub(crate) use follows::{begins_as_main, differs, follow};
 pub use open::{InRealm, RealmChunk, open_realm};
 pub(crate) use open::{
     RealmCloses, Realms, Turns, begins_as, close_realm, entity_of, is_kept_open, keeps_open,
 };
 
 /// On the entity of the realm every world has. There is one, made by the first state put in it ([`MainState`]).
+/// Seen by the crate for the signature of [`follow`] alone: a state of the main realm is asked for with [`Main`].
 #[derive(Component, Debug)]
-struct MainRealm;
+pub(crate) struct MainRealm;
 
 /// The entity that has [`MainRealm`].
 #[derive(Resource)]

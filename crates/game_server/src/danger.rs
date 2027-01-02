@@ -6,6 +6,8 @@ use bevy::prelude::*;
 use game_content::dangers::{DangerRules, PackDangers};
 use game_persistence::MetaKey;
 
+use crate::realm::{begins_as_main, follow};
+use crate::schedule::ServerSet;
 use crate::world::ChunkSaves;
 
 /// How dangerous the world is, and how it may be.
@@ -46,6 +48,11 @@ impl WorldDanger {
         &self.dangers
     }
 
+    /// The same but `name`, one of [`Self::all`], for a realm that says so.
+    pub(crate) fn named(&self, name: String) -> Self {
+        Self::opened(self.dangers.clone(), Some(name))
+    }
+
     /// It is `name`, one of [`Self::all`], from now on, saved with this tick. Nothing changes (`false`) while the world cannot be
     /// saved.
     #[must_use]
@@ -56,6 +63,17 @@ impl WorldDanger {
         }
         kept
     }
+}
+
+pub(crate) fn plugin(app: &mut App) {
+    begins_as_main::<WorldDanger>(app.world_mut());
+    app.add_systems(
+        Update,
+        // After the commands of the tick.
+        follow::<WorldDanger>
+            .in_set(ServerSet::Send)
+            .run_if(crate::schedule::running),
+    );
 }
 
 /// `amount` thousandths, at `percent` of it.

@@ -15,7 +15,7 @@ use super::light::{WorldDaylight, level, of_the_sky};
 use super::{Land, hour};
 use crate::lying::Lying;
 use crate::realm::Realms;
-use crate::skies::{Stretch, WorldDay, WorldWeather};
+use crate::skies::{RealmSky, Stretch, WorldDay, WorldWeather};
 use crate::world::{ServerSky, WorldClock};
 
 /// How long the light worked out at a place holds, in ticks.
@@ -126,6 +126,7 @@ type Skyward = (
     Option<&'static WorldDay>,
     Option<Ref<'static, WorldWeather>>,
     Option<&'static ServerSky>,
+    Option<&'static RealmSky>,
 );
 
 /// Reads what is over the creatures of each realm.
@@ -143,8 +144,9 @@ impl Above<'_, '_> {
     /// What is over `realm`: an open sky at noon over one that is not open.
     pub(crate) fn over(&mut self, realm: RealmId) -> Over<'_> {
         self.look(realm);
-        let (day, _, sky) = self.realms.get(realm).unwrap_or_default();
-        let rules = (self.skies.as_deref()).and_then(|skies| skies.world());
+        let (day, _, sky, own) = self.realms.get(realm).unwrap_or_default();
+        let own = own.copied().unwrap_or_default();
+        let rules = (self.skies.as_deref()).and_then(|skies| own.rules(skies));
         let stretch = self.stretches.get(&realm);
         let weather = rules.zip(stretch).and_then(|((_, rules), stretch)| {
             let (name, _) = rules.weathers.get(usize::from(stretch.weather))?;
@@ -186,7 +188,8 @@ impl Above<'_, '_> {
     /// Works the weather of `realm` out again once it may be another.
     fn look(&mut self, realm: RealmId) {
         self.realms.forget_closed(&mut self.stretches);
-        let weather = self.realms.get(realm).and_then(|(_, weather, _)| weather);
+        let (_, weather, _, own) = self.realms.get(realm).unwrap_or_default();
+        let own = own.copied().unwrap_or_default();
         let (Some(clock), Some(weather), Some(skies)) = (&self.clock, weather, &self.skies) else {
             self.stretches.remove(&realm);
             return;
@@ -201,7 +204,7 @@ impl Above<'_, '_> {
         {
             return;
         }
-        match (skies.world()).and_then(|(_, rules)| weather.at(rules, now)) {
+        match (own.rules(skies)).and_then(|(_, rules)| weather.at(rules, now)) {
             Some(stretch) => self.stretches.insert(realm, stretch),
             None => self.stretches.remove(&realm),
         };

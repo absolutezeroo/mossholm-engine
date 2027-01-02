@@ -266,6 +266,7 @@ impl Plugin for ServerPlugin {
                 (
                     skies::plugin,
                     between_players::plugin,
+                    danger::plugin,
                     effects::plugin,
                     explain::plugin,
                     scripts::plugin,

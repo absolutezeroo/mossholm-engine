@@ -6,7 +6,7 @@
 mod walk;
 
 use bevy::prelude::*;
-use game_content::skies::SkyRules;
+use game_content::skies::{SkyRules, secret_draw};
 use game_persistence::MetaKey;
 use game_protocol::{WeatherNow, WeatherSpell};
 use serde::{Deserialize, Serialize};
@@ -24,6 +24,9 @@ pub const MAX_FORCED: usize = 256;
 
 /// The whole world has one weather: the first zone.
 const ZONE: u32 = 0;
+
+/// What a realm's own secret is drawn for, where a spell is drawn for its zone: no zone is as high.
+const OF_A_REALM: u64 = u64::MAX;
 
 /// What the weather is drawn with, from the operating system. Never sent, never logged.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -120,6 +123,17 @@ impl WorldWeather {
     #[must_use]
     pub fn first(rules: Option<&SkyRules>, secret: [u8; 32]) -> Self {
         Self::opened(None, rules, secret, u64::MAX).0
+    }
+
+    /// The weather of a realm of seed `seed` whose sky has `rules` of its own, beside this one of its world: the same each
+    /// time the realm opens. It is drawn with what the world's secret makes of the seed, which alone foretells nothing.
+    pub(crate) fn beside(&self, rules: &SkyRules, seed: u64) -> Self {
+        // A world whose sky never had a weather has no secret.
+        let of_the_world = (self.kept.as_ref()).map_or([0; 32], |kept| kept.secret.0);
+        let drawn = secret_draw(&of_the_world, [OF_A_REALM, seed, 0]).map(u64::to_le_bytes);
+        let mut secret = [0; 32];
+        secret.copy_from_slice(drawn.as_flattened());
+        Self::first(Some(rules), secret)
     }
 
     /// The text the world's database keeps; `None` when there is nothing to keep.

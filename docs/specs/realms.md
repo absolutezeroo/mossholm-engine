@@ -306,12 +306,19 @@ today is told that there is no such entry, not left to believe that it works.
    enough, its chunks unloaded and all it did confirmed, its entity gone. A realm never closes while a player, a chunk, something
    that flies or an unconfirmed row is there, nor while somebody asks for it: there is no reservation to give back, which a
    link that is cut would forget. The counters since the start are kept as it goes.
-6. Its sky, hour and weather, its danger and `players_harm`: each answered by the realm, else by the world as it is now. What
-   a command changes of one is kept with the realm.
+6. **Written**: its sky, hour and weather, its danger, `players_harm` and `on_death`: each answered by the realm, else by the world as
+   it is now (`realm::begins_as_main`, `realms/rules.rs`). Under a sky of its own it has a weather of its own, drawn from the
+   world's secret and the realm's seed. An hour a file says stands still; else it is the world's, counted by the day of the world's sky
+   whatever the realm's own sky says of its own.
+   Moved to R5, where somebody can first do it: what a command changes of one realm alone, kept with it.
 7. `realms` in `world/spawns/`, and in the fragments of `world/worldgen/`; without it, the main realm alone.
 8. `server.ron`: `realms_open_most`, `realms_opening_at_once`, `realm_memory_mib`, `realm_idle_secs`. The command `/realms`,
    the counts by realm in the metrics file.
 9. An example pack with two realms, its test; `docs/MODDING_SURFACE.md`, the crates' `DESIGN.md`.
+
+**What R5 owes line 6.** The client takes everything from the sky of the world: as somebody enters a realm it is told that realm's sky
+(the biome numbers of its chunks are that sky's), the parts of the day its hour is counted in (`DayAnchor::still` has its own), and
+that there is no weather where the sky has none, or that of the realm left would go on.
 
 **Failure modes to test**: a land that no longer validates against the packs of today; two opens of one realm at once; a close
 asked while a chunk is on its way or a row unconfirmed; the writer behind; a realm whose pack is gone; a file that changes after

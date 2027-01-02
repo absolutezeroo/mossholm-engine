@@ -13,7 +13,7 @@ use game_protocol::{DayTime, WeatherNow, WorldToClient};
 use game_sim::{Skies, Tick};
 use lightyear::prelude::MessageSender;
 
-use super::{WorldDay, WorldWeather};
+use super::{RealmSky, WorldDay, WorldWeather};
 use crate::realm::{InRealm, Realms};
 use crate::session::{Sessions, time_passes};
 use crate::streaming::ChunkStream;
@@ -71,7 +71,7 @@ type Last = Option<(WeatherNow, Option<u64>)>;
 /// Tells each link in game that does not know, as [`tell_day`]. Drawn again only when the spell ends or
 /// the weather is changed: a comparison the other ticks.
 pub(crate) fn tell_weather(
-    weathers: Realms<'_, '_, Ref<'static, WorldWeather>>,
+    weathers: Realms<'_, '_, (Ref<'static, WorldWeather>, &'static RealmSky)>,
     (skies, clock): (Option<Res<'_, Skies>>, Res<'_, WorldClock>),
     mut links: Query<
         '_,
@@ -87,7 +87,7 @@ pub(crate) fn tell_weather(
     mut all: Local<'_, BTreeMap<RealmId, Last>>,
     mut commands: Commands<'_, '_>,
 ) {
-    let Some((_, rules)) = skies.as_deref().and_then(|skies| skies.world()) else {
+    let Some(skies) = skies.as_deref() else {
         return;
     };
     let ended = |last: &Last| {
@@ -99,11 +99,13 @@ pub(crate) fn tell_weather(
     // Those it changed for in this tick.
     let mut news = BTreeSet::new();
     for &realm in &*numbers {
-        let (Some(weather), last) = (weathers.get(realm), all.entry(realm).or_default()) else {
+        let (Some((weather, sky)), last) = (weathers.get(realm), all.entry(realm).or_default())
+        else {
             continue;
         };
         if last.is_none() || weather.is_changed() || ended(last) {
-            let present = weather.told(rules, clock.ticks());
+            let rules = sky.rules(skies);
+            let present = rules.and_then(|(_, rules)| weather.told(rules, clock.ticks()));
             if *last != present {
                 news.insert(realm);
             }
