@@ -27,7 +27,7 @@ Nothing leaves this machine, nothing is paid for, nothing approved is changed wi
 **What the engine allows a block** (`docs/pack-reference/block-looks.md`): a picture for each face, a tint, an overlay, quarter turns by place (`random_rotation`), offsets, animations, glows, joined
 tiles. **It does not choose among several pictures of one block by its place.** That would do more against repetition than any drawing, and is a change of the engine: for the owner to ask for.
 
-**Dead code**: `Shape.upside_down` is called by nothing. `bezier` and `spun` by tests alone; they are of the brief, and stay. `stone`, `crystal` and `organic` serve studies only.
+**Dead code**: `Shape.upside_down` was called by nothing, and is gone. `bezier` and `spun` by tests alone; they are of the brief, and stay. `stone`, `crystal` and `organic` serve studies only.
 
 **Not to be unified**: `relief.toned`, `soil.gathered` and `tidy.swept` do nearly the same, but each holds the pixels of pictures the owner accepted. A new picture uses `tidy`.
 
@@ -43,8 +43,8 @@ fox, a wolf. The sword and the axe were done by the drawing engine, and are in t
 | 3 | `materials.py`: the one place for a matter's tones and manners; items, blocks and coats take theirs from it | nine matters; `forge.HEADS` takes its five from it, not a pixel moved. The ramps of pictures already accepted stay where they are |
 | 4 | Shade where things meet, on a face | done: `face.shaded`, one or two tones under and to the right, for the game lights the block too |
 | 5 | Stone, ore, log, grass, mossy brick, as studies beside the pack's | drawn (`art/boulders.py`), the owner has not chosen. Seen: the pack's stone stays calmer over a hill than the four of ours; the bark, the turf, the veins and the brick hold |
-| 6 | Hair that shows its way: a flow for each region, strands over an undercoat; stag, fox, wolf | |
-| 7 | `studio.py variants`: several of one picture, what changed, what is held; the two new measures | |
-| 8 | The previews that are missing | |
-| 9 | The catalogue in pictures, the skill | |
-| 10 | What is no longer used goes | |
+| 6 | Hair that shows its way: a flow for each region, strands over an undercoat; stag, fox, wolf | on trial (`fur.pelt`, `pelts.py`), the owner has not chosen: the ruff of the wolf and the legs of the fox gain most, the flank of the stag least |
+| 7 | `studio.py variants`: several of one picture, what changed, what is held; the two new measures | done: `Picture.varies`, `--hold`, `--quiet`. `counted` and `running` are numbers on a sheet and no rule: an ore is meant to be counted |
+| 8 | The previews that are missing | done: `studio.py views`, `gallery.py seams`. All are simulations; a capture of the game is ART-09 |
+| 9 | The catalogue in pictures, the skill | done: `studio.py catalogue`, drawn from the code each time and kept in no commit |
+| 10 | What is no longer used goes | `Shape.upside_down`. Once the owner chose: the studies left aside, and `fur.fur` if every coat takes the new one |

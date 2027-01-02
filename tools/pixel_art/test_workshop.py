@@ -6,7 +6,9 @@ from PIL import Image
 
 import craft
 import materials
+import studio
 import variants
+import views
 from art import boulders
 from art.forge import HEADS
 from drawing.face import Face, merged, patches, seamed, shaded, strokes
@@ -143,6 +145,33 @@ class Boulders(unittest.TestCase):
                 self.assertEqual((32, 32, 4), one.shape)
                 self.assertTrue((one[..., 3] == 255).all())
                 self.assertLessEqual(len({tuple(p) for row in one for p in row}), 16)
+
+
+class Views(unittest.TestCase):
+    def test_a_patch_cut_by_the_edge_of_a_block_is_not_called_one_of_two(self):
+        field = np.full((32, 32), 90)
+        field[[0, 1, 31, 30], 5] = 200
+        field[10, 10:12] = 200
+        self.assertEqual(2, views.faulty(grey(field), "block")[1]["a patch of two"])
+
+    def test_every_view_of_an_item_a_block_and_a_strip(self):
+        for name, asked in (("iron_sword", "held"), ("study_copper_ore", "eight")):
+            picture = studio.chosen(name)
+            image = picture.draw()
+            tiles = views.every(image, picture.kind, studio.block_sheet.faces(name, {name: image})[0] if picture.kind == "block" else None)
+            self.assertTrue(any(title.startswith(asked) for title, _ in tiles), name)
+            self.assertEqual(1560, views.board(tiles).width)
+        still, strip = grey(np.full((32, 32), 90)), Image.new("RGBA", (32, 64), (90, 90, 90, 255))
+        strip.putpixel((3, 40), (255, 255, 255, 255))
+        self.assertEqual(["frame 0: 0% moves", "frame 1: 0% moves"], [title for title, _ in views.onion(strip)])
+        self.assertEqual(views.MIDDLE[3], views.onion(strip)[1][1].getpixel((18, 48))[3])
+        self.assertEqual({}, {what: many for what, many in views.faulty(still, "block")[1].items() if many})
+
+    def test_what_a_picture_says_may_change_is_what_its_maker_takes(self):
+        for name, picture in studio.pictures().items():
+            if picture.varies:
+                with self.subTest(name):
+                    self.assertEqual(3, len(variants.several(picture.varies[0], 3, range(1, 9), None, **picture.varies[1])))
 
 
 if __name__ == "__main__":

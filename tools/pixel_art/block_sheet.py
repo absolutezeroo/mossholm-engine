@@ -5,6 +5,7 @@ import textwrap
 from PIL import Image, ImageDraw
 
 import alike
+import craft
 import matters
 import voxels
 from catalogue import PACK, REPO, looks, uses
@@ -93,6 +94,11 @@ def sheet(name, image, kind, faults, before=None, beside=(), top=None):
     for share, n in alike.nearest(one, name, 3) if kind == "block" else ():
         pen.text((992, y), f"its drawing is {share:.2f} that of {n} (1 is the same, 0.2 nothing in common)", fill=(255, 190, 120) if share >= alike.SAME else (190, 194, 202), font=_font(14))
         y += 18
+    if kind == "block" and same:
+        for key, of in (("to count", craft.counted), ("runs on", craft.running)):
+            kin = sorted(of(texture(n)) for n in matters_of(matter))
+            pen.text((992, y), f"{key:9} {of(one):6.2f}    its matter in the pack: {kin[0]:.2f} to {kin[-1]:.2f}", fill=(190, 194, 202), font=_font(14))
+            y += 18
     held = matters.ranges().get(matter)
     if held and kind == "block":
         for key, value in matters.measures(one).items():

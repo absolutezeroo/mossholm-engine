@@ -160,7 +160,7 @@ def grass_side(seed=1, ground=2, **said):
         drop = 2 if there[y - 1, x] else 1 if there[max(0, y - 2), x] else 0
         if drop:
             under[int(x), int(y)] = order[max(0, dark[under[int(x), int(y)]] - 2 * drop)]
-    return over(image, np.where(there, at, 0), GRASS.calm(2, 2), there)
+    return over(image, np.where(there, at, 0), GRASS.calm(2, 2, light=-0.075), there)
 
 
 # The quietest of 24 to 120 of each (`variants.quietest`, `craft.counted`), then looked at.
@@ -178,4 +178,12 @@ TRY = {f"stone_{manner}": (lambda manner=manner: stone(manner, SEEDS[manner])) f
     "mossy_brick_bare": lambda: mossy_brick(14, 0.18),
     "mossy_brick_large": lambda: mossy_brick(13, 0.3, 2),
 }
-PICTURES = {f"study_{name}": Picture(None, make, "face" if name.startswith(("grass", "log_end")) else "block", beside=("dirt", "gravel")) for name, make in TRY.items()}
+VARIES = {
+    "copper_ore": (copper_ore, dict(richness=(0.3, 0.5, 0.8), ways=(((1, 0), (0, 1)), ((2, 1),), ((1, 1),), ((1, 0), (1, 2))), manner=tuple(MANNERS))),
+    "log_side": (bark, dict(many=(4, 5, 6), parted=(1, 2), sway=(1.0, 1.6, 2.2))),
+    "log_end": (rings, dict(off=((1.2, -0.8), (-1.5, 0.6), (0.3, 1.6)), every=(2.2, 2.6, 3.2), rim=(2.4, 3.0))),
+    "earth": (earth, dict(pebbles=(0, 2, 4, 6), roots=(0, 2, 4))),
+    "grass_side": (grass_side, dict(deep=((3, 6), (4, 9), (5, 12)), locks=(13, 17, 21), ground=(2, 22))),
+    "mossy_brick": (mossy_brick, dict(moss=(0.1, 0.2, 0.3, 0.45), rows=(2, 4))),
+} | {f"stone_{manner}": (stone, dict(manner=(manner,), marks=(0, 6, 12), step=(0.026, 0.034, 0.042))) for manner in MANNERS}
+PICTURES = {f"study_{name}": Picture(None, make, "face" if name.startswith(("grass", "log_end")) else "block", beside=("dirt", "gravel"), varies=VARIES.get(name)) for name, make in TRY.items()}

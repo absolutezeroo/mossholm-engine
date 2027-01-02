@@ -6,6 +6,9 @@
     python tools/pixel_art/studio.py together NAME...     items, or blocks, of one family on one sheet, with one code: their drawings compared
     python tools/pixel_art/studio.py film NAME...         those that move, on a wall, each block at its own time (a .gif)
     python tools/pixel_art/studio.py layers NAME          one drawn by parts (`drawing/`): each layer, and the picture once it is laid
+    python tools/pixel_art/studio.py views NAME           at every size, its tones, where its faults are, in a hand or as cubes, its frames one over the other
+    python tools/pixel_art/studio.py catalogue [MODULE...]     what the library can do, in pictures: matters, bodies, and what was drawn with them
+    python tools/pixel_art/studio.py variants NAME [--many 8] [--hold seed=3 ...] [--quiet]     several of one picture, each with what makes it; `--quiet`: of many seeds
     python tools/pixel_art/studio.py rounds NAME          what was drawn of it one after the other, side by side
     python tools/pixel_art/studio.py install NAME... --seen CODE --notes "what was seen, what was mended"
     python tools/pixel_art/studio.py check                what is in the packs is what the scripts draw, was seen, and is clean
@@ -15,14 +18,16 @@
 A picture is a function of a module of `art/`, listed in its `PICTURES`: name -> Picture. The code is on the sheet and
 nowhere else. `reviews.json` keeps what was seen in each picture."""
 import argparse
+import ast
 import hashlib
 import importlib
 import json
 import sys
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -32,6 +37,9 @@ import film  # noqa: E402
 import matters  # noqa: E402
 import profiles  # noqa: E402
 import reviews as kept_reviews  # noqa: E402
+import craft  # noqa: E402
+import variants  # noqa: E402
+import views  # noqa: E402
 from alike import families  # noqa: E402
 from catalogue import PACK, uses  # noqa: E402
 from drawing import tidy  # noqa: E402
@@ -237,6 +245,72 @@ def draw_layers(name):
             print(f"  {layer.name}: {len(layer.shape)} pixels" + "".join(f"; {len(found)} {what}" for what, found in told.items() if found) + (f"; uneven steps {', '.join(steps)}" if steps else ""))
 
 
+def draw_views(name):
+    picture = chosen(name)
+    image = picture.draw()
+    worn, turned = block_sheet.faces(name, {name: frame(image)}, frame(picture.top()) if picture.top else None)[:2] if picture.kind in ("block", "face") else (None, ())
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = OUT / f"views_{name}.png"
+    views.board(views.every(image, picture.kind, worn, turned)).save(path)
+    print(path)
+
+
+def drawn_by(module):
+    return [(name, picture.draw()) for name, picture in importlib.import_module(f"art.{module}").PICTURES.items()]
+
+
+def draw_catalogue(modules):
+    """Of all modules of `art/`, or of some."""
+    known = sorted(path.stem for path in (HERE / "art").glob("*.py"))
+    if unknown := set(modules) - set(known):
+        raise SystemExit(f"no module is named {', '.join(sorted(unknown))}; there are: {', '.join(known)}")
+    with ProcessPoolExecutor(4) as pool:
+        drawn = dict(zip(modules or known, pool.map(drawn_by, modules or known)))
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = OUT / f"catalogue{'_' + '_'.join(modules) if modules else ''}.png"
+    views.catalogue(drawn).save(path)
+    print(path)
+
+
+def value(text):
+    """`3`, `0.5`, `(1, 2)` or a word."""
+    try:
+        return ast.literal_eval(text)
+    except (ValueError, SyntaxError):
+        return text
+
+
+def draw_variants(name, many, hold, quiet):
+    """Several of one picture on one sheet, with what makes each: one is chosen by its words. What is `hold`en is the same in all."""
+    picture = chosen(name)
+    if not picture.varies:
+        raise SystemExit(f"{name} does not say what may change of it (`Picture.varies`)")
+    make, choices = picture.varies
+    try:
+        told = variants.several(make, many, range(1, 200), {key: value(text) for key, text in (one.split("=", 1) for one in hold)}, **choices)
+    except ValueError as wrong:
+        raise SystemExit(wrong) from None
+    tiles = [("in the pack" if held_by(picture) else "as it is now", held_by(picture) or picture.draw())]
+    for said_ in told:
+        if quiet and "seed" in said_ and not any(one.startswith("seed=") for one in hold):
+            rest = {key: one for key, one in said_.items() if key != "seed"}
+            said_ = rest | {"seed": variants.quietest(make, lambda image: craft.counted(image) + 0.15 * craft.running(image), range(said_["seed"], said_["seed"] + 12), **rest)[0][1]}
+        tiles.append((", ".join(f"{key}={one}" for key, one in said_.items()), make(**said_)))
+    shown_ = []
+    for words, image in tiles:
+        image = frame(image.convert("RGBA"))
+        tile = Image.new("RGBA", (372, 200), (0, 0, 0, 0))
+        tile.alpha_composite(views.on(views.enlarge(image, 5), views.MIDDLE), (0, 0))
+        tile.alpha_composite(block_sheet.laid(image, False, 6) if picture.kind != "item" else views.on(views.enlarge(image, 2), views.DARK), (172, 0))
+        number = f"{craft.counted(image):.2f} to count, {craft.running(image):.1f} runs on" if picture.kind != "item" else f"{craft.crumbs(image):.2f} of crumbs"
+        ImageDraw.Draw(tile).text((0, 166), number, fill=(190, 194, 202), font=views._font(12))
+        shown_.append((words, tile))
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = OUT / f"variants_{name}.png"
+    views.board(shown_, 1580).save(path)
+    print(path)
+
+
 def draw_film(names):
     moving = [(name, chosen(name)) for name in names]
     if still := [name for name, picture in moving if not picture.meta]:
@@ -306,6 +380,13 @@ def main():
     one.add_argument("--kind", choices=KINDS)
     commands.add_parser("rounds").add_argument("name")
     commands.add_parser("layers").add_argument("name")
+    commands.add_parser("views").add_argument("name")
+    commands.add_parser("catalogue").add_argument("modules", nargs="*")
+    one = commands.add_parser("variants")
+    one.add_argument("name")
+    one.add_argument("--many", type=int, default=8)
+    one.add_argument("--hold", nargs="*", default=[])
+    one.add_argument("--quiet", action="store_true")
     one = commands.add_parser("report")
     one.add_argument("--pack", action="store_true")
     one.add_argument("--json", type=Path)
@@ -327,6 +408,12 @@ def main():
         report(asked.pack, asked.json)
     elif asked.command == "layers":
         draw_layers(asked.name)
+    elif asked.command == "views":
+        draw_views(asked.name)
+    elif asked.command == "catalogue":
+        draw_catalogue(asked.modules)
+    elif asked.command == "variants":
+        draw_variants(asked.name, asked.many, asked.hold, asked.quiet)
     elif asked.command == "rounds":
         draw_rounds(asked.name)
     elif asked.command == "install":
