@@ -266,22 +266,28 @@ impl Veins {
         registry: &BlockRegistry,
     ) -> Result<Option<Self>, WorldGenError> {
         // By rock, what each vein's block is there.
-        let mut looks: BTreeMap<BlockId, &BTreeMap<String, String>> = BTreeMap::new();
+        let id = |name: &String| block_id(registry, name);
+        let mut looks: BTreeMap<BlockId, BTreeMap<BlockId, BlockId>> = BTreeMap::new();
         for rock in rocks {
-            looks.insert(block_id(registry, &rock.block)?, &rock.veins);
+            let veins = rock.veins.iter();
+            let veins = veins.map(|(block, look)| Ok((id(block)?, id(look)?)));
+            looks.insert(
+                id(&rock.block)?,
+                veins.collect::<Result<_, WorldGenError>>()?,
+            );
         }
         let kinds = veins
             .iter()
             .map(|vein| {
-                let own = block_id(registry, &vein.block)?;
-                let named = vein.into.iter().map(|name| block_id(registry, name));
+                let own = id(&vein.block)?;
+                let named = vein.into.iter().map(id);
                 let named = named.collect::<Result<Vec<_>, _>>()?;
                 let goes_everywhere = named.is_empty();
                 let taken = if goes_everywhere { land } else { &named };
                 let mut into = Vec::with_capacity(taken.len());
                 for &rock in taken {
-                    match looks.get(&rock).map(|veins| veins.get(&vein.block)) {
-                        Some(Some(look)) => into.push((rock, block_id(registry, look)?)),
+                    match looks.get(&rock).map(|veins| veins.get(&own)) {
+                        Some(Some(&look)) => into.push((rock, look)),
                         // It goes round this one.
                         Some(None) if goes_everywhere => {}
                         Some(None) | None => into.push((rock, own)),

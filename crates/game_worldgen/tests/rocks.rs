@@ -69,10 +69,15 @@ fn every_start_finds_tool_rock() {
             assert_eq!(around, Some("mossholm_survival:old_basin"), "seed {seed}");
         }
         let top = generator.column(5, 5).height;
+        // The two chunks that hold the thirty blocks, each made once.
+        let mut chunks = BTreeMap::new();
         let found: BTreeSet<&str> = (top - 30..=top)
             .filter_map(|y| {
-                let (chunk, local) = BlockPos::new(5, y, 5).split();
-                registry.name(generator.generate_chunk(chunk).get(local))
+                let (pos, local) = BlockPos::new(5, y, 5).split();
+                let chunk = chunks
+                    .entry(pos)
+                    .or_insert_with(|| generator.generate_chunk(pos));
+                registry.name(chunk.get(local))
             })
             .filter_map(|name| name.strip_prefix("mossholm_survival:"))
             .collect();
