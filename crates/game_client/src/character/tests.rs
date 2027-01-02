@@ -222,7 +222,7 @@ fn a_worlds_packs_dress_its_players() {
         "broad/player/wardrobes/player.ron",
         format!(
             r#"(character: "{GAME_PACK_ID}:player",
-                shapes: {{"giant": (model: "assets/models/giant.glb", layout: (128, 64), overlays: [],
+                shapes: {{"giant": (model: "assets/models/giant.glb", layout: (256, 128), overlays: [],
                     body: {{"base": "broad:body"}})}},
                 layers: {{"body": (category: "base", shape: "broad:giant", image: "assets/skins/body.png")}})"#
         ),

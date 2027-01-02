@@ -1,0 +1,13 @@
+// The recipe `mossholm_survival:polished_diorite` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "SS",
+        "SS",
+    ],
+    keys: {
+        "S": (item: "mossholm_survival:diorite"),
+    },
+    gives: [(item: "mossholm_survival:polished_diorite", count: 4)],
+    group: "building",
+)

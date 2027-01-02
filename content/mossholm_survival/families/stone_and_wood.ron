@@ -5,8 +5,8 @@
 // in crates/game_content/src/families.rs. The game never reads this file: `cargo xtask families`
 // writes each member's `blocks/<material>_<shape>.ron` and `assets/blocks/<material>_<shape>.ron`
 // from it (`cargo xtask ci` checks they match), so a change here is a change to those files. The
-// base blocks themselves (`cobblestone`, `stone`, and each wood's planks and log) stay
-// hand-written.
+// base blocks themselves (`cobblestone`, `stone`, the other rocks' cobbles, every rock polished
+// and in bricks, and each wood's planks and log) stay hand-written.
 (
     materials: [
         (
@@ -220,6 +220,130 @@
             ],
             group: "mossholm_survival:stone",
         ),
+        (
+            name: "polished_stone",
+            mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
+            color: (127, 128, 129),
+            appearance: [r#"textures: all("polished_stone")"#, r#"sounds: (set: "stone")"#],
+            group: "mossholm_survival:stone",
+        ),
+        (
+            name: "stone_bricks",
+            mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
+            color: (115, 116, 117),
+            appearance: [r#"textures: all("stone_bricks")"#, r#"sounds: (set: "stone")"#],
+            group: "mossholm_survival:stone",
+        ),
+        (
+            name: "cobbled_andesite",
+            mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
+            color: (134, 135, 134),
+            appearance: [r#"textures: all("cobbled_andesite")"#, "random_rotation: [up, down]", r#"sounds: (set: "stone")"#],
+            appearance_comment: ["As its block: only the top and bottom turn, sides stay upright."],
+            group: "mossholm_survival:stone",
+        ),
+        (
+            name: "polished_andesite",
+            mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
+            color: (131, 132, 135),
+            appearance: [r#"textures: all("polished_andesite")"#, r#"sounds: (set: "stone")"#],
+            group: "mossholm_survival:stone",
+        ),
+        (
+            name: "andesite_bricks",
+            mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
+            color: (121, 122, 125),
+            appearance: [r#"textures: all("andesite_bricks")"#, r#"sounds: (set: "stone")"#],
+            group: "mossholm_survival:stone",
+        ),
+        (
+            name: "cobbled_diorite",
+            mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
+            color: (196, 196, 196),
+            appearance: [r#"textures: all("cobbled_diorite")"#, "random_rotation: [up, down]", r#"sounds: (set: "stone")"#],
+            appearance_comment: ["As its block: only the top and bottom turn, sides stay upright."],
+            group: "mossholm_survival:stone",
+        ),
+        (
+            name: "polished_diorite",
+            mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
+            color: (194, 195, 196),
+            appearance: [r#"textures: all("polished_diorite")"#, r#"sounds: (set: "stone")"#],
+            group: "mossholm_survival:stone",
+        ),
+        (
+            name: "diorite_bricks",
+            mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
+            color: (180, 180, 181),
+            appearance: [r#"textures: all("diorite_bricks")"#, r#"sounds: (set: "stone")"#],
+            group: "mossholm_survival:stone",
+        ),
+        (
+            name: "cobbled_granite",
+            mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
+            color: (158, 114, 98),
+            appearance: [r#"textures: all("cobbled_granite")"#, "random_rotation: [up, down]", r#"sounds: (set: "stone")"#],
+            appearance_comment: ["As its block: only the top and bottom turn, sides stay upright."],
+            group: "mossholm_survival:stone",
+        ),
+        (
+            name: "polished_granite",
+            mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
+            color: (152, 103, 85),
+            appearance: [r#"textures: all("polished_granite")"#, r#"sounds: (set: "stone")"#],
+            group: "mossholm_survival:stone",
+        ),
+        (
+            name: "granite_bricks",
+            mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
+            color: (137, 91, 74),
+            appearance: [r#"textures: all("granite_bricks")"#, r#"sounds: (set: "stone")"#],
+            group: "mossholm_survival:stone",
+        ),
+        (
+            name: "cobbled_calcite",
+            mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
+            color: (223, 223, 218),
+            appearance: [r#"textures: all("cobbled_calcite")"#, "random_rotation: [up, down]", r#"sounds: (set: "stone")"#],
+            appearance_comment: ["As its block: only the top and bottom turn, sides stay upright."],
+            group: "mossholm_survival:stone",
+        ),
+        (
+            name: "polished_calcite",
+            mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
+            color: (228, 228, 222),
+            appearance: [r#"textures: all("polished_calcite")"#, r#"sounds: (set: "stone")"#],
+            group: "mossholm_survival:stone",
+        ),
+        (
+            name: "calcite_bricks",
+            mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
+            color: (213, 214, 208),
+            appearance: [r#"textures: all("calcite_bricks")"#, r#"sounds: (set: "stone")"#],
+            group: "mossholm_survival:stone",
+        ),
+        (
+            name: "cobbled_tuff",
+            mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
+            color: (109, 110, 104),
+            appearance: [r#"textures: all("cobbled_tuff")"#, "random_rotation: [up, down]", r#"sounds: (set: "stone")"#],
+            appearance_comment: ["As its block: only the top and bottom turn, sides stay upright."],
+            group: "mossholm_survival:stone",
+        ),
+        (
+            name: "polished_tuff",
+            mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
+            color: (107, 110, 105),
+            appearance: [r#"textures: all("polished_tuff")"#, r#"sounds: (set: "stone")"#],
+            group: "mossholm_survival:stone",
+        ),
+        (
+            name: "tuff_bricks",
+            mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
+            color: (97, 99, 94),
+            appearance: [r#"textures: all("tuff_bricks")"#, r#"sounds: (set: "stone")"#],
+            group: "mossholm_survival:stone",
+        ),
     ],
     shapes: [
         (
@@ -311,6 +435,23 @@
         ("oak_log", ["slab"]),
         ("oak_planks", ["slab", "stairs", "slope", "fence"]),
         ("stone", ["slab", "stairs", "slope", "wall"]),
+        ("polished_stone", ["slab", "stairs", "slope", "wall"]),
+        ("stone_bricks", ["slab", "stairs", "slope", "wall"]),
+        ("cobbled_andesite", ["slab", "stairs", "slope", "wall"]),
+        ("polished_andesite", ["slab", "stairs", "slope", "wall"]),
+        ("andesite_bricks", ["slab", "stairs", "slope", "wall"]),
+        ("cobbled_diorite", ["slab", "stairs", "slope", "wall"]),
+        ("polished_diorite", ["slab", "stairs", "slope", "wall"]),
+        ("diorite_bricks", ["slab", "stairs", "slope", "wall"]),
+        ("cobbled_granite", ["slab", "stairs", "slope", "wall"]),
+        ("polished_granite", ["slab", "stairs", "slope", "wall"]),
+        ("granite_bricks", ["slab", "stairs", "slope", "wall"]),
+        ("cobbled_calcite", ["slab", "stairs", "slope", "wall"]),
+        ("polished_calcite", ["slab", "stairs", "slope", "wall"]),
+        ("calcite_bricks", ["slab", "stairs", "slope", "wall"]),
+        ("cobbled_tuff", ["slab", "stairs", "slope", "wall"]),
+        ("polished_tuff", ["slab", "stairs", "slope", "wall"]),
+        ("tuff_bricks", ["slab", "stairs", "slope", "wall"]),
     ],
     overrides: [
         (

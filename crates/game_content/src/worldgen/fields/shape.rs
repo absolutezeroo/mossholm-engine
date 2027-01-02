@@ -98,42 +98,63 @@ impl ShapeRanges {
     }
 }
 
+/// One kind of change of a slot.
+pub(crate) struct ChangesOfKind<'a> {
+    pub(crate) how: ShapeOperation,
+    /// The value that changes nothing: what a mask at 0 gives.
+    pub(crate) neutral: f32,
+    /// In the order of their fields' names, each with its place in the list it comes from.
+    pub(crate) changes: Vec<(usize, &'a ShapeChange)>,
+}
+
+/// What `changes` make of `slot`, kept within `range`, in the one order there is ([`ShapeChange`]): who
+/// applies changes of a shape goes through this. The kinds without a change are left out.
+pub(crate) fn changes_in_order(
+    changes: &[ShapeChange],
+    slot: ShapeName,
+    (low, high): (f32, f32),
+) -> impl Iterator<Item = ChangesOfKind<'_>> {
+    let mut own: Vec<(usize, &ShapeChange)> = changes.iter().enumerate().collect();
+    own.retain(|(_, change)| change.slot == slot);
+    own.sort_by_key(|&(_, change)| change);
+    let kinds = [
+        (ShapeOperation::Scale, 1.0),
+        (ShapeOperation::Add, 0.0),
+        (ShapeOperation::Raise, low),
+        (ShapeOperation::Lower, high),
+    ];
+    kinds.into_iter().filter_map(move |(how, neutral)| {
+        let of_kind = own.iter().filter(|(_, change)| change.how == how);
+        let changes: Vec<_> = of_kind.copied().collect();
+        (!changes.is_empty()).then_some(ChangesOfKind {
+            how,
+            neutral,
+            changes,
+        })
+    })
+}
+
 /// `shape` with every change applied ([`ShapeChange`]'s order); without any, unchanged.
-pub(crate) fn apply_changes(shape: &mut ShapeSettings, mut changes: Vec<ShapeChange>) {
-    changes.sort();
-    for name in [ShapeName::Height, ShapeName::Amplitude] {
-        let slot = match name {
-            ShapeName::Height => &mut shape.height,
-            ShapeName::Amplitude => &mut shape.amplitude,
-        };
-        let (low, high) = slot.range;
-        // Each kind with the value that changes nothing: what a mask at 0 gives.
-        for (how, neutral) in [
-            (ShapeOperation::Scale, 1.0),
-            (ShapeOperation::Add, 0.0),
-            (ShapeOperation::Raise, low),
-            (ShapeOperation::Lower, high),
-        ] {
-            let mut values: Vec<FieldNode> = changes
-                .iter()
-                .filter(|change| change.slot == name && change.how == how)
-                .map(|change| {
-                    let by = FieldNode::Field(change.by.clone());
-                    match &change.mask {
-                        None => by,
-                        Some(mask) => FieldNode::Mix {
-                            from: Box::new(FieldNode::Const(neutral)),
-                            to: Box::new(by),
-                            by: Box::new(FieldNode::Field(mask.clone())),
-                        },
-                    }
-                })
-                .collect();
-            if values.is_empty() {
-                continue;
-            }
-            values.insert(0, slot.value.clone());
-            slot.value = match how {
+pub(crate) fn apply_changes(shape: &mut ShapeSettings, changes: &[ShapeChange]) {
+    for (name, slot) in [
+        (ShapeName::Height, &mut shape.height),
+        (ShapeName::Amplitude, &mut shape.amplitude),
+    ] {
+        for kind in changes_in_order(changes, name, slot.range) {
+            let changed = kind.changes.iter().map(|(_, change)| {
+                let by = FieldNode::Field(change.by.clone());
+                match &change.mask {
+                    None => by,
+                    Some(mask) => FieldNode::Mix {
+                        from: Box::new(FieldNode::Const(kind.neutral)),
+                        to: Box::new(by),
+                        by: Box::new(FieldNode::Field(mask.clone())),
+                    },
+                }
+            });
+            let values: Vec<FieldNode> =
+                std::iter::once(slot.value.clone()).chain(changed).collect();
+            slot.value = match kind.how {
                 ShapeOperation::Scale => FieldNode::Product(values),
                 ShapeOperation::Add => FieldNode::Sum(values),
                 ShapeOperation::Raise => FieldNode::Max(values),

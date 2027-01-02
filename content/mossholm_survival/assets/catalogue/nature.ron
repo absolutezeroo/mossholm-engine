@@ -4,7 +4,8 @@
     order: 20,
     items: [
         "grass_block", "podzol", "dirt", "coarse_dirt", "mud", "clay", "peat", "moss_block",
-        "sand", "red_sandstone", "sandstone", "gravel", "stone",
+        "sand", "red_sandstone", "sandstone", "gravel",
+        "stone", "andesite", "diorite", "granite", "calcite", "tuff",
         "snow_block", "ice", "packed_ice", "blue_ice",
         "*_ore",
         "*_log", "*_leaves",

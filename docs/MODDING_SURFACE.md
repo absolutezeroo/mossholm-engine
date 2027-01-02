@@ -53,7 +53,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Kept**: a block without its pack stays, named, until its removal is accepted (ADR 0037); `aliases` follow a rename.
 - **Server**: a budget a tick for each mechanism (`block_updates_per_tick`, `responses_per_tick`...); the roles say who builds.
 - **Example**: `content/examples/blocks`, `content/examples/assets/blocks/rollers.ron`, `content/examples/scripts/cables.luau`, `content/examples/tests/cables.ron`
-- **Holes**: `MS-07`, a block of another pack cannot be changed.
+- **Holes**: `MS-07`, a block of another pack cannot be changed; `MS-41`, all packs together have 2,048 pictures of blocks.
 
 ### Items
 

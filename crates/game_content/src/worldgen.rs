@@ -9,6 +9,7 @@ use serde::Deserialize;
 
 use crate::{ContentError, LoadError, ParseError, parse_ron};
 
+mod biomes;
 mod caves;
 mod courses;
 mod features;
@@ -277,18 +278,11 @@ impl WorldgenSettings {
             .field(&courses.level)
             .and_then(|level| graph.bounds(level))
             .unwrap_or_default();
-        let heads = courses.heads.iter().map(|head| head.depth);
-        let depths = courses.depth.iter().map(|point| point.y);
-        let pools = courses.pools.iter().map(|pool| pool.depth);
-        let arms = courses.mouths.iter().map(|mouth| mouth.depth);
-        let deepest = depths.chain(heads).chain(pools).chain(arms);
-        let deepest = deepest.fold(1.0, f32::max);
+        let own = courses.heights();
         // The land under a hollow is its bed, which strays from the field.
-        let hollow = (low - courses.shore.uneven).floor() as i32;
-        let bed = (self.sea_level - deepest.ceil() as i32 - 1).min(hollow);
-        let rises = courses.mouths.iter().map(|mouth| mouth.rise);
-        let raised = rises.fold(courses.bank, f32::max);
-        let bank = (high.max(self.sea_level as f32) + raised).ceil() as i32;
+        let hollow = (low - own.strays).floor() as i32;
+        let bed = (self.sea_level - own.deepest.ceil() as i32 - 1).min(hollow);
+        let bank = (high.max(self.sea_level as f32) + own.raised).ceil() as i32;
         (lowest.min(bed), highest.max(bank))
     }
 }
@@ -411,20 +405,31 @@ pub struct BiomePlace {
     pub priority: i32,
 }
 
+/// The things of the packs that may want one place, in the order they are asked. `of` gives the priority
+/// and the name of one: the highest priority first, then the first name, so that the packs' load order
+/// never decides.
+fn by_priority<T>(all: &[T], of: impl Fn(&T) -> (i32, &str)) -> Vec<&T> {
+    let mut order: Vec<&T> = all.iter().collect();
+    order.sort_by(|a, b| {
+        let ((a, a_name), (b, b_name)) = (of(a), of(b));
+        b.cmp(&a).then_with(|| a_name.cmp(b_name))
+    });
+    order
+}
+
 /// The local places in the order they are asked, each with its index in `biomes`: the first that holds a
 /// column has it.
 #[must_use]
 pub fn biome_places(biomes: &[BiomeSettings]) -> Vec<(usize, &BiomePlace)> {
-    let mut places: Vec<(usize, &BiomeSettings, &BiomePlace)> = biomes
+    let places: Vec<(usize, &BiomeSettings, &BiomePlace)> = biomes
         .iter()
         .enumerate()
         .filter_map(|(i, biome)| Some((i, biome, biome.place.as_ref()?)))
         .collect();
-    places.sort_by(|(_, a, own), (_, b, other)| {
-        let by_priority = other.priority.cmp(&own.priority);
-        by_priority.then_with(|| a.name.cmp(&b.name))
-    });
-    places.into_iter().map(|(i, _, place)| (i, place)).collect()
+    by_priority(&places, |(_, biome, place)| (place.priority, &biome.name))
+        .into_iter()
+        .map(|&(i, _, place)| (i, place))
+        .collect()
 }
 
 /// One layer of the ground, under the top block.

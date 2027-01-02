@@ -365,8 +365,8 @@ pub fn create_material(
     let layers = textures.layer_count();
     let limit = device.map(|device| device.limits().max_texture_array_layers);
     match limit {
-        // Packs are capped at 256 layers (game_content::appearance::MAX_TEXTURE_LAYERS), which every wgpu
-        // backend supports: this only fires on a device below the WebGPU minimum.
+        // Packs are capped at game_content::appearance::MAX_TEXTURE_LAYERS, which the desktop cards
+        // take: this only fires on a card below them, whose packs hold more than it takes.
         Some(max) if layers > max => {
             error!("{layers} block texture layers exceed this GPU's limit of {max}");
         }
