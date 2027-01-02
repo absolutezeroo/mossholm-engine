@@ -117,6 +117,31 @@ def inside(points, mesh):
     return out
 
 
+def apart(one, other):
+    """How far two closed bodies are from each other, each as its triangles; 0 when one goes into the other. Ten places a triangle are looked at: a gap is seen to a tenth of its side."""
+    return min(_off(one, other), _off(other, one))
+
+
+SPREAD = np.array([(1, 0, 0), (0, 1, 0), (0, 0, 1), (0.5, 0.5, 0), (0, 0.5, 0.5), (0.5, 0, 0.5), (1 / 3, 1 / 3, 1 / 3), (0.6, 0.2, 0.2), (0.2, 0.6, 0.2), (0.2, 0.2, 0.6)])
+
+
+def _off(one, other):
+    places = np.einsum("kj,tjx->tkx", SPREAD, one).reshape(-1, 3)
+    a, ab, ac = other[:, 0], other[:, 1] - other[:, 0], other[:, 2] - other[:, 0]
+    whole = (np.cross(ab, ac) ** 2).sum(1) > 1e-9
+    a, ab, ac = a[whole], ab[whole], ac[whole]
+    to = places[:, None] - a
+    d00, d01, d11, d20, d21 = (ab * ab).sum(1), (ab * ac).sum(1), (ac * ac).sum(1), (to * ab).sum(2), (to * ac).sum(2)
+    v, w = (np.clip(n / (d00 * d11 - d01 * d01), 0, 1) for n in (d11 * d20 - d01 * d21, d00 * d21 - d01 * d20))
+    over = np.maximum(v + w, 1)
+    nearest = np.sqrt(((to - (v / over)[..., None] * ab - (w / over)[..., None] * ac) ** 2).sum(2)).min()
+    # How much of all the ways one looks is filled by the other: all of them from within, none from outside.
+    p, q, r = (other[None, :, k] - places[:, None] for k in range(3))
+    lp, lq, lr = (np.linalg.norm(k, axis=2) for k in (p, q, r))
+    turns = np.arctan2((p * np.cross(q, r)).sum(2), lp * lq * lr + (p * q).sum(2) * lr + (q * r).sum(2) * lp + (r * p).sum(2) * lq).sum(1) / (2 * np.pi)
+    return 0.0 if (np.abs(turns) > 0.5).any() else float(nearest)
+
+
 def struck(mesh, start, way):
     """Where a line from `start` that goes `way` first meets a mesh, and how its facet looks there; `None` when it misses it. So that what sits on a skin is put on it, and not beside."""
     start, way = np.asarray(start, float), np.asarray(way, float) / np.linalg.norm(way)

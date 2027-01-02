@@ -120,7 +120,7 @@ def seen(names, code, notes):
 
 def check():
     with ProcessPoolExecutor(gallery.WORKERS) as pool:
-        all_ = list(pool.map(moved, gallery.packed()))
+        all_ = list(pool.map(moved, gallery.named()))
     kept = gallery.reviews()
     wrong = [f"{name}: {fault}" for name, faults, _ in all_ for fault in faults]
     wrong += [f"{name}: its motion was not looked at" for name, _, digest in all_ if kept.get(name, {}).get("motion", {}).get("digest") != digest]

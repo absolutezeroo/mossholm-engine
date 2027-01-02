@@ -3,7 +3,7 @@
 How a 3D model is made of sections, curves and landmarks instead of boxes; asked by the owner on 2027-01-02, in a brief of ten phases. This page is its audit, its plan, and what
 each phase gave. What is looked at, measured and let into a pack stays as it is (`docs/specs/art-pipeline.md`); how an animal moves is in the skill `creature-animation`.
 
-Everything runs here: Python, Pillow and NumPy, without a network nor a graphics card. Nothing approved is changed without the owner: a new body is a study beside the old one.
+Everything runs here: Python, Pillow and NumPy, without a network nor a graphics card. Nothing approved is changed without the owner.
 
 ## What was found (2027-01-02)
 
@@ -60,42 +60,49 @@ Read from PyPI on 2027-01-02. Python here is 3.14.
 ## The manner: square (the owner, 2027-01-02)
 
 The first wolf, stag and bear had eight-cornered sections, all facets: "tu fais du low poly la, ça change du style". Three manners were drawn side by side: the boxes there are, **bodies sculpted
-with square sections**, and facets. The owner chose the second. The world, its blocks and the player are square: an animal has flat flanks, sharp edges, and its anatomy in its outline.
+with square sections**, and facets. The owner chose the second, then asked for it on every animal at once, "sans perte de la peinture surtout". The world, its blocks and the player are square: an animal has flat flanks, sharp edges, and its anatomy in its outline.
 
-## What was decided
+## How: the boxes are carved (`tools/creature_models/sculpt.py`)
 
-- **A model is sections along a line** (a loft), and a section of a body has **four corners**. What makes it alive is how the sections grow, shrink and lean, never a cut corner.
-- **Each side is a strip of the picture, unfolded as paper is**: texels keep their size and their shape, 32 a block, where the body tapers or bends. What covers it is laid on the body and not on
-  the strip (`anatomy.Surface`, as before), so a strip's edge does not show.
-- **Parts go into each other**; no solid is cut. What is inside another is found and not painted, as for boxes.
-- **The bones are those there are**: names, parents, clips and `tools/animation/` are not changed. A body says where its joints are, and how much each bone holds each section; the trunk, the
-  neck and the hips are one skin.
-- **The ground library knows no animal** (`tools/modelling/`). What an animal is made of is above it (`bodies.py`), and the animals above that (`sculpted.py`).
-- **Eyes stay boxes** let into the skin where a line meets it: a few texels that must be right, and the lids that close over them work as they are.
-- **Boxes stay** for what is a box, and for the 88 animals there are, whose files have not changed by a byte.
-- **A study has no way into a pack**: `gallery.py install` refuses it. Once chosen, its function takes the place of the old one, under its name.
+The first three bodies were new meshes with their coats laid on again: good, but each coat already looked at and chosen would have been another picture. So the boxes stay, and are **carved**:
+
+- **A box keeps its six faces and their picture.** It is cut across, and each cut is made wider, narrower, or moved (`Rings`). Only corners move, so a coat is the same picture to the pixel.
+- **A trunk of several boxes is one line** (`Line`, `TRUNKS`): no step between chest and rump, a withers, a waist, a rump. What lies on a back (a hump, a saddle, spines) goes up and down with it.
+- **A leg goes from a wide thigh to a narrow shank, over a hock** (`legs_of`, `LEGS`); one about twice as long as wide, or less, has no hock. Its sole never moves: the clips put it on the ground. What a
+  thigh has more than its box it has before it, for it lies on the other side.
+- **A haunch goes over the flank** (`creatures.haunch`) and wears the picture of the flank behind it, each colour at its height; under the belly it wears the leg's.
+- **What an animal does is worked out from its boxes**, before they are carved: the clips are the same to the byte.
+- **What a part is, is known by its name** (`sculpt.part`), what an animal is built like by its family (`BUILDS`, `FAMILY`). A new animal takes a line in `FAMILY`, and a test says so.
+- **The player stays boxes** (ADR 0043).
+
+To carve a part otherwise: change its rings, `gallery.py sheet NAME...` (the pack's is beside it), then `install`. The code of a sheet is that of its coats: it does not change with a shape, so draw the
+sheet again after each change and look.
+
+## What is checked
+
+`test_sculpt.py`: every face shows its whole picture once; a haunch wears the flank and the leg, nothing else; no part that touched another comes off (`modelling.checks.apart`); left is as right; soles are
+where they were. `stage.py check` reads every clip on the carved model: nothing goes into the ground.
 
 ## What it costs
 
-| | Triangles, before and after | Meshes | File |
-|---|---|---|---|
-| Wolf | 268, 520 | 17, 9 | 266, 297 KB |
-| Stag | 328, 600 | 22, 9 | 314, 350 KB |
-| Bear | 268, 524 | 17, 9 | 330, 362 KB |
+| | Before | After |
+|---|---|---|
+| Triangles of the 92 models | 24,828 | 40,200 |
+| The heaviest (`thornback`) | 604 | 1,032 |
+| A wolf, a cow, a hen | 268, 316, 188 | about 510, 600, 320 |
+| Files | 21.4 MB | 22.8 MB |
+| Meshes, bones, pictures | | the same |
 
-The heaviest of today has 604 triangles. Fewer meshes should cost the game less, more of it skinned should cost it more: **neither was measured**, nor was anything seen in the game.
+A skinned leg is held by one bone more, its hip's. **The cost in the game was not measured**, nor was anything seen in the game: `docs/OWNER_CHECKS.md`, 11zzzzzzzzzz.
 
 ## The plan
 
 | Phase | What | State |
 |---|---|---|
 | 1 | This audit | done |
-| 2 | `tools/modelling/`: sections, curves, lofts, tubes that fork, outlines given a thickness | done, tested. `block`, `prism` and `slab` wait for phase 9 |
-| 3 | A trunk with its neck, limbs, heads, ears, tails, antlers | done for a dog's build, a deer's and a bear's. Birds, fish, reptiles: when one is asked for |
-| 4 | Strips, their place in the picture, the coats laid on them | done: the coats of `pelts.py` as they are, in every colour |
-| 5 | Skin held by several bones; poses pushed to their ends | done: every clip of the three, no fault measured |
-| 6 | The sheet of a model | done: `gallery.py shape NAME...`. Left: a turn of 360 degrees |
-| 7 | What is measured of a mesh | done: `modelling/checks.py`, and a test that makes each fault on purpose |
-| 8 | Wolf, stag, bear, as studies | drawn and looked at; **the owner has not chosen yet** |
-| 9 | A weapon, a piece of furniture, a block | not begun |
-| 10 | The skill, this page, what is no longer used | not begun |
+| 2 | `tools/modelling/`: sections, curves, lofts, tubes that fork, outlines given a thickness | done, tested; waits for phase 9, animals use its `checks` alone |
+| 3 to 5 | Bodies, coats, skins | done by carving, for the 88 animals and the 4 insects |
+| 6, 7 | Sheets, measures | done: `gallery.py sheet`, `stage.py`, `test_sculpt.py`. Left: a turn of 360 degrees |
+| 8 | Every animal in the pack | **done 2027-01-02**; the game itself is still to be looked at |
+| 9 | A weapon, a piece of furniture, a block, out of `tools/modelling/` | not begun |
+| 10 | The skill, what is no longer used | the three studies are gone (git keeps them: 977b976a3); the skill when phase 9 is done |

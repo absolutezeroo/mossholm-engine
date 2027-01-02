@@ -17,7 +17,6 @@ import markings  # noqa: E402
 import palette  # noqa: E402
 import tufts  # noqa: E402
 from beasts import Beast, cow  # noqa: E402
-from modelling import checks  # noqa: E402
 
 
 def body(paint=lambda t: ("coat", 0.55), grain=None):
@@ -153,38 +152,6 @@ class Faults(unittest.TestCase):
         surface = body()
         surface.tone = np.where(surface.place[:, 0] > 0, 5, 3)
         self.assertTrue(self.accused(surface, "flat") and self.accused(surface, "two sides"))
-
-
-class Sculpted(unittest.TestCase):
-    """Animals made of sections."""
-
-    def test_every_form_is_whole_and_goes_from_side_to_side_alike(self):
-        for name, beast in C.studies().items():
-            for form in beast.forms:
-                with self.subTest(f"{name} {form.name}"):
-                    self.assertEqual([], checks.faults(form.mesh))
-            points = {tuple(p) for form in beast.forms for p in np.round(form.mesh.points, 3)}
-            self.assertEqual(set(), {p for p in points if (round(-p[0], 3) + 0.0, p[1], p[2]) not in points}, name)
-
-    def test_it_has_the_joints_of_the_one_it_is_a_study_of(self):
-        packed = gallery.packed()
-        for name, beast in C.studies().items():
-            moved = {b for b, *_ in packed[beast.name].bones if not b.endswith(("_foot_r", "_foot_l"))}
-            self.assertEqual(set(), moved - {b for b, *_ in beast.bones}, name)
-            self.assertLessEqual(len([b for b in beast.bones if b[0] != "root"]), 32, name)
-
-    def test_its_coat_is_clean_in_every_colour_and_its_skin_goes_with_its_bones(self):
-        with ProcessPoolExecutor(3) as pool:
-            for name, (glbs, skins, wrong, *_) in zip(C.studies(), pool.map(gallery.drawn, C.studies())):
-                self.assertEqual([], wrong, name)
-                self.assertEqual(set(skins), {"", *C.COATS.get(name.removesuffix("_study"), {})}, name)
-                js, data = C.blocky.read_glb(glbs[""])
-                hide = next(n for n in js["nodes"] if n["name"] == "hide")
-                self.assertGreater(len(js["skins"][hide["skin"]]["joints"]), 5, name)
-
-    def test_no_study_enters_a_pack(self):
-        with self.assertRaisesRegex(SystemExit, "a study"):
-            gallery.install(["wolf_study"], "XXXX", "looked at from every side, all is well")
 
 
 class Gate(unittest.TestCase):

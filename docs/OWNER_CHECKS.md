@@ -666,6 +666,9 @@ lie down and get up: no leg jumps to the other side half way. A crow, a gull, a 
     low, please? Two antlers make a bow: look at it in the hand, drawn, and shoot far.
     Its bar is the first script of the game itself: every world now prepares the scripts as it opens, a second or two. Is that seen, in single player?
     With the pack `examples_creatures`, strike a wolf: one or two others come.
+11zzzzzzzzzz. **Bodies for every animal** (`docs/specs/model-studio.md`), seen in Python alone: `/creature wolf`, `cow`, `horse`, `stag`, `sheep`, `hen`, `salmon`, `bee`, then their young. Is the paint
+    the one you had? Walk round each: does light show between a leg and the belly, does a part hang in the air? Watch one run, lie down, sleep: does a thigh fold well? From thirty blocks, does one
+    know them? The tint of a coat (a black sheep, a blue butterfly) is right on them too. Then the cost, which nobody measured: `/creature cow 500` in a flat place, F3+P, beside the commit before.
 
 12. **Character.** Its look from every side, its face and hair, in the hand and in third person.
     Its back, arms and legs bend in one piece: waist, chest, elbows, wrists, knees, ankles.

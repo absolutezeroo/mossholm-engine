@@ -18,8 +18,9 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "character_models")]
 import blocky  # noqa: E402
+import sculpt  # noqa: E402
 from beasts import FINE, chance  # noqa: E402
-from creatures import OUT, SHEETS, corners, turned, wave  # noqa: E402
+from creatures import OUT, SHEETS, corners, cut, wave  # noqa: E402
 from gltf import glb_bytes  # noqa: E402
 
 
@@ -131,12 +132,9 @@ def build(insect):
             glows = letters <= set(GLOWS)
             assert glows or not letters & set(GLOWS), f"{part.name}: one that glows does so on all of a face"
             U, V = place[part.name, face]
-            o, u, v, gw, gh = corners(part, face)
-            ps, uv = [o, o + u * gw, o + u * gw + v * gh, o + v * gh], [(0, 0), (tw, 0), (tw, th), (0, th)]
             name = part.bone + ("_glows" if glows else "_drawn")
-            whole.setdefault((name, part.bone), []).append(
-                ([list(np.round(k * (turned(ps[i], part, joint[part.bone]) - joint[part.bone]), 4)) for i in (0, 3, 2, 1)],
-                 [(U + uv[i][0], V + uv[i][1]) for i in (0, 3, 2, 1)]))
+            whole.setdefault((name, part.bone), []).extend(
+                ([list(np.round(k * (np.array(p) - joint[part.bone]), 4)) for p in ps], uv, None, n) for ps, uv, _, n in cut(part, face, (U, V), (tw, th), joint[part.bone]))
     meshes = [(name, bone, quads) for (name, bone), quads in whole.items()]
     bright = {name for name, *_ in meshes if name.endswith("_glows")}
     bones = [(b, parent, tuple(k * c for c in p)) for b, parent, p in insect.bones]
@@ -361,7 +359,7 @@ def glow_worm():
 
 
 def all_insects():
-    return [butterfly(), peacock(), ladybird(), firefly(), glow_worm()]
+    return [sculpt.carved_insect(one) for one in (butterfly(), peacock(), ladybird(), firefly(), glow_worm())]
 
 
 def main():

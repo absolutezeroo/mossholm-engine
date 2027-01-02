@@ -2,7 +2,6 @@
 
     python tools/creature_models/gallery.py sheet NAME            one animal, whole: its sides, close, moving, its coats, before
     python tools/creature_models/gallery.py sheet NAME NAME...    several, a line each: what a change did to a group of them
-    python tools/creature_models/gallery.py shape NAME...         without its coat: clay, shadows, edges, strips, bones; what is wrong with its meshes
     python tools/creature_models/gallery.py trial NAME...         a coat on trial (`pelts.py`) under the one it has
     python tools/creature_models/gallery.py seams NAME...         where its coat goes on over the edges of its boxes, and where it stops
     python tools/creature_models/gallery.py install NAME... --seen CODE --notes "what was seen, what was mended"
@@ -11,7 +10,6 @@
 The sheets go to `target/creature_models/`, the code is on them alone. `reviews.json` keeps what was seen of each animal. How
 it is drawn: `creatures.py`, `covering.py`, and the materials of `tools/pixel_art/`."""
 import argparse
-import functools
 import hashlib
 import os
 import sys
@@ -32,7 +30,6 @@ import play  # noqa: E402
 import reviews as kept_reviews  # noqa: E402
 from rules import VERSION, Excuse, judge  # noqa: E402
 from animation import preview as staged  # noqa: E402
-from modelling import checks, forms, views  # noqa: E402
 
 REVIEWS = os.path.join(HERE, "reviews.json")
 WORKERS = 6
@@ -52,20 +49,8 @@ def told(faults, excuses):
     return [str(one) for one in blocks + warns] + [f"`{excuse.rule}` is excused ({excuse.why}) and nothing is measured of it: take the excuse away" for excuse in idle]
 
 
-def packed():
-    """Those the packs have, by name."""
-    return {b.name: b for b in C.every_beast()}
-
-
 def named():
-    """All there are, the studies too: `NAME_study`."""
-    return {**packed(), **C.studies()}
-
-
-def before(name):
-    """The model a pack has of it, or of what it is a study of."""
-    beast = named()[name]
-    return os.path.join(C.folder(beast), f"{beast.name}.glb")
+    return {b.name: b for b in C.every_beast()}
 
 
 def drawn(name, grain=None):
@@ -107,13 +92,13 @@ def shown(job):
         path = os.path.join(folder, f"{name}.glb")
         with open(path, "wb") as file:
             file.write(glbs[""])
-        size, kept = far(path), before(name)
+        size, before = far(path), os.path.join(C.folder(named()[name]), f"{name}.glb")
         shot = lambda yaw, wide, text="", of=path, clip=None, t=0, near=1.75, pitch=10, target=None: C.shot(
             of, clip, t, yaw, wide, size * near + 8, text, pitch, target)
         if not whole:
             images = [shot(yaw, (326, 270), near=2.0) for yaw in (40, 140)]
-            if os.path.exists(kept):
-                images.append(shot(40, (326, 270), "before", kept, near=2.0))
+            if os.path.exists(before):
+                images.append(shot(40, (326, 270), "before", before, near=2.0))
             return name, wrong, images, digest
         images = [shot(yaw, (660, 500), text, pitch=pitch) for yaw, text, pitch in
                   ((40, "its colours, its light: back lighter than belly?", 10), (90, "do its markings go over the edges?", 4), (140, "its back", 30))]
@@ -130,8 +115,8 @@ def shown(job):
                 with open(other, "wb") as file:
                     file.write(glbs[coat])
                 images.append(shot(40, (394, 300), coat, other))
-        if os.path.exists(kept):
-            images += [shot(yaw, (494, 380), "before", kept) for yaw in (40, 140)]
+        if os.path.exists(before):
+            images += [shot(yaw, (494, 380), "before", before) for yaw in (40, 140)]
         images.append(preview.flat(skins[""]))
     return name, wrong, images, digest
 
@@ -178,36 +163,6 @@ def seams(names):
         print(path)
 
 
-def solid(beast):
-    """All that is drawn of an animal, as one mesh: its forms, and its boxes, each held by its bone."""
-    joint, parts = {b: np.array(at, float) for b, _, at in beast.bones}, [form.held().named(f"{form.name}.") for form in beast.forms]
-    for box in [b for b in beast.boxes + [limb[0] for limb in beast.limbs] if not C.shape(b) and b.bone not in beast.blinks]:
-        x0, x1, y0, y1, z0, z1 = box.b
-        g = box.grow
-        made = forms.block(x0 - g, x1 + g, y0 - g, y1 + g, z0 - g, z1 + g).named(f"{box.name}.")
-        parts.append(made.at([C.turned(p, box, joint[box.bone]) for p in made.points]).held(box.bone))
-    return functools.reduce(lambda one, other: one + other, parts)
-
-
-def shaped(name):
-    """The sheet of the shape of an animal, and what is wrong with its forms."""
-    beast = named()[name]
-    elder = packed().get(beast.name) if name not in packed() else None
-    mesh = solid(beast)
-    n = checks.counted(mesh)
-    image = views.sheet(mesh, f"{name}: {n['triangles']} triangles", elder and solid(elder))
-    os.makedirs(C.SHEETS, exist_ok=True)
-    path = os.path.join(C.SHEETS, f"shape_{name}.png")
-    image.save(path)
-    return path, n, [f"{form.name}: {rule}, {what}" for form in beast.forms for rule, what in checks.faults(form.mesh)]
-
-
-def shape(names):
-    with ProcessPoolExecutor(WORKERS) as pool:
-        for path, n, wrong in pool.map(shaped, names):
-            print(path, n, *wrong, sep="\n  ")
-
-
 def trial(names):
     with ProcessPoolExecutor(WORKERS) as pool:
         all_ = list(pool.map(tried, names))
@@ -246,8 +201,6 @@ def motion(glb):
 
 
 def install(names, seen, notes):
-    if studied := sorted(set(names) & set(C.studies())):
-        raise SystemExit(f"{' '.join(studied)}: a study. Once the owner chose it, its function takes the place of the one it is a study of, and it is installed under that name.")
     with ProcessPoolExecutor(WORKERS) as pool:
         all_ = list(pool.map(drawn, names))
     if seen != preview.code([a[3] for a in all_]):
@@ -259,7 +212,7 @@ def install(names, seen, notes):
     kept = reviews()
     if still := [name for name, a in zip(names, all_) if kept.get(name, {}).get("motion", {}).get("digest") != motion(a[0][""])]:
         raise SystemExit(f"how they move was not looked at: {' '.join(still)}. See `stage.py`.")
-    beasts = packed()
+    beasts = named()
     for name, a in zip(names, all_):
         beasts[name].moves = a[4]
     for name, (glbs, skins, _, digest, _) in zip(names, all_):
@@ -295,7 +248,7 @@ def judged(name):
 
 def check():
     with ProcessPoolExecutor(WORKERS) as pool:
-        wrong = [line for lines in pool.map(judged, packed()) for line in lines]
+        wrong = [line for lines in pool.map(judged, named()) for line in lines]
     print("\n".join(wrong) or "every animal is what its script draws, and was looked at")
     return 1 if wrong else 0
 
@@ -306,7 +259,6 @@ def main():
     commands.add_parser("check")
     commands.add_parser("sheet").add_argument("names", nargs="+")
     commands.add_parser("seams").add_argument("names", nargs="+")
-    commands.add_parser("shape").add_argument("names", nargs="+")
     commands.add_parser("trial").add_argument("names", nargs="+", choices=sorted(pelts.TRIED) or None)
     one = commands.add_parser("install")
     one.add_argument("names", nargs="+")
@@ -319,8 +271,6 @@ def main():
         parser.error(f"no animal is named {', '.join(unknown)}; there are: {', '.join(named())}")
     if asked.command == "trial":
         trial(asked.names)
-    elif asked.command == "shape":
-        shape(asked.names)
     elif asked.command == "seams":
         seams(asked.names)
     elif asked.command == "sheet":
