@@ -3,6 +3,7 @@
 //! the saves halted; the full alert of the modified chunks' cap.
 
 use crate::mechanisms::EditRecord;
+use crate::realm::RealmBlocks;
 use game_persistence::{ChunkKey, DbSettings, WorldDb};
 use game_voxel::{BlockPos, ChunkRevision, LocalPos};
 
@@ -35,7 +36,7 @@ fn idle_unmodified_chunks_are_unloaded_after_the_delay_and_regenerated_identical
         .resource_scope(|world, mut messages: Mut<'_, ChunkMessages>| {
             // As the edit handler does: marked modified first, then the cache bumped.
             world.resource_mut::<ChunkResidency>().mark_modified(home);
-            let mut voxels = world.resource_mut::<VoxelWorld>();
+            let mut voxels = world.main_state_mut::<RealmBlocks>();
             voxels.set_block(edited_block, BlockId(1));
             crate::edit::bump_cached_chunk(&mut messages, &voxels, home)
         })
@@ -53,16 +54,16 @@ fn idle_unmodified_chunks_are_unloaded_after_the_delay_and_regenerated_identical
     for _ in 0..delay - 1 {
         tick(&mut app);
     }
-    let world = app.world().resource::<VoxelWorld>();
+    let world = app.world().main_state::<RealmBlocks>();
     assert!(
         unwanted.iter().all(|&p| world.chunk(p).is_some()),
         "too early"
     );
     tick_until(&mut app, |app| {
-        let world = app.world().resource::<VoxelWorld>();
+        let world = app.world().main_state::<RealmBlocks>();
         unwanted.iter().all(|&p| world.chunk(p).is_none())
     });
-    let world = app.world().resource::<VoxelWorld>();
+    let world = app.world().main_state::<RealmBlocks>();
     assert_eq!(world.block(edited_block), Some(BlockId(1)), "edited: kept");
     assert!(world.chunk(pinned).is_some(), "pinned: kept");
     let messages = app.world().resource::<ChunkMessages>();
@@ -73,7 +74,7 @@ fn idle_unmodified_chunks_are_unloaded_after_the_delay_and_regenerated_identical
     // Back home: regenerated, identical bytes; the edit is still there.
     move_stream(&mut app, stream, home);
     tick_until(&mut app, |app| {
-        let world = app.world().resource::<VoxelWorld>();
+        let world = app.world().main_state::<RealmBlocks>();
         first.iter().all(|&p| world.chunk(p).is_some())
     });
     let messages = app.world().resource::<ChunkMessages>();
@@ -81,7 +82,7 @@ fn idle_unmodified_chunks_are_unloaded_after_the_delay_and_regenerated_identical
         assert_eq!(messages.0.get(&pos), original.0.get(&pos), "{pos:?}");
     }
     assert_eq!(
-        app.world().resource::<VoxelWorld>().block(edited_block),
+        app.world().main_state::<RealmBlocks>().block(edited_block),
         Some(BlockId(1))
     );
 }
@@ -160,7 +161,7 @@ fn edit_cell(app: &mut App, cell: BlockPos, block: BlockId) -> ChunkRevision {
                 .resource_mut::<ChunkResidency>()
                 .mark_modified_by(chunk, Some(game_protocol::PlayerId::FIRST));
             let revision = {
-                let mut voxels = world.resource_mut::<VoxelWorld>();
+                let mut voxels = world.main_state_mut::<RealmBlocks>();
                 voxels.set_block(cell, block);
                 crate::edit::bump_cached_chunk(&mut messages, &voxels, chunk)
             }?;
@@ -260,7 +261,7 @@ fn an_edited_chunk_unloads_once_its_edits_are_on_disk_and_loads_back_edited() {
     tick_until(&mut app, |app| loaded(app).len() == wanted.len());
     assert!(calls.lock().unwrap().is_empty(), "nothing generated");
     assert_eq!(
-        app.world().resource::<VoxelWorld>().block(cell),
+        app.world().main_state::<RealmBlocks>().block(cell),
         Some(edited)
     );
     assert_eq!(

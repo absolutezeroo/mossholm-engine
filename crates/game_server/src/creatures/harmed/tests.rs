@@ -1,9 +1,11 @@
 //! Creatures harmed: what takes from them, that they die once and give what their file says, and what they do of
 //! who struck them.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use std::sync::{Arc, Mutex};
 
 use game_persistence::PlayerSession;
+use game_sim::VoxelWorld;
 use game_sim::{Blocks, SimPos, Tick};
 use game_voxel::{ChunkPos, SUB_BLOCK_UNITS};
 
@@ -428,7 +430,7 @@ fn what_one_leaves_may_be_changed_before_it_is_made() {
         .insert_resource(rules_with_table("mossholm_survival:carcass", STICK, SWORD))
         .insert_resource(LeftJudge(Some(Box::new(judge))))
         .insert_resource(creatures)
-        .insert_resource(world)
+        .insert_main(RealmBlocks(world))
         .init_resource::<ChunkSaves>()
         .init_resource::<OwedGives>()
         .add_systems(Update, die);

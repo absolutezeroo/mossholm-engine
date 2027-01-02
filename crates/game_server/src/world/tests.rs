@@ -5,12 +5,13 @@
 //! generation, unloading, persistence across sessions, fills, and the model of a chunk's
 //! life.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use game_sim::{Tick, VoxelWorld};
+use game_sim::Tick;
 use game_voxel::{BlockId, ChunkPos, ChunkStorage};
 
 use super::*;
@@ -92,7 +93,7 @@ fn app(generator: ChunkGenerator, limits: WorldLimits) -> App {
     ))
     .insert_resource(limits)
     .insert_resource(generator)
-    .init_resource::<VoxelWorld>()
+    .init_main::<RealmBlocks>()
     .init_resource::<ChunkMessages>()
     .init_resource::<Tick>();
     app
@@ -129,7 +130,7 @@ fn tick(app: &mut App) {
 
 fn loaded(app: &App) -> Vec<ChunkPos> {
     app.world()
-        .resource::<VoxelWorld>()
+        .main_state::<RealmBlocks>()
         .chunk_positions()
         .collect()
 }

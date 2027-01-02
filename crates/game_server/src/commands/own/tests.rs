@@ -1,5 +1,6 @@
 //! Each command that acts on whoever typed it, typed by the player's own link and by a second link of the same identity.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use bevy::prelude::*;
 use game_persistence::{IdentityKey, PlayerSession};
 use game_protocol::{CommandFailure, CommandOutcome, MoveInput, PlayerId};
@@ -58,7 +59,7 @@ fn playing() -> (App, Entity, Entity) {
         .init_resource::<ParticlesAsked>()
         .init_resource::<SoundsAsked>()
         .insert_resource(ItemIds::default())
-        .insert_resource(field())
+        .insert_main(RealmBlocks(field()))
         .insert_resource(Blocks(blocks))
         .insert_resource(Items(items))
         .insert_resource(bodies)

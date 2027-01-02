@@ -33,12 +33,13 @@
 // (S4b-9) now back the saves: both caps can be raised and the quota can follow the player's
 // resident chunks (`PlayerId`) rather than the connection, as `docs/ROADMAP.md` schedules.
 
+use crate::realm::{MainMut, RealmBlocks};
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_protocol::PlayerId;
-use game_sim::{TICK_HZ, Tick, VoxelWorld};
+use game_sim::{TICK_HZ, Tick};
 use game_voxel::ChunkPos;
 
 use super::{
@@ -226,8 +227,8 @@ impl ChunkResidency {
 /// The loaded chunks, for a system that changes them: their blocks, the messages a client is given
 /// them with, and which are modified.
 #[derive(SystemParam)]
-pub(crate) struct LoadedChunks<'w> {
-    pub world: ResMut<'w, VoxelWorld>,
+pub(crate) struct LoadedChunks<'w, 's> {
+    pub world: MainMut<'w, 's, RealmBlocks>,
     pub messages: ResMut<'w, ChunkMessages>,
     pub residency: ResMut<'w, ChunkResidency>,
 }
@@ -274,7 +275,7 @@ pub(crate) fn may_unload(
 pub(crate) fn unload_idle_chunks(
     streams: Query<'_, '_, &ChunkStream>,
     holders: Res<'_, ChunkHolders>,
-    chunks: LoadedChunks<'_>,
+    chunks: LoadedChunks<'_, '_>,
     mut stale: ResMut<'_, StaleChunks>,
     tick: Res<'_, Tick>,
     limits: Res<'_, WorldLimits>,

@@ -24,6 +24,7 @@ use super::{
     WorldLimits,
 };
 use crate::mechanisms::{ArrivesIn, BlockUpdates, ChunkOwes};
+use crate::realm::{MainState as _, RealmBlocks};
 
 /// Block column players spawn on: the world origin.
 // ponytail: a constant, computed again at every start (same seed and settings, same spot);
@@ -431,7 +432,7 @@ impl ServerWorld {
         // Nobody holds a chunk yet: nothing to tell.
         sky.take_changes();
         app.insert_resource(sky)
-            .insert_resource(self.voxels)
+            .insert_main(RealmBlocks(self.voxels))
             .insert_resource(messages)
             .insert_resource(self.spawn)
             .insert_resource(self.generator)

@@ -1,6 +1,7 @@
 //! Tick measurement on a headless app (real time: lower bounds only, a loaded machine only
 //! makes ticks longer), the counters, the slow-tick rate limit and publishing.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -73,7 +74,7 @@ fn the_counters_come_from_their_owners() {
     let mut world = VoxelWorld::default();
     world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
     world.insert_chunk(ChunkPos::new(1, 0, 0), ChunkStorage::default());
-    app.insert_resource(world)
+    app.insert_main(RealmBlocks(world))
         .insert_resource(Tick(10))
         .init_resource::<crate::world::ChunkGeneration>();
     let mut limiter = EditLimiter::new(Tick(0), &EditLimits::default());

@@ -1,5 +1,6 @@
 //! What is worn, on its own: put on, taken off, put back where it belongs, and worn out by harms.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use std::sync::{LazyLock, Mutex};
 
 use bevy::ecs::system::RunSystemOnce as _;
@@ -608,7 +609,7 @@ fn playing(stacks: &[(u16, &str, u16)]) -> (Game, Asked) {
         })
         .init_resource::<SlotActionLimits>()
         .init_resource::<Containers>()
-        .init_resource::<VoxelWorld>()
+        .init_main::<RealmBlocks>()
         .init_resource::<Tick>()
         .init_resource::<Heard>()
         .init_resource::<crate::screens::Lists>()

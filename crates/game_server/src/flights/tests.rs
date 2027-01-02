@@ -1,6 +1,7 @@
 //! Drawing, throwing and flying in a headless app: what a client may not do, what is taken, what a flight strikes and
 //! where its stack is at each moment.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use std::num::NonZeroU16;
 
 use game_content::items::{Drawn, ItemRegistry, ItemType, ThrownItems, Throws};
@@ -159,7 +160,7 @@ impl Game {
             .insert_resource(Blocks(blocks))
             .insert_resource(bodies)
             .insert_resource(kinds)
-            .insert_resource(world)
+            .insert_main(RealmBlocks(world))
             .insert_resource(all)
             .insert_resource(server)
             .insert_resource(Tick(1))
@@ -293,7 +294,7 @@ impl Game {
             let blocks = self.app.world().resource::<Blocks>();
             blocks.id_of("mossholm_survival:stone").unwrap()
         };
-        let mut world = self.app.world_mut().resource_mut::<VoxelWorld>();
+        let mut world = self.app.world_mut().main_state_mut::<RealmBlocks>();
         for (x, y) in (-3..=3).flat_map(|x| (0..5).map(move |y| (x, y))) {
             world.set_block(BlockPos::new(x, y, -ahead), stone);
         }

@@ -55,6 +55,7 @@ mod pack_files;
 mod player_interest;
 mod protected;
 mod rate;
+mod realm;
 mod rights;
 mod roles;
 mod round_robin;
@@ -130,6 +131,7 @@ pub use opening::{
     WorldRules, open_world_database, prefill_world,
 };
 pub use player_interest::{PlayerInterest, PlayerInterestLimits};
+pub use realm::{MainRealm, MainState, RealmBlocks};
 pub use rights::{Rights, ServerRights};
 pub use roles::DefaultRoleFlight;
 pub use schedule::{FinalSave, ServerSet, Stopping, running};
@@ -220,7 +222,7 @@ pub mod world_store {
 
 use bevy::prelude::*;
 use game_net::NetServerPlugin;
-use game_sim::{LocalTickPlugin, SimPlugin};
+use game_sim::{LocalTickPlugin, OneWorldPlugin, SimPlugin};
 
 /// lightyear's server and the shared protocol, the simulation driven by lightyear's tick, the
 /// client lifecycle (player spawn), edits, chunk streaming, the far view's tiles, on-demand
@@ -230,7 +232,13 @@ pub struct ServerPlugin;
 impl Plugin for ServerPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(NetServerPlugin)
-            .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())
+            .add_plugins(
+                (SimPlugin.build())
+                    .disable::<LocalTickPlugin>()
+                    .disable::<OneWorldPlugin>(),
+            )
+            // The blocks of each realm, and the players' moves through them (ADR 0109).
+            .add_plugins(realm::plugin)
             // The UDP guards: outside peers ignored, unauthenticated links reaped (LAN-1).
             .add_plugins(lan::plugin)
             .add_plugins(cheats::plugin)

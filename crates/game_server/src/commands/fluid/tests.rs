@@ -1,8 +1,10 @@
 //! `/pour` and `/drain` headless: who may, which names are fluids, and what the edit systems
 //! are asked to write.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use game_persistence::{IdentityKey, PlayerSession, StoredGrants};
 use game_protocol::{CommandFailure, CommandOutcome, PlayerId, ReplyText};
+use game_sim::VoxelWorld;
 use game_voxel::ChunkStorage;
 use lightyear::prelude::{ControlledBy, Lifetime};
 
@@ -33,7 +35,7 @@ fn owner_app(cheats: bool) -> (App, Entity) {
         .init_resource::<Sessions>()
         .init_resource::<BlockUpdates>()
         .insert_resource(Blocks(registry))
-        .insert_resource(voxels);
+        .insert_main(RealmBlocks(voxels));
     app.world_mut()
         .resource_mut::<ServerRights>()
         .cheats_allowed = cheats;
@@ -123,7 +125,7 @@ fn a_fluid_is_poured_by_its_name_or_the_end_of_it() {
 fn a_drain_empties_what_is_near() {
     let (mut app, owner) = owner_app(true);
     let source = source_named(app.world().resource::<Blocks>(), "water").unwrap();
-    let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+    let mut world = app.world_mut().main_state_mut::<RealmBlocks>();
     for at in [
         BlockPos::new(1, 2, 1),
         BlockPos::new(1, 2, 3),

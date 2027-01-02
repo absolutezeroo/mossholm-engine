@@ -21,7 +21,8 @@ use bevy::time::TimeUpdateStrategy;
 use game_net::{IntentChannel, MAX_UNCONFIRMED_SPAN, UnconfirmedBytes, WorldChannel};
 use game_protocol::{ClientIntent, RefusalReason, WorldToClient};
 use game_server::{ChunkStream, Interest, LinkPhase, SpawnPoint};
-use game_sim::{SimPos, TICK_DURATION, VoxelWorld};
+use game_server::{MainState as _, RealmBlocks};
+use game_sim::{SimPos, TICK_DURATION};
 use game_voxel::{BlockRegistry, ChunkPos, LocalPos, SubBlockPos};
 use lightyear::prelude::{ControlledBy, MessageSender};
 
@@ -204,7 +205,7 @@ impl Net {
     pub(crate) fn server_has(&self, pos: ChunkPos) -> bool {
         self.server
             .world()
-            .resource::<VoxelWorld>()
+            .main_state::<RealmBlocks>()
             .chunk(pos)
             .is_some()
     }

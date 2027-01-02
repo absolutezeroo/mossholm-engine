@@ -4,10 +4,11 @@
 //! One whose gauge that kills is empty is noted ([`Creatures::dying`]) and goes at the end of the tick, however many struck
 //! it in it: it dies once. Its row in the world's database and what it gives are in one batch.
 
+use crate::realm::{MaybeMainMut, RealmBlocks};
 use bevy::prelude::*;
 use game_content::blocks::Way;
 use game_protocol::{ContentName, CreatureId, MoveInput, PlayerId};
-use game_sim::{Bodies, MoveState, VoxelWorld, push_away};
+use game_sim::{Bodies, MoveState, push_away};
 use game_voxel::{Aabb, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::judged::{Leaving, LeftJudge};
@@ -317,7 +318,7 @@ pub(super) fn die(
     mut tables: Tables<'_, '_>,
     (mut judge, mut world, players): (
         Option<ResMut<'_, LeftJudge>>,
-        Option<ResMut<'_, VoxelWorld>>,
+        MaybeMainMut<'_, '_, RealmBlocks>,
         Query<'_, '_, (PlayerParts, &Inventory)>,
     ),
     saves: Option<Res<'_, ChunkSaves>>,

@@ -56,7 +56,9 @@ pub use physics::collision::{
 };
 pub use physics::derive::{BodyError, MAX_BODY_SWEEP};
 pub use physics::lying::{LYING_HALF, LyingBody, step_lying};
-pub use physics::movement::{PlayerInput, PrevSimPos, SimPos, SimVel, player_bundle};
+pub use physics::movement::{
+    MovingPlayer, PlayerInput, PrevSimPos, SimPos, SimVel, add_movement, move_player, player_bundle,
+};
 pub use physics::player::{
     FLY_SPEED_FACTORS, FLY_SPEED_MAX, FLY_SPEED_MIN, MoveAbilities, MoveState, PlayerState,
     fly_speed_factor, fly_speed_level, step_player,
@@ -116,6 +118,8 @@ pub enum SimSet {
 /// It is a plugin group: when the network layer owns the tick (lightyear's timeline, which
 /// also steps during rollbacks and can jump on resync), it adds
 /// `SimPlugin.build().disable::<LocalTickPlugin>()` and writes `Tick` itself in `FixedFirst`.
+/// A server, which holds several worlds (ADR 0109), disables [`OneWorldPlugin`] too and moves the
+/// players through them itself.
 ///
 /// The app must insert the [`Blocks`] resource itself (the content is data, not code): the
 /// movement systems read it, and do not run while it is missing (a client before its
@@ -126,22 +130,32 @@ impl PluginGroup for SimPlugin {
     fn build(self) -> PluginGroupBuilder {
         PluginGroupBuilder::start::<Self>()
             .add(SimCorePlugin)
+            .add(OneWorldPlugin)
             .add(LocalTickPlugin)
     }
 }
 
-/// Everything in [`SimPlugin`] except advancing the tick.
+/// Everything in [`SimPlugin`] except advancing the tick and the world.
 struct SimCorePlugin;
 
 impl Plugin for SimCorePlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_duration(TICK_DURATION))
             .init_resource::<Tick>()
-            .init_resource::<VoxelWorld>()
             .configure_sets(FixedUpdate, (SimSet::Input, SimSet::Movement).chain())
             // A client has no registry until its pre-game handshake installs the server's
             // (ADR 0012): nothing moves before. A server always has it.
             .configure_sets(FixedUpdate, SimSet::Movement.run_if(resource_exists::<Blocks>))
+            .add_plugins(physics::movement::plugin);
+    }
+}
+
+/// The app's only world, the resource [`VoxelWorld`], and the players' moves through it.
+pub struct OneWorldPlugin;
+
+impl Plugin for OneWorldPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<VoxelWorld>()
             // Before anything of the frame asks what draws a body, and after Bevy's message swap: it
             // touches no message, but an exclusive system without an order would leave which runs
             // first to the executor.
@@ -151,7 +165,7 @@ impl Plugin for SimCorePlugin {
                     .run_if(resource_exists::<Blocks>)
                     .after(MessageUpdateSystems),
             )
-            .add_plugins(physics::movement::plugin);
+            .add_plugins(physics::movement::one_world_plugin);
     }
 }
 

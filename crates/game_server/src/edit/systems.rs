@@ -7,6 +7,7 @@
 //! after each of them ([`another_tick_follows`]), or the one a player made at the first would
 //! come after the last (ADR 0070). What follows from them is still settled once a frame.
 
+use crate::realm::{Main, RealmBlocks};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_net::{Act, PlayerAction, WorldChannel};
@@ -14,7 +15,7 @@ use game_profiler::Measure;
 use game_protocol::{Edit, PlayerId, WorldToClient};
 use game_sim::{
     Blocks, Bodies, BodyMotion, BodyState, HandsChange, Items, PlayModes, PlayerMode, Recipes,
-    SimPos, Statuses, Tick, VoxelWorld, body_in, breaks_at_once, hands_of,
+    SimPos, Statuses, Tick, body_in, breaks_at_once, hands_of,
 };
 use game_voxel::{Aabb, BlockPos};
 use lightyear::prelude::server::ClientOf;
@@ -216,7 +217,7 @@ pub(crate) fn apply_edit_requests(
     editors: Editors<'_, '_>,
     mut actions: Query<'_, '_, &mut PlayerAction>,
     items: Option<Res<'_, Items>>,
-    chunks: LoadedChunks<'_>,
+    chunks: LoadedChunks<'_, '_>,
     blocks: Res<'_, Blocks>,
     tick: Res<'_, Tick>,
     world_limits: Res<'_, WorldLimits>,
@@ -502,7 +503,7 @@ pub(crate) struct LiesAround<'w> {
 /// `commit_chunk_saves`).
 pub(crate) fn settle_edits(
     mut frame: ResMut<'_, FrameEdits>,
-    chunks: LoadedChunks<'_>,
+    chunks: LoadedChunks<'_, '_>,
     blocks: Res<'_, Blocks>,
     mut updates: ResMut<'_, BlockUpdates>,
     world_limits: Res<'_, WorldLimits>,
@@ -730,7 +731,7 @@ pub(crate) fn settle_edits(
 /// again; the saves stop instead, and the players are told.
 pub(crate) fn send_edit_results(
     mut frame: ResMut<'_, FrameEdits>,
-    world: Res<'_, VoxelWorld>,
+    world: Main<'_, '_, RealmBlocks>,
     mut stale: ResMut<'_, StaleChunks>,
     mut saves: ResMut<'_, ChunkSaves>,
     mut senders: Query<

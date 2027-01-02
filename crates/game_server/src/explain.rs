@@ -5,10 +5,11 @@
 //! It is a tool for who makes a pack or runs a server: like the F3 overlay's, its words are English
 //! and written here. Rules are counted from 1, as one counts them in the file.
 
+use crate::realm::{Main, RealmBlocks};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::describe::FACE_NAMES;
-use game_sim::{Blocks, FULL_SPEED, TICK_HZ, Tick, VoxelWorld};
+use game_sim::{Blocks, FULL_SPEED, TICK_HZ, Tick};
 use game_voxel::{BlockId, BlockPos, ChunkPos, Face};
 
 use crate::mechanisms::BlockUpdates;
@@ -78,7 +79,7 @@ pub(crate) fn plugin(app: &mut App) {
 fn report_blocks(
     mut reports: ResMut<'_, BlockReports>,
     mut trace: ResMut<'_, MechanismTrace>,
-    explains: Explains<'_>,
+    explains: Explains<'_, '_>,
 ) {
     let now = explains.tick.0;
     let reports = &mut *reports;
@@ -103,8 +104,8 @@ fn report_blocks(
 
 /// What a text about a block is made from.
 #[derive(SystemParam)]
-pub(crate) struct Explains<'w> {
-    pub world: Res<'w, VoxelWorld>,
+pub(crate) struct Explains<'w, 's> {
+    pub world: Main<'w, 's, RealmBlocks>,
     pub blocks: Res<'w, Blocks>,
     updates: Res<'w, BlockUpdates>,
     clock: Res<'w, WorldClock>,
@@ -155,7 +156,7 @@ fn signal(comes: Comes) -> String {
     }
 }
 
-impl Explains<'_> {
+impl Explains<'_, '_> {
     /// The state `id` as its file names it.
     pub(crate) fn name(&self, id: BlockId) -> String {
         self.blocks

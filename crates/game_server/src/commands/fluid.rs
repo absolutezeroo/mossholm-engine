@@ -3,9 +3,10 @@
 //! only ask: the edit systems write the cells, within the flow's budget and through its one
 //! path (`mechanisms::FlowUpdates`), and what is poured flows like any fluid.
 
+use crate::realm::{Main, RealmBlocks};
 use bevy::prelude::*;
 use game_protocol::ReplyText;
-use game_sim::{Blocks, SimPos, VoxelWorld};
+use game_sim::{Blocks, SimPos};
 use game_voxel::{BlockId, BlockPos, fluid::FluidState};
 
 use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
@@ -85,7 +86,7 @@ fn pour(
     own: OwnPlayer<'_, '_>,
     players: Query<'_, '_, &SimPos>,
     blocks: Res<'_, Blocks>,
-    world: Res<'_, VoxelWorld>,
+    world: Main<'_, '_, RealmBlocks>,
     mut updates: ResMut<'_, BlockUpdates>,
 ) -> CommandResult {
     let Some(ArgValue::Word(name)) = call.args.first() else {
@@ -108,7 +109,7 @@ fn drain(
     In(call): In<CommandCall>,
     own: OwnPlayer<'_, '_>,
     players: Query<'_, '_, &SimPos>,
-    world: Res<'_, VoxelWorld>,
+    world: Main<'_, '_, RealmBlocks>,
     mut updates: ResMut<'_, BlockUpdates>,
 ) -> CommandResult {
     let radius = match call.args.first() {

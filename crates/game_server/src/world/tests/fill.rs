@@ -6,6 +6,7 @@
 //! lookups, nothing saved ever generated), not the machine. The paced radius-32 variant
 //! (`#[ignore]`, real generator, real time) measures it on the machine.
 
+use crate::realm::RealmBlocks;
 use game_persistence::{
     ChunkLoads, DbClient, DbSettings, Request, TickBatch, WorldDb, WriterThread,
 };
@@ -91,7 +92,7 @@ fn fill(
     let mut updates = Vec::new();
     // A lookup that never answers must fail fast here, not after the paced test's minutes.
     let deadline = Instant::now() + Duration::from_secs(if paced { 600 } else { 60 });
-    while app.world().resource::<VoxelWorld>().len() < wanted {
+    while app.world().main_state::<RealmBlocks>().len() < wanted {
         assert!(Instant::now() < deadline, "not filled in time");
         let started = Instant::now();
         tick(&mut app);
@@ -117,7 +118,7 @@ fn fill(
 
 /// The block and the revision the world holds at `pos`.
 fn held(app: &App, pos: ChunkPos) -> (Option<ChunkStorage>, Option<ChunkRevision>) {
-    let chunk = app.world().resource::<VoxelWorld>().chunk(pos).cloned();
+    let chunk = app.world().main_state::<RealmBlocks>().chunk(pos).cloned();
     let revision = match app.world().resource::<ChunkMessages>().0.get(&pos) {
         Some(WorldToClient::ChunkData { revision, .. }) => Some(*revision),
         _ => None,

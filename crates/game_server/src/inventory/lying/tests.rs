@@ -1,6 +1,7 @@
 //! Throwing and picking up, headless: who gets what, what stays, and that no item appears or goes without its
 //! operation.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use std::sync::{Arc, LazyLock};
 
 use bevy::ecs::system::RunSystemOnce as _;
@@ -57,7 +58,7 @@ pub(super) fn game() -> App {
     let mut app = App::new();
     app.insert_resource(Items(ITEMS.clone()))
         .insert_resource(Blocks(BLOCKS.clone()))
-        .insert_resource(world)
+        .insert_main(RealmBlocks(world))
         .insert_resource(ChunkHolders::of(chunks))
         .insert_resource(ItemIds::of(1000..u64::MAX))
         .insert_resource(InventoryLimits {
@@ -587,7 +588,7 @@ fn one_over_a_full_chunk_falls_once_there_is_room() {
         lifetime: Some(100),
         ..LyingLimits::default()
     });
-    let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+    let mut world = app.world_mut().main_state_mut::<RealmBlocks>();
     for x in [5, 9] {
         world.set_block(BlockPos::new(x, -1, 16), game_voxel::BlockId::AIR);
         let stone = BLOCKS.id_of("mossholm_survival:stone").unwrap();
@@ -845,7 +846,7 @@ fn what_lies_behind_a_wall_or_under_a_floor_is_not_picked_up() {
         let mut app = game();
         packs_say(&mut app, "(taken_within: Some(4))");
         let set = |app: &mut App, cells: &[BlockPos], block| {
-            let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+            let mut world = app.world_mut().main_state_mut::<RealmBlocks>();
             for &cell in cells {
                 world.set_block(cell, block);
             }
@@ -870,7 +871,7 @@ fn a_stack_walked_over_is_picked_up_whatever_is_between() {
     for lies in ["()", "(taken_within: Some(4))"] {
         let mut app = game();
         packs_say(&mut app, lies);
-        let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+        let mut world = app.world_mut().main_state_mut::<RealmBlocks>();
         for z in 15..=16 {
             world.set_block(BlockPos::new(5, 0, z), stone);
         }
@@ -931,7 +932,7 @@ fn what_two_players_have_just_thrown_stays_apart() {
 fn lava(app: &mut App) {
     let lava = BLOCKS.type_of("mossholm_survival:lava").unwrap();
     let lava = BLOCKS.default_state(lava).unwrap();
-    let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+    let mut world = app.world_mut().main_state_mut::<RealmBlocks>();
     for z in 8..24 {
         for x in 10..14 {
             let cell = BlockPos::new(x, -1, z);
@@ -1105,7 +1106,7 @@ fn one_that_joins_from_afar_goes_through_no_wall() {
         packs_say(&mut app, "(joins_within: Some(2))");
         if wall {
             let stone = BLOCKS.id_of("mossholm_survival:stone").unwrap();
-            let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+            let mut world = app.world_mut().main_state_mut::<RealmBlocks>();
             for y in 0..3 {
                 for z in 0..32 {
                     world.set_block(BlockPos::new(11, y, z), stone);

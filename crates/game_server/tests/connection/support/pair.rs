@@ -13,7 +13,8 @@ use game_protocol::{
     PlayerId, PreGameToClient, Seen, SlotAction, SlotRef, UiToClient, WorldToClient,
 };
 use game_server::{ChunkSaves, Inventory, Placing, SessionPlayer};
-use game_sim::{EDIT_COOLDOWN_TICKS, Tick, VoxelWorld};
+use game_server::{MainState as _, RealmBlocks};
+use game_sim::{EDIT_COOLDOWN_TICKS, Tick};
 use game_voxel::{BlockId, BlockPos, Face};
 use lightyear::prelude::client::Disconnect;
 
@@ -138,7 +139,7 @@ pub(crate) fn floor(net: &mut Net, height: i32) -> BlockPos {
     let feet = net.server_players()[0].1.0.block();
     let floor = BlockPos::new(feet.x + 2, feet.y - 1, feet.z);
     let block = registry().id_of("mossholm_survival:oak_planks").unwrap();
-    let mut world = net.server.world_mut().resource_mut::<VoxelWorld>();
+    let mut world = net.server.world_mut().main_state_mut::<RealmBlocks>();
     world.set_block(floor, block).unwrap();
     for up in 1..=height {
         let cell = BlockPos::new(floor.x, floor.y + up, floor.z);

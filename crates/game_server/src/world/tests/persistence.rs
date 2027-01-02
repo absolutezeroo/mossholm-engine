@@ -1,6 +1,7 @@
 //! The world database under the pipeline: explored chunks are saved and come back without
 //! the generator; a failed load is retried after its back-off and never generated over.
 
+use crate::realm::RealmBlocks;
 use bevy::ecs::system::RunSystemOnce;
 use game_persistence::{DbSettings, Request, TickBatch, WorldDb};
 use game_voxel::{ChunkRevision, LocalPos};
@@ -66,7 +67,7 @@ fn a_failed_load_is_retried_after_its_back_off_and_never_generated_over() {
     app.insert_resource(WorldLoads(loads))
         .insert_resource(crate::world::WorldBlocks(crate::world::SavedBlocks::Any));
     tick_until(&mut app, |app| loaded(app).contains(&centre));
-    let world = app.world().resource::<VoxelWorld>();
+    let world = app.world().main_state::<RealmBlocks>();
     assert_eq!(
         world
             .chunk(centre)
@@ -139,7 +140,7 @@ fn explored_chunks_are_saved_and_load_back_without_the_generator() {
         second.world().resource::<ChunkGeneration>().loaded,
         wanted.len() as u64
     );
-    let world = second.world().resource::<VoxelWorld>();
+    let world = second.world().main_state::<RealmBlocks>();
     for &pos in &wanted {
         assert_eq!(world.chunk(pos), Some(&uniform_at(pos)), "{pos:?}");
     }
@@ -416,7 +417,7 @@ fn time_goes_on_for_a_chunk_that_is_not_loaded() {
     app.insert_resource(WorldClock::at(clock + 100_000));
     move_stream(&mut app, stream, centre);
     tick_until(&mut app, |app| loaded(app).contains(&centre));
-    let world = app.world().resource::<VoxelWorld>();
+    let world = app.world().main_state::<RealmBlocks>();
     assert_eq!(world.block(centre.block(cell)), Some(last));
     let messages = app.world().resource::<ChunkMessages>();
     assert_eq!(messages.revision(centre), Some(ChunkRevision(2)));

@@ -2,12 +2,13 @@
 //! it is made or refused whole, then whoever listens is told what the container has more or less of, what was thrown
 //! and what was made.
 
+use crate::realm::{MaybeMainMut, RealmBlocks};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::screens::SlotHolder;
 use game_persistence::ItemOwner;
 use game_protocol::SlotAction;
-use game_sim::{Bodies, PlayModes, VoxelWorld};
+use game_sim::{Bodies, PlayModes};
 use game_voxel::BlockPos;
 
 use super::super::actions::{Made, OpenScreen, Rejected};
@@ -35,7 +36,7 @@ pub(in crate::inventory) struct SlotActions<'w, 's> {
     /// ...and before a recipe is made or something thrown.
     stacks: Option<ResMut<'w, StackJudge>>,
     /// Which they read.
-    world: Option<ResMut<'w, VoxelWorld>>,
+    world: MaybeMainMut<'w, 's, RealmBlocks>,
     works: Option<Res<'w, BlockWorks>>,
     bodies: Option<Res<'w, Bodies>>,
 }

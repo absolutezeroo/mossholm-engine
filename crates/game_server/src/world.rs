@@ -5,8 +5,8 @@
 //! everything about it is on disk (`unload.rs`), and streamed to each client around its
 //! player (`crate::streaming`). Their bounds are the [`WorldLimits`] (`limits.rs`).
 //!
-//! The loaded world is two resources kept in step: [`VoxelWorld`](game_sim::VoxelWorld)
-//! (the blocks, read by the simulation and the edit rules) and [`ChunkMessages`] (each chunk
+//! The loaded world is two things kept in step: [`RealmBlocks`](crate::RealmBlocks)
+//! (the blocks of the realm, read by the simulation and the edit rules) and [`ChunkMessages`] (each chunk
 //! as the `ChunkData` message sent to clients, at its latest revision). A chunk enters both
 //! at once (startup or a finished generation task) and leaves both at once (unload).
 //!

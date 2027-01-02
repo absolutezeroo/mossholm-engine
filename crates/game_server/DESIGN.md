@@ -10,7 +10,7 @@ the module you change, and update it in the same commit when its behaviour chang
 - [Configuration](#configuration): Configuration, File-only fields
 - [Worlds on disk](#worlds-on-disk): World folder, World store, World database, A scene laid by hand, Missing content
 - [Client input bounds and chunk streaming](#client-input-bounds-and-chunk-streaming): No unbounded work triggered by a client, Streaming
-- [The world in memory](#the-world-in-memory): World, Acquire = load, else generate, Open sky, Chunk saves
+- [The world in memory](#the-world-in-memory): Realms, World, Acquire = load, else generate, Open sky, Chunk saves
 - [Edits](#edits): Edit capabilities, Edits, Edit decisions, Mixed cells, Fluids in cells, Changes blocks owe later, Blocks that change with time, Blocks that spread, Blocks that count, Fluids that flow, Collapses, Block updates, Why a block did what it did, Particles and sounds, Adding a block mechanism
 - [Mods' scripts](#mods-scripts): Mods' scripts
 - [Sessions and players](#sessions-and-players): Pre-game, Identity, Joins, Player rows, Player saves, Players' looks, Where players look, Emotes, Fly, Noclip, Player interest
@@ -124,6 +124,10 @@ Streaming (`src/streaming.rs`; `interest.rs` and `client_state.rs` are pure logi
 - `ChunkAck` (read by `intents::read_intents`, the single `ClientIntent` reader): at most a window of acks read per link and frame (an honest ack covers at least one chunk sent earlier), never frees more than the chunks in flight; excess and empty acks counted in `excess_acks`, acks over the cap in `dropped_acks`, `debug` log per ack; past `streaming_ack_abuse_threshold` (excess + dropped), one `warn` and the link is throttled to `1/THROTTLE_DIVISOR` of its budget, no burst (no disconnection: #1812).
 
 ## The world in memory
+
+### Realms
+
+**Realms** (`src/realm.rs`, ADR 0109, step R2 of `docs/specs/realms.md`): what belongs to a land rather than to the server is a component of its realm's entity, no longer a resource. There is one realm so far, `MainRealm`, made by the first state put in it (`insert_main`, `init_main`: what `insert_resource` and `init_resource` are to a resource). A system asks for its state with `Main` and `MainMut`, which stop the program when nobody put it in, as `Res` does; where a test app may not have it, with `MaybeMain` and `MaybeMainMut`. Never Bevy's `Single`: it skips the system without a word. The entity never leaves, so a state is not looked for more than once a system. State moved so far: the blocks (`realm/blocks.rs`, `RealmBlocks`, with the two systems `game_sim` has for an app with one world). Tests `src/realm/tests.rs`.
 
 ### World
 

@@ -58,6 +58,7 @@ mod way;
 mod ways;
 mod yields;
 
+use crate::realm::{Main, RealmBlocks};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
@@ -1449,7 +1450,7 @@ type Sensed = (
 );
 
 fn step_creatures(
-    (world, blocks, bodies): (Res<'_, VoxelWorld>, Res<'_, Blocks>, Res<'_, Bodies>),
+    (world, blocks, bodies): (Main<'_, '_, RealmBlocks>, Res<'_, Blocks>, Res<'_, Bodies>),
     (kinds, loud, limits): (Res<'_, Kinds>, Res<'_, HowLoud>, Res<'_, CreatureLimits>),
     (clock, saves, lying): (
         Option<Res<'_, WorldClock>>,

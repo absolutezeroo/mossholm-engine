@@ -16,6 +16,7 @@
 //! What a rule gives lies where the creature stands ([`super::yields`]). One that has no room for what it would become is
 //! left as it is, and nothing is spent.
 
+use crate::realm::{MaybeMainMut, RealmBlocks};
 use std::num::NonZeroU16;
 
 use bevy::prelude::*;
@@ -23,7 +24,7 @@ use game_net::PlayerAction;
 use game_protocol::{CreatureId, ItemId, PlayerId};
 use game_sim::{
     Blocks, Bodies, BodyMotion, BodyState, Items, PlayModes, PlayerMode, SimPos, Statuses, TICK_HZ,
-    Tick, VoxelWorld, body_in, hands_of,
+    Tick, body_in, hands_of,
 };
 use game_voxel::{Aabb, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::ControlledBy;
@@ -208,7 +209,7 @@ type Toucher = (
 pub(crate) fn answer_touches(
     tick: Res<'_, Tick>,
     (world, blocks, bodies): (
-        Option<ResMut<'_, VoxelWorld>>,
+        MaybeMainMut<'_, '_, RealmBlocks>,
         Option<Res<'_, Blocks>>,
         Res<'_, Bodies>,
     ),

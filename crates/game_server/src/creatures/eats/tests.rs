@@ -1,9 +1,10 @@
 //! Creatures that eat what lies on the ground, in a headless app: who has it, what it costs the stack, and that nothing
 //! is eaten twice.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use bevy::ecs::system::RunSystemOnce as _;
 use game_persistence::ItemOp;
-use game_sim::{Blocks, Items, TICK_HZ, VoxelWorld};
+use game_sim::{Blocks, Items, TICK_HZ};
 use game_voxel::BlockPos;
 
 use super::super::tests::{MORNING, Shipped, field, gauge, shipped_and};
@@ -109,7 +110,7 @@ impl Meadow {
         let mut app = App::new();
         app.insert_resource(Items(shipped.items.clone()))
             .insert_resource(Blocks(shipped.blocks.clone()))
-            .insert_resource(field())
+            .insert_main(RealmBlocks(field()))
             .insert_resource(ItemIds::of(1000..2000))
             .insert_resource(WorldClock::at(1000))
             .init_resource::<Creatures>()
@@ -126,7 +127,13 @@ impl Meadow {
         let Self { app, shipped } = self;
         app.world_mut()
             .resource_scope(|world, mut creatures: Mut<'_, Creatures>| {
-                shipped.put(&mut creatures, world.resource::<VoxelWorld>(), name, x, 0)
+                shipped.put(
+                    &mut creatures,
+                    world.main_state::<RealmBlocks>(),
+                    name,
+                    x,
+                    0,
+                )
             })
     }
 
@@ -152,7 +159,7 @@ impl Meadow {
                         lying: Some(world.resource::<Lying>()),
                         ..MORNING
                     };
-                    let land = shipped.land(world.resource::<VoxelWorld>());
+                    let land = shipped.land(world.main_state::<RealmBlocks>());
                     creatures.tick(&shipped.kinds, land, over, 100);
                     creatures.look_now(&shipped.kinds, land, 4000);
                 });
@@ -248,7 +255,7 @@ fn nothing_is_eaten_once_the_saves_are_halted() {
 fn one_it_cannot_reach_does_not_keep_it_from_another() {
     let mut meadow = Meadow::new();
     let stone = meadow.shipped.stone();
-    let mut world = meadow.app.world_mut().resource_mut::<VoxelWorld>();
+    let mut world = meadow.app.world_mut().main_state_mut::<RealmBlocks>();
     for (x, z) in (-1..=1).flat_map(|x| (-1..=1).map(move |z| (x, z))) {
         for y in (0..3).filter(|_| (x, z) != (0, 0)) {
             world.set_block(BlockPos::new(3 + x, y, z), stone);

@@ -25,7 +25,7 @@ Time is the `Tick` and the fixed `dt` of `Time<Fixed>`. Randomness will come fro
 
 ### VoxelWorld
 
-The world as seen by the simulation is the `VoxelWorld` resource: `block()` returns `None` for an unloaded chunk, which means "unknown", never "air". Chunks are `Arc<ChunkStorage>`, each with its second parts and its fluids in one entry of a hash table (`world/chunks.rs`), so that a cell costs one lookup, whatever it holds; the table stays private to that module, and whoever walks the chunks gets them sorted (INV-05, test `the_order_chunks_were_loaded_in_never_shows`). `shared_chunk` hands a snapshot to off-thread work (client mesh tasks) for a reference count, and every write goes through `set_block` (`Arc::make_mut`: copies a chunk only while a snapshot of it is held, never for a no-op write). Never add a path that mutates a shared chunk in place. Equality compares blocks, not sharing. A move touching an unknown cell freezes the player (position and `MoveState` kept, velocity zeroed); a cell outside the world (`is_in_world`) is solid, a border wall, never unknown (ADR 0026 amendment).
+The world as seen by the simulation is a `VoxelWorld`: a resource for an app with one world (`OneWorldPlugin`, the client), a component of each realm's entity on the server (ADR 0109), which moves its players with the same `move_player` through `add_movement`. In it, `block()` returns `None` for an unloaded chunk, which means "unknown", never "air". Chunks are `Arc<ChunkStorage>`, each with its second parts and its fluids in one entry of a hash table (`world/chunks.rs`), so that a cell costs one lookup, whatever it holds; the table stays private to that module, and whoever walks the chunks gets them sorted (INV-05, test `the_order_chunks_were_loaded_in_never_shows`). `shared_chunk` hands a snapshot to off-thread work (client mesh tasks) for a reference count, and every write goes through `set_block` (`Arc::make_mut`: copies a chunk only while a snapshot of it is held, never for a no-op write). Never add a path that mutates a shared chunk in place. Equality compares blocks, not sharing. A move touching an unknown cell freezes the player (position and `MoveState` kept, velocity zeroed); a cell outside the world (`is_in_world`) is solid, a border wall, never unknown (ADR 0026 amendment).
 
 ### Cells of two parts
 
@@ -208,7 +208,7 @@ body's speed goes on as the server does.
 
 ### Tick
 
-**Tick**: `SimPlugin` is a plugin group; `LocalTickPlugin` advances `Tick` in `FixedFirst`. When lightyear drives time (ADR 0002 amended), `game_net` adds `SimPlugin.build().disable::<LocalTickPlugin>()` and copies `LocalTimeline` into `Tick`. `TICK_DURATION` is derived from `TICK_HZ`.
+**Tick**: `SimPlugin` is a plugin group (`OneWorldPlugin` is the part a server with realms leaves out); `LocalTickPlugin` advances `Tick` in `FixedFirst`. When lightyear drives time (ADR 0002 amended), `game_net` adds `SimPlugin.build().disable::<LocalTickPlugin>()` and copies `LocalTimeline` into `Tick`. `TICK_DURATION` is derived from `TICK_HZ`.
 
 ### System sets and ordering
 

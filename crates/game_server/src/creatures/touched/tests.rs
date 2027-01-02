@@ -1,5 +1,7 @@
 //! What players use on creatures, in a headless app: what comes of it, what it costs, and what a client may not do.
 
+use crate::realm::{MainState as _, RealmBlocks};
+use game_sim::VoxelWorld;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -48,7 +50,7 @@ impl Game {
             .insert_resource(Blocks(shipped.blocks.clone()))
             .insert_resource(shipped.bodies.clone())
             .insert_resource(shipped.kinds.clone())
-            .insert_resource(world)
+            .insert_main(RealmBlocks(world))
             .insert_resource(creatures)
             .insert_resource(server)
             .init_resource::<ItemIds>()
@@ -124,7 +126,7 @@ impl Game {
         let Self { app, shipped, .. } = self;
         app.world_mut()
             .resource_scope(|world, mut creatures: Mut<'_, Creatures>| {
-                let land = shipped.land(world.resource::<VoxelWorld>());
+                let land = shipped.land(world.main_state::<RealmBlocks>());
                 creatures.tick(&shipped.kinds, land, MORNING, 100);
             });
     }
@@ -285,7 +287,7 @@ fn what_a_client_may_not_do_is_refused() {
         }),
         ("hidden", |game| {
             let stone = game.shipped.stone();
-            let mut world = game.app.world_mut().resource_mut::<VoxelWorld>();
+            let mut world = game.app.world_mut().main_state_mut::<RealmBlocks>();
             for (y, z) in (0..3).flat_map(|y| (-1..=1).map(move |z| (y, z))) {
                 world.set_block(BlockPos::new(1, y, z), stone);
             }

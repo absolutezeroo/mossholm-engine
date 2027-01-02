@@ -1,6 +1,7 @@
 //! What a player's client asked of its inventory and screens (ADR 0025 and 0071): queued by
 //! the intent reader and applied the same tick, in the order asked, at a bounded rate.
 
+use crate::realm::{MaybeMainMut, RealmBlocks};
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
@@ -445,7 +446,7 @@ pub(super) fn give_grids_back(
     mut players: Query<'_, '_, (Entity, &mut ScreenSession, Stands, Has<Dead>), With<Inventory>>,
     mut items: ItemSystem<'_, '_>,
     screens: Res<'_, PackScreens>,
-    (bodies, mut world): (Option<Res<'_, Bodies>>, Option<ResMut<'_, VoxelWorld>>),
+    (bodies, mut world): (Option<Res<'_, Bodies>>, MaybeMainMut<'_, '_, RealmBlocks>),
     (modes, tick): (PlayModes<'_>, Res<'_, Tick>),
     (mut judge, about): (Option<ResMut<'_, StackJudge>>, Query<'_, '_, PlayerParts>),
     mut kept_in: Local<'_, KeptIn>,

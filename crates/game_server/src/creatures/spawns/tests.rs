@@ -3,6 +3,7 @@
 use game_content::worldgen::load_worldgen;
 use game_persistence::CreatureIndex;
 use game_sim::HOUR;
+use game_sim::VoxelWorld;
 use game_voxel::light::blocker_columns;
 use game_voxel::{BlockId, ChunkPos};
 

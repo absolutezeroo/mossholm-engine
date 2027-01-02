@@ -1,6 +1,7 @@
 //! What takes from a player, and its death: falls, blocks, fluids, each in its time; it dies once, does
 //! nothing until its client asks for it back, and comes back whole at the spawn point.
 
+use crate::realm::RealmBlocks;
 use std::collections::BTreeMap;
 
 use game_content::blocks::{BodyDeed, ServerRules};
@@ -90,7 +91,7 @@ impl Game {
     fn set(&mut self, at: BlockPos, name: &str) {
         let id = self.block(name);
         let fluid = self.app.world().resource::<Blocks>().fluid(id).is_some();
-        let mut world = self.app.world_mut().resource_mut::<VoxelWorld>();
+        let mut world = self.app.world_mut().main_state_mut::<RealmBlocks>();
         if fluid {
             world.set_fluid(at, id);
         } else {
@@ -573,12 +574,12 @@ fn one_emptied_next_to_a_chunk_that_is_not_loaded_dies_once_it_is_back() {
     assert!(game.life() > 10_000, "it heals");
 
     let here = ChunkPos::new(0, 0, 0);
-    let mut world = game.app.world_mut().resource_mut::<VoxelWorld>();
+    let mut world = game.app.world_mut().main_state_mut::<RealmBlocks>();
     world.remove_chunk(here);
     set(&mut game, life, 0);
     game.stands(2 * TICK_HZ);
     assert_eq!((game.life(), game.dead().is_some()), (0, false));
-    let mut world = game.app.world_mut().resource_mut::<VoxelWorld>();
+    let mut world = game.app.world_mut().main_state_mut::<RealmBlocks>();
     world.insert_chunk(here, ChunkStorage::default());
     game.stands(1);
     assert!(game.dead().is_some() && game.inert());
@@ -680,7 +681,7 @@ fn a_fast_fluid_does_not_end_the_wait_of_a_slow_block() {
     for _ in 0..10 {
         game.set(cell, "lava");
         game.stands(1);
-        let mut world = game.app.world_mut().resource_mut::<VoxelWorld>();
+        let mut world = game.app.world_mut().main_state_mut::<RealmBlocks>();
         world.set_fluid(cell, BlockId::AIR);
         game.stands(1);
     }

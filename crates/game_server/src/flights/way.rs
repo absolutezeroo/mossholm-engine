@@ -2,6 +2,7 @@
 //! ([`game_sim::step_flight`]), then the bodies on that way, those the mods' scripts have it go through apart, and what
 //! becomes of it.
 
+use crate::realm::{MaybeMainMut, RealmBlocks};
 use std::collections::BTreeMap;
 use std::num::NonZeroU8;
 
@@ -86,7 +87,7 @@ struct Reach<'a, 'w, 's, 'p> {
 pub(super) fn fly(
     tick: Res<'_, Tick>,
     (world, blocks, items_known): (
-        Option<ResMut<'_, VoxelWorld>>,
+        MaybeMainMut<'_, '_, RealmBlocks>,
         Option<Res<'_, Blocks>>,
         Option<Res<'_, Items>>,
     ),

@@ -1,5 +1,6 @@
 //! The searches on their threads: what they read, how many there are, and who hears of them.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use bevy::ecs::system::RunSystemOnce as _;
 use game_voxel::{BlockId, BlockPos};
 
@@ -37,7 +38,7 @@ fn asking(count: i32, limits: CreatureLimits) -> (World, Vec<CreatureId>) {
     }
     assert_eq!(creatures.asks.len(), ids.len());
     let mut world = World::new();
-    world.insert_resource(land);
+    world.insert_main(RealmBlocks(land));
     world.insert_resource(Blocks(shipped.blocks));
     world.insert_resource(shipped.bodies);
     world.insert_resource(shipped.kinds);
@@ -71,7 +72,7 @@ fn a_way_is_looked_for_aside_and_told_to_who_asked() {
     assert!(!waits(&world));
     let told = world.resource_scope(|world, creatures: Mut<'_, Creatures>| {
         let land = Land {
-            world: world.resource::<VoxelWorld>(),
+            world: world.main_state::<RealmBlocks>(),
             blocks: world.resource::<Blocks>(),
             bodies: world.resource::<Bodies>(),
         };

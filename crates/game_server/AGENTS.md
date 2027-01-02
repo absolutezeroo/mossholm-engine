@@ -59,6 +59,8 @@ the value as an argument, or move what is needed to the lower one.
 
 ## The tick (INV-09, INV-30, ADR 0029)
 
+- What belongs to a land is a component of its realm's entity (`realm`, ADR 0109), read with `Main`, `MainMut` or
+  `MaybeMain`, never with Bevy's `Single`: a system whose `Single` finds nothing is skipped without a word.
 - Never `app.run()`: both binaries call `game_server::run` (one update per tick, then the
   stopping frames and the `FinalSave` schedule).
 - Nothing blocks in a system. The world database only through `WorldDatabase` (`try_send` on a

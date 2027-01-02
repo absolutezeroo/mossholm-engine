@@ -2,6 +2,7 @@
 //! unload.
 
 use crate::mechanisms::EditRecord;
+use crate::realm::{MainState as _, RealmBlocks};
 use std::collections::BTreeSet;
 
 use game_persistence::{ChunkKey, DbSettings, RequestId, StoredChunk, WorldDb};
@@ -414,7 +415,7 @@ fn an_optional_checkpoint_rides_with_its_chunks_edit_of_the_tick() {
             ..WorldLimits::default()
         })
         .insert_resource(Tick(0))
-        .init_resource::<VoxelWorld>()
+        .init_main::<RealmBlocks>()
         .init_resource::<StaleChunks>()
         .insert_resource(messages_with(pos, 1, 4));
     let cell = pos.block(LocalPos::new(3, 1, 1).unwrap());
