@@ -83,12 +83,12 @@ def _shares(leg):
     return max(0.06, most - 0.24), max(most, min(1.0, 0.1 + 1.3 * most))
 
 
-def short(leg, hangs, ankle, sole):
+def short(leg, hangs, ankle, sole, straight=NEVER_STRAIGHT):
     """By how much its hip is too high for its foot to be at `ankle`."""
     far = _shares(leg)[1] * (ankle[2] - leg.ankle[2])
     hip = (hangs @ np.append(leg.hangs_at + np.array((0.0, 0.0, far)), 1.0))[:3]
     aside = hip - ankle
-    reaches = math.sqrt(max((NEVER_STRAIGHT * leg.long) ** 2 - aside[0] ** 2 - aside[2] ** 2, 0.0))
+    reaches = math.sqrt(max((straight * leg.long) ** 2 - aside[0] ** 2 - aside[2] ** 2, 0.0))
     return max(0.0, float(aside[1] - reaches))
 
 

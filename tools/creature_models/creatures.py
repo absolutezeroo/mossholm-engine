@@ -286,6 +286,8 @@ def spread_out(beast, boxes, place, joint):
         bone, root = getattr(b, "was", (b.bone, joint[b.bone]))
         part = anatomy.region(b.name, bone, b.name in limbs)
         middle, axes, half = cube(b, joint[b.bone])
+        # A crown stands on a head that is carved lower than it is said: nothing of it is buried there, nor in the shade.
+        near = [] if getattr(beast, "shaped", {}).get(b.name) == "crown" else others
         for f, (fu, fv) in unfolded(b).items():
             tw, th = face_size(b, f)
             o, u, v, gw, gh = corners(b, f)
@@ -298,8 +300,8 @@ def spread_out(beast, boxes, place, joint):
             if not cells:
                 continue
             points = np.array([turned(at(col, row), b, joint[b.bone]) for row, col in cells])
-            out.hidden += list(covering.buried(points, normal, b.name, others))
-            shut = covering.shut_in(points, normal, b.name, others)
+            out.hidden += list(covering.buried(points, normal, b.name, near))
+            shut = covering.shut_in(points, normal, b.name, near)
             for (row, col), p, dark in zip(cells, points, shut):
                 ramp, shade = said[row][col]
                 up = min(max((p[1] - low) / (high - low), 0.0), 1.0)

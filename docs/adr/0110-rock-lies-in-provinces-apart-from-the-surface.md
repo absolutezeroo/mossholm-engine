@@ -46,7 +46,8 @@ Chosen: **1**.
 
 ### Consequences
 
-- Positive: +5.8 % of compressed bytes for a fresh view (4.1 to 9.7 % by place, for a stop rule at 25 %), and no more time per chunk (measured 2027-01-02 before the caves, geodes and springs, which came after).
+- Positive: +4.8 % of compressed bytes for a fresh view (2.6 to 7.5 % by place, for a stop rule at 25 %), caves, geodes and springs included (2027-01-02).
+- Negative: a chunk takes longer, 7 to 21 % by the benches, 13 % over the census, measured on a busy machine: an upper bound more than a figure. All are within `perf gate`.
 - Positive: limestone caves, veins that are at home in one country, geodes and hot springs all ask the same two fields.
 - Negative: borders are upright walls one sees in a cliff. A slanted one would cross many more chunks.
 - Negative: a chunk that holds several rocks is no longer uniform, wherever a layer ends: layers must be few and thick under the ground.

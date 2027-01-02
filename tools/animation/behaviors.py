@@ -136,6 +136,11 @@ MANNERS = {
     "heron": replace(BIRD, walk=replace(_foot, lift=0.32, throws=2.0, softly=0.8), walks=replace(_steps, bounce=0.35, sway=0.35, roll=1.8), hurried=0.8, does=("look", "preen")),
     "eagle": replace(BIRD, walks=replace(_steps, sway=0.8, roll=5.5), does=("look", "preen")),
 }
+# What stands on pillars: its legs swing from the shoulder and the hip and hardly fold, its back is a beam, and all its weight goes over the feet of one
+# side, then of the other. It never leaves the ground: in haste it walks, in quicker and longer steps, its brow lower, and its ears flap.
+MANNERS["elephant"] = Manner(walk=gaits.PILLARS, walks=Style(bounce=0.12, sway=1.1, roll=3.0, yaw=4.0, twist=3.0, arch=0.01, nod=3.6, steady=0.35, gives=0.8, waves=4, straight=0.996),
+                             run=gaits.HASTENS, runs=Style(bounce=0.16, sway=0.7, roll=2.4, yaw=5.0, twist=3.5, arch=0.01, nod=4.0, head=-3.0, steady=0.45, gives=0.8, waves=4, straight=0.994),
+                             hurried=0.84, rushed=0.74, does=("swish", "shake", "sniff", "shift"), tail=-10, flows=True)
 # When the walk of each begins, and how much later than in step with it its run does, in shares of a stride: where its feet slide the least as it sets off, as
 # it goes from one to the other and as it stops (measured over eight or sixteen moments of each, `feel.passage`).
 BEGINS = {"wolf": (0.06, 0.125), "bear": (0.25, 0), "cow": (0, 0.875), "bull": (0, 0.875), "fox": (0.625, 0.125), "arctic_fox": (0, 0.5),

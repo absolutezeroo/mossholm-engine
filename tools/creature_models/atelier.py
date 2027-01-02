@@ -1,8 +1,8 @@
 """Makes an animal out of its description, whole, and shows it: nothing of it enters a pack.
 
-    python tools/creature_models/atelier.py model NAME...     its body in clay: eight sides, its shadow, beside the player
+    python tools/creature_models/atelier.py model NAME...     its body in clay, without any coat: eight sides, its shadow, beside the player, and as it goes and lies
     python tools/creature_models/atelier.py sheet NAME...     with its coat, from four sides, and in motion
-    python tools/creature_models/atelier.py list              those that are described (`creations.py`), and the builds to start from
+    python tools/creature_models/atelier.py list              those that are described (`bodies.py`), and the builds to start from
 
 Python draws it, not the game. Sheets go to `target/creature_models/`."""
 import argparse
@@ -83,11 +83,13 @@ def pictures(name, model, clay):
     among = tuple(np.array((middle[0], max(float(high[1]), 32) / 2, middle[2])) - 8 * aside)
     far = (max(size, 34) + 16) / size
     lines = [[shot(worn, yaw) for yaw in (42, 90, 138, 0)]]
+    clips = model.clips
+    poses = [shot(stood(model.drawn(model.places(clip, clips[clip][0] * at)), clay), 62, near=1.1) for clip, at in (("walk", 0.2), ("run", 0.15), ("run", 0.6), ("lie", 0.5))]
     if clay:
         lines.append([shot(worn, yaw) for yaw in (180, 222)] + [shot(worn, 90, pitch=80), shot({**worn, "tex": worn["tex"] * 0 + (20, 22, 26, 255)}, 90)])
+        lines.append([*poses, shot(stood(model.drawn(model.places("sleep", 0.5)), clay), 62, near=1.1)])
     else:
-        clips = model.clips
-        lines.append([shot(stood(model.drawn(model.places(clip, clips[clip][0] * at))), 62, near=1.1) for clip, at in (("walk", 0.2), ("run", 0.15), ("run", 0.6), ("lie", 0.5))])
+        lines.append(poses)
     lines[1].append(shot(both(worn, beside), 40, near=0.95 * far, target=among))
     lines[0].append(shot(worn, 30, pitch=5, near=0.5, target=(0, float(high[1]) * 0.78, float(low[2]) + 0.16 * size)))
     R.label(lines[0][0], f"{name}: {high[1] / 16:.2f} blocks tall, {(high[2] - low[2]) / 16:.2f} long, {len(still['P'])} triangles")

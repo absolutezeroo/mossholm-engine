@@ -6,16 +6,17 @@
 the same animal, larger. Out of it come the boxes, the bones and the legs of a `Beast`, with the names that `sculpt.py` carves, `tools/animation/` moves and `covering.py` covers; so what is
 described here is whole at once: a body, a coat, and all its clips.
 
-A size that is painted is a whole number of units, so that texels stay square; places are not. Nothing here knows a given animal: those are in `creations.py`. The coat is in `coats.py`."""
+A size that is painted is a whole number of units, so that texels stay square; places are not. Nothing here knows a given animal: those are in `bodies.py`. This is shape alone: the coat is in `coats.py`, the gait in `ways.py`."""
 import math
-from dataclasses import dataclass, field, fields, replace
+from dataclasses import dataclass, fields, replace
 
 from beasts import Beast  # (it adds `tools/pixel_art/` to the path)
 import coats
-import fur
+import ways
 
 NEAR = 0.02      # units between two faces that would show in one place (`creatures.check`)
 STEP = 0.03
+SPEEDS = (1.3, 3.4)   # of one whose speeds are not said
 
 
 # ------------------------------------------------------------------ what one says
@@ -57,6 +58,7 @@ class Head:
     eyes: str = "side"        # or "front", as what hunts
     eye: float = 0.35         # how far down its face they are
     cheeks: float = 0.0       # how long the hair is that hangs from them
+    dome: float = 0.0         # how high its crown stands over its brow
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,7 @@ class Ears:
     out: float = 10           # degrees they lean outwards
     at: float = 0.65          # how far from the middle of the head, 1 its edge
     low: float = 0.0          # how far down the side of the head
+    turn: float = 0.0         # degrees they are laid back along the head, about their front edge: 90, flat against it
 
 
 @dataclass(frozen=True)
@@ -95,7 +98,8 @@ class Tusks:
     long: float = 0.3
     thick: float = 0.07
     bend: tuple = (100, 75, 40)  # degrees from upright, ahead
-    out: float = 8
+    out: float = 8            # degrees they head outwards
+    opens: float = 0.0        # by how many more each part does: below 0, their tips come in again
 
 
 @dataclass(frozen=True)
@@ -162,18 +166,18 @@ class Creature:
     humps: tuple = ()
     spines: Spines = None
     beard: float = 0.0        # how far it hangs under the chin
-    coat: coats.Coat = field(default_factory=coats.Coat)
+    # Not its shape: `bodies.py` says none of these, they come from `worn.py` and `ways.py`.
+    coat: coats.Coat = None
     grain: object = None      # what covers it, when it is not that of its build
     goes: str = ""            # the animal it goes as (`behaviors.MANNERS`), when it is not that of its build
-    speeds: tuple = (1.3, 3.4)   # blocks a second, walking and running: those of its body once it has one
-    strikes: tuple = ()       # of `blows.BLOWS`
+    speeds: tuple = ()        # blocks a second, walking and running
+    strikes: tuple = ()       # of `blows.py`
 
 
 @dataclass(frozen=True)
 class Like:
-    """A build: the family `sculpt.py` carves it by, how it goes, and the body of an ordinary one."""
+    """A build: the family `sculpt.py` carves it by, and the body of an ordinary one. How it goes is in `ways.GOES`, its hair and its nose in `coats.GRAINS` and `coats.NOSTRILS`."""
     family: str
-    goes: str
     trunk: Trunk
     neck: Neck
     head: Head
@@ -181,29 +185,27 @@ class Like:
     ears: Ears
     legs: Legs
     tail: Tail
-    grain: object
-    nose: str = "pad"         # "pad", as a dog's; "nostrils"
 
 
 # Measured on those of the pack that the owner approved: the wolf and the fox, the lynx, the doe, the horse, the cow, the boar, the bear.
 LIKE = {
-    "dog": Like("dog", "fox", Trunk(0.92, 0.39, 0.5, 0.95, 0.86, 0.12), Neck(0.06, 0.15, 0.44, 0.98), Head(0.33, 0.33, 0.28, eyes="front"), Muzzle(0.5, 0.5, 0.95), Ears("point", 0.22, 0.13, 8),
-                Legs(0.13, 0.17), Tail("brush", 0.62, 0.17, 54), fur.fur(3, 0.9)),
-    "cat": Like("cat", "lynx", Trunk(0.95, 0.36, 0.52, 1.0, 0.92, 0.1), Neck(0.06, 0.08, 0.42, 0.88), Head(0.4, 0.34, 0.29, eyes="front"), Muzzle(0.48, 0.46, 0.36), Ears("round", 0.14, 0.14, 14, 0.7),
-                Legs(0.17, 0.18), Tail("whip", 0.9, 0.11, 66, 52), fur.sleek(0.95, 0.1, 10, 1.2, 0.6)),
-    "deer": Like("deer", "doe", Trunk(0.8, 0.3, 0.61, 1.0, 0.92, 0.1), Neck(0.3, 0.05, 0.18, 0.5), Head(0.23, 0.23, 0.22), Muzzle(0.62, 0.64, 0.7), Ears("leaf", 0.25, 0.1, 40, 0.8),
-                 Legs(0.09, 0.1, foot="hoof"), Tail("bob", 0.14, 0.12, 50), fur.sleek(1.1, 0.03, 12), "nostrils"),
-    "horse": Like("horse", "horse", Trunk(0.8, 0.34, 0.59, 1.02, 1.0, 0.05), Neck(0.3, 0.2, 0.22, 0.5), Head(0.19, 0.23, 0.26, 32), Muzzle(0.8, 0.8, 0.85), Ears("leaf", 0.12, 0.06, 10, 0.6),
-                  Legs(0.11, 0.12, 1.1, "hoof"), Tail("hair", 0.58, 0.11, 81), fur.sleek(1.1, 0.03, 12), "nostrils"),
-    "ox": Like("cow", "cow", Trunk(0.88, 0.5, 0.5, 1.0, 0.93, 0.06), Neck(-0.04, 0.12, 0.38, 0.55), Head(0.33, 0.33, 0.25), Muzzle(0.75, 0.62, 0.66), Ears("leaf", 0.17, 0.09, 74, 0.95, 0.3),
-               Legs(0.13, 0.14, foot="hoof"), Tail("rope", 0.55, 0.05, 84), fur.sleek(0.9, long=0.9, wide=0.8), "nostrils"),
-    "boar": Like("boar", "boar", Trunk(1.0, 0.59, 0.35, 0.9, 0.9, 0.04), Neck(-0.26, 0.02, 0.6, 0.8), Head(0.41, 0.47, 0.35), Muzzle(0.57, 0.5, 0.83), Ears("leaf", 0.23, 0.17, 24, 0.7),
-                 Legs(0.18, 0.18, foot="hoof"), Tail("rope", 0.34, 0.06, 76), fur.fur(3, 0.8), "nostrils"),
-    "bear": Like("bear", "bear", Trunk(1.15, 0.6, 0.4, 0.95, 1.06, 0.03), Neck(-0.18, 0.1, 0.46, 0.64), Head(0.4, 0.4, 0.35, eyes="front"), Muzzle(0.5, 0.5, 0.57), Ears("round", 0.14, 0.12, 10, 0.75),
-                 Legs(0.25, 0.25, foot="claw"), Tail("bob", 0.1, 0.13, 30), fur.fur(3, 1.0)),
+    "dog": Like("dog", Trunk(0.92, 0.39, 0.5, 0.95, 0.86, 0.12), Neck(0.06, 0.15, 0.44, 0.98), Head(0.33, 0.33, 0.28, eyes="front"), Muzzle(0.5, 0.5, 0.95), Ears("point", 0.22, 0.13, 8),
+             Legs(0.13, 0.17), Tail("brush", 0.62, 0.17, 54)),
+    "cat": Like("cat", Trunk(0.95, 0.36, 0.52, 1.0, 0.92, 0.1), Neck(0.06, 0.08, 0.42, 0.88), Head(0.4, 0.34, 0.29, eyes="front"), Muzzle(0.48, 0.46, 0.36),
+             Ears("round", 0.14, 0.14, 14, 0.7), Legs(0.17, 0.18), Tail("whip", 0.9, 0.11, 66, 52)),
+    "deer": Like("deer", Trunk(0.8, 0.3, 0.61, 1.0, 0.92, 0.1), Neck(0.3, 0.05, 0.18, 0.5), Head(0.23, 0.23, 0.22), Muzzle(0.62, 0.64, 0.7), Ears("leaf", 0.25, 0.1, 40, 0.8),
+             Legs(0.09, 0.1, foot="hoof"), Tail("bob", 0.14, 0.12, 50)),
+    "horse": Like("horse", Trunk(0.8, 0.34, 0.59, 1.02, 1.0, 0.05), Neck(0.3, 0.2, 0.22, 0.5), Head(0.19, 0.23, 0.26, 32), Muzzle(0.8, 0.8, 0.85), Ears("leaf", 0.12, 0.06, 10, 0.6),
+             Legs(0.11, 0.12, 1.1, "hoof"), Tail("hair", 0.58, 0.11, 81)),
+    "ox": Like("cow", Trunk(0.88, 0.5, 0.5, 1.0, 0.93, 0.06), Neck(-0.04, 0.12, 0.38, 0.55), Head(0.33, 0.33, 0.25), Muzzle(0.75, 0.62, 0.66), Ears("leaf", 0.17, 0.09, 74, 0.95, 0.3),
+             Legs(0.13, 0.14, foot="hoof"), Tail("rope", 0.55, 0.05, 84)),
+    "boar": Like("boar", Trunk(1.0, 0.59, 0.35, 0.9, 0.9, 0.04), Neck(-0.26, 0.02, 0.6, 0.8), Head(0.41, 0.47, 0.35), Muzzle(0.57, 0.5, 0.83), Ears("leaf", 0.23, 0.17, 24, 0.7),
+             Legs(0.18, 0.18, foot="hoof"), Tail("rope", 0.34, 0.06, 76)),
+    "bear": Like("bear", Trunk(1.15, 0.6, 0.4, 0.95, 1.06, 0.03), Neck(-0.18, 0.1, 0.46, 0.64), Head(0.4, 0.4, 0.35, eyes="front"), Muzzle(0.5, 0.5, 0.57),
+             Ears("round", 0.14, 0.12, 10, 0.75), Legs(0.25, 0.25, foot="claw"), Tail("bob", 0.1, 0.13, 30)),
     # None of the pack is one: legs as pillars, a heavy head held high, hardly a neck.
-    "elephant": Like("elephant", "moose", Trunk(1.06, 0.6, 0.42, 0.93, 0.96, 0.04), Neck(0.06, 0.04, 0.5, 0.66), Head(0.4, 0.46, 0.34), Muzzle(0.66, 0.4, 0.2, 0.1), Ears("leaf", 0.34, 0.26, 96, 0.96, 0.1),
-                     Legs(0.22, 0.22, foot="pad"), Tail("rope", 0.42, 0.05, 84), fur.sleek(1.0, 0.04, 10)),
+    "elephant": Like("elephant", Trunk(1.06, 0.6, 0.42, 0.93, 0.96, 0.04), Neck(0.06, 0.04, 0.5, 0.66), Head(0.4, 0.46, 0.34), Muzzle(0.66, 0.4, 0.2, 0.1),
+             Ears("leaf", 0.34, 0.26, 96, 0.96, 0.1), Legs(0.22, 0.22, foot="pad"), Tail("rope", 0.42, 0.05, 84)),
 }
 
 
@@ -212,8 +214,8 @@ def settled(creature):
     if creature.like not in LIKE:
         raise ValueError(f"{creature.name}: there is no build {creature.like!r}; there are {', '.join(LIKE)}")
     build = LIKE[creature.like]
-    left = {f.name: getattr(build, f.name) for f in fields(Like) if f.name not in ("family", "nose") and not getattr(creature, f.name)}
-    return replace(creature, **left)
+    left = {f.name: getattr(build, f.name) for f in fields(Like) if f.name != "family" and not getattr(creature, f.name)}
+    return replace(creature, **left, goes=creature.goes or ways.GOES[creature.like], grain=creature.grain or coats.GRAINS[creature.like], coat=creature.coat or coats.Coat(), speeds=creature.speeds or SPEEDS)
 
 
 def but(like, part, **said):
@@ -226,16 +228,22 @@ def whole(v):
     return max(1, round(v))
 
 
+def hung(turn, out):
+    """The tilt, around X, then Y, then Z, of what leans outwards by `out` and is then turned back by `turn` about the vertical."""
+    t, o = math.radians(turn), math.radians(out)
+    return tuple(math.degrees(v) for v in (math.atan2(math.sin(t) * math.sin(o), math.cos(t)), math.asin(-math.sin(t) * math.cos(o)), math.atan2(-math.sin(o), math.cos(t) * math.cos(o))))
+
+
 def modelled(creature):
     """The `Beast` of a description."""
     c, build = settled(creature), LIKE[creature.like]
     tall = c.tall
-    paint = coats.Painter(c, build.nose)
-    a = Beast(c.name, c.coat.ramps(), c.grain)
+    paint = coats.Painter(c, "nostrils" if c.like in coats.NOSTRILS else "pad")
+    a = Beast(c.name, c.coat.ramps(), coats.grown(c.coat, c.grain))
     a.family, a.goes, a.speeds, a.strikes, a.coats = build.family, c.goes, c.speeds, c.strikes, {name: replace(c.coat, **said).ramps() for name, said in c.coat.others.items()}
     a.shaped = {"ear": c.ears.kind, **{f"hump{k}": hump.kind for k, hump in enumerate(c.humps)}}
     a.mounds = {}
-    a.gait = dict(walk=24, run=40, bob=0.5)
+    a.gait = dict(walk=24, run=40, bob=0.5, kneels=c.like in ways.KNEELS)
 
     # The trunk: a chest and a rump, one behind the other.
     t = c.trunk
@@ -317,7 +325,18 @@ def modelled(creature):
     e = c.ears
     if e.long:
         ear_w, ear_l = whole(e.wide * tall), whole(e.long * tall)
-        placed("ear", (ear_w, ear_l, 1), (e.at * (wide / 2 - 0.3), y + high - e.low * high, z - 0.3 * deep_), (0, 0, -e.out), paint.ear)
+        x_, z_, lies = e.at * (wide / 2 - 0.3), z - 0.3 * deep_, (0, 0, -e.out)
+        if e.turn:
+            # Held by its front edge, in the middle of the head, or it would lie on the neck.
+            laid = math.radians(e.turn)
+            x_, z_, lies = x_ + 0.5 * ear_w * math.cos(laid), z - 0.56 * deep_ + 0.5 * ear_w * math.sin(laid), hung(e.turn, e.out)
+        placed("ear", (ear_w, ear_l, 1), (x_, y + high - e.low * high, z_), lies, paint.ear)
+    if h.dome:
+        # As broad as the skull, and deep enough in it that the brow, which is carved lower, still holds it: no step shows, as one would under a hat.
+        over, dw = h.dome * tall, max(wide - 1, 1)
+        dh = whole(over + 0.2 * high)
+        a.shaped["dome"] = "crown"
+        a.box("dome", "head", (-dw / 2, dw / 2, y + high + over - dh, y + high + over, z - deep_ + 0.1, z + 0.1), paint.hump, **drops)
 
     if h.cheeks:
         placed("cheek", (max(whole(0.22 * wide), 1), whole(h.cheeks * tall), max(whole(0.45 * deep_), 1)), (0.5 * wide + 0.1, y + 0.62 * high - whole(h.cheeks * tall), z - 0.38 * deep_), (0, 0, 7), paint.cheek)
@@ -336,7 +355,7 @@ def modelled(creature):
             aside = out + opens * k
             l = whole(part + 0.3)
             pitch = -lean_ if ahead else lean_
-            a.pair(f"{name}{k}", "head", (x - w / 2, x + w / 2, yy - 0.3, yy - 0.3 + l, zz - w / 2, zz + w / 2), painter(k / len(bends)), tilt=(pitch, 0, -aside), about=(x, yy, zz))
+            a.pair(f"{name}{k}", "head", (x - w / 2, x + w / 2, yy - 0.3, yy - 0.3 + l, zz - w / 2, zz + w / 2), painter(k / len(bends)), tilt=(pitch, -aside, 0) if ahead else (pitch, 0, -aside), about=(x, yy, zz))
             if tines and k < len(bends) - 1:
                 # The first one over the brow, the longest; the others where it bends.
                 up_ = 0.3 * l if k == 0 else l - 0.8
@@ -345,6 +364,10 @@ def modelled(creature):
                 a.pair(f"tine{k}", "head", (fx - 0.5, fx + 0.5, fy - 0.2, fy - 0.2 + whole(tines * (1 - 0.2 * k)), fz - 0.5, fz + 0.5), painter(0.7), tilt=(-62 + 14 * k, 0, -0.5 * aside), about=(fx, fy, fz))
             u, v = math.radians(pitch), math.radians(aside)
             step = l - 0.5
+            if ahead:
+                # What goes ahead heads to a side, as one walks; what stands leans to it.
+                x, yy, zz = x - step * math.sin(u) * math.sin(v), yy + step * math.cos(u), zz + step * math.sin(u) * math.cos(v)
+                continue
             x, yy, zz = x + step * math.sin(v), yy + step * math.cos(u) * math.cos(v), zz + step * math.sin(u) * math.cos(v)
 
     if c.horns:
@@ -354,7 +377,7 @@ def modelled(creature):
     if c.tusks:
         r = c.tusks
         at = on_head((mw / 2 + 0.1, chin + 0.6, nose + 0.5 * ml), (0, 0, 0))["about"]
-        curve("tusk", r.bend, r.long * tall, r.thick * tall, at, r.out, 0, paint.tusk, ahead=True)
+        curve("tusk", r.bend, r.long * tall, r.thick * tall, at, r.out, r.opens, paint.tusk, ahead=True)
     if c.proboscis:
         r = c.proboscis
         yy, zz, part = chin + 0.75 * mh, nose + 0.35 * ml, r.long * tall / len(r.bend)

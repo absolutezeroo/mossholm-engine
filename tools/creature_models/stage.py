@@ -5,6 +5,7 @@
     python tools/creature_models/stage.py sheet NAME NAME...    several, a line each
     python tools/creature_models/stage.py film NAME [CLIP...]   its gaits, or these clips, as films: at their speed, and at a quarter of it
     python tools/creature_models/stage.py seen NAME... --seen CODE --notes "what was seen, what was mended"
+                                                                (`sheet` and `film` also take an animal that is only described, `creations.py`)
     python tools/creature_models/stage.py check                 every motion was looked at, and nothing is measured wrong
 
 Sheets and films go to `target/creature_models/`, the code is on the sheets alone. `seen` keeps in `reviews.json` what was looked
@@ -17,6 +18,8 @@ from concurrent.futures import ProcessPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import atelier  # noqa: E402
+import creations  # noqa: E402
 import creatures as C  # noqa: E402
 import creature_preview  # noqa: E402
 import gallery  # noqa: E402
@@ -35,10 +38,15 @@ EXCUSED["otter"] = (Excuse("half_turn", "it lies on its back in the water, turne
 FLOATS = {"bat", "bee", "salmon", "trout", "sardine", "cave_fish", "jellyfish"}
 
 
+def named(name):
+    """The animal of the pack of that name, or the one described under it (`creations.py`)."""
+    return gallery.named().get(name) or atelier.made(name)
+
+
 def built(name, tried=False):
     """(the animal, its model as the game reads it, what was measured, what is wrong, the digest of its clips). `tried`: in the motion on trial for it
     (`TRIED`, `behaviors.py`), which goes into no pack."""
-    beast = gallery.named()[name]
+    beast = named(name)
     beast.tried = tried
     glbs, *_ = C.build(beast)
     with tempfile.TemporaryDirectory() as folder:
@@ -147,7 +155,8 @@ def main():
     if asked.command == "check":
         sys.exit(check())
     names = [asked.name] if asked.command == "film" else asked.names
-    if unknown := [name for name in names if name not in gallery.named()]:
+    known = {*gallery.named(), *(creations.CREATIONS if asked.command != "seen" else ())}
+    if unknown := [name for name in names if name not in known]:
         parser.error(f"no animal is named {', '.join(unknown)}")
     if asked.command == "sheet":
         sheet(asked.names)

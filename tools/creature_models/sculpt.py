@@ -146,6 +146,8 @@ HEADS = {
 }
 MUZZLES = {"deer": ("z", [(0, 0.84, 0.82, 0, -0.03), (1, 1.18, 1.08)]), "horse": ("z", [(0, 0.86, 0.84, 0, -0.03), (0.3, 0.94, 0.94), (1, 1.1, 1.06)]),
            "cow": ("z", [(0, 0.9, 0.88, 0, -0.03), (1, 1.04, 1.04)]), "pig": ("z", [(0, 1.04, 1.02), (0.5, 0.96, 0.96), (1, 1.16, 1.12)]),
+           # Out of it hangs a nose: it goes down from the brow into that.
+           "hangs": ("z", [(0, 0.84, 0.62, 0, -0.19), (1, 1.1, 1.06)]),
            "bear": ("z", [(0, 0.8, 0.8, 0, -0.04), (1, 1.18, 1.08)]), "small": ("z", [(0, 0.64, 0.7, 0, -0.06), (1, 1.15, 1.08)])}
 NECKS = {"dog": ("y", [(0, 0.8, 0.9), (0.4, 1.02, 1.02), (1, 0.82, 0.92)]), "cat": ("y", [(0, 0.82, 0.92), (0.4, 1.02, 1.0), (1, 0.82, 0.9)]),
          "deer": ("y", [(0, 1.3, 1.1), (0.4, 1.06, 1.04), (1, 0.86, 0.8)]), "horse": ("y", [(0, 1.24, 1.08), (0.45, 1.0, 1.02), (1, 0.84, 0.76)]),
@@ -153,9 +155,10 @@ NECKS = {"dog": ("y", [(0, 0.8, 0.9), (0.4, 1.02, 1.02), (1, 0.82, 0.92)]), "cat
          "bear": ("y", [(0, 0.8, 0.94), (0.5, 1.06, 1.06), (1, 0.88, 0.96)]), "bird": ("y", [(0, 1.2, 1.2), (0.5, 1.0, 1.0), (1, 0.84, 0.84)])}
 POINT, LEAF, ROUND = [(0, 0.95, 1.0), (0.3, 1.1, 1.0), (1, 0.16, 0.5)], [(0, 0.66, 1.0), (0.45, 1.12, 1.0), (1, 0.28, 0.6)], [(0, 0.86, 1.0), (0.5, 1.08, 1.0), (1, 0.7, 0.75)]
 EARS = {"point": POINT, "leaf": LEAF, "round": ROUND}
-# What the modeller says by its shape and not by its name: a hump that stands by itself, one that goes down into the back, a line of bristles, a mane all round a neck.
+# What the modeller says by its shape and not by its name: a hump that stands by itself, one that goes down into the back, the crown of a skull, a line of bristles, a mane all round a neck.
 SHAPES = {"round": (("y", [(0, 1.12, 1.16), (0.45, 1.0, 1.0), (0.78, 0.78, 0.72), (1, 0.42, 0.34)]),),
           "withers": (("z", [(0, 0.8, 0.8, 0, -0.1), (0.16, 0.94, 0.98, 0, -0.01), (0.4, 0.94, 0.96, 0, -0.02), (0.7, 0.8, 0.66, 0, -0.17), (1, 0.6, 0.3, 0, -0.35)]),),
+          "crown": (("y", [(0, 1.0, 1.0), (0.5, 0.97, 0.95), (0.8, 0.8, 0.76), (1, 0.52, 0.5)]), ("z", [(0, 0.88, 1.0), (0.55, 1.08, 1.0), (1, 1.0, 1.0)])),
           "ridge": (("z", [(0, 1.0, 0.5, 0, -0.25), (0.25, 1.0, 1.0), (0.7, 1.0, 0.9, 0, -0.05), (1, 1.0, 0.4, 0, -0.3)]),),
           "ruff": (("y", [(0, 0.5, 0.7), (0.3, 0.96, 1.0), (0.72, 1.0, 1.0), (1, 0.62, 0.74)]), ("z", [(0, 0.86, 0.9), (0.4, 1.04, 1.0), (1, 0.74, 0.7, 0, -0.1)]))}
 TIP, THIN, LIMB, BRANCH = [(0, 1.15, 1.15), (0.55, 0.85, 0.85), (1, 0.22, 0.22)], [(0, 1.1, 1.1), (1, 0.6, 0.6)], [(0, 1.1, 1.1), (1, 0.82, 0.82)], [(0, 1.25, 1.25), (0.5, 1.0, 1.0), (1, 0.45, 0.45)]
@@ -224,9 +227,11 @@ def part(box, family, beast):
     if starts("crown_") and box.w >= 5:     # the palm of a moose
         axis, rings = away(box, [(0, 1.0, 0.42), (0.35, 1.0, 0.92), (0.75, 1.0, 1.06), (1, 0.8, 0.9)], "x")
         return axis, rings
+    if starts("proboscis0"):     # its root, which comes out of the face
+        return "y", [(0, 0.9, 0.9), (0.66, 1.06, 1.06), (1, 0.84, 0.5, 0, 0.22)]
     if starts("proboscis"):
         return "y", [(0, 0.86, 0.86), (1, 1.06, 1.06)]
-    if starts("horn", "tusk0", "tusk1", "tusk2", "tusk3"):
+    if starts("horn", "tusk0", "tusk1", "tusk2", "tusk3", "tusk4"):
         last = max((int(b.name[4]) for b in beast.boxes if b.name[:4] == name[:4] and b.name[4:5].isdigit()), default=None)
         return (grown(box), TIP) if name[4:5].isdigit() and int(name[4]) == last else away(box, LIMB)
     if starts("beam"):
@@ -328,9 +333,12 @@ def legs_of(wide, deep, joint, shank, foot, hock=0.0):
 
 
 LEGS = {"hoof": legs_of(1.15, 1.45, 0.92, 0.74, 0.92, 1.0), "stout": legs_of(1.14, 1.3, 0.94, 0.86, 0.96, 0.8), "paw": legs_of(1.1, 1.35, 0.9, 0.82, 0.94, 1.0), "pillar": legs_of(1.06, 1.2, 0.95, 0.92, 0.98, 0.3),
-        "short": legs_of(1.08, 1.16, 0.97, 0.93, 0.98), "stalk": legs_of(1.5, 1.7, 0.92, 0.7, 0.8)}
+        "short": legs_of(1.08, 1.16, 0.97, 0.93, 0.98), "column": legs_of(1.04, 1.16, 0.95, 0.93, 1.02), "stalk": legs_of(1.5, 1.7, 0.92, 0.7, 0.8)}
 # A short one is one piece above its knee, and one below: a cut between would go into the ground as it folds.
 LEGS["short"] = tuple([ring for ring in rings if ring[:2] == ("thigh", 1.0) or ring[0] in ("joint", "ankle")] for rings in LEGS["short"])
+
+# One that carries a great weight goes straight down, and nothing stands out at its knee.
+LEGS["column"] = tuple([ring for ring in rings if ring[0] != "thigh" or ring[1] >= 0.5] for rings in LEGS["column"])
 
 
 def _build(trunk, head=None, muzzle=None, neck=None, ear=LEAF, legs="paw", haunch=(False, True)):
@@ -342,7 +350,7 @@ BUILDS = {
     "goat": _build("deer", legs="hoof"), "pig": _build("pig", neck="dog", ear=LEAF, legs="stout", haunch=(False, False)), "boar": _build("boar", "pig", "pig", "dog", LEAF, "stout"),
     "bear": _build("bear", ear=ROUND, legs="pillar"), "fleece": _build("fleece", muzzle="deer", legs="stout", haunch=(False, False)), "shorn": _build("pig", "fleece", "deer", "deer", LEAF, "stout", (False, False)),
     # None of ours is one yet: for what the modeller makes.
-    "elephant": _build("bear", "pig", "cow", "bear", LEAF, "pillar", (False, False)),
+    "elephant": _build("bear", "pig", "hangs", "bear", LEAF, "column", (False, False)),
     "small": _build("small", neck="dog", ear=ROUND, legs="short", haunch=(False, False)), "hare": _build("small", neck="dog", ear=LEAF, legs="short", haunch=(False, False)),
     "fowl": _build(None, "bird", "small", "bird", POINT, "stalk", (False, False)), "fish": _build("fish", "small", "small", "dog", LEAF, "short", (False, False)),
     "seal": _build("seal", "small", "small", "dog", LEAF, "short", (False, False)), "low": _build("low", "low", "small", "dog", LEAF, "short", (False, False)),
