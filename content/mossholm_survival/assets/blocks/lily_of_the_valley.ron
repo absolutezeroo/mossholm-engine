@@ -1,20 +1,20 @@
 // Appearance of `mossholm_survival:lily_of_the_valley`, written by `tools/plants/to_pack.py` from the model of
 // `tools/plants/flora.py`: change them, not this file. Its images are on sheets that plants share.
 (
-    textures: all("plants_24"),
+    textures: all("plants_22"),
     tint: (faces: [up, down, north, south, east, west], color: "#7aae4c"),
     until: 6,
     body: false,
     // Not in rows: each a little aside, and turned.
     offset: (sideways: 3, rotate: true),
     model: elements([
-        (from: (7.874, -0.124, 7.906), to: (12.674, 11.501, 7.906), turn: (-18, -87.636, 0), about: (10.274, 5.688, 7.906), both_sides: true, shaded: false, faces: { back: (texture: "plants_03", uv: (9.5, 0, 14.5, 15.5), tinted: true) }),
-        (from: (4.477, -0.343, 10.613), to: (9.277, 11.282, 10.613), turn: (-24, 156.74, 0), about: (6.877, 5.47, 10.613), both_sides: true, shaded: false, faces: { back: (texture: "plants_03", uv: (9.5, 0, 14.5, 15.5), tinted: true) }),
-        (from: (4.09, -0.619, 4.969), to: (8.89, 11.006, 4.969), turn: (-30, 26.488, 0), about: (6.49, 5.194, 4.969), both_sides: true, shaded: false, faces: { back: (texture: "plants_03", uv: (9.5, 0, 14.5, 15.5), tinted: true) }),
-        (from: (6.468, 0, 8.739), to: (10.968, 10.5, 8.739), turn: (0, -45.837, 0), about: (8.718, 5.25, 8.739), both_sides: true, shaded: false, faces: { back: (uv: (7.5, 0, 12, 10.5), tinted: false) }),
-        (from: (6.821, 0, 8.744), to: (11.321, 10.5, 8.744), turn: (0, -135.837, 0), about: (9.071, 5.25, 8.744), both_sides: true, shaded: false, faces: { back: (uv: (7.5, 0, 12, 10.5), tinted: false) }),
-        (from: (4.754, 0, 7.737), to: (9.254, 10.5, 7.737), turn: (0, 165.194, 0), about: (7.004, 5.25, 7.737), both_sides: true, shaded: false, faces: { back: (uv: (7.5, 0, 12, 10.5), tinted: false) }),
-        (from: (4.449, 0, 7.915), to: (8.949, 10.5, 7.915), turn: (0, 75.194, 0), about: (6.699, 5.25, 7.915), both_sides: true, shaded: false, faces: { back: (uv: (7.5, 0, 12, 10.5), tinted: false) }),
+        (from: (7.682, -0.134, 7.664), to: (12.962, 11.866, 7.664), turn: (-18, -87.636, 0), about: (10.322, 5.866, 7.664), both_sides: true, shaded: false, faces: { back: (texture: "plants_08", uv: (0, 0, 5.5, 16), tinted: true) }),
+        (from: (4.427, -0.359, 10.778), to: (9.707, 11.641, 10.778), turn: (-24, 156.74, 0), about: (7.067, 5.641, 10.778), both_sides: true, shaded: false, faces: { back: (texture: "plants_08", uv: (0, 0, 5.5, 16), tinted: true) }),
+        (from: (3.593, -0.644, 4.992), to: (8.873, 11.356, 4.992), turn: (-30, 26.488, 0), about: (6.233, 5.356, 4.992), both_sides: true, shaded: false, faces: { back: (texture: "plants_08", uv: (0, 0, 5.5, 16), tinted: true) }),
+        (from: (6.316, 0, 9.098), to: (11.816, 10.5, 9.098), turn: (0, -45.837, 0), about: (9.066, 5.25, 9.098), both_sides: true, shaded: false, faces: { back: (uv: (8, 0, 13.5, 10.5), tinted: false) }),
+        (from: (5.962, 0, 9.092), to: (11.462, 10.5, 9.092), turn: (0, -135.837, 0), about: (8.712, 5.25, 9.092), both_sides: true, shaded: false, faces: { back: (uv: (8, 0, 13.5, 10.5), tinted: false) }),
+        (from: (3.771, 0, 7.609), to: (9.271, 10.5, 7.609), turn: (0, 165.194, 0), about: (6.521, 5.25, 7.609), both_sides: true, shaded: false, faces: { back: (uv: (8, 0, 13.5, 10.5), tinted: false) }),
+        (from: (4.076, 0, 7.431), to: (9.576, 10.5, 7.431), turn: (0, 75.194, 0), about: (6.826, 5.25, 7.431), both_sides: true, shaded: false, faces: { back: (uv: (8, 0, 13.5, 10.5), tinted: false) }),
     ]),
     sounds: (set: "plant"),
 )

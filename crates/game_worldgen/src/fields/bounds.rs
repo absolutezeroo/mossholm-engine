@@ -8,7 +8,7 @@
 //! held by its four corners and how much it may bend (`Noise2d::between`). Too wide an answer only costs time, one
 //! too narrow would change the world: what is not known is taken as anything.
 
-use game_content::worldgen::{FIELD_COORDINATE_LIMIT, MAX_FIELD_NODES};
+use game_content::worldgen::{AxesBox, FIELD_COORDINATE_LIMIT, MAX_FIELD_NODES};
 
 use super::{Operation, Program, larger, smaller};
 
@@ -36,6 +36,21 @@ fn size((low, high): Interval) -> Interval {
 
 fn square((low, high): Interval) -> Interval {
     (low * low, high * high)
+}
+
+/// [`super::outside`] between what it stays as each axis does.
+fn outside<const AXES: usize>(
+    at: [Interval; AXES],
+    middle: [f32; AXES],
+    half: [f32; AXES],
+) -> Interval {
+    let mut squared = (0.0, 0.0);
+    for ((at, middle), half) in at.into_iter().zip(middle).zip(half) {
+        let away = size((at.0 - middle, at.1 - middle));
+        let past = |away: f32| larger(away - half, 0.0);
+        squared = add(squared, square((past(away.0), past(away.1))));
+    }
+    squared
 }
 
 fn add(a: Interval, b: Interval) -> Interval {
@@ -119,14 +134,21 @@ impl Operation {
                     smaller(larger(high.0, high.1) + slack, larger(from.1, to.1)),
                 )
             }
+            Self::Inside(inside) => {
+                let axes = inside.axes.map(|axis| known[axis]);
+                let away = |&(middle, half): &AxesBox| {
+                    let squared = outside(axes, middle, half);
+                    (squared.0.sqrt(), squared.1.sqrt())
+                };
+                let others = inside.others.iter().map(away);
+                let nearest = others.fold((f32::INFINITY, f32::INFINITY), |a, b| {
+                    (smaller(a.0, b.0), smaller(a.1, b.1))
+                });
+                let own = away(&inside.own);
+                (nearest.0 - own.1, nearest.1 - own.0)
+            }
             Self::Near(near) => {
-                let mut squared = (0.0, 0.0);
-                for ((&axis, center), half) in near.axes.iter().zip(near.at).zip(near.spread) {
-                    let axis = known[axis];
-                    let away = size((axis.0 - center, axis.1 - center));
-                    let past = |away: f32| larger(away - half, 0.0);
-                    squared = add(squared, square((past(away.0), past(away.1))));
-                }
+                let squared = outside(near.axes.map(|axis| known[axis]), near.at, near.spread);
                 let at = |squared: f32| larger(1.0 - squared.sqrt() / near.fade, 0.0);
                 (at(squared.1), at(squared.0))
             }

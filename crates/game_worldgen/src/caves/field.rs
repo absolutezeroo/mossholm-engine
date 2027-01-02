@@ -7,7 +7,7 @@ use game_voxel::{BlockId, BlockPos, CHUNK_SIZE, ChunkPos, LocalPos};
 
 use super::{CaveChunk, Caves, Term, TermLattices, Tube};
 use crate::column::{COLUMNS, ColumnData};
-use crate::density::{CELL_XZ, CELL_Y, DensityNoise, Lattice, LatticeColumn};
+use crate::density::{CELL_XZ, CELL_Y, DensityNoise, Lattice, LatticeColumn, lerp};
 use crate::sea::Seal;
 
 /// Rounding margin of the proofs: an interpolated value may leave its corners' range by a few
@@ -354,8 +354,4 @@ impl TermLattices {
             Self::Pillars { .. } => false,
         })
     }
-}
-
-fn lerp(a: f32, b: f32, t: f32) -> f32 {
-    a + (b - a) * t
 }
