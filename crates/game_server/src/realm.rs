@@ -95,6 +95,10 @@ pub trait MainState {
     /// Puts the default state in the main realm, unless it has one.
     fn init_main<T: Component + Default>(&mut self) -> &mut Self;
 
+    /// Takes the state out of the main realm, a new one if it has none, for whoever changes it with much else of the
+    /// world and puts it back with [`Self::insert_main`].
+    fn take_main<T: Component<Mutability = Mutable> + Default>(&mut self) -> T;
+
     /// The state of the main realm, if it was put in.
     fn main_state<T: Component>(&self) -> Option<&T>;
 
@@ -125,6 +129,12 @@ impl MainState for World {
         self
     }
 
+    fn take_main<T: Component<Mutability = Mutable> + Default>(&mut self) -> T {
+        (self.main_state_mut::<T>())
+            .map(|mut state| std::mem::take(&mut *state))
+            .unwrap_or_default()
+    }
+
     fn main_state<T: Component>(&self) -> Option<&T> {
         self.get::<T>(self.get_resource::<MainRealmEntity>()?.0)
     }
@@ -144,6 +154,10 @@ impl MainState for App {
     fn init_main<T: Component + Default>(&mut self) -> &mut Self {
         self.world_mut().init_main::<T>();
         self
+    }
+
+    fn take_main<T: Component<Mutability = Mutable> + Default>(&mut self) -> T {
+        self.world_mut().take_main()
     }
 
     fn main_state<T: Component>(&self) -> Option<&T> {

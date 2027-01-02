@@ -163,7 +163,7 @@ impl Shop {
         .insert_resource(ItemIds::of(10_000..u64::MAX))
         .insert_main(RealmBlocks(world))
         .insert_resource(containers)
-        .insert_resource(updates)
+        .insert_main(updates)
         .init_resource::<game_sim::Bodies>()
         .init_resource::<InventoryLimits>()
         .init_resource::<ChunkSaves>()
@@ -257,7 +257,12 @@ impl Shop {
     }
 
     fn waiting(&self) -> usize {
-        self.app.world().resource::<BlockUpdates>().movers.len()
+        self.app
+            .world()
+            .main_state::<BlockUpdates>()
+            .unwrap()
+            .movers
+            .len()
     }
 
     /// `count` items of `name`, from the block at the height `y`, lie still on it.
@@ -493,7 +498,14 @@ fn a_tick_makes_so_many_moves_and_the_rest_later() {
     shop.put(10, 0, "ore", 2);
     shop.put(9, 2, "gem", 2);
     shop.goes(EVERY);
-    let moved = |shop: &Shop| shop.app.world().resource::<BlockUpdates>().movers.made;
+    let moved = |shop: &Shop| {
+        shop.app
+            .world()
+            .main_state::<BlockUpdates>()
+            .unwrap()
+            .movers
+            .made
+    };
     assert_eq!(moved(&shop), 1);
     shop.goes(1);
     assert_eq!(moved(&shop), 2);
@@ -520,7 +532,7 @@ fn a_container_being_read_is_waited_for() {
     let mut shop = Shop::new(&["chest", "belt"]);
     let world = shop.app.world_mut();
     *world.resource_mut::<Containers>() = Containers::default();
-    let mut updates = world.resource_mut::<BlockUpdates>();
+    let mut updates = world.main_state_mut::<BlockUpdates>().unwrap();
     updates.movers.changed(cell(9));
     shop.goes(EVERY * 4);
     assert_eq!(shop.waiting(), 0);
@@ -561,7 +573,7 @@ proptest! {
             prop_assert_eq!(shop.total(), total);
         }
         let saves = shop.app.world().resource::<ChunkSaves>();
-        let made = shop.app.world().resource::<BlockUpdates>().movers.made;
+        let made = shop.app.world().main_state::<BlockUpdates>().unwrap().movers.made;
         let ops = saves.pending_item_ops().len();
         prop_assert!(ops >= usize::try_from(made).unwrap());
     }

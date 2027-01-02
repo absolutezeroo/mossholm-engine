@@ -5,7 +5,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 use game_persistence::{ChunkLoads, DbError};
 use game_sim::{Blocks, Tick, VoxelWorld};
@@ -84,9 +83,9 @@ fn insert_block_data(
     let Some(blocks) = world.get_resource::<Blocks>().cloned() else {
         return;
     };
-    let mut data = taken::<BlockData>(world);
-    let mut work = taken::<BlockWork>(world);
-    let mut fluids = taken::<BlockFluids>(world);
+    let mut data = world.take_main::<BlockData>();
+    let mut work = world.take_main::<BlockWork>();
+    let mut fluids = world.take_main::<BlockFluids>();
     let mut saves = world.get_resource_or_init::<ChunkSaves>();
     for (pos, stored, worked, held) in stored {
         data.arrived(pos, stored, voxels, &blocks, &mut saves);
@@ -97,13 +96,6 @@ fn insert_block_data(
         .insert_main(data)
         .insert_main(work)
         .insert_main(fluids);
-}
-
-/// The state of the main realm, to be put back changed; a new one if it has none.
-fn taken<T: Component<Mutability = Mutable> + Default>(world: &mut World) -> T {
-    (world.main_state_mut::<T>())
-        .map(|mut state| std::mem::take(&mut *state))
-        .unwrap_or_default()
 }
 
 /// How far from [`SPAWN_COLUMN`], in blocks, the spawn looks for a column no feature covers:
@@ -393,7 +385,7 @@ impl ServerWorld {
         let checkpoint_edits =
             limits.map_or(DEFAULT_CHECKPOINT_EDITS, WorldLimits::checkpoint_edits);
         let now = Tick::default();
-        let mut updates = app.world_mut().get_resource_or_init::<BlockUpdates>();
+        let mut updates = app.take_main::<BlockUpdates>();
         for (pos, owed) in &self.owes {
             updates.chunk_arrived(
                 *pos,
@@ -410,6 +402,7 @@ impl ServerWorld {
             );
         }
         let (candidates, waiting) = (updates.catch_up.candidates(), updates.catch_up.waiting());
+        app.insert_main(updates);
         let mut saves = app.world_mut().resource_mut::<ChunkSaves>();
         for (pos, owed) in self.owes {
             save_arrival(&mut saves, pos, owed.timed, checkpoint_edits, now);

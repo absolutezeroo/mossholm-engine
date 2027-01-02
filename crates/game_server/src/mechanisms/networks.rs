@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ops::Bound;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use bevy::prelude::Resource;
+use bevy::prelude::Component;
 use game_content::blocks::Networks as PackNetworks;
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, Face, LocalPos, registry::BlockType,
@@ -144,7 +144,7 @@ struct Graph {
 }
 
 /// The networks of a world. A handle: what a script reads is the one the tick keeps.
-#[derive(Resource, Clone, Default, Debug)]
+#[derive(Component, Clone, Default, Debug)]
 pub struct Networks(Arc<Mutex<Graph>>);
 
 impl Networks {

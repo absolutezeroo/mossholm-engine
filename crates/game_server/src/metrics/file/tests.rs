@@ -1,6 +1,7 @@
 //! The metrics file on a headless app, with in-memory writers: the rows and their contents, a
 //! stalled writer that never holds the tick up, a writer that fails, the file itself.
 
+use crate::realm::MainState as _;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
@@ -126,7 +127,7 @@ fn the_block_counters_are_the_rows_own() {
     let mut updates = crate::mechanisms::BlockUpdates::default();
     updates.broken = 4;
     updates.flow.steps = 7;
-    app.insert_resource(updates);
+    app.insert_main(updates);
     app.update();
     drop(app);
     let rows = out.rows();

@@ -60,7 +60,7 @@ pub const DEFAULT_SUPPORT_CATCH_UP_PER_TICK: usize = 256;
 pub const MAX_SUPPORT_CATCH_UP_PER_TICK: usize = 4096;
 
 /// The cells to check, in the order their changes happened, each once.
-#[derive(Resource, Default, Debug)]
+#[derive(Component, Default, Debug)]
 pub struct BlockUpdates {
     queue: VecDeque<BlockPos>,
     queued: BTreeSet<BlockPos>,

@@ -225,7 +225,7 @@ pub(crate) fn apply_edit_requests(
     mut saves: ResMut<'_, ChunkSaves>,
     mut collapse_rules: Option<ResMut<'_, CollapseRules>>,
     decision_sink: Option<Res<'_, EditDecisionSink>>,
-    updates: Res<'_, BlockUpdates>,
+    updates: Main<'_, '_, BlockUpdates>,
     mut purse: Purse<'_, '_>,
     // Who may keep an edit from being made, and who watches: one parameter, a system taking so many.
     // Then the data a block placed out of a hand brings, and what it is held to; last, what items make of blocks.
@@ -233,7 +233,7 @@ pub(crate) fn apply_edit_requests(
         Option<Res<'_, Areas>>,
         ResMut<'_, EditJudge>,
         ResMut<'_, EditHolds>,
-        Res<'_, MechanismTrace>,
+        Main<'_, '_, MechanismTrace>,
         Option<MainMut<'_, '_, BlockData>>,
         Option<Res<'_, BlockDataLimits>>,
         Option<Res<'_, Recipes>>,
@@ -505,7 +505,7 @@ pub(crate) fn settle_edits(
     mut frame: ResMut<'_, FrameEdits>,
     chunks: LoadedChunks<'_, '_>,
     blocks: Res<'_, Blocks>,
-    mut updates: ResMut<'_, BlockUpdates>,
+    mut updates: MainMut<'_, '_, BlockUpdates>,
     world_limits: Res<'_, WorldLimits>,
     limits: Res<'_, MechanismLimits>,
     followers: Followers<'_, '_>,
@@ -513,7 +513,7 @@ pub(crate) fn settle_edits(
     holders: Res<'_, ChunkHolders>,
     standings: Standings<'_, '_>,
     clock: Res<'_, WorldClock>,
-    mut trace: ResMut<'_, MechanismTrace>,
+    mut trace: MainMut<'_, '_, MechanismTrace>,
     mut around: LiesAround<'_, '_>,
 ) {
     let LoadedChunks {
