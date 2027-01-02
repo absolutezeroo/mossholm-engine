@@ -19,8 +19,8 @@ use bevy::time::TimeUpdateStrategy;
 use game_bots::behaviour::{Behaviour, BehaviourParams, BotRng, IntentCounts, IntentKind, Profile};
 use game_bots::{bot_app, connect, dev_authentication, udp_transport};
 use game_server::{
-    BlockUpdates, ConsoleInput, FlowRules, FlowUpdates, JoinLimits, OperatorConsole, ServerMetrics,
-    ServerRights, console_channel,
+    BlockUpdates, ConsoleInput, FlowRules, FlowUpdates, JoinLimits, MainState as _,
+    OperatorConsole, ServerMetrics, ServerRights, console_channel,
 };
 use game_sim::TICK_DURATION;
 
@@ -63,7 +63,8 @@ fn only_the_bot_given_the_right_runs_its_command() {
         &content.rules.floodable,
         &content.registry,
     );
-    server.world_mut().resource_mut::<BlockUpdates>().flow = FlowUpdates::new(Arc::new(rules));
+    let mut updates = server.main_state_mut::<BlockUpdates>().unwrap();
+    updates.flow = FlowUpdates::new(Arc::new(rules));
     let (console, lines) = console_channel();
     server.insert_resource(OperatorConsole::new(lines, Box::new(std::io::sink())));
 

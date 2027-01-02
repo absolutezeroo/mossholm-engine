@@ -389,8 +389,8 @@ fn a_flow_is_the_same_on_every_client() {
     let pour = |game: &mut Game, pos, fluid| {
         let mut updates = game
             .server
-            .world_mut()
-            .resource_mut::<game_server::BlockUpdates>();
+            .main_state_mut::<game_server::BlockUpdates>()
+            .unwrap();
         updates.flow.write(pos, fluid);
     };
     // Across two chunk borders, with lava to turn into stone.
