@@ -1,6 +1,7 @@
 """Run: python3 -m unittest discover tools/creature_models"""
 import sys
 import unittest
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -24,6 +25,11 @@ def body(paint=lambda t: ("coat", 0.55), grain=None):
     a.bone("body", "root", (0, 8, 0))
     a.box("trunk", "body", (-5, 5, 4, 14, -8, 8), paint)
     return C.spread_out(a, a.boxes, {"trunk": (0, 0)}, {"body": np.array((0, 8.0, 0)), "root": np.zeros(3)})
+
+
+def told_of(name):
+    """What is measured of an animal in the coat it wears or tries."""
+    return gallery.drawn(name, (gallery.pelts.PELTS | gallery.pelts.TRIED)[name])[2]
 
 
 class Surface(unittest.TestCase):
@@ -99,8 +105,9 @@ class Pelt(unittest.TestCase):
             self.assertFalse(None not in beside and name not in beside, (f, r, c))
 
     def test_every_trial_is_of_an_animal_and_clean(self):
-        for name, grain in (gallery.pelts.PELTS | gallery.pelts.TRIED).items():
-            self.assertEqual([], gallery.drawn(name, grain)[2], name)
+        names = sorted(gallery.pelts.PELTS | gallery.pelts.TRIED)
+        with ProcessPoolExecutor(gallery.WORKERS) as pool:
+            self.assertEqual({}, {name: wrong for name, wrong in zip(names, pool.map(told_of, names)) if wrong})
 
 
 class Colours(unittest.TestCase):
