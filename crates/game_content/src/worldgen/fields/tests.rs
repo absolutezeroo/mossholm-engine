@@ -43,6 +43,7 @@ fn graph_by(
         },
         &[],
         fluid,
+        None,
     )
 }
 
@@ -211,7 +212,7 @@ fn the_cost_and_the_size_are_capped() {
         .collect::<Vec<_>>()
         .join(", ");
     let many = refused("{}", &format!("max([{constants}])"));
-    assert!(many.contains("at most 256 nodes"), "{many}");
+    assert!(many.contains("at most 512 nodes"), "{many}");
 }
 
 /// Depth counts through names: a chain of fields cannot recurse past the cap.
@@ -373,4 +374,56 @@ fn the_relief_beside_the_courses_is_a_slot_of_its_own() {
         errors.len() == 1 && errors[0].to_string().contains("course_relief[0].by"),
         "{errors:?}"
     );
+}
+
+/// Between how far a place may be from the one box and from the other.
+#[test]
+fn a_province_has_bounds_and_reads_the_place_alone() {
+    let geology: crate::worldgen::GeologySettings = crate::parse_ron(
+        r#"(
+            axes: ("t:a", "t:b"),
+            provinces: [
+                (name: "t:west", at: (-1, 0), spread: (0.5, 0), layers: [(block: "t:b")]),
+                (name: "t:east", at: (2, 0), layers: [(block: "t:b")]),
+            ],
+        )"#,
+    )
+    .unwrap();
+    let fields: BTreeMap<String, FieldNode> = crate::parse_ron(
+        r#"{
+            "t:a": clamp(of: x, low: -1, high: 2), "t:b": const(0),
+            "t:in": province("t:west"),
+        }"#,
+    )
+    .unwrap();
+    let axis = || FieldNode::Const(0.0);
+    let slot = || ShapeSlot {
+        value: axis(),
+        range: (0.0, 0.0),
+    };
+    let climate = ClimateFields {
+        temperature: FieldNode::Field("t:in".into()),
+        humidity: axis(),
+        erosion: axis(),
+    };
+    let shape = ShapeSettings {
+        height: slot(),
+        amplitude: slot(),
+        overhang: OverhangSettings {
+            noise: NoiseSettings {
+                salt: "t:overhang".into(),
+                period: 48.0,
+                octaves: 1,
+                gain: 0.5,
+                lacunarity: 2.0,
+            },
+            y_scale: 0.5,
+        },
+    };
+    let fluid = KnownCourses::default();
+    let graph = FieldGraph::new(&fields, &climate, &shape, &[], fluid, Some(&geology)).unwrap();
+    let node = graph.field("t:in").unwrap();
+    // 2.5 from the edge of the one at the other's point, 3 from the other's point at the one's middle.
+    assert_eq!(graph.bounds(node), Some((-2.5, 3.0)));
+    assert_eq!(graph.rank(node), 0);
 }

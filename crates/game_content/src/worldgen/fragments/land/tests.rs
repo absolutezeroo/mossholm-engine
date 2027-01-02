@@ -623,8 +623,8 @@ fn a_long_list_is_refused_before_any_merge() {
     let many = |entry: &str, count: usize| format!("{entry}, ").repeat(count);
     let cases = [
         (
-            format!("(without: [{}])", many("sea", 7)),
-            "`without` holds 7 entries, past 6",
+            format!("(without: [{}])", many("sea", 8)),
+            "`without` holds 8 entries, past 7",
         ),
         (
             format!(

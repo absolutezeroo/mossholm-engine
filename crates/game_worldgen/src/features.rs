@@ -59,6 +59,7 @@ use game_voxel::{BlockId, BlockRegistry, CHUNK_SIZE, light::is_sky_blocker};
 
 use crate::biome::Biome;
 use crate::column::{COLUMNS, Column};
+use crate::ground::blocks_of;
 use crate::noise::Noise2d;
 use crate::{WorldGenError, block_id, hash};
 use crowns::Crowns;
@@ -237,12 +238,13 @@ pub(crate) struct Shape {
 impl Features {
     /// Resolves `settings` (validated by `game_content::worldgen::validate_worldgen`); `None` when there
     /// is no placement and no scatter (nothing is ever placed: chunks stay as without features).
-    /// `sea`: the world has one.
+    /// `sea`: the world has one. `rocks`: what the rock may be, for the grounds that say so.
     pub(crate) fn new(
         seed: u64,
         settings: &FeatureSettings,
         biomes: &[BiomeSettings],
         sea: bool,
+        rocks: &[BlockId],
         registry: &BlockRegistry,
     ) -> Result<Option<Self>, WorldGenError> {
         if settings.placements.is_empty() && settings.scatters.is_empty() {
@@ -334,11 +336,7 @@ impl Features {
                     }),
                     max_slope: p.max_slope,
                     above_sea: p.above_sea.map(|band| (band.min, band.max)),
-                    ground: p
-                        .ground
-                        .iter()
-                        .map(|name| block_id(registry, name))
-                        .collect::<Result<_, _>>()?,
+                    ground: blocks_of(&p.ground, rocks, registry)?,
                     reach: kinds
                         .iter()
                         .filter_map(|&(kind, ..)| resolved.get(usize::from(kind)))
@@ -360,7 +358,7 @@ impl Features {
             kinds,
             placements,
             under,
-            scatters: Scatters::new(seed, &settings.scatters, biomes, sea, registry)?,
+            scatters: Scatters::new(seed, &settings.scatters, biomes, sea, rocks, registry)?,
             up: settings.reach_up(measured),
         }))
     }

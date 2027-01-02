@@ -1,16 +1,16 @@
 // Appearance of `mossholm_survival:short_grass`, written by `tools/plants/to_pack.py` from the model of
 // `tools/plants/flora.py`: change them, not this file. Its images are on sheets that plants share.
 (
-    textures: all("plants_08"),
+    textures: all("plants_06"),
     tint: (faces: [up, down, north, south, east, west], color: "#8cb950"),
     until: 6,
     body: false,
     // Not in rows: each a little aside, and turned.
     offset: (sideways: 3, rotate: true),
     model: elements([
-        (from: (1.5, 0, 8), to: (14.5, 8.5, 8), turn: (0, -15, 0), about: (8, 4.25, 8), both_sides: true, shaded: false, faces: { back: (texture: "plants_17", uv: (0, 0, 13, 8.5), tinted: true) }),
-        (from: (0.185, 0, 7.759), to: (15.685, 8.5, 7.759), turn: (0, -75, 0), about: (7.935, 4.25, 7.759), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 15.5, 8.5), tinted: true) }),
-        (from: (1.073, 0, 8.177), to: (14.573, 8.5, 8.177), turn: (0, -135, 0), about: (7.823, 4.25, 8.177), both_sides: true, shaded: false, faces: { back: (texture: "plants_15", uv: (0, 4.5, 13.5, 13), tinted: true) }),
+        (from: (1.474, 0, 8.194), to: (15.974, 8, 8.194), turn: (0, -15, 0), about: (8.724, 4, 8.194), both_sides: true, shaded: false, faces: { back: (uv: (0, 8, 14.5, 16), tinted: true) }),
+        (from: (0, 0, 8), to: (16, 7.5, 8), turn: (0, -75, 0), about: (8, 3.75, 8), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 16, 7.5), tinted: true) }),
+        (from: (0.073, 0, 8.177), to: (15.573, 8.5, 8.177), turn: (0, -135, 0), about: (7.823, 4.25, 8.177), both_sides: true, shaded: false, faces: { back: (texture: "plants_13", uv: (0, 0, 15.5, 8.5), tinted: true) }),
     ]),
     sounds: (set: "plant"),
 )

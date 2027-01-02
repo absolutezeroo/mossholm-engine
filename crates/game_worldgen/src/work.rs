@@ -44,9 +44,11 @@ pub struct GenerationWork {
     pub breached_tops: u64,
     /// Chunks whose cubes were asked for the veins that may reach them (`Veins::near`).
     pub vein_draws: u64,
-    /// Chunks of plain rock and the veins laid in it: no noise nor block column was read to fill
+    /// Chunks of rock alone, of several or with veins laid in it: no block column was sampled to fill
     /// them.
     pub veined: u64,
+    /// Chunk columns whose rocks were found (`Rocks::column`); none without a `geology`.
+    pub rock_columns: u64,
     /// Far view samples taken from the 2D noises (`TilePath::Estimated`, ADR 0046).
     pub tile_estimates: u64,
     /// Cells of the features' grids read for those samples, whatever they grow.
@@ -73,6 +75,7 @@ pub(crate) struct WorkCounters {
     pub breached_tops: AtomicU64,
     pub vein_draws: AtomicU64,
     pub veined: AtomicU64,
+    pub rock_columns: AtomicU64,
     pub tile_estimates: AtomicU64,
     pub tile_anchors: AtomicU64,
     pub exact_tiles: AtomicU64,
@@ -102,6 +105,7 @@ impl WorkCounters {
             breached_tops: read(&self.breached_tops),
             vein_draws: read(&self.vein_draws),
             veined: read(&self.veined),
+            rock_columns: read(&self.rock_columns),
             tile_estimates: read(&self.tile_estimates),
             tile_anchors: read(&self.tile_anchors),
             exact_tiles: read(&self.exact_tiles),

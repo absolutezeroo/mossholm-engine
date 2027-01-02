@@ -1,15 +1,15 @@
 // Appearance of `mossholm_survival:tumbleweed`, written by `tools/plants/to_pack.py` from the model of
 // `tools/plants/flora.py`: change them, not this file. Its images are on sheets that plants share.
 (
-    textures: all("plants_11"),
+    textures: all("plants_17"),
     until: 6,
     body: false,
     // Not in rows: each a little aside, and turned.
     offset: (sideways: 3, rotate: true),
     model: elements([
-        (from: (2.12, 1.26, 8), to: (14.72, 12.18, 8), turn: (0, 0, 0), about: (8.42, 6.72, 8), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 15, 13)) }),
-        (from: (1.91, 1.26, 8.364), to: (14.51, 12.18, 8.364), turn: (0, -60, 0), about: (8.21, 6.72, 8.364), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 15, 13)) }),
-        (from: (1.49, 1.26, 8.364), to: (14.09, 12.18, 8.364), turn: (0, -120, 0), about: (7.79, 6.72, 8.364), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 15, 13)) }),
+        (from: (2.54, 0.42, 8), to: (13.88, 11.76, 8), turn: (0, 0, 0), about: (8.21, 6.09, 8), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 13.5, 13.5)) }),
+        (from: (2.435, 0.42, 8.182), to: (13.775, 11.76, 8.182), turn: (0, -60, 0), about: (8.105, 6.09, 8.182), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 13.5, 13.5)) }),
+        (from: (2.225, 0.42, 8.182), to: (13.565, 11.76, 8.182), turn: (0, -120, 0), about: (7.895, 6.09, 8.182), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 13.5, 13.5)) }),
     ]),
     sounds: (set: "plant"),
 )
