@@ -826,6 +826,10 @@ player, `PartClips` its clip.
 What the server says is seen of one (`Creature::shows`, ADR 0102) gives it another look, `shown` of its kind's (`Looks::name_of`): kits are kept by the name of the look. It is drawn by the
 one before until the files of the other are read.
 
+The clips of a kind are sampled 240 times for each of their seconds (`clips::RATE`), 10 to 20 ms for an animal with twenty of them: never in the frame. The
+frame finds them and copies their keys (`UnreadClips::find`), a task of `AsyncComputeTaskPool` samples them (`UnreadClips::read`, scope `creatures.clips`), and
+nothing of the kind is drawn until then (`Kit::Reading`), or it stays as its other look draws it.
+
 A clip of a look may be of another model with the same bones (`CreatureLook::clip_models`): the kit waits for those too, and forgets them once the clips are
 read (`part::Found`). Each such model is walked once (`part::Lent`, 512 nodes at most). Its bones are found by their names; `Clip::carried` gives each the turn and the
 way from its rest that it has there, seen from the whole model: another tool points the axes of bones its own way, and holds them at rest its own way. So
@@ -976,7 +980,7 @@ Why the block aimed at did what it did (`src/debug/block_reports.rs`): in single
 
 ### Profiler
 
-- `game_profiler` (ADR 0077) measures the client where the work is done. Scopes (`DebugSettings::profiler`): `world.messages`, `light.publish`, `light.batch` (the light thread), `mesh.upload` and `mesh.hand_out` (the main thread's shares), `mesh.chunk` (the mesh threads, and edits), `mesh.now` (edits, in their frame), `far.tile`, `rain.covers` and `rain.strips` (what falls, `skies/falling.rs`). `debug/profiler.rs` measures each frame and its parts with schedules of its own between Bevy's main ones, and the lengths of the queues.
+- `game_profiler` (ADR 0077) measures the client where the work is done. Scopes (`DebugSettings::profiler`): `world.messages`, `light.publish`, `light.batch` (the light thread), `mesh.upload` and `mesh.hand_out` (the main thread's shares), `mesh.chunk` (the mesh threads, and edits), `mesh.now` (edits, in their frame), `far.tile`, `rain.covers` and `rain.strips` (what falls, `skies/falling.rs`), `creatures.clips` (the clips of a kind, sampled once). `debug/profiler.rs` measures each frame and its parts with schedules of its own between Bevy's main ones, and the lengths of the queues.
 - The light thread by kind of event (`terrain/light/engine.rs`): `light.arrive_open` and `light.arrive_covered` (a chunk under no open sky), `light.sent_again`, `light.sky`, `light.cell`, `light.leave`, and `light.finish` (the result gathered). `light.batch` is the work between two results published.
 - Every system of the client and of its render app is timed while a capture is recorded (`game_profiler_bevy`, called by `SystemTimes::finish`), if `debug.profiler` was on when the game started: turned on later, the scopes alone follow. `tell_passes` copies the graphics card's time of each pass from Bevy's diagnostics (`debug.gpu_timings`).
 - `debug/capture.rs`: F3+P starts and stops a capture in every build, `game/capture` the same one through the debug channel; both write to `remote.capture_dir`. A line at the top right says that one is being recorded, then where it is: whoever plays knows it. In single player it holds the integrated server.

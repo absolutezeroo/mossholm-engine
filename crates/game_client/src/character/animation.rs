@@ -43,7 +43,8 @@ mod weight;
 #[cfg(test)]
 pub(crate) use clips::tests::shipped_clips;
 pub use creature::{
-    CreatureAnimator, CreatureClips, CreatureMoves, Faces, OneOfAKind, animate_creatures,
+    CreatureAnimator, CreatureClips, CreatureMoves, Faces, OneOfAKind, UnreadClips,
+    animate_creatures,
 };
 #[cfg(test)]
 pub(crate) use first_person::tests::carrying_hand;
