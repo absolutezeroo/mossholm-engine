@@ -5,7 +5,7 @@ use bevy::ecs::system::RunSystemOnce as _;
 use game_voxel::{BlockId, BlockPos};
 
 use super::super::Land;
-use super::super::tests::{MORNING, feet, field, shipped_and};
+use super::super::tests::{MORNING, Shipped, feet, field, shipped_and};
 use super::*;
 
 /// A creature that wants what is behind a wall.
@@ -14,6 +14,21 @@ const SEEKER: &str = r#"(body: "cow", does: [(name: "seek",
 
 /// `count` of them, each with its wall, that all asked for a way.
 fn asking(count: i32, limits: CreatureLimits) -> (World, Vec<CreatureId>) {
+    let (shipped, land, creatures, ids) = that_asked(count);
+    let mut world = World::new();
+    world.insert_main(RealmBlocks(land));
+    world.insert_resource(Blocks(shipped.blocks));
+    world.insert_resource(shipped.bodies);
+    world.insert_resource(shipped.kinds);
+    world.insert_resource(limits);
+    world.insert_main(creatures);
+    world.init_resource::<WorkPlaces>();
+    world.init_resource::<Ways>();
+    (world, ids)
+}
+
+/// `count` of them on their land, each with its wall, that all asked for a way.
+fn that_asked(count: i32) -> (Shipped, VoxelWorld, Creatures, Vec<CreatureId>) {
     let shipped = shipped_and(&[("one.ron", SEEKER)]);
     let mut land = field();
     let dirt = shipped.blocks.id_of("mossholm_survival:dirt").unwrap();
@@ -37,16 +52,7 @@ fn asking(count: i32, limits: CreatureLimits) -> (World, Vec<CreatureId>) {
         }
     }
     assert_eq!(creatures.asks.len(), ids.len());
-    let mut world = World::new();
-    world.insert_main(RealmBlocks(land));
-    world.insert_resource(Blocks(shipped.blocks));
-    world.insert_resource(shipped.bodies);
-    world.insert_resource(shipped.kinds);
-    world.insert_resource(limits);
-    world.insert_main(creatures);
-    world.init_resource::<WorkPlaces>();
-    world.init_resource::<Ways>();
-    (world, ids)
+    (shipped, land, creatures, ids)
 }
 
 /// Runs the system until no search is under way.
@@ -135,4 +141,48 @@ fn a_snapshot_has_the_chunks_asked_for_and_does_not_change() {
     assert_eq!(part.block(cell), was);
     assert_eq!(part.len(), 4);
     assert_eq!(part.block(feet(0, 0, 40).block()), None);
+}
+
+/// As many creatures of the same numbers in two realms: each realm has its turn, and each creature its own answer.
+#[test]
+fn the_creatures_of_two_realms_ask_in_turn_and_each_hears_of_its_own() {
+    let limits = CreatureLimits {
+        ways_per_tick: 2,
+        ..CreatureLimits::default()
+    };
+    let (mut world, ids) = asking(3, limits);
+    let (_, land, creatures, others) = that_asked(3);
+    assert_eq!(ids, others, "the same numbers");
+    let number_of = |id| {
+        (creatures.asks.iter()).find_map(|(&(_, of), asked)| (of == id).then_some(asked.number))
+    };
+    let numbers: Vec<u32> = ids.iter().map(|&id| number_of(id).unwrap()).collect();
+    let number = RealmId::new(3).unwrap();
+    let other = crate::realm::open_realm(&mut world, number);
+    world
+        .entity_mut(other)
+        .insert((RealmBlocks(land), creatures));
+
+    world.run_system_once(look_for_ways).unwrap();
+    let begun: Vec<RealmId> = (world.resource::<Ways>().looked_for.keys())
+        .map(|&(realm, _)| realm)
+        .collect();
+    assert_eq!(
+        begun,
+        [RealmId::MAIN, number],
+        "two a tick, one of each realm"
+    );
+    assert_eq!(world.get::<Creatures>(other).unwrap().asks.len(), 2);
+
+    wait(&mut world);
+    for creatures in [
+        world.main_state::<Creatures>().unwrap(),
+        world.get::<Creatures>(other).unwrap(),
+    ] {
+        assert!(creatures.asks.is_empty());
+        for (&id, &number) in ids.iter().zip(&numbers) {
+            let creature = creatures.get(id).unwrap();
+            assert!(!creature.mind.waits_for(number), "{id:?} heard nothing");
+        }
+    }
 }

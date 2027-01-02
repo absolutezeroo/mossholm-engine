@@ -2,14 +2,15 @@
 //! chunks around, never in the tick (INV-09): a search may read thousands of places. The answer comes some ticks
 //! later, to a creature that stands meanwhile; one that no longer waits for it does not hear of it.
 
-use crate::realm::{Main, MainMut, RealmBlocks};
-use std::collections::BTreeMap;
+use crate::realm::{RealmBlocks, Realms};
+use std::collections::{BTreeMap, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{Task, TaskPool, TaskPoolBuilder};
+use game_persistence::RealmId;
 use game_profiler::{Measure, Pool};
 use game_protocol::CreatureId;
 use game_sim::{Blocks, Bodies, BodyMotion, VoxelWorld};
@@ -29,11 +30,14 @@ static SEARCH: Measure = Measure::new("creatures.search_way");
 /// How many ticks' worth of searches may be looked for at once: past it, the others wait to begin.
 pub(super) const TICKS_AT_ONCE: usize = 4;
 
-/// The searches under way.
+/// The searches under way, of the creatures of every realm: one pool, and one bound of a tick.
 #[derive(Resource, Default)]
 pub(super) struct Ways {
-    /// One for each creature at most, with the number it asked it by. Before the pool: dropped first.
-    looked_for: BTreeMap<CreatureId, (u32, Task<Found>)>,
+    /// One for each creature at most, with the number it asked it by: a creature's own number is its realm's. Before
+    /// the pool: dropped first.
+    looked_for: BTreeMap<(RealmId, CreatureId), (u32, Task<Found>)>,
+    /// The realm of the last search begun: the next is another's, when another asks for one.
+    last: Option<RealmId>,
     /// The blocks of the world, for the threads.
     blocks: Option<Arc<BlockRegistry>>,
     pool: Option<TaskPool>,
@@ -89,25 +93,26 @@ pub(super) fn snapshot(world: &VoxelWorld, (low, high): (ChunkPos, ChunkPos)) ->
 }
 
 /// Tells the creatures what was found since the last tick, then begins what they asked for, the longest waiting
-/// first.
+/// first, one of each realm in turn.
 pub(super) fn look_for_ways(
-    (world, blocks, bodies): (Main<'_, '_, RealmBlocks>, Res<'_, Blocks>, Res<'_, Bodies>),
+    mut realms: Realms<'_, '_, (&'static RealmBlocks, &'static mut Creatures)>,
+    (blocks, bodies): (Res<'_, Blocks>, Res<'_, Bodies>),
     (kinds, limits, places): (Res<'_, Kinds>, Res<'_, CreatureLimits>, Res<'_, WorkPlaces>),
     ways: ResMut<'_, Ways>,
-    mut creatures: MainMut<'_, '_, Creatures>,
 ) {
     let ways = ways.into_inner();
-    let creatures = creatures.bypass_change_detection();
-    let ids: Vec<CreatureId> = ways.looked_for.keys().copied().collect();
-    for id in ids {
+    let asking: Vec<(RealmId, CreatureId)> = ways.looked_for.keys().copied().collect();
+    for (realm, id) in asking {
         // Polled once; a finished task must not be polled again: removed below.
         let answer = ways
             .looked_for
-            .get_mut(&id)
+            .get_mut(&(realm, id))
             .and_then(|(number, task)| Some((*number, check_ready(task)?)));
         if let Some((number, found)) = answer {
-            ways.looked_for.remove(&id);
-            creatures.found(id, number, found);
+            ways.looked_for.remove(&(realm, id));
+            if let Some((_, mut creatures)) = realms.get_mut(realm) {
+                (creatures.bypass_change_detection()).found(id, number, found);
+            }
         }
     }
 
@@ -115,15 +120,27 @@ pub(super) fn look_for_ways(
         ways.blocks = None;
     }
     let at_once = TICKS_AT_ONCE * limits.ways_per_tick;
-    for _ in 0..limits.ways_per_tick {
-        if ways.looked_for.len() >= at_once {
-            return;
-        }
-        let Some((id, body, kind, asked)) = creatures.next_asked(&kinds, &bodies) else {
-            return;
+    let mut left = limits.ways_per_tick;
+    let mut turns: VecDeque<RealmId> = realms.numbers_after(ways.last).collect();
+    while left > 0
+        && ways.looked_for.len() < at_once
+        && let Some(realm) = turns.pop_front()
+    {
+        let Some((world, mut creatures)) = realms.get_mut(realm) else {
+            continue;
         };
+        let asked = creatures
+            .bypass_change_detection()
+            .next_asked(&kinds, &bodies);
+        // One that asks for nothing more has no other turn.
+        let Some((id, body, kind, asked)) = asked else {
+            continue;
+        };
+        turns.push_back(realm);
+        ways.last = Some(realm);
+        left -= 1;
         let search = Search {
-            world: snapshot(&world, region(asked.from, &asked.goal)),
+            world: snapshot(world, region(asked.from, &asked.goal)),
             blocks: Arc::clone(
                 (ways.blocks).get_or_insert_with(|| Arc::new(BlockRegistry::clone(&blocks))),
             ),
@@ -143,7 +160,7 @@ pub(super) fn look_for_ways(
         let work = THREADS.track(work);
         let task = pool.spawn(places.0.run(Kind::Ways, pool.thread_num(), work));
         // Another it asked for before is given up: dropped, it is cancelled.
-        ways.looked_for.insert(id, (asked.number, task));
+        ways.looked_for.insert((realm, id), (asked.number, task));
     }
 }
 

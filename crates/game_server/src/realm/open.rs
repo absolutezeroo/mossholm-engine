@@ -93,6 +93,18 @@ impl<'s, D: QueryData> Realms<'_, 's, D> {
         Arc::clone(&self.open.numbers)
     }
 
+    /// As [`Self::numbers`], from the one after `last`, then from the first: what a tick does of a bounded work
+    /// begins where the last one stopped, so that no realm waits for good behind the others.
+    pub(crate) fn numbers_after(
+        &self,
+        last: Option<RealmId>,
+    ) -> impl Iterator<Item = RealmId> + use<D> {
+        let mut numbers = self.numbers().to_vec();
+        let next = last.map_or(0, |last| numbers.partition_point(|&number| number <= last));
+        numbers.rotate_left(next);
+        numbers.into_iter()
+    }
+
     /// The state of `realm`; `None` if it is not open.
     pub(crate) fn get(&self, realm: RealmId) -> Option<ROQueryItem<'_, 's, D>> {
         let state = self.states.get(*self.open.entities.get(&realm)?);

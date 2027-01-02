@@ -230,7 +230,8 @@ one realm it is today's order to the bit.
    begins otherwise than with its default (line 9).
 3. `ChunkSaves` (**written**: a position is given to `saves.of(realm)` or `of_mut(realm)`, never to the saves
    themselves, and the encodings of a tick are bounded for all realms together), `ChunkGeneration` and the loads (**written**: keyed
-   by `RealmChunk`, each chunk from its realm's generator and its rows; the caps are one for all), `Ways`: their keys.
+   by `RealmChunk`, each chunk from its realm's generator and its rows; the caps are one for all), `Ways` (**written**: one
+   search of each realm in turn): their keys.
 4. Blocks: movement (**written**), edits, `BlockUpdates`, block data, work, fluids, sky (all arrive in their realm
    already: written with the generation).
 5. Streaming: who holds a chunk, residency, unloading, messages, the far view.
