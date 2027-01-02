@@ -58,6 +58,7 @@ fn render(
             }
             image_of(&pixels, view.size)
         }
+        Layer::Provinces => provinces(generator, settings, view),
         _ => top_down(
             generator,
             &biome_colors(settings, registry),
@@ -150,9 +151,10 @@ fn top_down(
                     color
                 }
             }
-            // Drawn above, by `Overview`, `field_map`, `section`, `slice` and `oblique`, never
+            // Drawn above, by `Overview`, `provinces`, `field_map`, `section`, `slice` and `oblique`, never
             // here.
             Layer::Land
+            | Layer::Provinces
             | Layer::Courses
             | Layer::Field
             | Layer::Height
@@ -161,6 +163,26 @@ fn top_down(
             | Layer::Slice => MISSING,
         };
         Rgb(color)
+    })
+}
+
+/// The provinces of the rocks, each of its colour (printed as a legend on stderr), darker under the sea.
+fn provinces(generator: &WorldGenerator, settings: &WorldgenSettings, view: View) -> RgbImage {
+    let provinces = settings.geology.iter().flat_map(|all| &all.provinces);
+    let names: Vec<&str> = provinces.map(|province| province.name.as_str()).collect();
+    let colors = legend("province", &names);
+    RgbImage::from_fn(view.size, view.size, |px, py| {
+        let (x, z) = (view.world(view.center.0, px), view.world(view.center.1, py));
+        let own = generator.province(x, z);
+        let own = names.iter().position(|&name| Some(name) == own);
+        let color = own.and_then(|own| colors.get(own)).copied();
+        let color = color.unwrap_or(MISSING);
+        let is_land = generator.estimate(x, z).surface > settings.sea_level;
+        Rgb(if is_land {
+            color
+        } else {
+            mix(color, [8, 24, 80], 0.6)
+        })
     })
 }
 
@@ -268,6 +290,12 @@ pub(super) const MISSING: [u8; 3] = [255, 0, 255];
 /// block: coloured by it, every grassy biome looked alike and a patchwork of them could not be
 /// seen), printed as a legend on stderr.
 fn biome_colors(settings: &WorldgenSettings, _registry: &BlockRegistry) -> Vec<[u8; 3]> {
+    let names: Vec<&str> = settings.biomes.iter().map(|b| b.name.as_str()).collect();
+    legend("biome", &names)
+}
+
+/// A colour for each of `names`, all distinct up to 16, printed on stderr.
+fn legend(kind: &str, names: &[&str]) -> Vec<[u8; 3]> {
     const PALETTE: [[u8; 3]; 16] = [
         [120, 200, 80],
         [230, 210, 140],
@@ -286,16 +314,12 @@ fn biome_colors(settings: &WorldgenSettings, _registry: &BlockRegistry) -> Vec<[
         [170, 40, 60],
         [130, 200, 200],
     ];
-    settings
-        .biomes
-        .iter()
-        .enumerate()
-        .map(|(i, biome)| {
-            let color = PALETTE[i % PALETTE.len()];
-            eprintln!("biome {}: rgb{color:?}", biome.name);
-            color
-        })
-        .collect()
+    let colors = names.iter().enumerate().map(|(i, name)| {
+        let color = PALETTE[i % PALETTE.len()];
+        eprintln!("{kind} {name}: rgb{color:?}");
+        color
+    });
+    colors.collect()
 }
 
 /// Blue (-1), white (0), red (+1).

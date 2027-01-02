@@ -1,7 +1,7 @@
 //! From named fields to the nodes of a [`FieldGraph`](super::FieldGraph): names followed, limits
 //! checked, equal nodes merged, each node's bounds computed.
 
-use super::{Builder, GraphNode, MOUTH_FAR};
+use super::{AxesBox, Builder, GraphNode, MOUTH_FAR};
 use crate::ContentError;
 use crate::worldgen::fields::shape::{ShapeName, ShapeOperation, ShapeSlot, changes_in_order};
 use crate::worldgen::fields::{
@@ -9,7 +9,9 @@ use crate::worldgen::fields::{
     MAX_FIELD_VALUE, MAX_SPLINE_POINTS,
 };
 use crate::worldgen::validate::check_noise;
-use crate::worldgen::{DEFAULT_NEAR, MAX_COURSE_WIDTH, NoiseSettings, SplinePoint};
+use crate::worldgen::{
+    DEFAULT_NEAR, MAX_COURSE_WIDTH, NoiseSettings, ProvinceSettings, SplinePoint,
+};
 
 impl<'a> Builder<'a> {
     fn refuse(&mut self, at: String, expected: &'static str) {
@@ -113,6 +115,55 @@ impl<'a> Builder<'a> {
         resolved
     }
 
+    /// The node of the field `name` that another section, at `written`, names; `at` is who reads it. One that does
+    /// not exist is said once, where it is written, and not for each field that reads it.
+    fn named_outside(
+        &mut self,
+        name: &'a str,
+        written: &str,
+        at: &str,
+        depth: usize,
+    ) -> Option<usize> {
+        if !self.fields.contains_key(name) {
+            if self.broken.insert(name) {
+                self.errors.push(ContentError::UnknownName {
+                    at: written.to_owned(),
+                    kind: "field",
+                    name: name.to_owned(),
+                });
+            }
+            return None;
+        }
+        self.named(name, at, depth)
+    }
+
+    /// How far inside the province `name` a place is.
+    fn province(&mut self, name: &str, at: &str, depth: usize) -> Option<GraphNode> {
+        let known = self.geology;
+        let provinces = known.map_or(&[] as &[_], |geology| geology.provinces.as_slice());
+        let Some(own) = provinces.iter().position(|province| province.name == name) else {
+            self.errors.push(ContentError::UnknownName {
+                at: at.to_owned(),
+                kind: "province",
+                name: name.to_owned(),
+            });
+            return None;
+        };
+        let (first, second) = &known?.axes;
+        // Resolved first: an axis that reads a province is a cycle, told as one.
+        let first = self.named_outside(first, "geology.axes.0", at, depth);
+        let second = self.named_outside(second, "geology.axes.1", at, depth);
+        let axes = [first?, second?];
+        let boxes = provinces.iter().map(ProvinceSettings::in_axes);
+        let mut others: Vec<_> = boxes.collect();
+        let own = others.remove(own);
+        if others.is_empty() {
+            // The whole world.
+            return Some(GraphNode::Const(1.0));
+        }
+        Some(GraphNode::Inside { axes, own, others })
+    }
+
     /// The values that what the nearest fluid is like stays between.
     fn fluid_bounds(&mut self, value: CourseValue, at: &str, depth: usize) -> Option<(f32, f32)> {
         // One past its range has its own error.
@@ -129,19 +180,8 @@ impl<'a> Builder<'a> {
                 let Some(courses) = courses else {
                     return Some((sea_level, sea_level));
                 };
-                // Said once, where it is written, and not for each field that reads it.
-                if !self.fields.contains_key(&courses.level) {
-                    if self.broken.insert(&courses.level) {
-                        self.errors.push(ContentError::UnknownName {
-                            at: "courses.level".into(),
-                            kind: "field",
-                            name: courses.level.clone(),
-                        });
-                    }
-                    return None;
-                }
                 // Resolved first: a level that reads the fluid is a cycle, told as one.
-                let level = self.named(&courses.level, at, depth)?;
+                let level = self.named_outside(&courses.level, "courses.level", at, depth)?;
                 let (low, high) = self.bounds.get(level).copied()?;
                 let own = courses.heights();
                 let low = low - own.cut;
@@ -296,6 +336,7 @@ impl<'a> Builder<'a> {
                     fade: *fade,
                 }
             }
+            FieldNode::Province(name) => self.province(name, at, inner)?,
             FieldNode::Course(value) => {
                 if self.climate.is_none() {
                     self.refuse(
@@ -403,6 +444,19 @@ fn node_bounds(node: &GraphNode, known: &[(f32, f32)]) -> (f32, f32) {
         }
         GraphNode::Noise { .. } => (-1.0, 1.0),
         GraphNode::Near { .. } => (0.0, 1.0),
+        GraphNode::Inside { axes, own, others } => {
+            // The farthest a place may be from a box; the nearest is in it.
+            let farthest = |(middle, half): &AxesBox| {
+                let axes = axes.iter().map(of).zip(middle.iter().zip(half));
+                let past = axes.map(|((low, high), (middle, half))| {
+                    let past = (low - middle).abs().max((high - middle).abs()) - half;
+                    past.max(0.0)
+                });
+                past.fold(0.0, |all: f32, past| all + past * past).sqrt()
+            };
+            let others = others.iter().map(farthest).fold(f32::INFINITY, f32::min);
+            (-farthest(own), others)
+        }
         GraphNode::Course { low, high, .. } => (*low, *high),
         GraphNode::Sum(list) => fold(list, |a, b| (a.0 + b.0, a.1 + b.1)),
         GraphNode::Product(list) => fold(list, |a, b| {

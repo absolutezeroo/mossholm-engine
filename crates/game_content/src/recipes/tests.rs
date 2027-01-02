@@ -704,6 +704,33 @@ fn every_shipped_rock_is_dressed_alike() {
     }
 }
 
+/// Whatever country of rock one begins in, what one breaks there makes the first tools and the furnace, and mends
+/// them.
+#[test]
+fn the_first_tools_are_made_of_any_rock() {
+    let loaded = shipped();
+    let table = shipped_recipes();
+    let id = |name: &str| {
+        let name = format!("mossholm_survival:{name}");
+        loaded.items.id_of(&name).unwrap()
+    };
+    let cobbles = ["andesite", "diorite", "granite", "calcite", "tuff"];
+    let cobbles = cobbles.map(|rock| id(&format!("cobbled_{rock}")));
+    let tools = ["pickaxe", "axe", "shovel", "hoe", "sword"].map(|tool| format!("stone_{tool}"));
+    let mended = tools.iter().map(|tool| format!("{tool}_mended"));
+    for name in (tools.iter().cloned())
+        .chain(mended)
+        .chain(["furnace".to_owned()])
+    {
+        let name = format!("mossholm_survival:{name}");
+        let recipe = table.recipes().iter().find(|recipe| recipe.name == name);
+        let mut ingredients = recipe.unwrap().ingredients.iter();
+        let rock = ingredients.find(|one| one.items.contains(&id("cobblestone")));
+        let rock = rock.unwrap();
+        assert!(cobbles.iter().all(|one| rock.items.contains(one)), "{name}");
+    }
+}
+
 /// What the content report says of these recipes, all made by hand.
 fn notes(recipes: &[(&str, &str)]) -> Vec<String> {
     let texts: Vec<(&str, String)> = recipes

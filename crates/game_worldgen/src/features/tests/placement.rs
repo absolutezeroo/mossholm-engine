@@ -145,6 +145,7 @@ fn striped(kinds: &str, extra: &str) -> Features {
         &settings.features,
         &settings.biomes,
         true,
+        &[],
         &registry(),
     )
     .unwrap()
@@ -505,7 +506,7 @@ fn features_of_the_land_stay_out_of_the_sea_and_the_seas_out_of_the_land() {
         for (biome, west) in [("core:desert", false), ("test:sea", true)] {
             let mut features = striped_settings("(kind: \"test:east\", weight: 1)", extra).features;
             features.placements[0].biome = biome.to_owned();
-            let features = Features::new(SEED, &features, &biomes, true, &registry())
+            let features = Features::new(SEED, &features, &biomes, true, &[], &registry())
                 .unwrap()
                 .unwrap();
             let anchors: Vec<i32> = (-3..=2)

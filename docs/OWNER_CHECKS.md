@@ -24,6 +24,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     between two rivers; no water that hangs or runs out of its bed. Away from rivers: a bog with its dark pools, an oasis in the
     middle of a desert.
 3g. **Clay, peat and reeds**: their pictures, beside the blocks around them; peat burns in a furnace, half as long as coal.
+3h. **The countries of rock** (`docs/specs/geography-3-regional-underground.md`, task 4), in a new world: a bare cliff shows its bands of rock, a
+    little folded, and the same from 300 blocks away; the line where two countries meet, upright from top to bottom, is not ugly; the five rocks side
+    by side; stone tools made of each rock's cobbles. `worldmap --layer provinces` says where each country is.
 4. **Water.** A river, a fall, the sea's edge. Dig a bank: the water flows. Pour and drain it with
    `/pour` and `/drain`.
 5. **Caves.** Go down an entrance: size of the rooms, stalactites and stalagmites, cave biomes.

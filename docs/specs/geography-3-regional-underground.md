@@ -14,7 +14,7 @@ lifted by a slow fold. It is known for each chunk column from nine points, once,
 
 **Spec:** [`geography.md`](geography.md), "Geology (delivery 3)" and "Delivery 3".
 
-**Status:** to be approved by the owner.
+**Status:** approved by the owner on 2027-01-02.
 
 ## Global constraints
 
@@ -111,14 +111,14 @@ geology: Some((
     // A field, in blocks: how far the layers are lifted there. Left out, they lie level.
     fold: Some("ns:fold"),
     // The rocks that are more than a block: what each ore becomes in them (task 5).
-    rocks: [(block: "ns:pale", ores: {"ns:seam": "ns:pale_seam"})],
+    rocks: [(block: "ns:pale", veins: {"ns:seam": "ns:pale_seam"})],
     provinces: [
         (
             name: "ns:old_land",
             at: (0.4, -0.2),
             spread: (0.2, 0.2),          // half widths, (0, 0) where left out
             // From the top down: each from that height up, the last one all that is under.
-            layers: [(block: "ns:pale", from: 60), (block: "ns:base", from: -20), (block: "ns:dark")],
+            layers: [(block: "ns:pale", from: Some(60)), (block: "ns:base", from: Some(-20)), (block: "ns:dark")],
         ),
     ],
 ))
@@ -177,15 +177,17 @@ the rock of the place, any of them in a list. `enum Matter { Block(BlockId), Roc
 
 Settings version 31.
 
-**Blocks** (`granite`, `diorite`, `andesite`, `calcite`, `tuff`), each `blocks/<name>.ron` and `assets/blocks/<name>.ron` like `stone`'s, tag
-`mossholm_survival:rock`, dropping themselves, `mining` of stone's tool; `ticks` 90 for granite and diorite, 80 andesite, 50 calcite, 40 tuff. Words in
-English and French.
+**Blocks.** `granite`, `diorite`, `andesite`, `calcite` and `tuff` came with the work on textures, each dropping its cobbles as stone does.
+Here they only get their hardness: `ticks` 90 for granite and diorite, 80 andesite, 50 calcite, 40 tuff, the cobbles too.
 
-**Recipes.** A new item tag `mossholm_survival:tool_rock`: cobblestone and the five. The five stone tools, the sword and the furnace take
-`"#mossholm_survival:tool_rock"`. The others keep cobblestone: stone lies under every province.
+**Recipes.** A new tag of blocks, `mossholm_survival:tool_rock`: cobblestone and the five cobbles (an item is in the tags of the block it places). The
+five stone tools, what mends them, and the furnace take `"#mossholm_survival:tool_rock"`. The others keep cobblestone: stone lies under every
+province.
 
 **Provinces**, by `crust` (how much of the earth's crust is raised: a noise of 7,000 blocks, 2 octaves, and half of `massif`) and `age` (a noise of
-5,000 blocks, 2 octaves). `fold`: a noise of 700 blocks, 2 octaves, ±28. The middle, where every world begins, is the basin.
+5,000 blocks, 2 octaves). `fold`: a noise of 700 blocks, 2 octaves, ±28. The middle, where every world begins, is the basin. Both axes are 0 there and
+grow to what they are over 1,500 blocks. Boxes, measured on the noise itself for four seeds: the basin has 30 % of the land, the others 14 to 21 %
+each; about 1,000 blocks across; half of the massifs are granite.
 
 | Province | Where | Layers, from the top down (`from`) |
 |---|---|---|
@@ -206,6 +208,8 @@ English and French.
 - [ ] **Gate A: owner runs** what task 1 ran, into `census3-after.txt`, then `cargo xtask all` and `cargo xtask perf gate --only worldgen,far`.
   **Stop** if the bytes of the census rise by more than a quarter. Then a look, in a new world: a cliff shows level bands, folded, the same from
   300 blocks away; the five rocks side by side.
+  **Measured on 2027-01-02**, two seeds at three places each: the chunks weigh 5.8 % more in all (4.1 to 9.7 by place), as many are uniform but for 0.2 %,
+  generating one takes as long, and the caves are the same to the cell. Still to run: `cargo xtask all`, the perf gate, the look.
 
 ### Task 5: each ore in its rock
 
@@ -219,7 +223,7 @@ accepted on 2027-01-02, put in the pack by its `install`; none is drawn here. Tw
 | copper | | x | x | | x |
 | gold | x | | | | x |
 
-**Interfaces:** `RockSettings.ores: BTreeMap<String, String>` (task 2 reads it, nothing uses it before). A vein that takes a cell of a rock writes what
+**Interfaces:** `RockSettings.veins: BTreeMap<String, String>` (task 2 reads it, nothing uses it before). A vein that takes a cell of a rock writes what
 that rock makes of its block; a rock that says nothing of it is left as it is, the vein goes round it. The `default_block` and a rock not in `rocks` take the
 block itself. `VeinSettings.mask: Option<String>`, written `where`: a field of rank 0 or 1, above 0 at the middle of the vein, asked after its region.
 
@@ -290,7 +294,8 @@ Files of the pack alone: if one needs engine work, that is a hole of the mechani
 
 - **Data**: axes, fold, provinces and their layers, what ores become, where veins, caves and pools are, shells. In the code: the squares of 16 blocks
   and the bounds above, which protect the server.
-- **Other packs**: add, replace and disable a province or a rock by name; a province with a `spread` moves none of the others outside its box; replace
+- **Other packs**: add, replace and disable a province by name, and add to what a rock says of veins; a new province takes the land nearest to it from the others;
+  replace
   the axes or the fold by writing their fields over; aim at any rock by the word `"rock"` or the tag `#mossholm_survival:rock`.
 - **Scripts**: none decides the land (ADR 0015). Which province a place is in is not told to them yet: a line `MS-` in the roadmap.
 - **Shown**: five rocks and twelve ores, drawn; names in two languages; the ambience of the springs.
