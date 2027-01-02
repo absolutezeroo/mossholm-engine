@@ -820,15 +820,15 @@ lie down and get up: no leg jumps to the other side half way. A crow, a gull, a 
 15l. **An item with a model, in its slot.** No shipped item has one: in `content/examples_worn/assets/items/straw_hat.ron`, for the time of the check, write
     `model: "assets/models/straw_hat.glb"` in the place of `picture`. Its slot shows the hat, whole and in its colours, then turned by `icon: (turn: (25, 30, 0))`.
 
-15m. **What packs are told** (`docs/specs/pack-checks.md`), not built yet: `cargo xtask content-report`, its warnings: is each one true, and is any missing? Then `cargo xtask loot` on a block that
+15m. **What packs are told** (`docs/specs/pack-checks.md`): `cargo xtask content-report`, its warnings: is each one true, and is any missing? Then `cargo xtask loot` on a block that
     gives by chance: do the odds read well? The death screen is 11q.
 15n. **What F3 shows.** F3: is the short text what you want to see first? F3+F6 opens the Debug page over the game, and closes it: are the titles, the
     search and the two presets easy to find, in a small window too? Put "Graph of the frames" on "Always", close F3: it stays; start the game again: it is still there.
     F3+G twice. F3+R after a change in a language file, a menu and a creature's look: all three are read.
-15o. **Merged faces**, not built yet. F3+F6, "Merged faces" and "Outlines of the merged faces" on "Always": are the lines readable on a plain, in a forest, in a cave, and do they stay still
+15o. **Merged faces**. F3+F6, "Merged faces" and "Outlines of the merged faces" on "Always": are the lines readable on a plain, in a forest, in a cave, and do they stay still
     as you walk? Place a lamp: yellow sides appear around it. Aim at a face: the panel says how far it goes and what stops it on each side; is it true to the eye? Break a block: the lines
     follow. Is the red, what no rectangle took, a large part of the total? Off again: the frame rate is as before.
-15p. **Light levels**, not built yet. F3+F6, "Light" and "Light levels on the ground" on "Always": are the numbers readable from where you stand, the right way up, and is 12 blocks far enough? Place a
+15p. **Light levels**. F3+F6, "Light" and "Light levels on the ground" on "Always": are the numbers readable from where you stand, the right way up, and is 12 blocks far enough? Place a
     lamp in a cave: they change around it. Aim under a tree, in water, behind a wall: does the panel name what took the light, and where it comes from? It ends with the light for
     creatures: wait for the night, that one falls and the drawn one's numbers do not. It should always say "right"; "WRONG" that stays for more than a moment is a defect to report.
 
