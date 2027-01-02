@@ -5,10 +5,10 @@
 //! is asked ([`Biomes::at`]).
 
 use game_content::worldgen::BiomeSettings;
-use game_voxel::{BlockId, BlockRegistry};
+use game_voxel::BlockRegistry;
 
-use crate::ground::{self, LayerStack};
-use crate::{WorldGenError, block_id};
+use crate::WorldGenError;
+use crate::ground::{self, LayerStack, Matter};
 
 /// Biome of a column: its index in the settings' biome table (at most
 /// `game_content::worldgen::MAX_BIOMES`). Its name: [`crate::WorldGenerator::biome_name`].
@@ -133,11 +133,11 @@ impl Biomes {
 
 /// Surface blocks of one biome, resolved in the registry.
 pub(crate) struct Layers {
-    pub(crate) top: BlockId,
-    pub(crate) filler: BlockId,
+    pub(crate) top: Matter,
+    pub(crate) filler: Matter,
     pub(crate) layers: LayerStack,
-    /// Its own shore block, and how far below the sea level it goes.
-    pub(crate) shore: Option<(BlockId, i32)>,
+    /// What its own shore is made of, and how far below the sea level it goes.
+    pub(crate) shore: Option<(Matter, i32)>,
     /// A biome of the sea: its blocks cover its ground, however low.
     pub(crate) under: bool,
 }
@@ -151,11 +151,11 @@ pub(crate) fn resolve_layers(
         .iter()
         .map(|b| {
             Ok(Layers {
-                top: block_id(registry, &b.top)?,
-                filler: block_id(registry, &b.filler)?,
+                top: Matter::of(&b.top, registry)?,
+                filler: Matter::of(&b.filler, registry)?,
                 layers: ground::resolve(&b.layers, registry)?,
                 shore: match &b.shore {
-                    Some(shore) => Some((block_id(registry, &shore.block)?, shore.depth)),
+                    Some(shore) => Some((Matter::of(&shore.block, registry)?, shore.depth)),
                     None => None,
                 },
                 under: b.depth.is_some(),

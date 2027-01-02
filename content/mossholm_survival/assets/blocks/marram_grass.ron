@@ -1,14 +1,14 @@
 // Appearance of `mossholm_survival:marram_grass`, written by `tools/plants/to_pack.py` from the model of
 // `tools/plants/flora.py`: change them, not this file. Its images are on sheets that plants share.
 (
-    textures: all("plants_04"),
+    textures: all("plants_10"),
     until: 6,
     body: false,
     // Not in rows: each a little aside, and turned.
     offset: (sideways: 3, rotate: true),
     model: elements([
-        (from: (3.449, 0, 8.388), to: (15.449, 15, 8.388), turn: (0, -15, 0), about: (9.449, 7.5, 8.388), both_sides: true, shaded: false, faces: { back: (texture: "plants_12", uv: (0, 0, 12, 15)) }),
-        (from: (1.574, 0, 9.207), to: (15.074, 15.5, 9.207), turn: (0, -75, 0), about: (8.324, 7.75, 9.207), both_sides: true, shaded: false, faces: { back: (texture: "plants_07", uv: (0, 0, 13.5, 15.5)) }),
+        (from: (3.449, 0, 8.388), to: (15.449, 15, 8.388), turn: (0, -15, 0), about: (9.449, 7.5, 8.388), both_sides: true, shaded: false, faces: { back: (texture: "plants_14", uv: (0, 0, 12, 15)) }),
+        (from: (1.574, 0, 9.207), to: (15.074, 15.5, 9.207), turn: (0, -75, 0), about: (8.324, 7.75, 9.207), both_sides: true, shaded: false, faces: { back: (texture: "plants_12", uv: (0, 0, 13.5, 15.5)) }),
         (from: (0.427, 0, 7.823), to: (15.927, 15.5, 7.823), turn: (0, -135, 0), about: (8.177, 7.75, 7.823), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 15.5, 15.5)) }),
     ]),
     sounds: (set: "plant"),

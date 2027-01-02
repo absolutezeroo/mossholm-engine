@@ -10,7 +10,7 @@ use serde::Deserialize;
 use super::{Groves, MAX_FEATURE_HEIGHT, MAX_GROUND, MAX_WEIGHT, Span};
 use crate::ContentError;
 use crate::worldgen::validate::{check_block, check_noise};
-use crate::worldgen::{BiomeSettings, MAX_BIOME_DEPTH, MAX_BIOMES};
+use crate::worldgen::{BiomeSettings, MAX_BIOME_DEPTH, MAX_BIOMES, ROCK};
 
 /// At most this many scatters, and stacks in one: each column of a biome walks them.
 pub const MAX_SCATTERS: usize = 64;
@@ -37,8 +37,8 @@ pub struct FeatureScatter {
     pub salt: String,
     /// The biomes it covers, by name or by tag (`"#ns:tag"`).
     pub biomes: Vec<String>,
-    /// The blocks it may lie on or over (the column's top block), by full state key; left out,
-    /// any.
+    /// The blocks it may lie on or over (the column's top block), by full state key, `"rock"` for every rock of the
+    /// land; left out, any.
     #[serde(default)]
     pub ground: Vec<String>,
     /// The chance of each block column, 0 to 1 (before `groves`).
@@ -176,7 +176,9 @@ pub(super) fn validate_scatters(
             }
         }
         for (j, ground) in scatter.ground.iter().enumerate() {
-            check_block(errors, at(&format!("ground[{j}]")), ground, registry);
+            if ground != ROCK {
+                check_block(errors, at(&format!("ground[{j}]")), ground, registry);
+            }
         }
         // Its cells are the sea's own, but over it.
         let drowned =

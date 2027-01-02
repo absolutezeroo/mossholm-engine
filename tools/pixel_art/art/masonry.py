@@ -41,6 +41,8 @@ class Dressed:
         self.level = np.full((SIDE, SIDE), self.middle + 2.0)
         # What the sweeping of crumbs may not touch: joints, and lines that were cut.
         self.joint, self.held = np.zeros((SIDE, SIDE), bool), np.zeros((SIDE, SIDE), bool)
+        # The shade between stones that lie loose, which no mason drew.
+        self.between = np.zeros((SIDE, SIDE), bool)
 
     def framed(self, x0, y0, wide, high, lit=1.0, dark=1.0, own=0.0):
         """A stone with its edges cut: the one above and the one at the left take the light."""
@@ -127,7 +129,7 @@ def mossed(face, seed=1, share=0.27):
     """Moss in the joints, where water stays, hanging over the stone below."""
     near = np.zeros((SIDE, SIDE))
     for far, much in ((0, 1.0), (1, 0.75), (2, 0.4)):
-        near = np.maximum(near, much * np.roll(face.joint, far, 0))
+        near = np.maximum(near, much * np.roll(face.joint | face.between, far, 0))
     wet = near * 0.9 + 1.0 * small(R.rough(seed + 21, 2.8)) + 0.3 * small(R.rough(seed + 22, 0.9))
     green = merged((wet > np.percentile(wet, 100 * (1 - share))).astype(int), 6).astype(bool)
     under = (np.roll(green, 1, 0) | np.roll(green, (1, 1), (0, 1))) & ~green
@@ -187,12 +189,44 @@ def chiseled(rock, seed=1):
     return face.carved(_lines(*MOTIFS[rock]()), 2.7)
 
 
+# What the break of a cobble shows of its rock: how much of its grain, and of 49 places how many hold a pale crystal and how many a dark one, as shares.
+SHOWS = {"stone": (0.0, 0, 0), "andesite": (0.2, 0.1, 0), "diorite": (0.3, 0, 0.5), "granite": (0.2, 0.35, 0.4), "calcite": (0.3, 0, 0), "tuff": (0.3, 0.1, 0.15)}
+
+# Of seventy ways the stones of each may lie, those whose shade draws no line across the block: a wall would be striped.
+LIES = {"stone": 3, "andesite": 65, "diorite": 23, "granite": 16, "calcite": 4, "tuff": 47}
+
+
 def cobbled(rock, seed=1):
-    """Stones as they came off the rock, rounded, one against the other."""
-    tone = cobbles(seed, FIELD, tone=3.75, much=1.85, goes_on=True)
-    face = Dressed(rock, seed, 0.5)
-    face.joint = tone < 1.5
-    face.level = 1.4 + (face.high - 1.1) * np.clip(tone / 7, 0, 1) ** 0.9
+    """Stones as they came off the rock, rounded, one against the other, in the shade between them as our cobblestone: tones of their own, evenly apart. The rock's would not do:
+    its palest is a crystal's, a pixel here and there, and the top of every stone would be one."""
+    face = Dressed(rock, seed)
+    rough = ROCKS[rock]()
+    cells = np.array(rough.cells, int)
+    # The colour of the rock as it is seen from afar: the mean of its tones, on the plane of colours.
+    each = np.array([(light, chroma * math.cos(math.radians(hue)), chroma * math.sin(math.radians(hue))) for light, chroma, hue in map(to_oklch, rough.tones)])
+    middle, a, b = np.average(each, 0, np.bincount(cells.ravel(), minlength=len(each)))
+    # Its shade and its breaks dull that mean: a stone of it is a little more coloured.
+    chroma, hue = 1.15 * math.hypot(a, b), math.degrees(math.atan2(b, a)) % 360
+    # A white rock has no room above it: all of it goes under.
+    middle = min(middle, 0.985 - 3 * 0.043)
+    face.tones = tuple(from_oklch(middle + (0.06 if k < 0 else 0.043) * k, chroma * (1 + 0.06 * min(k, 0)), hue) for k in range(-4, 4))
+    face.high = 7
+    tone = cobbles(LIES[rock], FIELD, tone=3.75, much=1.85, goes_on=True)
+    # The ground between the stones is in the shade, not black: a wall of it would be a net.
+    face.level = np.where(tone < 2, 2 - (2 - tone) * 0.6, tone) + 0.35
+    face.joint = np.zeros((SIDE, SIDE), bool)
+    face.between = tone < 1.5
+    much, pale, dark = SHOWS[rock]
+    grain = np.kron(cells, np.ones((R.FINE, R.FINE)))
+    face.grain = np.clip(small(R.soft(grain, 0.3)) - np.median(cells), -2, 2) * much * (tone > 2)
+    # Crystals in the break, two pixels long at most, on the stones and never in the shade between.
+    for share, by, sown in ((pale, 2, 40), (dark, -2, 41)):
+        for k, (x, y) in enumerate(R.seeds(seed + sown, 7, 7, 0.48)):
+            x, y = int(x) % SIDE, int(y) % SIDE
+            if k * 19 % 49 < share * 49 and tone[y, x] > 2.8:
+                for dx in range(1 + k % 2):
+                    face.level[y, (x + dx) % SIDE] = np.clip(face.level[y, (x + dx) % SIDE] + by, 1, 7)
+                    face.held[y, (x + dx) % SIDE] = True
     return face
 
 
@@ -202,11 +236,11 @@ FORMS = {"cobbled": cobbled, "polished": polished, "bricks": laid, "cracked_bric
 # Of two dozen of each, the moss with the least to count.
 MOSS = {
     ("stone", "mossy_bricks"): 23, ("stone", "mossy_cobbled"): 20,
-    ("andesite", "mossy_bricks"): 22, ("andesite", "mossy_cobbled"): 17,
-    ("diorite", "mossy_bricks"): 14, ("diorite", "mossy_cobbled"): 23,
-    ("granite", "mossy_bricks"): 13, ("granite", "mossy_cobbled"): 18,
-    ("calcite", "mossy_bricks"): 21, ("calcite", "mossy_cobbled"): 11,
-    ("tuff", "mossy_bricks"): 17, ("tuff", "mossy_cobbled"): 6,
+    ("andesite", "mossy_bricks"): 22, ("andesite", "mossy_cobbled"): 9,
+    ("diorite", "mossy_bricks"): 14, ("diorite", "mossy_cobbled"): 38,
+    ("granite", "mossy_bricks"): 13, ("granite", "mossy_cobbled"): 26,
+    ("calcite", "mossy_bricks"): 21, ("calcite", "mossy_cobbled"): 38,
+    ("tuff", "mossy_bricks"): 17, ("tuff", "mossy_cobbled"): 19,
 }
 
 

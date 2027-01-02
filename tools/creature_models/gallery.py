@@ -35,6 +35,7 @@ REVIEWS = os.path.join(HERE, "reviews.json")
 WORKERS = 6
 # What is measured and is right of this animal: which rule, why, and how far.
 EXCUSED = {
+    "horse": (Excuse("combed", "its mane and its tail hang in strands; its body alone has 1.1", most=1.5),),
     "elder": (Excuse("excessive_palette", "moss, bark, mushrooms and a hide: four materials", most=84),),
     "pack_donkey": (Excuse("excessive_palette", "its load is of six materials", most=91),),
     "sardine": (Excuse("isolated_pixels", "so small that a scale is one texel", most=0.17),),
@@ -44,7 +45,8 @@ EXCUSED = {
 def told(faults, excuses):
     """What is left to mend, an excuse that nothing needs any more among it."""
     blocks, warns, idle = judge(faults, excuses)
-    return blocks + warns + [f"`{excuse.rule}` is excused ({excuse.why}) and nothing is measured of it: take the excuse away" for excuse in idle]
+    # Text alone: what goes from one process to another is copied, and a `Fault` does not say how.
+    return [str(one) for one in blocks + warns] + [f"`{excuse.rule}` is excused ({excuse.why}) and nothing is measured of it: take the excuse away" for excuse in idle]
 
 
 def named():
