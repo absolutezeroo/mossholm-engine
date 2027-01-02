@@ -98,7 +98,9 @@
                 field("core:base_height"),
                 product([field("core:detail"), field("core:roughness")]),
             ]),
-            range: (-512, 512),
+            // Past what the value reaches (120 both ways): a pool may stand as high as this says, and
+            // a dyke over it, so a wider one would leave the world.
+            range: (-160, 160),
         ),
         amplitude: (
             value: product([
