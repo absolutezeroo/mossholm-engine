@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 34,
+    version: 35,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -513,6 +513,17 @@
                 product([const(12.0), field("mossholm_survival:ground_patches")]),
             ]),
         ]),
+        // Where the ash lands are still hot, some hundreds of blocks across. The heat first: where there is none the
+        // country is not asked.
+        "mossholm_survival:is_hot_ground": product([
+            spline(
+                of: noise(salt: Some("mossholm_survival:heat"), period: 700.0, octaves: 2),
+                points: [(x: 0.3, y: 0.0), (x: 0.4, y: 1.0)],
+            ),
+            spline(of: field("mossholm_survival:in_ash_lands"), points: [(x: 0.0, y: 0.0), (x: 0.05, y: 1.0)]),
+        ]),
+        // Above 0 well inside: where its pools lie.
+        "mossholm_survival:is_deep_hot_ground": sum([field("mossholm_survival:is_hot_ground"), const(-0.5)]),
         // The last blocks of a large river, and all along its arms.
         "mossholm_survival:is_delta": product([
             spline(of: course(distance), points: [(x: 100.0, y: 1.0), (x: 115.0, y: 0.0)]),
@@ -670,6 +681,16 @@
                 depth: 2.0,
                 uneven: 3.0,
             ),
+            (
+                // Several together, where the ash lands are still hot.
+                name: "mossholm_survival:hot_spring",
+                cell: 128,
+                chance: 0.9,
+                where: Some("mossholm_survival:is_deep_hot_ground"),
+                radius: (4.0, 9.0),
+                depth: 2.5,
+                uneven: 4.0,
+            ),
         ],
         // A large river parts where it meets the sea, each arm on a tongue of low land. Where there is no room for the
         // fewest arms it ends as it came.
@@ -707,6 +728,33 @@
             course: Some((-32.0, 0.0)),
             top: "mossholm_survival:blue_ice",
             filler: Some("mossholm_survival:blue_ice"),
+        ),
+        // The water of a hot spring is warmed by the magma under it, in patches: one sees where not to stand.
+        (
+            name: "mossholm_survival:hot_spring_embers",
+            priority: 12,
+            biomes: ["mossholm_survival:hot_springs"],
+            course: Some((-32.0, 0.0)),
+            where: Some("mossholm_survival:bare_patches"),
+            top: "mossholm_survival:magma_block",
+            filler: Some("mossholm_survival:tuff"),
+        ),
+        (
+            name: "mossholm_survival:hot_spring_bed",
+            priority: 11,
+            biomes: ["mossholm_survival:hot_springs"],
+            course: Some((-32.0, 0.0)),
+            top: "mossholm_survival:tuff",
+            filler: Some("mossholm_survival:tuff"),
+        ),
+        // What the hot water left around it.
+        (
+            name: "mossholm_survival:hot_spring_crust",
+            priority: 7,
+            biomes: ["mossholm_survival:hot_springs"],
+            where: Some("mossholm_survival:ground_patches"),
+            top: "mossholm_survival:calcite",
+            filler: Some("mossholm_survival:tuff"),
         ),
         // The bank of what runs through a wet place, where the reeds stand.
         (
@@ -1177,6 +1225,21 @@
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
             layers: [(block: "mossholm_survival:dirt", thick: 3), (block: "mossholm_survival:sand", thick: 4)],
+        ),
+        (
+            // The ash lands where they are still hot, with their pools: nothing grows there.
+            name: "mossholm_survival:hot_springs",
+            place: Some((
+                within: [
+                    "#mossholm_survival:lowlands", "#mossholm_survival:heights",
+                    "core:desert", "core:jungle", "core:taiga", "core:snowy_taiga",
+                ],
+                where: "mossholm_survival:is_hot_ground",
+                priority: 4,
+            )),
+            top: "mossholm_survival:tuff",
+            filler: "mossholm_survival:tuff",
+            layers: [(block: "mossholm_survival:tuff", thick: 5)],
         ),
         (
             name: "mossholm_survival:delta",
