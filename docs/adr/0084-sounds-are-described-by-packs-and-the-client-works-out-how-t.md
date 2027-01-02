@@ -38,7 +38,7 @@ Chosen option: **1**. Kira has tracks with a place, sends to echoes whose level 
 3. **One filling of the air** around the ear, on a background thread, serves both the ambience (how open, how large, what is around) and the way round walls.
 4. **Lines from the sound** say what walls take and how the place echoes. Three echoes, short, middle and long, are shared by all sounds, each sending more or less to each.
 5. **Bounds are the client's** (`docs/specs/sounds.md`, Bounds).
-6. **Recordings are CC0**, each with its source in the pack's `CREDITS.md`, made ready by `tools/sounds/build.py`.
+6. **Recordings are CC0**, each with its source in the pack's `CREDITS.md`, made ready by `tools/sounds/build.py`. *(Since 2026-12-28 the packs play recordings made for this game, or computed by `tools/sounds/creatures.py`; the script went on 2027-01-02.)*
 
 ### Consequences
 

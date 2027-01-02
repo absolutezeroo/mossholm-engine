@@ -728,7 +728,7 @@ pub fn insert_world(
         .insert_resource(loads)
         .insert_resource(player_loads)
         .insert_resource(player_ids)
-        .insert_main(item_ids)
+        .insert_resource(item_ids)
         .insert_main(lying)
         .insert_main(owed)
         .insert_main(creatures_there);

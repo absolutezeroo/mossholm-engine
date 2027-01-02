@@ -39,7 +39,7 @@ The rest of this file is long; this is what to pick work from. Every row named h
 | Chunk streaming: interest, window, acks, async meshing, view distance (v7), zstd chunks (v8) | S1 to S5, ADR 0014 amendments, ADR 0005 note of 2026-12-10 | done |
 | World generation: climate, splines, density, `worldgen.ron` | W0 to W4 | done |
 | Content packs, block registry, block textures | A0 to A5, B0, B2 (`reports/Block system.md`) | done |
-| Grass side overlay and soft terrain textures (grass top, dirt, sand; no random rotation on grass and sand) | ADR 0022 stage B, amendment of 2026-12-12; generators in `tools/terrain_textures/` | built (textures approved by the owner in Blockbench on 2026-12-12; in-game look pending); gravel not repainted yet (owner: later) |
+| Grass side overlay and soft terrain textures (grass top, dirt, sand; no random rotation on grass and sand) | ADR 0022 stage B, amendment of 2026-12-12; drawn anew on 2027-01-01 by `tools/pixel_art/art/soils.py` | built (textures approved by the owner in Blockbench on 2026-12-12; in-game look pending) |
 | Configuration: `server.ron`, `world.ron`, `client.ron` | C1 to C5 (`reports/Configuration system.md`) | done |
 | Integrated server (single player in one executable) | ADR 0018 | done |
 | Debug tools: F3 chords and graphs, free camera, agent channel, server metrics | D1 to D4 (`reports/Debug tooling.md`) | done |
