@@ -125,3 +125,17 @@ def compared(name, drawn, mosaic=False):
         else:
             out.alpha_composite(_slot(image, 3), (x, 332))
     return out.convert("RGB")
+
+
+def layered(name, steps):
+    """What a picture is made of: `steps`, [(the layer, the picture once it is laid, that layer alone)]."""
+    out = Image.new("RGBA", (16 + 272 * len(steps), 610), BACK)
+    pen = ImageDraw.Draw(out)
+    pen.text((16, 8), f"{name}: each layer alone, and the picture once it is laid", fill="white", font=_font(18))
+    for k, (layer, laid, alone) in enumerate(steps):
+        x = 16 + 272 * k
+        pen.text((x, 36), layer, fill="white", font=_font(14))
+        for y, image in ((56, alone), (332, laid)):
+            pen.rectangle((x, y, x + 255, y + 255), fill=(120, 120, 126, 255))
+            out.alpha_composite(enlarge(image, max(1, 256 // image.width)), (x, y))
+    return out.convert("RGB")

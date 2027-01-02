@@ -79,10 +79,12 @@ pub struct ModelElement {
     /// The states that have it (as a permutation's condition); every one, without it.
     #[serde(default)]
     pub when: BTreeMap<String, Condition>,
-    /// Of a block whose signal `points` (ADR 0075): where it goes when this is drawn, as any of these
-    /// says; without it, always. Each names some of the four sides around the one it `lies` on (`front`,
-    /// `back`, `left` and `right`, on the ground), and what is so there: `none`, `level` (along what it
-    /// lies on), `up` (then up the block beside it) or `any` (`level` or `up`).
+    /// What is around the block when this is drawn, as any of these says; without it, always. Each names
+    /// some of the four sides around the one it `lies` on (`front`, `back`, `left` and `right`, on the
+    /// ground), and what is so there. Of a block whose signal `points` (ADR 0075), where it goes: `none`,
+    /// `level` (along what it lies on), `up` (then up the block beside it) or `any` (`level` or `up`). Of
+    /// one that `carries` (ADR 0051), whether a block there, of any pack, carries into it: `level` or `none`;
+    /// one that stops says `carries(speed: 0)`, for its states must all carry.
     #[serde(default)]
     pub linked: Vec<BTreeMap<FaceName, LinkedSide>>,
     /// Its lowest corner, before it is turned.
@@ -113,11 +115,11 @@ pub struct ModelElement {
     pub shaded: bool,
 }
 
-/// How a wire goes to one of its sides, as [`ModelElement::linked`] asks.
+/// How a block goes to one of its sides, or is gone into by it, as [`ModelElement::linked`] asks.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LinkedSide {
-    /// It does not.
+    /// Not at all.
     None,
     /// Along what it lies on, no farther.
     Level,
@@ -281,7 +283,7 @@ fn box_corner([from, to]: [[f64; 3]; 2], face: Face, (right, bottom): (bool, boo
     at
 }
 
-/// Where a block turned by `turn`, which then lies on `surface`, goes when what is `linked` so is drawn.
+/// How a block turned by `turn`, which then lies on `surface`, goes to its sides when what is `linked` so is drawn.
 fn links_of(linked: &[BTreeMap<FaceName, LinkedSide>], turn: CellTurn, surface: Face) -> LinkSet {
     if linked.is_empty() {
         return LinkSet::EVERY;

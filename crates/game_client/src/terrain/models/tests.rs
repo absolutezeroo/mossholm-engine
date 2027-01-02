@@ -13,6 +13,8 @@ use crate::terrain::vertex::TERRAIN_VERTEX;
 const SHEET: BlockId = BlockId(1);
 const FAR_SHEET: BlockId = BlockId(2);
 const EVERYWHERE: BlockId = BlockId(3);
+/// Drawn everywhere, where something goes.
+const LINKED: BlockId = BlockId(4);
 
 /// An upright sheet from the lower left corner of its cell, a quarter of a block out of it.
 fn quad() -> ModelQuad {
@@ -29,23 +31,24 @@ fn quad() -> ModelQuad {
 }
 
 fn looks() -> BlockAppearances {
-    let state = |both_sides, until| {
+    let state = |both_sides, until, linked| {
         Some(ModelState {
             faces: vec![ModelFace {
                 quad: quad(),
                 texture: FaceTexture::default(),
                 both_sides,
-                linked: LinkSet::EVERY,
+                linked,
             }],
             alone: true,
             until,
         })
     };
-    BlockAppearances::new(vec![BlockAppearance::MISSING; 4]).with_models(ModelLooks::new(vec![
+    BlockAppearances::new(vec![BlockAppearance::MISSING; 5]).with_models(ModelLooks::new(vec![
         None,
-        state(true, Some(4)),
-        state(false, Some(9)),
-        state(false, None),
+        state(true, Some(4), LinkSet::EVERY),
+        state(false, Some(9), LinkSet::EVERY),
+        state(false, None, LinkSet::EVERY),
+        state(false, None, LinkSet::of(|links| links == Links::CROSS)),
     ]))
 }
 
@@ -122,6 +125,9 @@ fn the_models_of_a_chunk_go_as_far_as_the_farthest() {
     assert_eq!(until(&[SHEET]), DrawnUntil(Some(4)));
     assert_eq!(until(&[FAR_SHEET, SHEET]), DrawnUntil(Some(9)));
     assert_eq!(until(&[SHEET, EVERYWHERE, SHEET]), DrawnUntil(None));
+    // Nothing is drawn of it here: it asks for nothing.
+    assert_eq!(until(&[LINKED, SHEET]), DrawnUntil(Some(4)));
+    assert!(ModelMesh::new(&models(&[(LINKED, still)]), &looks()).is_none());
     assert!(ModelMesh::new(&models(&[]), &looks()).is_none());
     assert!(ModelMesh::new(&models(&[(BlockId(0), still)]), &looks()).is_none());
 }

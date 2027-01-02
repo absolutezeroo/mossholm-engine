@@ -1,6 +1,6 @@
 ---
 name: pixel-art
-description: Use when drawing or changing a texture of a pack: an item, a tool, food, a block face, an ore, a GUI icon, an animal's or monster's coat (fur, wool, feathers, scales, markings), or when one looks bad or noisy. Covers tools/pixel_art and tools/creature_models: shapes by hand, shared ramps, materials, review sheets, the loop draw, look, mend required before install.
+description: Use when drawing or changing a texture of a pack: an item, a tool, food, a block face, an ore, a GUI icon, an animal's or monster's coat (fur, wool, feathers, scales, markings), or when one looks bad or noisy. Covers tools/pixel_art and tools/creature_models: drawing by parts and curves, grids, shared ramps, materials, review sheets, the loop draw, look, mend required before install.
 ---
 
 # Drawing a picture
@@ -36,8 +36,8 @@ pixel was computed, and nobody had looked at the result.
 
 ## Rules (measured on Faithful's pictures, and its guidelines)
 
-- **Shape by hand**, in a grid of letters. Code may make a round bar or a line (`wood.shaft`, `metal.shaft`,
-  `items.line`), never a whole silhouette, nor the tone of a pixel from its place.
+- **Choose how to draw** (next section): parts and curves for what has a structure or grows, a grid for what is a few pixels that must be right (an eye, a rune, a glint, a
+  correction). A computed shape is not right because it was computed, nor a hand-drawn one because a hand did it: look.
 - **Light from the upper left.** The outline is a dark tone of the material, never pure black: lighter towards the light
   (second tone), nearly black at the lower right (first tone).
 - **4 to 16 colours**, 4 or 5 tones a material. Take `WOOD` and `IRON` as they are for what is of the same wood or iron;
@@ -46,6 +46,28 @@ pixel was computed, and nobody had looked at the result.
 - **Lines**: runs of one length, or that change by one (45 degrees, 1:2, 1:4). No doubled corner.
 - **Not pillow shading** (light in the middle, dark all round), nor bands that follow the outline.
 - **A block**: nothing stands out alone; what runs off one side comes back on the other.
+
+## Drawing by parts (`tools/pixel_art/drawing/`)
+
+Say what the thing is made of; draw each part on its layer; change one without the others. `art/drawn.py` holds an antler (a limb that forks) and an axe (handle, head, rivets, grip) to start from.
+
+```python
+canvas = Canvas(32)
+handle = Limb([(4.5, 29), (15, 18), (26, 7.5)], [4.6, 4, 4.6], sawn=True)        # points it goes through, widths
+matter.wood(canvas.layer("handle", matter.DARK_WOOD), handle.drawn(canvas))      # fibres follow the limb
+head = canvas.polygon((10, 4), (16, 1), (25, 10), (20, 16), (15, 12), (7, 13))
+cut = canvas.where(far_from(canvas.line((15, 1), (9, 6), (7, 13))) < 1.3)        # the line that cuts
+matter.forged(canvas.layer("head", matter.STEEL), head, edge=cut & head.rim())
+canvas["head"].letters("ab\nbc", dict(a=7, b=5, c=0), (19, 10))                  # a rivet, by hand
+PICTURES = {"study_axe": of_parts(lambda: canvas, beside=among("iron_axe"))}     # no path: a study, in no pack
+```
+
+- Places are pixels, y down; a width of 3 is three pixels; a tone is a place in the layer's ramp, 0 the darkest. Shade is `shift`, never a mixed colour.
+- `studio.py layers NAME`: each layer alone, then laid, and what looks careless. `sheet` and `together` as for any picture; `sheet` also says what sets it apart from the items accepted so far
+  (`profiles.py`): smaller, farther left, a paler edge. It is right more often than one thinks; answer it or mend it.
+- Draw the **silhouette** first, several that differ by their build and not by three pixels; then the matter; then the ends, joints and glints, which take the time. A point ends on one pixel.
+- A matter lacking? Write it in `matter.py`, laid by the `Grain` (along, across), with what tells it from another of the same colour.
+- A new drawing of something the pack has is a study beside it until the owner chose. Design, and what comes next: `docs/specs/drawing-engine.md`.
 
 ## What each matter looks like (studied on 969 items and 923 blocks of Faithful and of its pack for mods)
 
@@ -92,6 +114,12 @@ item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
   the upper left. First ask what the block is crafted from: our signals are copper that glows, not red dust. A casing frames the matter, its way and its state are read
   at ten blocks (an arrow, a mouth, what glows). Draw it standing, in and out, on and off, beside Faithful's. A **lamp** is glass with light behind it, brightest in the
   middle of each pane, and one plain tone when off; a **block of one matter** is one quiet matter: a gem in a cage and hanks of wire were both refused.
+- **What runs** (`art/movers.py`): a belt bends and joins, so draw the bend with the straight, from one function of places (along, across), or the joints
+  show; what is thin on it (a seam, a stitch) keeps its thickness on the inner side of the bend. Hide is calm, one laced seam a block and a hem of long
+  stitches: dots of thread are rivets, and make it copper. The owner knows the matter of a block: keep it (leather was wanted back). Rails of grey iron with a
+  rivet every half block were refused ("it looks like an AI made it"): what frames a worn matter is as plain and as old as it, two pixels of wood without a nail.
+  The pack's block images, tiles and glows (not the other frames) must fit 256, the least a GPU has, and 255 are taken (`the_shipped_block_textures_load`): before a
+  new one, look for what a piece of another, turned (`model`, `uv`), or one image for six faces can do.
 - **Furniture** (`art/home.py`): what the block is called comes before what Faithful drew (a chest is no barrel); legs, a lid, a lock, in the oak of our planks. Straps of
   pale iron are prison bars: dark iron. A tool on wood needs a dark handle and its shade (`Work.hung`). Books are worn leather, never pure hues. Show it in a room.
 - **Quarried blocks, metals** (`art/quarry.py`): a bedded stone is flat worn slabs; long level strokes alone are planks, in a warm hue above all. Metals differ by how they are
@@ -156,11 +184,10 @@ How the tools are made, what is missing and how to add a rule: `docs/specs/art-p
 
 ## The library
 
-`palette` (ramps, `coat` for animals), `items` (grids, rods, lines), `workshop` (what people make), `wood`, `metal`, `stone`, `crystal`, `organic`, `clusters` and
+`drawing/` (shapes, curves, limbs, light, matters, layers), `palette` (ramps, `coat` for animals), `items` (grids, rods, lines), `workshop` (what people make), `wood`, `metal`, `stone`, `crystal`, `organic`, `clusters` and
 `validation` (faults measured), `rules` (their names), `matters` (what each matter measures), `alike` (one drawing in other tones), `catalogue` (what the packs do with a
 texture), `tiling` (a face that wraps, mosaic, seam), `preview` and `block_sheet` (the sheets), `voxels` (blocks drawn with the game's numbers), `studio` (the command).
-`art/studies.py` holds one face of each block material to start from. A draft made by code may propose an outline; what
-is kept is the grid, gone over by hand. A fault meant in one picture goes in its `excused`, with the reason beside it.
+`art/studies.py` holds one face of each block material to start from. A fault meant in one picture goes in its `excused`, with the reason beside it.
 Any picture can be looked at: `studio.py sheet --file PNG --kind block --top PNG`.
 
 Tests: `python -m unittest discover tools/pixel_art`, and the same of `tools/creature_models`. What each picture was seen to have is in `reviews.json`.

@@ -36,7 +36,6 @@ domain session
 domain gauges
 domain appearance
 domain far
-domain explain
 domain edit
 domain player_interest
 domain skies
@@ -46,6 +45,7 @@ domain cheats
 domain inventory
 domain joining
 domain creatures
+domain explain
 domain opening
 domain metrics
 domain consuming
