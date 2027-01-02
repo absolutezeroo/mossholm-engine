@@ -56,7 +56,7 @@ pack can neither show the world nor place its mode, its last game or its trouble
 ## 4. Showing it: an element
 
     (
-        kind: Preview(fallback: ["mh_dawn", "mh_lake"], fit: Cover),
+        kind: Preview(fallback: ["mh_lake"], fit: Cover),
         layout: (width: Px(128), height: Px(72)),
     )
 
