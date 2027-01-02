@@ -205,7 +205,7 @@ each; about 1,000 blocks across; half of the massifs are granite.
 - [ ] **Step 3: Write the failing tests** (`shipped.rs` beside those there): `every_start_finds_tool_rock` (ten seeds, in the 30 blocks under the spawn),
   `a_province_lies_under_three_biomes`, `every_recipe_of_a_start_takes_any_rock`.
 - [ ] **Step 4: Commit**: "Lay five countries of rock under the land".
-- [ ] **Gate A: owner runs** what task 1 ran, into `census3-after.txt`, then `cargo xtask all` and `cargo xtask perf gate --only worldgen,far`.
+- [ ] **Gate A: owner runs** what task 1 ran, into `census3-after.txt`, then `cargo xtask all` and `cargo xtask perf gate --only worldgen`, then `--only far`.
   **Stop** if the bytes of the census rise by more than a quarter. Then a look, in a new world: a cliff shows level bands, folded, the same from
   300 blocks away; the five rocks side by side.
   **Measured on 2027-01-02**, two seeds at three places each: the chunks weigh 5.8 % more in all (4.1 to 9.7 by place), as many are uniform but for 0.2 %,
