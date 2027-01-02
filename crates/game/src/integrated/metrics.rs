@@ -78,8 +78,8 @@ pub(super) fn metrics_sample(metrics: &ServerMetrics, names: &BiomeNames) -> Ser
 
 /// What the server says of the block its host aims at, as the client keeps it.
 pub(super) fn block_report(report: game_server::BlockReport) -> BlockReport {
-    let game_server::BlockReport { pos, lines } = report;
-    BlockReport { pos, lines }
+    let game_server::BlockReport { pos, lines, light } = report;
+    BlockReport { pos, lines, light }
 }
 
 /// The client's view of a server decision on one of its host's edits:

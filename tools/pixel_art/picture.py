@@ -22,6 +22,13 @@ class Picture:
     meta: str | None = None
     # Why it is not in the pack although it was looked at: no block wears it yet. A pack holds no picture that moves and that nothing draws.
     waits: str | None = None
+    # When it is drawn by parts: gives the `drawing.canvas.Canvas` whose picture it is (`studio.py layers`).
+    parts: Callable | None = None
+
+
+def of_parts(parts, path=None, **more):
+    """A picture drawn on a canvas. `parts` gives the canvas."""
+    return Picture(path, lambda: parts().image(), parts=parts, **more)
 
 
 def among(*names):
