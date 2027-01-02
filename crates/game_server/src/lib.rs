@@ -53,8 +53,8 @@ mod metrics;
 mod mode_switch;
 mod opening;
 mod pack_files;
-mod passage;
 mod pack_lab;
+mod passage;
 mod player_interest;
 mod protected;
 mod rate;
@@ -204,9 +204,7 @@ pub mod creature_lab {
 
 /// What the files of a pack promise, played, and what nobody checked (`docs/specs/playtesting.md`).
 pub mod pack_checks {
-    pub use crate::pack_lab::{
-        Count, Entry, Ledger, Outcome, PackLab, PackLabError, run_pack_lab,
-    };
+    pub use crate::pack_lab::{Count, Entry, Ledger, Outcome, PackLab, PackLabError, run_pack_lab};
 }
 
 /// How what a block gives is drawn, told to whoever writes a pack (ADR 0092).
