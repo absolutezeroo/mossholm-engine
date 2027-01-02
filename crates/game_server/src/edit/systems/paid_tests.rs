@@ -2,7 +2,7 @@
 //! after it: the tools, the stacks, the sounds and the blocks gone. Two players over a floor, no network: what
 //! is written here is what the next systems wear, take and give.
 
-use crate::realm::{MainState as _, RealmBlocks};
+use crate::realm::RealmBlocks;
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 use std::sync::Arc;
@@ -91,9 +91,9 @@ impl Bench {
             .insert_resource(Tick(1_000))
             .init_main::<ChunkResidency>()
             .init_resource::<Sessions>()
-            .init_resource::<FrameEdits>()
+            .init_main::<FrameEdits>()
             .init_resource::<EditJudge>()
-            .init_resource::<EditHolds>()
+            .init_main::<EditHolds>()
             .init_resource::<WorldLimits>()
             .init_resource::<MechanismLimits>()
             .init_resource::<ChunkSaves>()
@@ -203,7 +203,7 @@ impl Bench {
         let world = self.app.world_mut();
         world.run_system_once(apply_edit_requests).unwrap();
         world.resource_mut::<Tick>().0 += EDIT_COOLDOWN_TICKS;
-        std::mem::take(&mut *world.resource_mut::<FrameEdits>())
+        std::mem::take(&mut *world.main_state_mut::<FrameEdits>().unwrap())
     }
 
     /// `who` mines `block` with `tool`, then breaks it.
@@ -592,7 +592,15 @@ fn a_block_worked_costs_a_use() {
         assert_eq!(uses, left);
         assert_eq!(bench.of::<PlayerAction>(0).used, used);
         // One that was worked was not opened.
-        assert!(bench.app.world().resource::<EditHolds>().used.is_empty());
+        assert!(
+            bench
+                .app
+                .world()
+                .main_state::<EditHolds>()
+                .unwrap()
+                .used
+                .is_empty()
+        );
     }
     bench.put(FLOOR, before);
     bench.edit(0, press);

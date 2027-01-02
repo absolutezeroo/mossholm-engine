@@ -89,7 +89,7 @@ fn register_mod_commands(
                           server: Res<'_, ServerRights>,
                           own: OwnPlayer<'_, '_>,
                           players: Query<'_, '_, &SessionPlayer>,
-                          mut modding: Modding<'_>|
+                          mut modding: Modding<'_, '_>|
               -> CommandResult {
             let player = (own.of(&call))
                 .and_then(|entity| players.get(entity).ok())
@@ -120,7 +120,7 @@ fn register_mod_commands(
     }
 }
 
-fn scripts(In(call): In<CommandCall>, mut modding: Modding<'_>) -> CommandResult {
+fn scripts(In(call): In<CommandCall>, mut modding: Modding<'_, '_>) -> CommandResult {
     let only = match call.args.get(1) {
         Some(ArgValue::Rest(name)) => Some(name.trim()).filter(|name| !name.is_empty()),
         _ => None,
@@ -155,7 +155,7 @@ fn scripts(In(call): In<CommandCall>, mut modding: Modding<'_>) -> CommandResult
 }
 
 /// How much the packs keep, or `only` that one.
-fn storage(modding: &Modding<'_>, only: Option<&str>) -> CommandResult {
+fn storage(modding: &Modding<'_, '_>, only: Option<&str>) -> CommandResult {
     let all = modding.stored(only).map_err(refused)?;
     let keys: usize = all.iter().map(|stored| stored.keys).sum();
     let bytes: usize = all.iter().map(|stored| stored.bytes).sum();
@@ -171,7 +171,7 @@ fn storage(modding: &Modding<'_>, only: Option<&str>) -> CommandResult {
 }
 
 /// Forgets what one pack keeps: never all of them at once.
-fn clear(modding: &mut Modding<'_>, pack: Option<&str>) -> CommandResult {
+fn clear(modding: &mut Modding<'_, '_>, pack: Option<&str>) -> CommandResult {
     let Some(pack) = pack else {
         return Err(ReplyText::new("mossholm.scripts.clear_which", &[]));
     };

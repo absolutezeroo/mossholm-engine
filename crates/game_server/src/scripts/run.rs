@@ -1,7 +1,7 @@
 //! A tick of the scripts: what happened is queued for them, they run within their budget, then
 //! each command they asked is judged as a player's action would be, and made or refused.
 
-use crate::realm::Main;
+use crate::realm::{Main, MainMut};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, PoisonError};
 
@@ -301,7 +301,7 @@ impl Present<'_, '_> {
 pub(super) fn run_scripts(
     scripts: ResMut<'_, Scripts>,
     mut heard: ResMut<'_, Heard>,
-    mut frame: ResMut<'_, FrameEdits>,
+    mut frame: MainMut<'_, '_, FrameEdits>,
     chunks: LoadedChunks<'_, '_>,
     blocks: Res<'_, Blocks>,
     (items, scripted, mut writes, networks): (

@@ -59,7 +59,7 @@ fn app() -> (App, Entity, BlockId, BlockPos) {
         })
         .init_resource::<ChunkSaves>()
         .init_resource::<Tick>()
-        .init_resource::<EditHolds>()
+        .init_main::<EditHolds>()
         .init_resource::<Containers>()
         .init_resource::<ContainerBlocks>()
         .init_resource::<crate::screens::Lists>()
@@ -86,7 +86,7 @@ fn app() -> (App, Entity, BlockId, BlockPos) {
 }
 
 fn used(app: &mut App, player: Entity, cell: BlockPos) {
-    let mut holds = app.world_mut().resource_mut::<EditHolds>();
+    let mut holds = app.world_mut().main_state_mut::<EditHolds>().unwrap();
     holds.used.push((player, cell));
     app.update();
 }
@@ -132,7 +132,7 @@ fn moved(app: &mut App, player: Entity, from: SlotRef, to: SlotRef) {
 }
 
 fn may_break(app: &mut App, chest: BlockId, cell: BlockPos) -> bool {
-    let mut holds = app.world_mut().resource_mut::<EditHolds>();
+    let mut holds = app.world_mut().main_state_mut::<EditHolds>().unwrap();
     holds.may_break(chest, cell)
 }
 
@@ -402,7 +402,7 @@ fn a_block_that_opens_a_screen_opens_it_at_once_and_shows_no_stacks() {
     let states: BTreeSet<BlockId> = (blocks.ids())
         .filter(|&id| blocks.block_type(id) == lamp)
         .collect();
-    let opening = &app.world().resource::<EditHolds>().opening;
+    let opening = &app.world().main_state::<EditHolds>().unwrap().opening;
     assert_eq!(*opening, states);
     assert!(!opening.is_empty());
     used(&mut app, player, cell);

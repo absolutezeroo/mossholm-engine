@@ -1,6 +1,7 @@
 //! What scripts hear of what is drawn and flies (ADR 0106), and what they launch. One of theirs is a flight as any other,
 //! within the same bounds: it takes no stack, and leaves none.
 
+use crate::realm::MainMut;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::items::THROW_SPEED;
@@ -88,7 +89,7 @@ fn middle_of(cell: BlockPos) -> SubBlockPos {
 pub(super) fn released(
     released: On<'_, '_, ItemReleased>,
     players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<ResMut<'_, FrameEdits>>,
+    frame: Option<MainMut<'_, '_, FrameEdits>>,
     mut heard: ResMut<'_, Heard>,
 ) {
     let Ok(session) = players.get(released.player) else {
@@ -110,7 +111,7 @@ pub(super) fn met(
     met: On<'_, '_, FlightMetSomething>,
     items: Option<Res<'_, Items>>,
     players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<ResMut<'_, FrameEdits>>,
+    frame: Option<MainMut<'_, '_, FrameEdits>>,
     mut heard: ResMut<'_, Heard>,
 ) {
     let Some(items) = items else {

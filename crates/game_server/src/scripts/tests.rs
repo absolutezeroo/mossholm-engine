@@ -1,3 +1,4 @@
+use crate::realm::MainState as _;
 use game_content::modes::{ModeRules, ModeTable};
 use game_persistence::PlayerSession;
 use game_protocol::PlayerId;
@@ -37,7 +38,7 @@ fn who_comes_and_goes_is_kept_in_order() {
 fn what_a_player_did_before_leaving_is_heard_before_its_leaving() {
     let mut app = App::new();
     app.init_resource::<Heard>()
-        .init_resource::<FrameEdits>()
+        .init_main::<FrameEdits>()
         .add_observer(went);
     let player = PlayerId::FIRST;
     let session = PlayerSession::FIRST;
@@ -45,14 +46,17 @@ fn what_a_player_did_before_leaving_is_heard_before_its_leaving() {
         .world_mut()
         .spawn(SessionPlayer { player, session })
         .id();
-    app.world_mut().resource_mut::<FrameEdits>().did(Deed {
-        did: Did::Broke,
-        player,
-        pos: BlockPos::new(1, 2, 3),
-        was: BlockId::AIR,
-        block: BlockId::AIR,
-        revision: ChunkRevision(1),
-    });
+    app.world_mut()
+        .main_state_mut::<FrameEdits>()
+        .unwrap()
+        .did(Deed {
+            did: Did::Broke,
+            player,
+            pos: BlockPos::new(1, 2, 3),
+            was: BlockId::AIR,
+            block: BlockId::AIR,
+            revision: ChunkRevision(1),
+        });
     app.world_mut().despawn(entity);
     let heard = &app.world().resource::<Heard>().0;
     assert!(
@@ -70,7 +74,7 @@ fn a_change_of_mode_is_heard_after_what_was_done_before() {
     let mut app = App::new();
     let named = ["ns:first", "ns:other"].map(|name| (name.to_owned(), ModeRules::default()));
     app.init_resource::<Heard>()
-        .init_resource::<FrameEdits>()
+        .init_main::<FrameEdits>()
         .insert_resource(GameModes(ModeTable::new(named.into(), Some(0)).unwrap()))
         .add_observer(changed_mode);
     let player = PlayerId::FIRST;
@@ -79,14 +83,17 @@ fn a_change_of_mode_is_heard_after_what_was_done_before() {
         .world_mut()
         .spawn(SessionPlayer { player, session })
         .id();
-    app.world_mut().resource_mut::<FrameEdits>().did(Deed {
-        did: Did::Broke,
-        player,
-        pos: BlockPos::new(1, 2, 3),
-        was: BlockId::AIR,
-        block: BlockId::AIR,
-        revision: ChunkRevision(1),
-    });
+    app.world_mut()
+        .main_state_mut::<FrameEdits>()
+        .unwrap()
+        .did(Deed {
+            did: Did::Broke,
+            player,
+            pos: BlockPos::new(1, 2, 3),
+            was: BlockId::AIR,
+            block: BlockId::AIR,
+            revision: ChunkRevision(1),
+        });
     let change = |from, to| ModeChanged {
         player: entity,
         from,

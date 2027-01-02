@@ -110,7 +110,7 @@ impl Server {
             })
             .init_resource::<ChunkSaves>()
             .init_resource::<Tick>()
-            .init_resource::<EditHolds>()
+            .init_main::<EditHolds>()
             .init_resource::<Containers>()
             .init_resource::<ContainerBlocks>()
             .add_systems(Update, (follow_content, serve_containers).chain());
@@ -168,7 +168,10 @@ impl Server {
         let world = self.app.world_mut();
         let block = world.main_state::<RealmBlocks>().unwrap().cell(chest());
         let block = block.expect("loaded").first;
-        world.resource_mut::<EditHolds>().may_break(block, chest())
+        world
+            .main_state_mut::<EditHolds>()
+            .unwrap()
+            .may_break(block, chest())
     }
 }
 

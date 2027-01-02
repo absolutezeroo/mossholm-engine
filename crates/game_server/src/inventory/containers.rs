@@ -3,7 +3,7 @@
 //! to whoever has its screen open. A tick works on the reads that wait and the screens open,
 //! never on the world nor on everything held.
 
-use crate::realm::{Main, RealmBlocks};
+use crate::realm::{Main, MainMut, RealmBlocks};
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound;
@@ -251,7 +251,7 @@ pub(crate) fn follow_content(
     blocks: Option<Res<'_, Blocks>>,
     screens: Res<'_, PackScreens>,
     mut kept: ResMut<'_, ContainerBlocks>,
-    mut holds: ResMut<'_, EditHolds>,
+    mut holds: MainMut<'_, '_, EditHolds>,
 ) {
     let (Some(rules), Some(blocks)) = (rules, blocks) else {
         return;
@@ -278,7 +278,7 @@ pub(crate) fn follow_content(
 /// chunk left, then opens the screens that waited and closes those that may not stay.
 pub(crate) fn serve_containers(
     mut containers: ResMut<'_, Containers>,
-    mut holds: ResMut<'_, EditHolds>,
+    mut holds: MainMut<'_, '_, EditHolds>,
     mut players: Query<
         '_,
         '_,

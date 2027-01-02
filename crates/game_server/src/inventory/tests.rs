@@ -1,6 +1,7 @@
 //! The item system headless: what a give does to an inventory, what it records, and that no
 //! item appears or goes without its operation.
 
+use crate::realm::MainState as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
@@ -113,7 +114,7 @@ fn a_give_tops_the_stacks_up_then_fills_free_slots() {
 fn a_stack_with_data_pays_only_from_the_hand() {
     let (mut app, player) = app(9);
     app.insert_resource(Blocks(game_content::test_support::shipped_registry()))
-        .init_resource::<FrameEdits>();
+        .init_main::<FrameEdits>();
     give(&mut app, player, BLOCK, 2).unwrap();
     let mut inventory = app.world_mut().get_mut::<Inventory>(player).unwrap();
     inventory.stacks.get_mut(&0).unwrap().data = Some(StackData::new(vec![1]));
@@ -125,7 +126,8 @@ fn a_stack_with_data_pays_only_from_the_hand() {
         .default_state(blocks.type_of(BLOCK).unwrap())
         .unwrap();
     app.world_mut()
-        .resource_mut::<FrameEdits>()
+        .main_state_mut::<FrameEdits>()
+        .unwrap()
         .placed_block(player, block, true);
     app.world_mut()
         .run_system_once(super::system::take_placed)
@@ -149,7 +151,7 @@ fn an_item_that_asks_for_two_pays_with_the_hand_alone() {
     let items = ItemRegistry::new(items.collect(), &blocks).unwrap();
     app.insert_resource(Items(items))
         .insert_resource(Blocks(blocks))
-        .init_resource::<FrameEdits>();
+        .init_main::<FrameEdits>();
     give(&mut app, player, BLOCK, 102).unwrap();
     let counted = |app: &mut App, slot: u16| {
         app.world_mut()
@@ -172,7 +174,7 @@ fn an_item_that_asks_for_two_pays_with_the_hand_alone() {
         app.world_mut()
             .entity_mut(player)
             .insert(SelectedSlot(slot));
-        let mut frame = app.world_mut().resource_mut::<FrameEdits>();
+        let mut frame = app.world_mut().main_state_mut::<FrameEdits>().unwrap();
         frame.placed_block(player, block, true);
         app.world_mut()
             .run_system_once(super::system::take_placed)
@@ -189,7 +191,8 @@ fn place(app: &mut App, player: Entity, name: &str, selected: u16) {
     let blocks = app.world().resource::<Blocks>();
     let block = blocks.default_state(blocks.type_of(name).unwrap()).unwrap();
     app.world_mut()
-        .resource_mut::<FrameEdits>()
+        .main_state_mut::<FrameEdits>()
+        .unwrap()
         .placed_block(player, block, false);
     app.world_mut()
         .entity_mut(player)
@@ -211,7 +214,7 @@ fn stock(app: &mut App, player: Entity) -> Vec<u32> {
 fn a_placement_takes_from_the_selected_stack_else_the_first() {
     let (mut app, player) = app(9);
     app.insert_resource(Blocks(game_content::test_support::shipped_registry()))
-        .init_resource::<FrameEdits>();
+        .init_main::<FrameEdits>();
     // Two stacks of the block, a tool between nothing: 99 then 2.
     give(&mut app, player, BLOCK, 101).unwrap();
     give(&mut app, player, PICK, 1).unwrap();
@@ -254,7 +257,7 @@ fn pay(app: &mut App, player: Entity, cost: WorkCost) -> Vec<Gives> {
     let block = blocks
         .default_state(blocks.type_of(BLOCK).unwrap())
         .unwrap();
-    let mut frame = app.world_mut().resource_mut::<FrameEdits>();
+    let mut frame = app.world_mut().main_state_mut::<FrameEdits>().unwrap();
     frame.worked_block(Worked {
         player,
         stack: (stack.slot, stack.item),
@@ -265,7 +268,7 @@ fn pay(app: &mut App, player: Entity, cost: WorkCost) -> Vec<Gives> {
     app.world_mut()
         .run_system_once(super::system::take_placed)
         .unwrap();
-    let mut frame = app.world_mut().resource_mut::<FrameEdits>();
+    let mut frame = app.world_mut().main_state_mut::<FrameEdits>().unwrap();
     frame
         .take_gone()
         .into_iter()
@@ -279,7 +282,7 @@ fn what_worked_a_block_is_paid_once() {
     let app_of = |slots| {
         let (mut app, player) = app(slots);
         app.insert_resource(Blocks(game_content::test_support::shipped_registry()))
-            .init_resource::<FrameEdits>()
+            .init_main::<FrameEdits>()
             .init_resource::<ItemsBroken>();
         (app, player)
     };
@@ -332,7 +335,7 @@ fn what_worked_a_block_is_paid_once() {
     let block = blocks
         .default_state(blocks.type_of(BLOCK).unwrap())
         .unwrap();
-    let mut frame = app.world_mut().resource_mut::<FrameEdits>();
+    let mut frame = app.world_mut().main_state_mut::<FrameEdits>().unwrap();
     frame.placed_block(player, block, false);
     let cost = WorkCost::Taken(std::num::NonZeroU16::MIN, None);
     assert_eq!(pay(&mut app, player, cost), only_table);
@@ -345,7 +348,7 @@ fn what_worked_a_block_is_paid_once() {
 fn what_is_left_without_an_id_lies_in_the_world() {
     let (mut app, player) = app(4);
     app.insert_resource(Blocks(game_content::test_support::shipped_registry()))
-        .init_resource::<FrameEdits>()
+        .init_main::<FrameEdits>()
         .insert_resource(ItemIds::of(1..2));
     give(&mut app, player, BLOCK, 5).unwrap();
     let left = ITEMS.id_of(OTHER);
@@ -368,7 +371,7 @@ fn the_room_is_counted_for_what_becomes_another_item() {
             .insert_resource(game_sim::Recipes(
                 game_content::test_support::shipped_recipes(),
             ))
-            .init_resource::<FrameEdits>();
+            .init_main::<FrameEdits>();
         (app, player)
     };
     let room = |app: &mut App, player| {

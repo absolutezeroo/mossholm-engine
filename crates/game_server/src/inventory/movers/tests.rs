@@ -167,7 +167,7 @@ impl Shop {
         .init_resource::<game_sim::Bodies>()
         .init_resource::<InventoryLimits>()
         .init_resource::<ChunkSaves>()
-        .init_resource::<EditHolds>()
+        .init_main::<EditHolds>()
         .init_resource::<ContainerBlocks>()
         .init_resource::<MoversLimits>()
         .init_resource::<Lying>()

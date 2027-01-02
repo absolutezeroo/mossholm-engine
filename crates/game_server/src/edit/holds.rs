@@ -13,7 +13,7 @@ use game_voxel::{BlockId, BlockPos};
 /// Cells asked about in a frame, past which the rest wait for their next need.
 const MAX_WANTED: usize = 256;
 
-#[derive(Resource, Default, Debug)]
+#[derive(Component, Default, Debug)]
 pub(crate) struct EditHolds {
     /// The blocks whose cells may hold stacks.
     pub(crate) blocks: BTreeSet<BlockId>,

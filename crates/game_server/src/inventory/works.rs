@@ -454,7 +454,7 @@ pub(super) fn run_works(
     mut containers: ResMut<'_, Containers>,
     stored: Option<MainMut<'_, '_, BlockWork>>,
     mut works: ResMut<'_, Works>,
-    mut holds: ResMut<'_, EditHolds>,
+    mut holds: MainMut<'_, '_, EditHolds>,
     mut system: ItemSystem<'_, '_>,
 ) {
     let (Some(world), Some(blocks), Some(mut stored)) = (world, blocks, stored) else {

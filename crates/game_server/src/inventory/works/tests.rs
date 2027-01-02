@@ -219,7 +219,7 @@ impl Shop {
         .init_resource::<InventoryLimits>()
         .init_resource::<ChunkSaves>()
         .init_main::<BlockWork>()
-        .init_resource::<EditHolds>()
+        .init_main::<EditHolds>()
         .init_resource::<WorksLimits>()
         .init_resource::<WorkingBlocks>()
         .init_resource::<Works>()
@@ -321,7 +321,14 @@ impl Shop {
 
     /// What the blocks are asked to turn into, since the last call.
     fn turned(&mut self) -> Vec<(BlockPos, BlockId, BlockId)> {
-        std::mem::take(&mut self.app.world_mut().resource_mut::<EditHolds>().turned)
+        std::mem::take(
+            &mut self
+                .app
+                .world_mut()
+                .main_state_mut::<EditHolds>()
+                .unwrap()
+                .turned,
+        )
     }
 }
 
