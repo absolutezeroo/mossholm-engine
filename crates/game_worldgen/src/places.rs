@@ -8,6 +8,7 @@
 use game_content::worldgen::{FieldGraph, WorldgenSettings, biome_places};
 
 use crate::biome::Biome;
+use crate::fields::holds;
 
 /// Every place, the first that holds a column having it. Their fields are branches of the programs of whoever asks.
 pub(crate) struct Places(Box<[Place]>);
@@ -68,10 +69,8 @@ impl Places {
                 continue;
             }
             let mask = read(number);
-            let held = wanted
-                .iter()
-                .zip(mask)
-                .map(|(&wanted, mask)| wanted && mask > 0.0);
+            let held = wanted.iter().zip(mask);
+            let held = held.map(|(&wanted, mask)| wanted && holds(mask));
             for ((biome, taken), held) in biomes.iter_mut().zip(&mut taken).zip(held) {
                 if held {
                     (*biome, *taken) = (place.biome, true);

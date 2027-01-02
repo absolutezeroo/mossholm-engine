@@ -1,0 +1,13 @@
+// The recipe `mossholm_survival:polished_stone` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "SS",
+        "SS",
+    ],
+    keys: {
+        "S": (item: "mossholm_survival:stone"),
+    },
+    gives: [(item: "mossholm_survival:polished_stone", count: 4)],
+    group: "building",
+)

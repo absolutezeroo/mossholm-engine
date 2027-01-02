@@ -16,8 +16,9 @@ use game_content::worldgen::CourseHead;
 use game_voxel::WORLD_HALF_EXTENT;
 
 use super::basins::Basins;
+use super::segment::away;
 use super::{LEVEL_PARTS, Reach, side_of};
-use crate::fields::Program;
+use crate::fields::Mask;
 use crate::hash;
 
 /// Half the square root of 2: the turn from one try to the next, an eighth of a circle.
@@ -73,8 +74,8 @@ pub(super) struct Lobe {
 pub(super) struct Heads<'a> {
     /// In the order they are tried.
     pub(super) kinds: &'a [CourseHead],
-    /// Of each kind, the field that says where it may be.
-    pub(super) masks: &'a [Option<Program<1>>],
+    /// Of each kind, where it may be.
+    pub(super) masks: &'a [Mask],
     /// Of the world, for these draws alone.
     pub(super) seed: u64,
     pub(super) salt: u64,
@@ -122,17 +123,11 @@ impl Heads<'_> {
                 reach.from.x,
                 reach.from.z,
             ));
-            let pool = self.kinds.iter().enumerate().find_map(|(kind, head)| {
+            let mut kinds = self.kinds.iter().zip(self.masks).enumerate();
+            let pool = kinds.find_map(|(kind, (head, mask))| {
                 // Drawn whatever comes of it: a kind that fits does not move the next ones.
                 let (chance, size) = (draws.next(), draws.next());
-                let mask = self.masks.get(kind).and_then(Option::as_ref);
-                let allowed = || {
-                    mask.is_none_or(|mask| {
-                        let [value] = mask.at(reach.from.x, reach.from.z);
-                        value > 0.0
-                    })
-                };
-                if chance >= head.chance || !allowed() {
+                if chance >= head.chance || !mask.is_at(reach.from.x, reach.from.z) {
                     return None;
                 }
                 let (least, most) = head.radius;
@@ -259,16 +254,6 @@ pub(super) fn beside((x, z): (i32, i32), way: (f32, f32), blocks: f32) -> (i32, 
 /// From a place to the straight line of a reach, in blocks.
 fn distance(at: (i32, i32), reach: &Reach) -> f32 {
     away(at, (reach.from.x, reach.from.z), (reach.to.x, reach.to.z))
-}
-
-/// From a place to the straight line between two others, in blocks.
-pub(super) fn away((x, z): (i32, i32), from: (i32, i32), end: (i32, i32)) -> f32 {
-    let to = ((x - from.0) as f32, (z - from.1) as f32);
-    let by = ((end.0 - from.0) as f32, (end.1 - from.1) as f32);
-    let length2 = (by.0 * by.0 + by.1 * by.1).max(1.0);
-    let t = ((to.0 * by.0 + to.1 * by.1) / length2).clamp(0.0, 1.0);
-    let away = (to.0 - by.0 * t, to.1 - by.1 * t);
-    (away.0 * away.0 + away.1 * away.1).sqrt()
 }
 
 /// Lobes all around, none like the others: three eighths of a turn from one to the next, so that

@@ -505,11 +505,21 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     On ice, `/creature donkey` and `/creature cow`, and run at both: does the donkey stop where the cow slides?
     In the same world, leave a second donkey of the game, and a `donkey_foal`, within 14 blocks of the one under its load: they come to it one after the other, bray, then turn their head to their own back for three seconds. The
     foal's legs and body stay in their places: its clip was made for the larger one.
+- **An oak, turf and three coats drawn again** (2027-01-02): a wood of oaks from near and from 30 blocks: does the browner bark stand well beside the boards and the leaves? On a slope, the
+  turf hanging over the earth: locks of grass, or a comb? A stag, a fox and a wolf, near then far: is it hair, and does it stay calm when they run? To go back: revert
+  "Put the oak, the turf and three coats in the pack". The same of the bears, the boar, the moose and its female, the reindeer, the ibex, the roebuck, the doe, the arctic fox (in its three
+  coats: does its shoulder still flicker?), the marmot and the badger: revert "Give twelve more animals the new hair"; and of the roe, the female of the
+  ibex, the wolf pup and the cubs of the two bears: revert "Give two females and three young the new hair".
+- **The four ores of stone drawn again** (2027-01-02): in a cave, by a torch, from 3 and from 20 blocks: is each told by its form, the gold in its broken vein, the iron in its leaves? Does the light still go
+  over the metal now and then? Where two blocks of copper touch, does the vein go on? To go back: revert "Put the four ores of stone in the pack".
 
 ## The player (10 minutes)
 
-**Pictures drawn again** (`tools/pixel_art/`): the wooden hammer, the bow at rest and as it is pulled, the arrow, the antler
-and its bow, the three fish raw and cooked; the quill; and every item of the packs `examples*`. In the inventory beside the other tools, then in the hand, in first and third
+**The player is drawn again, 32 pixels to a block** (`tools/character_models/wardrobe.py`), accepted on sheets, never seen in the game. Look at yourself from behind and in front (third person), and at your arm in first person: fingers, the
+sleeve rolled up, no gap at the elbow. In the other hairstyle, the tunic and other colours (`appearance` of `client.ron`): is each as good? At dusk and by torchlight, does the face stay a face? From ten blocks away, is the shirt calm? To go
+back: revert "Dress the player at 32 pixels to a block".
+
+**Pictures drawn again** (`tools/pixel_art/`): the antler, the three fish raw and cooked; the quill; and every item of the packs `examples*`. In the inventory beside the other tools, then in the hand, in first and third
 person: are they of the same family? Does the bow bend without a jump between its three pictures?
 
 **Coats of the animals drawn again** (`tools/creature_models/gallery.py`), all but the insects, and the monsters with them; never seen in the
@@ -525,7 +535,13 @@ In the game, stone first, for it is what one sees most: in a cave by torchlight,
 four ores in it: is each known at a glance, copper from iron above all, at ten blocks in the dark? Do the stone spikes match the
 stone? Gold, copper and iron shine now and then, each block
 at its own time (`gold_ore.mossmeta` and the others; a film: `target/pixel_art/film_gold_ore_and_more.gif`): a shine, or a blink? Too often in a wall full of ore (the first `ms`
-of each)? In the dark it must not show: it is drawn on the metal, which the torch lights. Andesite, diorite, granite, calcite and tuff have no block yet. To go back: revert the commits "Draw the six rocks again, as reliefs" and "Draw the six rocks".
+of each)? In the dark it must not show: it is drawn on the metal, which the torch lights. To go back: revert the commits "Draw the six rocks again, as reliefs" and "Draw the six rocks".
+
+**Andesite, diorite, granite, calcite and tuff are blocks, and the six rocks are dressed** (`tools/pixel_art/art/masonry.py`; cobbled, mossy, polished, bricks, cracked, chiseled): the board was accepted in
+Python, nothing was seen in the game. In creative, tab Building, each rock in a row: are the five drawn in the bar, each told from the others? Build a house of the bricks of one: do they go on over the corner and
+from block to block? A chiseled block on a side, on top: is its figure upright? In survival, with the blocks given by a command: break granite (it gives its cobbles), cook these back, polish (four in a square), make
+bricks (four polished), chisel (two polished, one over the other), crack (cook the bricks), add a block of moss. Then the slabs, stairs, slopes and
+walls of cobbles, polished rock and bricks: do the courses of a stair follow those of the block behind it, does a wall of granite join one of stone, does a slab of calcite share a cell with one of tuff? Nothing places the five rocks underground yet.
 
 **Earth, coarse earth, podzol, grass, sand and gravel are ours** (`tools/pixel_art/art/soils.py`), looked at in Python only. Beside Faithful's: `target/pixel_art/soils_before_after.png`, and for earth `dirt_before_after.png` (the third), for coarse earth (A) and podzol (B) `forest_before_after.png`, where they were made.
 In the game, grass first, in two biomes of another green: from a hill, does one count the blocks? Is its fringe one with its top? A beach: sand, or paste? Gravel turns on its top alone
@@ -534,19 +550,15 @@ Earth: in a cut through a hill, does one count its clods? Coarse earth: two of i
 Is its side one with its top and with the earth under it?
 To go back: take the files of those names from the commit before "Draw earth, grass, sand and gravel" (coarse earth and podzol: before "Draw coarse earth and podzol").
 
-**The tools and the swords are ours** (`tools/pixel_art/art/tools.py`), and the wooden hammer took the paler wood of their heads; chosen by the owner in Python. Beside Faithful's:
-`target/pixel_art/tools_before_after.png`, where it was made. In the game: in the hand, in both views, is each held by its handle, the sword by its grip? In the bar, does one tell
-the axe from the hoe, wood from copper, iron from stone? To go back: revert "Draw the tools and the swords".
+**The tools, the swords, the hammer, the arrow and both bows were drawn again by parts** (`tools/pixel_art/art/forge.py`, `archery.py`), chosen by the owner in Python
+(`target/pixel_art/drawing/tools_before_after.png` and `bows_before_after.png`, where they were made). In the game: in the hand, in both views, is each held by its handle, the sword by its grip?
+In the bar, does one tell the hoe from the axe, copper from gold, stone from iron? Draw each bow slowly: does the grip stay in the hand, do the limbs bend without a jump? Is the pale string seen
+against the sky and the snow? To go back: revert "Put the new tools and bows in the pack".
 
-**Raw ores, coals and ingots are ours** (`tools/pixel_art/art/metals.py`), chosen by the owner in Python (`target/pixel_art/metals_before_after.png`). In the game: on the ground and in the
-hand, is a raw ore known for that of its block? Is charcoal known from coal at a glance? To go back: revert "Draw raw ores, coals and ingots".
-
-**What is eaten is ours** (`tools/pixel_art/art/food.py`), chosen by the owner in Python (`target/pixel_art/food_before_after.png`). In the game: are the six meats told from one
-another in the inventory, raw from cooked? Dried kelp, food or cloth? Cooked pork, a chop or a bean? To go back: revert "Draw what is eaten".
-
-**Buckets, potions, the stick, leather, the feather, shears, hay and seeds are ours** (`tools/pixel_art/art/supplies.py`), chosen by the owner in Python
-(`target/pixel_art/supplies_before_after.png`); no item is Faithful's any more. In the game: milk from an empty bucket, leaping from poison, seeds from raw gold, each at a glance?
-To go back: revert "Draw buckets, potions and the last items".
+**Nearly every other item was drawn again by parts** (`tools/pixel_art/art/larder.py`, `stores.py`, `smelter.py`), chosen by the owner in Python (`target/pixel_art/drawing/food_before_after.png`,
+`fish_bars_before_after.png`, `stores_before_after.png`, where they were made); the apples, the bread, the bowls, the raw ores, the coals and leather stayed as they were. In the game: is each potion
+known by its flask, in the hand and in the bar? Raw meat from cooked, one fish from another? Do the items that stayed still go with the others? Is the glass of an empty flask seen against the
+sky? To go back: revert "Put the other items in the pack".
 
 **Snow, clay, mud and the three ices are ours** (`tools/pixel_art/art/cold.py`), chosen by the owner in Python (`target/pixel_art/cold_before_after.png`). In the game: a snowy plain at noon,
 calm, or rows? A bank of clay, a wall of it: do its level strokes make stripes? Ice over water: does one see through it as before? The crystals and the sensors wear the picture of snow under
@@ -818,15 +830,15 @@ lie down and get up: no leg jumps to the other side half way. A crow, a gull, a 
 15l. **An item with a model, in its slot.** No shipped item has one: in `content/examples_worn/assets/items/straw_hat.ron`, for the time of the check, write
     `model: "assets/models/straw_hat.glb"` in the place of `picture`. Its slot shows the hat, whole and in its colours, then turned by `icon: (turn: (25, 30, 0))`.
 
-15m. **What packs are told** (`docs/specs/pack-checks.md`), not built yet: `cargo xtask content-report`, its warnings: is each one true, and is any missing? Then `cargo xtask loot` on a block that
+15m. **What packs are told** (`docs/specs/pack-checks.md`): `cargo xtask content-report`, its warnings: is each one true, and is any missing? Then `cargo xtask loot` on a block that
     gives by chance: do the odds read well? The death screen is 11q.
 15n. **What F3 shows.** F3: is the short text what you want to see first? F3+F6 opens the Debug page over the game, and closes it: are the titles, the
     search and the two presets easy to find, in a small window too? Put "Graph of the frames" on "Always", close F3: it stays; start the game again: it is still there.
     F3+G twice. F3+R after a change in a language file, a menu and a creature's look: all three are read.
-15o. **Merged faces**, not built yet. F3+F6, "Merged faces" and "Outlines of the merged faces" on "Always": are the lines readable on a plain, in a forest, in a cave, and do they stay still
+15o. **Merged faces**. F3+F6, "Merged faces" and "Outlines of the merged faces" on "Always": are the lines readable on a plain, in a forest, in a cave, and do they stay still
     as you walk? Place a lamp: yellow sides appear around it. Aim at a face: the panel says how far it goes and what stops it on each side; is it true to the eye? Break a block: the lines
     follow. Is the red, what no rectangle took, a large part of the total? Off again: the frame rate is as before.
-15p. **Light levels**, not built yet. F3+F6, "Light" and "Light levels on the ground" on "Always": are the numbers readable from where you stand, the right way up, and is 12 blocks far enough? Place a
+15p. **Light levels**. F3+F6, "Light" and "Light levels on the ground" on "Always": are the numbers readable from where you stand, the right way up, and is 12 blocks far enough? Place a
     lamp in a cave: they change around it. Aim under a tree, in water, behind a wall: does the panel name what took the light, and where it comes from? It ends with the light for
     creatures: wait for the night, that one falls and the drawn one's numbers do not. It should always say "right"; "WRONG" that stays for more than a moment is a defect to report.
 

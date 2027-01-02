@@ -1,0 +1,7 @@
+// The recipe `mossholm_survival:diorite_smelted` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:smelting"],
+    takes: [(item: "mossholm_survival:cobbled_diorite")],
+    gives: [(item: "mossholm_survival:diorite")],
+    group: "building",
+)
