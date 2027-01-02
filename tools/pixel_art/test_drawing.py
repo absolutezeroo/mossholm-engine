@@ -7,14 +7,16 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import craft
 import profiles
 import studio
 from art.archery import ANTLER, DRAWS, WOODEN, bow
+from art.masters import MASTERS
 from drawing import light, tidy
 from drawing.canvas import Canvas
 from drawing.paths import Limb, arc, bezier, smooth, spun, straight, traced
 from drawing.shape import Shape, Sheet, far_from
-from validation import faults
+from validation import crafted, faults
 
 SHEET = Sheet(32)
 
@@ -220,6 +222,52 @@ class Tidy(unittest.TestCase):
         self.assertEqual(tidy.lone(layer), canvas.pixels((3, 3), (6, 6)))
         self.assertEqual(tidy.gathered(layer, but=canvas.pixels((6, 6))), canvas.pixels((3, 3)))
         self.assertEqual((layer.tone[3, 3], layer.tone[6, 6]), (1, 2))
+
+
+class Craft(unittest.TestCase):
+    def picture(self, rows, **tones):
+        px = np.zeros((32, 32, 4), np.uint8)
+        for y, row in enumerate(rows):
+            for x, letter in enumerate(row):
+                if letter in tones:
+                    px[y + 4, x + 4] = (*(tones[letter],) * 3, 255)
+        return Image.fromarray(px)
+
+    def test_runs_that_end_together_are_told_and_shifted_ones_are_not(self):
+        self.assertGreater(craft.stacked(self.picture(["aaaaa", "bbbbb"], a=60, b=120)), 0)
+        self.assertEqual(craft.stacked(self.picture(["aaaaa.", ".bbbbb"], a=60, b=120)), 0)
+
+    def test_a_curve_that_stutters_is_told_and_an_even_one_is_not(self):
+        def stairs(*longs):
+            canvas, x = Sheet(32), 2
+            shape = canvas.none()
+            for k, long in enumerate(longs):
+                shape = shape | canvas.box(x, 4 + k, x + long - 1, 30)
+                x += long
+            return Image.fromarray(np.dstack([np.full((32, 32, 3), 90, np.uint8), shape.mask * np.uint8(255)]))
+        self.assertEqual(craft.jagged(stairs(1, 2, 3, 4, 5, 6)), 0)
+        self.assertGreater(craft.jagged(stairs(3, 1, 4, 1, 4, 1, 3)), 0.1)
+
+    def test_crumbs_are_swept_into_what_they_touch(self):
+        canvas = Canvas(16)
+        layer = canvas.layer("one", ("#101010", "#808080", "#f0f0f0")).paint(canvas.box(2, 2, 12, 12), 1).paint(canvas.pixels((5, 5), (6, 5), (9, 9)), 2)
+        self.assertGreater(craft.crumbs(canvas.image()), 0)
+        self.assertEqual(len(tidy.swept(layer, but=canvas.pixels((9, 9)))), 2)
+        self.assertEqual(layer.tone[9, 9], 2)
+        tidy.swept(layer)
+        self.assertEqual(craft.crumbs(canvas.image()), 0)
+
+    def test_a_part_throws_its_shadow_away_from_the_light_alone(self):
+        canvas = Canvas(16)
+        canvas.layer("under", ("#101010", "#505050", "#a0a0a0")).paint(canvas.box(0, 0, 15, 15), 2)
+        canvas.layer("over", ("#ff0000",)).paint(canvas.box(5, 5, 8, 8), 0)
+        canvas.shaded_by("over", by=-1)
+        tone = canvas["under"].tone
+        self.assertEqual((tone[9, 7], tone[7, 9], tone[4, 7], tone[7, 4]), (1, 1, 2, 2))
+
+    def test_the_masters_are_as_clean_as_what_they_are_measured_by(self):
+        for make in MASTERS.values():
+            self.assertEqual(crafted(make().image()), [])
 
 
 class Studies(unittest.TestCase):

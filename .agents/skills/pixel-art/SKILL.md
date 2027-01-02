@@ -140,6 +140,17 @@ item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
 When in doubt, look before drawing: `studio.py sheet --file` on two or three of Faithful's pictures of the same matter
 (the game pack holds many; the owner has the whole packs). Learn how they are made, then draw ours from nothing.
 
+## Finishing an item (`art/masters.py` shows it on an axe, a pickaxe and a sword)
+
+What tells a practised hand from a formula, and where it is in the engine. Sources and measures: `docs/specs/drawing-engine.md`.
+
+- **Silhouette first**, in one tone: the part that names the thing (head, blade) is large, what holds it is thin. Details come last.
+- **Planes, not fades**: a face is mostly one tone. Metal: 3 or 4 planes, its glint right against a dark tone, warm shadows and cold lights. Wood: long grain, no glint. Leather: clean turns.
+- **Parts lie on one another**: `canvas.shaded_by(NAME)` once all is drawn, or they look glued.
+- **Edge**: dark away from the light, of the matter's own colour towards it, none at all on a ground edge.
+- **No crumbs**: `tidy.swept(layer, but=the glints)`. Nine in ten of Faithful's tools have under 7 % of their pixels in patches of one or two.
+- `crumbled`, `stuttering_curve` and `stacked_tones` warn on the sheet: mend, or answer in the notes.
+
 ## Animals are judged otherwise
 
 An item is a silhouette, a block is a surface without end, an animal is a body seen from every side. It has no outline and
