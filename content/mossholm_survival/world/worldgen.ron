@@ -513,26 +513,17 @@
                 product([const(12.0), field("mossholm_survival:ground_patches")]),
             ]),
         ]),
-        // What is left of a volcano's heat, in some parts of the ash lands.
-        "mossholm_survival:heat": noise(salt: Some("mossholm_survival:heat"), period: 900.0, octaves: 2),
-        "mossholm_survival:is_hot_ground": min([
-            field("mossholm_survival:in_ash_lands"),
-            sum([field("mossholm_survival:heat"), const(-0.1)]),
+        // Where the ash lands are still hot, some hundreds of blocks across. The heat first: where there is none the
+        // country is not asked.
+        "mossholm_survival:is_hot_ground": product([
+            spline(
+                of: noise(salt: Some("mossholm_survival:heat"), period: 700.0, octaves: 2),
+                points: [(x: 0.3, y: 0.0), (x: 0.4, y: 1.0)],
+            ),
+            spline(of: field("mossholm_survival:in_ash_lands"), points: [(x: 0.0, y: 0.0), (x: 0.05, y: 1.0)]),
         ]),
-        // Around the pools there, and not the rivers, whose width is not 0.
-        "mossholm_survival:is_hot_spring": product([
-            spline(of: course(distance), points: [(x: 20.0, y: 1.0), (x: 26.0, y: 0.0)]),
-            spline(of: course(width), points: [(x: 0.5, y: 1.0), (x: 1.0, y: 0.0)]),
-            min([
-                field("mossholm_survival:in_ash_lands"),
-                field("mossholm_survival:heat"),
-                sum([
-                    const(13.0),
-                    product([const(-1.0), course(distance)]),
-                    product([const(5.0), field("mossholm_survival:ground_patches")]),
-                ]),
-            ]),
-        ]),
+        // Above 0 well inside: where its pools lie.
+        "mossholm_survival:is_deep_hot_ground": sum([field("mossholm_survival:is_hot_ground"), const(-0.5)]),
         // The last blocks of a large river, and all along its arms.
         "mossholm_survival:is_delta": product([
             spline(of: course(distance), points: [(x: 100.0, y: 1.0), (x: 115.0, y: 0.0)]),
@@ -694,8 +685,8 @@
                 // Several together, where the ash lands are still hot.
                 name: "mossholm_survival:hot_spring",
                 cell: 128,
-                chance: 0.7,
-                where: Some("mossholm_survival:is_hot_ground"),
+                chance: 0.9,
+                where: Some("mossholm_survival:is_deep_hot_ground"),
                 radius: (4.0, 9.0),
                 depth: 2.5,
                 uneven: 4.0,
@@ -1236,16 +1227,15 @@
             layers: [(block: "mossholm_survival:dirt", thick: 3), (block: "mossholm_survival:sand", thick: 4)],
         ),
         (
-            // Bare ground around the hot water of the ash lands: nothing grows there.
+            // The ash lands where they are still hot, with their pools: nothing grows there.
             name: "mossholm_survival:hot_springs",
             place: Some((
                 within: [
                     "#mossholm_survival:lowlands", "#mossholm_survival:heights",
                     "core:desert", "core:jungle", "core:taiga", "core:snowy_taiga",
                 ],
-                where: "mossholm_survival:is_hot_spring",
-                // Before all the others: its pools are the only ones of their kind.
-                priority: 6,
+                where: "mossholm_survival:is_hot_ground",
+                priority: 4,
             )),
             top: "mossholm_survival:tuff",
             filler: "mossholm_survival:tuff",

@@ -182,7 +182,7 @@ fn each_place_of_the_water_is_on_the_map() {
         ("bog", 0.005),
         ("glacier", 0.000_3),
         ("oasis", 0.000_2),
-        ("hot_springs", 0.000_05),
+        ("hot_springs", 0.001),
         ("delta", 0.000_5),
     ] {
         let name = format!("mossholm_survival:{place}");
