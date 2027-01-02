@@ -601,7 +601,7 @@ def moves(beast, joint):
             tracks = clearance.lowered(rig, tracks, length)
         if name == "sleep":
             tracks = {**tracks, **{b: {"position": [(0, at), (length, at)]} for b, at in beast.blinks.items()}}
-        out.append((name, length, loops, tracks))
+        out.append((name, length, loops, motion.written(beast, tracks)))
     return Moves(out, {**strides, **own}, fidgets, used)
 
 
