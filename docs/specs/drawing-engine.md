@@ -112,6 +112,13 @@ Searched on 2027-01-02, so that the quality does not rest on the eye of who draw
 Measured on 829 items of Faithful, each of the three rules tells of one in ten. **What set our drawings apart was the crumbs**: patches of one or two pixels are 5 % of a tool of Faithful's (median),
 were 10 % of our first family and 13 % of our bows. Curves and banding were already as theirs. Their tones were not copied, nor any pixel: only how they are made was measured.
 
+## The other items (2027-01-02, the owner asked for all of them before the crystal)
+
+48 studies: what is eaten and the fish (`art/larder.py`), buckets, flasks and what is gathered (`art/stores.py`), charcoal and bars (`art/smelter.py`); **they wait for the owner**. Bodies are
+blown up inside their outline (`light.inflated`), so that a lobe swells by itself. Each potion has a flask of its own shape, known without its colour.
+
+**Five were drawn and given up, for what the pack has is better**: the three raw ores and coal (ours were eggs, then pebbles), and leather (a sheet of metal). They stay.
+
 ## What the first ones taught
 
 - The antlers have a volume the grid had not, because a tone is worked out from where the pixel is on its limb. Their silhouettes took minutes; what took the time were the ends: points two
