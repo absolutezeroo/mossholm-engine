@@ -123,12 +123,18 @@ fn reports_go_to_the_host_while_it_asks() {
     let mut game = game();
     game.trace.leave(Watcher::Host);
     let mut app = app(game);
-    app.add_plugins(plugin);
+    app.add_plugins(plugin)
+        .init_resource::<Bodies>()
+        .init_resource::<crate::world::ServerSky>();
     let (asks, gives) = (Arc::clone(&wanted), Arc::clone(&got));
     publish_block_reports(
         &mut app,
         move || *asks.lock().unwrap(),
-        move |report: BlockReport| gives.lock().unwrap().push(report.pos),
+        move |report: BlockReport| {
+            // Nothing is there: one would stand in the cell itself, at noon without a day.
+            assert_eq!(report.light, Some((PRESS, 15)));
+            gives.lock().unwrap().push(report.pos);
+        },
     );
     let watches = |app: &mut App| {
         // As a fifth would be told: one place is taken or not.
