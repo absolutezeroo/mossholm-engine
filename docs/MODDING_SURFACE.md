@@ -378,7 +378,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Other packs**: each may add realms, with the blocks, skies and dangers of the packs it depends on, and have creatures come in those
   of another (`realms` of `world/spawns/`; without it, in the main land alone), or change what its land is made of (`realms` of
   `world/worldgen/`, for the worlds where it was never opened). None takes one away: people may be in it. Nor does one change the sky, the
-  hour, the danger, the rules, what it lends or the arrival of a realm of another pack: there is no file of changes for them yet (`MS-42`).
+  hour, the danger, the rules, what it lends or the arrival of a realm of another pack: there is no file of changes for them yet (`MS-45`).
 - **Scripts**: none, for now: they know the main realm alone, send nobody to another, and what happens elsewhere is not told to them. Nor
   does a block lead to one.
 - **Shown**: the sky of packs; the loading screen, with the name of the realm in the player's language: the key `<pack>.realm.<name>` of any pack's
@@ -391,7 +391,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   `/realm back` lead out, whatever packs do; `/realms` (`mossholm.realms`) says which are open and why one does not open.
 - **Example**: `content/examples_realms`: a quarry with a land of its own, what grows and lives in it, and a flat arena at night, with a wall
   around it, slots of its own and a status
-- **Holes**: `MS-42`
+- **Holes**: `MS-45`
 
 ### Screens and menus
 
