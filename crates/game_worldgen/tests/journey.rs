@@ -182,6 +182,7 @@ fn each_place_of_the_water_is_on_the_map() {
         ("bog", 0.005),
         ("glacier", 0.000_3),
         ("oasis", 0.000_2),
+        ("hot_springs", 0.000_05),
         ("delta", 0.000_5),
     ] {
         let name = format!("mossholm_survival:{place}");
@@ -257,14 +258,72 @@ fn large_rivers_end_in_deltas() {
     }
 }
 
+/// The hot springs are in the country of ash alone, on a bed of its rock where magma glows, and nothing grows there.
+#[test]
+fn hot_springs_lie_in_the_ash_lands() {
+    let world = world_with(|_| ());
+    let pools = &world.settings.courses.as_ref().unwrap().pools;
+    let kinds = game_content::worldgen::course_pools(pools);
+    let index = kinds
+        .iter()
+        .position(|one| one.name.ends_with(":hot_spring"));
+    let courses = world.generator.courses().unwrap();
+    let springs = courses
+        .lone_pools()
+        .iter()
+        .filter(|pool| Some(pool.kind) == index);
+    let springs: Vec<_> = springs.collect();
+    println!(
+        "{} hot springs, the first at {:?}",
+        springs.len(),
+        springs.first()
+    );
+    let (mut magma, mut rock, mut crust, mut others) = (0, 0, 0, 0);
+    for spring in &springs {
+        let province = world.generator.province(spring.x, spring.z);
+        assert_eq!(province, Some("mossholm_survival:ash_lands"), "{spring:?}");
+    }
+    for spring in springs.iter().take(12) {
+        let level = spring.level.div_euclid(LEVEL_PARTS);
+        let mut cells = Cells::of(&world.generator, &world.registry);
+        for (dx, dz) in (-14..=14).flat_map(|dz| (-14..=14).map(move |dx| (dx, dz))) {
+            let (x, z) = (spring.x + dx, spring.z + dz);
+            if world.biome(x, z) != "mossholm_survival:hot_springs" {
+                continue;
+            }
+            let top = world.generator.column(x, z).height;
+            let (block, _) = cells.at_rest(BlockPos::new(x, top, z), "a hot spring");
+            match world.registry.name(block) {
+                Some("mossholm_survival:magma_block") => {
+                    assert!(top <= level, "{spring:?}: dry magma at {x}, {z}");
+                    magma += 1;
+                }
+                Some("mossholm_survival:tuff") => rock += 1,
+                Some("mossholm_survival:calcite") => crust += 1,
+                _ => others += 1,
+            }
+            // The ground is bare but for what leans over from beside, the water over it aside.
+            let (over, _) = cells.at_rest(BlockPos::new(x, top + 1, z), "a hot spring");
+            others += usize::from(over != BlockId::AIR);
+        }
+    }
+    let found = format!("{magma} of magma, {rock} of tuff, {crust} of calcite, {others} others");
+    assert!(magma > 20 && rock > 200 && crust > 200, "{found}");
+    assert!(others * 50 < magma + rock + crust, "{found}");
+}
+
 /// The pools that no river feeds: each where its place is, the place around it, still water in it.
 #[test]
-fn an_oasis_and_a_bog_have_their_pools() {
+fn lone_pools_have_their_places() {
     let world = world_with(|_| ());
     let pools = &world.settings.courses.as_ref().unwrap().pools;
     let kinds = game_content::worldgen::course_pools(pools);
     let courses = world.generator.courses().unwrap();
-    for (kind, place) in [("oasis", "oasis"), ("bog_pool", "bog")] {
+    for (kind, place) in [
+        ("oasis", "oasis"),
+        ("bog_pool", "bog"),
+        ("hot_spring", "hot_springs"),
+    ] {
         let index = kinds.iter().position(|one| one.name.ends_with(kind));
         let found = courses.lone_pools().iter();
         let found: Vec<_> = found.filter(|pool| Some(pool.kind) == index).collect();

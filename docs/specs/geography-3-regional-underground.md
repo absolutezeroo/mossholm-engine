@@ -278,6 +278,8 @@ Files of the pack alone: if one needs engine work, that is a hole of the mechani
   rest tuff.
 - [ ] **Step 2**: steam over it (the pack's particles), its sound; the biome in the lists that name wet places. The water stays ordinary water: one that
   heals is a block of its own, and waits for a reason in the game.
+  **As written**: no basin in steps. The shape of a bed and of its banks is one for all the courses (`courses.bed`, `banks`), and a pool has none of
+  its own: that is the hole this task found.
 - [ ] **Step 3: Write the tests**: `hot_springs_lie_in_the_ash_lands`, `a_hot_spring_is_still`.
 - [ ] **Step 4: Commit**: "Let hot springs rise in the ash lands".
 

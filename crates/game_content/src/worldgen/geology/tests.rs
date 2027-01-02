@@ -29,21 +29,12 @@ const PLAIN: &str = r#"(
 /// The shipped land, over the rocks of [`PLAIN`].
 fn land() -> WorldgenSettings {
     let mut settings = load_worldgen(SHIPPED_WORLDGEN, &shipped_registry()).unwrap();
-    // The game's own provinces, and what is there alone: the fields that ask for one, those that read them, and so on.
-    let asks = |node: &FieldNode, gone: &[String]| {
-        let text = format!("{node:?}");
-        text.contains("Province(") || gone.iter().any(|name| text.contains(&format!("{name:?}")))
-    };
-    let mut gone: Vec<String> = Vec::new();
-    loop {
-        let before = gone.len();
-        let found = settings.fields.iter().filter(|(_, node)| asks(node, &gone));
-        gone = found.map(|(name, _)| name.clone()).collect();
-        if gone.len() == before {
-            break;
+    // The game's own provinces are not there: no place is in one.
+    for node in settings.fields.values_mut() {
+        if matches!(node, FieldNode::Province(_)) {
+            *node = FieldNode::Const(-1.0);
         }
     }
-    settings.fields.retain(|name, _| !gone.contains(name));
     settings.veins.clear();
     settings.caves = None;
     for (name, node) in [
