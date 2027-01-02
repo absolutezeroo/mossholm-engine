@@ -388,8 +388,8 @@ pub(super) fn bettered_event(bettered: Bettered) -> Event {
     let (player, cell) = match at.owner {
         ItemOwner::Player(player) | ItemOwner::Aside(player, _) => (Some(player.get()), None),
         ItemOwner::Block(realm, cell) => (None, Some(script_pos_in(realm, cell))),
-        // Nothing betters a stack inside another, nor one that lies.
-        ItemOwner::Item(_) | ItemOwner::Lying(..) => (None, None),
+        // Nothing betters a stack inside another, nor one that lies, nor one that waits.
+        ItemOwner::Item(_) | ItemOwner::Lying(..) | ItemOwner::Waiting(_) => (None, None),
     };
     let slot = u32::from(at.slot) + 1;
     match how {

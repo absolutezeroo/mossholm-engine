@@ -190,7 +190,7 @@ pub(super) struct WouldMove {
     pub(super) thrown: Option<(Option<u16>, String, u16)>,
 }
 
-const NOT_SAVING: &str = "the world is not being saved";
+pub(super) const NOT_SAVING: &str = "the world is not being saved";
 const NO_ROOM: &str = "no room for what it leaves";
 const NO_ID: &str = "no id for what it leaves";
 

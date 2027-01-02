@@ -22,7 +22,7 @@ pub const RULES: [&str; 11] = [
     "An event says what has happened, and no handler can cancel it, but for `blocks.on_breaking`, \
      `on_placing`, `on_using`, `containers.on_putting` and `on_taking`, `items.on_crafting`, \
      `on_wearing`, `on_taking_off`, `on_drawing` and `on_releasing`, `ground.on_picking_up` and \
-     `on_throwing`, `creatures.on_using` and `on_harming`, `projectiles.on_striking`: they are asked before, \
+     `on_throwing`, `creatures.on_using` and `on_harming`, `projectiles.on_striking`, `players.on_going`: they are asked before, \
      and the module's `refuse` there refuses. A script that fails as it decides refuses that one; \
      one that is stopped refuses everything it would be asked about, until a reload. \
      `items.on_block_gives` and `on_creature_gives` are asked before too, to change what is \
@@ -86,6 +86,8 @@ pub enum Kind {
     Stack,
     /// A stack inside another: its slot there, then as a [`Kind::Stack`].
     InnerStack,
+    /// A stack that waits for a player: where it was left, until when, then as a [`Kind::Stack`].
+    WaitingStack,
     /// A stack that is worn: where, then as a [`Kind::Stack`], one item.
     WornStack,
     /// An improvement a stack carries: its name and its level.

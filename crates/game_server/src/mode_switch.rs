@@ -97,6 +97,12 @@ struct Becomes {
 }
 
 impl ModeSwitch<'_, '_> {
+    /// Whether `player` is there and holds its own slots ([`KeptMode::has_own_slots`]).
+    pub(crate) fn has_own_slots(&self, player: Entity) -> bool {
+        let world = self.of_world.as_deref().and_then(|world| world.0);
+        (self.players.get(player)).is_ok_and(|(_, kept)| kept.has_own_slots(self.modes(), world))
+    }
+
     /// The modes there are.
     pub(crate) fn modes(&self) -> Option<&ModeTable> {
         self.modes.as_deref().map(|modes| &modes.0)

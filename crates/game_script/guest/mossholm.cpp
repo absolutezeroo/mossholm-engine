@@ -1122,6 +1122,63 @@ int statuses_left(lua_State* L) {
     return 1;
 }
 
+int realms_key(lua_State* L) {
+    reading(L);
+    uint32_t realm;
+    bool other = realm_number(L, 1, &realm);
+    mod_string_t found;
+    if (mossholm_script_api_realms_key(other ? &realm : nullptr, &found))
+        push_name(L, &found);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+// `realms.find(realm, key?)`.
+int realms_find(lua_State* L) {
+    reading(L);
+    mod_string_t file = borrowed(L, 1);
+    bool keyed = !lua_isnoneornil(L, 2);
+    mod_string_t which{};
+    if (keyed)
+        which = borrowed(L, 2);
+    uint32_t found = 0;
+    if (mossholm_script_api_realms_find(&file, keyed ? &which : nullptr, &found))
+        lua_pushnumber(L, found);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+// `held.list(player)`, in the order they were left.
+int held_list(lua_State* L) {
+    reading(L);
+    mossholm_script_api_held_list_waiting_stack_t found{};
+    mossholm_script_api_held_list(player(L, 1), &found);
+    lua_createtable(L, static_cast<int>(found.len), 0);
+    for (size_t i = 0; i < found.len; i++) {
+        lua_createtable(L, 0, 7);
+        lua_pushnumber(L, found.ptr[i].slot);
+        lua_setfield(L, -2, "slot");
+        push_name(L, &found.ptr[i].item);
+        lua_setfield(L, -2, "item");
+        lua_pushnumber(L, found.ptr[i].count);
+        lua_setfield(L, -2, "count");
+        lua_pushnumber(L, found.ptr[i].wear);
+        lua_setfield(L, -2, "wear");
+        push_name(L, &found.ptr[i].realm);
+        lua_setfield(L, -2, "realm");
+        lua_pushnumber(L, found.ptr[i].left);
+        lua_setfield(L, -2, "left");
+        lua_pushboolean(L, found.ptr[i].returns);
+        lua_setfield(L, -2, "returns");
+        lua_setreadonly(L, -1, true);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.ptr);
+    return 1;
+}
+
 int screens_shown(lua_State* L) {
     reading(L);
     mod_string_t shown;
@@ -1694,7 +1751,78 @@ int players_teleport(lua_State* L) {
 int players_send(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_PLAYERS_SEND);
     out.val.players_send.player = player(L, 1);
+    bool keyed = !lua_isnoneornil(L, 3);
     out.val.players_send.realm = name(L, 2);
+    out.val.players_send.key.is_some = keyed;
+    if (keyed)
+        out.val.players_send.key.val = name(L, 3);
+    asked.push_back(out);
+    return 0;
+}
+
+// `players.refuse(why?)`, as `blocks.refuse`.
+int players_refuse(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_PLAYERS_REFUSE);
+    if (lua_isnoneornil(L, 1)) {
+        lua_settop(L, 0);
+        lua_pushliteral(L, "");
+    }
+    out.val.players_refuse.why = name(L, 1);
+    asked.push_back(out);
+    return 0;
+}
+
+// `realms.open(realm, key?, players?)`.
+int realms_open(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_REALMS_OPEN);
+    bool some = !lua_isnoneornil(L, 3);
+    uint32_t listed[MAX_ALLOWED];
+    size_t count = 0;
+    if (some) {
+        luaL_checktype(L, 3, LUA_TTABLE);
+        count = static_cast<size_t>(lua_objlen(L, 3));
+        // None at all would be anybody or nobody, as one reads it.
+        if (count == 0 || count > MAX_ALLOWED)
+            luaL_error(L, "a realm is for 1 to %d players, or for anybody when none are given",
+                       static_cast<int>(MAX_ALLOWED));
+        for (size_t i = 0; i < count; i++) {
+            lua_rawgeti(L, 3, static_cast<int>(i) + 1);
+            listed[i] = player(L, -1);
+            lua_pop(L, 1);
+        }
+    }
+    bool keyed = !lua_isnoneornil(L, 2);
+    out.val.realms_open.realm = name(L, 1);
+    out.val.realms_open.key.is_some = keyed;
+    if (keyed)
+        out.val.realms_open.key.val = name(L, 2);
+    out.val.realms_open.players.is_some = some;
+    if (some) {
+        out.val.realms_open.players.val.ptr =
+            static_cast<uint32_t*>(need(count * sizeof(uint32_t)));
+        out.val.realms_open.players.val.len = count;
+        std::memcpy(out.val.realms_open.players.val.ptr, listed, count * sizeof(uint32_t));
+    }
+    asked.push_back(out);
+    return 0;
+}
+
+// `realms.close(realm, key)`.
+int realms_close(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_REALMS_CLOSE);
+    bool keyed = !lua_isnoneornil(L, 2);
+    out.val.realms_close.realm = name(L, 1);
+    out.val.realms_close.key.is_some = keyed;
+    if (keyed)
+        out.val.realms_close.key.val = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+int held_give(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_HELD_GIVE);
+    out.val.held_give.player = player(L, 1);
+    out.val.held_give.slot = slot_number(L, 2);
     asked.push_back(out);
     return 0;
 }
@@ -3151,7 +3279,8 @@ const std::vector<Module>& modules() {
           {"set_data", blocks_set_data},
           {"set_label", blocks_set_label}}},
         {"players",
-         {{"on_joined", MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_JOINED},
+         {{"on_going", MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_GOING},
+          {"on_joined", MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_JOINED},
           {"on_left", MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_LEFT},
           {"on_realm_changed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_REALM_CHANGED},
           {"on_realm_refused", MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_REALM_REFUSED}},
@@ -3163,6 +3292,7 @@ const std::vector<Module>& modules() {
           {"slot", players_slot},
           {"teleport", players_teleport},
           {"send", players_send},
+          {"refuse", players_refuse},
           {"tell", players_tell}}},
         {"items",
          {{"on_used", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_USED},
@@ -3358,12 +3488,24 @@ const std::vector<Module>& modules() {
          {{"add", commands_add}}},
         {"server", {{"on_refused", MOSSHOLM_SCRIPT_API_TYPES_HOOK_SERVER_REFUSED}}, {}},
         {"realms",
-         {},
+         {{"on_opened", MOSSHOLM_SCRIPT_API_TYPES_HOOK_REALMS_OPENED},
+          {"on_refused", MOSSHOLM_SCRIPT_API_TYPES_HOOK_REALMS_REFUSED},
+          {"on_emptied", MOSSHOLM_SCRIPT_API_TYPES_HOOK_REALMS_EMPTIED},
+          {"on_ended", MOSSHOLM_SCRIPT_API_TYPES_HOOK_REALMS_ENDED}},
          {{"all", realms_all},
           {"numbers", realms_numbers},
           {"name", realms_name},
           {"is_open", realms_is_open},
-          {"players", realms_players}}},
+          {"players", realms_players},
+          {"key", realms_key},
+          {"find", realms_find},
+          {"open", realms_open},
+          {"close", realms_close}}},
+        {"held",
+         {{"on_added", MOSSHOLM_SCRIPT_API_TYPES_HOOK_HELD_ADDED},
+          {"on_taken", MOSSHOLM_SCRIPT_API_TYPES_HOOK_HELD_TAKEN},
+          {"on_expired", MOSSHOLM_SCRIPT_API_TYPES_HOOK_HELD_EXPIRED}},
+         {{"list", held_list}, {"give", held_give}}},
         {"modes",
          {{"on_changed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_MODES_CHANGED}},
          {{"of", modes_of}, {"rule", modes_rule}, {"all", modes_all}, {"set", modes_set}}},
@@ -3656,9 +3798,98 @@ extern "C" bool exports_mod_players_realm_refused(mod_players_realm_refused_even
                                                   mod_list_command_t* ret, mod_string_t* err) {
     event(e->player);
     word("to", e->to);
+    if (e->key.is_some)
+        word("key", e->key.val);
     word("why", e->why);
     mossholm_script_api_types_players_realm_refused_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_REALM_REFUSED, ret, err);
+}
+
+extern "C" bool exports_mod_players_going(mod_players_going_event_t* e, mod_list_command_t* ret,
+                                          mod_string_t* err) {
+    event(e->player);
+    word("to", e->to);
+    if (e->key.is_some)
+        word("key", e->key.val);
+    mossholm_script_api_types_players_going_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_GOING, ret, err);
+}
+
+// Begins the event of a realm, of which every one says its file and its key.
+template <typename Told> void realm_told(const Told& e) {
+    lua_createtable(script, 0, 4);
+    word("realm", e.realm);
+    if (e.key.is_some)
+        word("key", e.key.val);
+}
+
+void realm_numbered(uint32_t number) {
+    lua_pushnumber(script, static_cast<double>(number));
+    lua_setfield(script, -2, "number");
+}
+
+extern "C" bool exports_mod_realms_opened(mod_realms_opened_event_t* e, mod_list_command_t* ret,
+                                          mod_string_t* err) {
+    realm_told(*e);
+    realm_numbered(e->number);
+    lua_pushboolean(script, e->made);
+    lua_setfield(script, -2, "made");
+    mossholm_script_api_types_realms_opened_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_REALMS_OPENED, ret, err);
+}
+
+extern "C" bool exports_mod_realms_refused(mod_realms_refused_event_t* e, mod_list_command_t* ret,
+                                           mod_string_t* err) {
+    realm_told(*e);
+    word("why", e->why);
+    mossholm_script_api_types_realms_refused_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_REALMS_REFUSED, ret, err);
+}
+
+extern "C" bool exports_mod_realms_emptied(mod_realms_emptied_event_t* e, mod_list_command_t* ret,
+                                           mod_string_t* err) {
+    realm_told(*e);
+    realm_numbered(e->number);
+    mossholm_script_api_types_realms_emptied_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_REALMS_EMPTIED, ret, err);
+}
+
+extern "C" bool exports_mod_realms_ended(mod_realms_ended_event_t* e, mod_list_command_t* ret,
+                                         mod_string_t* err) {
+    realm_told(*e);
+    realm_numbered(e->number);
+    mossholm_script_api_types_realms_ended_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_REALMS_ENDED, ret, err);
+}
+
+extern "C" bool exports_mod_held_added(mod_held_added_event_t* e, mod_list_command_t* ret,
+                                       mod_string_t* err) {
+    event(e->player);
+    word("realm", e->realm);
+    mossholm_script_api_types_held_added_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_HELD_ADDED, ret, err);
+}
+
+extern "C" bool exports_mod_held_taken(mod_held_taken_event_t* e, mod_list_command_t* ret,
+                                       mod_string_t* err) {
+    event(e->player);
+    word("realm", e->realm);
+    word("item", e->item);
+    lua_pushnumber(script, static_cast<double>(e->count));
+    lua_setfield(script, -2, "count");
+    mossholm_script_api_types_held_taken_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_HELD_TAKEN, ret, err);
+}
+
+extern "C" bool exports_mod_held_expired(mod_held_expired_event_t* e, mod_list_command_t* ret,
+                                         mod_string_t* err) {
+    event(e->player);
+    word("realm", e->realm);
+    word("item", e->item);
+    lua_pushnumber(script, static_cast<double>(e->count));
+    lua_setfield(script, -2, "count");
+    mossholm_script_api_types_held_expired_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_HELD_EXPIRED, ret, err);
 }
 
 extern "C" bool exports_mod_screens_pressed(mod_screens_pressed_event_t* e, mod_list_command_t* ret,

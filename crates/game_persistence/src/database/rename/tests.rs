@@ -63,6 +63,8 @@ async fn a_world(db: &Database) {
             "INSERT INTO realm_land (id, hash, format, data) VALUES (1, zeroblob(32), 1, X'00')",
             "INSERT INTO realm (name, key, seed, land, generator, state, made) VALUES ('m:old', '', 0, 1, 3, 0, 0)",
             "INSERT INTO realm_meta (realm, key, value) VALUES (1, 'danger', 'm:old')",
+            "INSERT INTO realm_share (realm, type_name, player, brought) VALUES (1, 'm:old', 1, 3)",
+            "INSERT INTO waiting (item_id, realm, until, given) VALUES (2, 'm:old', 9, 0)",
         ],
     )
     .await;
@@ -78,6 +80,7 @@ const ALL_NAMES: &str = "\
     UNION ALL SELECT 'status ' || status FROM player_status \
     UNION ALL SELECT 'mode ' || mode FROM player_mode WHERE mode IS NOT NULL \
     UNION ALL SELECT 'holds ' || holds FROM player_mode UNION ALL SELECT 'aside ' || name FROM player_inventory \
+    UNION ALL SELECT 'share ' || type_name FROM realm_share UNION ALL SELECT 'left in ' || realm FROM waiting \
     UNION ALL SELECT 'realm ' || name FROM realm UNION ALL SELECT 'its ' || key || ' ' || value FROM realm_meta \
     UNION ALL SELECT key || ' ' || value FROM world_meta WHERE key IN ('danger', 'content_hash')";
 
@@ -107,8 +110,8 @@ fn a_name_is_written_as_it_is_today_wherever_it_is() {
         else {
             panic!("another answer");
         };
-        // Two stacks, and one row of each of the sixteen other places.
-        assert_eq!(changed, 18);
+        // Two stacks, one row of each of the seventeen other places, and a share, which is written and taken out.
+        assert_eq!(changed, 21);
         // What is no name of a pack is left as it is, as is the history.
         let expected = before.iter().map(|name| match name.as_str() {
             "content_hash m:old" => name.clone(),
@@ -166,6 +169,7 @@ fn what_is_known_under_both_names_stays_once() {
                 "INSERT INTO creature_land (spawn, piece) VALUES ('m:new', 5), ('m:old', 6)",
                 "INSERT INTO creature_lack (spawn, region, lack, gone, since) VALUES ('m:new', 5, 20, 2, 0)",
                 "INSERT INTO player_inventory (player, number, name) VALUES (1, 1, 'm:new'), (2, 2, 'm:new')",
+                "INSERT INTO realm_share (realm, type_name, player, brought) VALUES (1, 'm:new', 1, 4)",
             ],
         )
         .await;
@@ -188,6 +192,8 @@ fn what_is_known_under_both_names_stays_once() {
             ("SELECT left_ticks FROM player_cooldown", vec![1]),
             ("SELECT piece FROM creature_land ORDER BY piece", vec![5, 6]),
             ("SELECT lack FROM creature_lack", vec![20]),
+            // What is owed is not lost with a name.
+            ("SELECT brought FROM realm_share", vec![7]),
         ] {
             let found: Vec<i64> = sqlx::query_scalar(sql)
                 .fetch_all(db.writer())

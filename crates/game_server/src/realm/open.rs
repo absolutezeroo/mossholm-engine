@@ -29,6 +29,11 @@ pub struct InRealm(pub RealmId);
 #[derive(Component, Clone, PartialEq, Eq, Debug, Default)]
 pub(crate) struct RealmFile(pub Option<Arc<str>>);
 
+/// On a realm made on demand: by which key it is asked for, among those of its file.
+#[derive(Component, Clone, PartialEq, Eq, Debug)]
+#[component(immutable)]
+pub(crate) struct RealmKey(pub Arc<str>);
+
 /// A chunk of a realm: what names one wherever all realms are kept together. In the order of the realms, then in
 /// that of the positions.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]

@@ -370,6 +370,36 @@ fn a_set_lent_is_held_in_any_mode() {
     assert_eq!((kept.now(), &*kept.holds), (Some(FREE), "a:free"));
 }
 
+/// What comes back to a player is put in its own slots alone: a realm may lend others by itself, or with a mode that has a set.
+#[test]
+fn slots_lent_are_not_the_players_own() {
+    let own = |app: &App, player: Entity| {
+        let kept = app.world().get::<KeptMode>(player).unwrap();
+        kept.has_own_slots(Some(&modes()), Some(PLAIN))
+    };
+    let of = |mode: Option<u8>, set: Option<&str>| Lent {
+        mode,
+        set: set.map(str::to_owned),
+    };
+    for (lent, still) in [
+        (of(Some(FREE), None), false),
+        (of(None, Some("r:set")), false),
+        // One that has no set of its own leaves the player what it holds.
+        (of(Some(GUEST), None), true),
+    ] {
+        let (mut app, player) = game();
+        assert!(own(&app, player));
+        lend(&mut app, player, lent.clone()).unwrap();
+        assert_eq!(own(&app, player), still, "{lent:?}");
+        lend(&mut app, player, Lent::default()).unwrap();
+        assert!(own(&app, player), "after {lent:?}");
+    }
+    // A mode of the player's own choice, with its set, is where its things go.
+    let (mut app, player) = game();
+    change(&mut app, player, OTHER).unwrap();
+    assert!(own(&app, player));
+}
+
 /// Saved in a realm that lent it a mode, the server killed there: back in it, it has the same; back elsewhere, its own.
 #[test]
 fn one_saved_with_what_is_lent_enters_with_it_or_without() {

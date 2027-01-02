@@ -1,0 +1,25 @@
+// One land for each player, from the first who goes there to its end.
+[
+    Joined(1),
+    Typed(player: 1, name: "trial"),
+    Asks(["realms.open", "players.send"]),
+    Holds(player: 1, slot: 1, item: "mossholm_survival:stone"),
+    Going(player: 1, to: "examples_realms:trial", key: Some("1"), refused: true),
+    Holds(player: 1, slot: 1),
+    Going(player: 1, to: "examples_realms:trial", key: Some("1"), refused: false),
+    Opens(realm: 1, name: "examples_realms:trial", key: Some("1")),
+    Goes(player: 1, to: 1),
+    Asks([]),
+    Typed(player: 1, name: "trial", args: "end"),
+    Asks(["realms.close"]),
+    Goes(player: 1, to: 0),
+    Empties(1),
+    Finishes(1),
+    Asks([]),
+    // What was left there.
+    Waits(player: 1, realm: "examples_realms:trial", item: "mossholm_survival:stone", count: 12),
+    Asks(["held.give", "players.tell"]),
+    // Of another realm, it is not this script's.
+    Waits(player: 1, realm: "other:deep", item: "mossholm_survival:stone"),
+    Asks([]),
+]

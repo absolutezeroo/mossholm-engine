@@ -20,7 +20,7 @@ pub(crate) use abilities::{follow_rights, move_abilities};
 pub use assets::{ServedAssets, ServedAssetsError};
 pub(crate) use join::{Joining, advance_joins};
 pub use modes::WorldMode;
-pub(crate) use modes::{KeptMode, Lent, own_mode};
+pub(crate) use modes::{KeptMode, Lent, OwnSlots, own_mode};
 pub use pre_game::{
     ContentSnapshot, LinkPhase, PreGameViolations, WorldContentError, insert_world_registry,
 };

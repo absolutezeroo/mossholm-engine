@@ -467,6 +467,8 @@ Realms (`src/realms.rs`, ADR 0109): `world/realms/<name>.ron` (`RealmFile`) is a
 
 What the scripts of the packs know of realms (`RealmScripts`, made by `pack_rules` from `realms: true` of the manifests) says which packs may guard one (`guards`), and which blocks no flat layer may be of: those whose script would hear nothing there.
 
+One that is made on demand (`kept: false`) says how it ends (`RealmDef::ends`, a `RealmEnd`: how long after it was left, and `OnEnd`), and it must: nobody destroys players' things by leaving out a line. `on_end` and `ends_after_s` without it are refused.
+
 What a realm lends (`mode`, `inventory`, `statuses`): `RealmDef::changes` is the rules by which its mode and its statuses differ from a player without a mode (`modes::RuleSet`), which `realm_modes_never` of `server.ron` is compared with. A mode that gives things for nothing needs a set of slots of its own, so that none of them goes out. A status given by a realm lasts as long as its player is there, so it has no `lasts_s`, moves no gauge `once`, and nothing else gives or ends it (`pack_rules/statuses.rs`). `extent` is whole chunks (`RealmDef::edge`), and the arrival is inside.
 
 ### Biome boxes

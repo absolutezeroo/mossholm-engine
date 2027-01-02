@@ -25,7 +25,7 @@ fn events(net: &Net) -> Vec<LyingEvent> {
 }
 
 /// Throws `count` of what the client holds in the slot 0.
-fn throw(net: &mut Net, count: u16) {
+pub(crate) fn throw(net: &mut Net, count: u16) {
     let (_, item, held) = told(net)[0];
     let action = SlotAction::Drop {
         from: Seen {

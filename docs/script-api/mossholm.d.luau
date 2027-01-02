@@ -3,7 +3,7 @@
 -- `luau-lsp.types.definitionFiles`.
 --
 -- Scripts run on the server only: a player's computer never receives them.
--- An event says what has happened, and no handler can cancel it, but for `blocks.on_breaking`, `on_placing`, `on_using`, `containers.on_putting` and `on_taking`, `items.on_crafting`, `on_wearing`, `on_taking_off`, `on_drawing` and `on_releasing`, `ground.on_picking_up` and `on_throwing`, `creatures.on_using` and `on_harming`, `projectiles.on_striking`: they are asked before, and the module's `refuse` there refuses. A script that fails as it decides refuses that one; one that is stopped refuses everything it would be asked about, until a reload. `items.on_block_gives` and `on_creature_gives` are asked before too, to change what is given: a script that fails there changes nothing.
+-- An event says what has happened, and no handler can cancel it, but for `blocks.on_breaking`, `on_placing`, `on_using`, `containers.on_putting` and `on_taking`, `items.on_crafting`, `on_wearing`, `on_taking_off`, `on_drawing` and `on_releasing`, `ground.on_picking_up` and `on_throwing`, `creatures.on_using` and `on_harming`, `projectiles.on_striking`, `players.on_going`: they are asked before, and the module's `refuse` there refuses. A script that fails as it decides refuses that one; one that is stopped refuses everything it would be asked about, until a reload. `items.on_block_gives` and `on_creature_gives` are asked before too, to change what is given: a script that fails there changes nothing.
 -- A command is asked, not done: the server makes the commands once the tick's handlers have run, in the order asked, so a handler's own reads do not see them. It judges each; one it refuses is logged, the others run.
 -- A command that is refused takes nothing back: what the handler kept in `storage` stays. The script that asked hears `server.on_refused`, but not for what it asks from that handler.
 -- A change a script made raises no event of what players do, but `blocks.on_changed` and `on_neighbor_changed` tell it, as `items.on_improved` and `on_mended` do, unless a handler of one of the four asked for it, so two scripts cannot call each other for ever. What the engine does because of a change, a block that falls or a status that follows another, is told; so is what a player no longer wears.
@@ -34,6 +34,8 @@ export type ModeName = string
 --- What a slot holds: `wear` is the uses a tool has taken, 0 for a new one.
 export type Stack = { item: ItemName, count: number, wear: number }
 export type InnerStack = { slot: number, item: ItemName, count: number, wear: number }
+--- What waits for a player: the `realm` it was left in, the seconds it is there still while the server runs, and whether it comes back by itself once there is room.
+export type WaitingStack = { slot: number, item: ItemName, count: number, wear: number, realm: string, left: number, returns: boolean }
 --- What is worn: `place` is the slot of `player/worn_slots/`, `slot` the one of the inventory.
 export type WornStack = { place: string, slot: number, item: ItemName, wear: number }
 --- What a stack is improved by: `name` is a file of `rules/improvements/`, `pack:name`.
@@ -258,13 +260,25 @@ export type PlayersRealmChangedEvent = {
 	to: Realm?,
 }
 
+--- A player is about to go to a realm beside the main one, whoever sends it there: asked before, and before that realm opens, so that `players.refuse` keeps it where it is. Of the players only that one is read, and only the realm it is in. Never asked of who goes to the main realm, goes `back` or comes back from death: nobody is kept in a realm. Heard by the packs that say `realms: true` alone.
+export type PlayersGoingEvent = {
+	--- The player.
+	player: Player,
+	--- Where it goes: `pack:name`.
+	to: string,
+	--- Which one, of a realm made on demand: nothing for the others.
+	key: string?,
+}
+
 --- A player who was to go to another realm stays where it is, whoever sent it. Heard by the packs that say `realms: true` alone.
 export type PlayersRealmRefusedEvent = {
 	--- The player.
 	player: Player,
 	--- Where it was to go: `pack:name`, `main`, or `back` for where it was before.
 	to: string,
-	--- `there` (it is in that realm), `dead`, `closed` (the realm does not open, or is there no more), `slow` (it took too long to), `unsaved` (the world does not save now), `slots` (it has as many inventories aside as one may) or `replaced` (it goes to another realm instead).
+	--- Which one, of a realm made on demand: nothing for the others.
+	key: string?,
+	--- `there` (it is in that realm), `dead`, `closed` (the realm does not open, or is there no more), `slow` (it took too long to), `unsaved` (the world does not save now), `slots` (it has as many inventories aside as one may), `others` (the realm is for the players listed as it was opened), `refused` (a script did, in `players.on_going`) or `replaced` (it goes to another realm instead).
 	why: string,
 }
 
@@ -748,6 +762,80 @@ export type ModsMessageEvent = {
 	value: Value?,
 }
 
+--- A realm is open, whoever asked for it: who was sent there comes in. Its land loads around them alone, so nothing is built in it before somebody is there. Heard each time it opens.
+export type RealmsOpenedEvent = {
+	--- Its file, `pack:name`.
+	realm: string,
+	--- Which one, of a realm made on demand: nothing for the others.
+	key: string?,
+	--- Its number, as the `realm` of a place.
+	number: Realm,
+	--- Whether it was made for this: what must be known of it later is kept in `storage`.
+	made: boolean,
+}
+
+--- A realm that was asked for does not open. It is tried again by itself where time may mend it, as long as somebody asks for it: this is heard once for the same reason.
+export type RealmsRefusedEvent = {
+	--- Its file, `pack:name`.
+	realm: string,
+	--- Which one, of a realm made on demand: nothing for the others.
+	key: string?,
+	--- Why, in words.
+	why: string,
+}
+
+--- The last player of a realm left it. It closes after a while if nobody comes nor asks for it, and one made on demand ends later still, as its file says.
+export type RealmsEmptiedEvent = {
+	--- Its file, `pack:name`.
+	realm: string,
+	--- Which one, of a realm made on demand: nothing for the others.
+	key: string?,
+	--- Its number, as the `realm` of a place.
+	number: Realm,
+}
+
+--- A realm made on demand is no more, with all that was in it: what its players brought there is theirs again, or not, as its file says. Its key may be used again, for another.
+export type RealmsEndedEvent = {
+	--- Its file, `pack:name`.
+	realm: string,
+	--- Which one, of a realm made on demand: nothing for the others.
+	key: string?,
+	--- The number it had, which no other will have.
+	number: Realm,
+}
+
+--- Something waits for a player who is in the game: a realm ended, or the player joined and it is there still. Heard once for many stacks, and again while the realm is emptied of what it held.
+export type HeldAddedEvent = {
+	--- The player.
+	player: Player,
+	--- The realm they were left in, `pack:name`.
+	realm: string,
+}
+
+--- Some of what waited for a player is in its slots: by `held.give`, by `/held take`, or by itself where the file of the realm says `way_back`. Heard once for an item, however many stacks of it came together.
+export type HeldTakenEvent = {
+	--- The player.
+	player: Player,
+	--- The realm they were left in, `pack:name`.
+	realm: string,
+	--- The item.
+	item: ItemName,
+	--- How many.
+	count: number,
+}
+
+--- Nobody took a stack for as long as it waits: it is gone. Heard of players in the game.
+export type HeldExpiredEvent = {
+	--- The player.
+	player: Player,
+	--- The realm it was left in, `pack:name`.
+	realm: string,
+	--- The item.
+	item: ItemName,
+	--- How many.
+	count: number,
+}
+
 --- A player is in another mode, by `/mode` for instance, their stacks already those of its inventory. Not heard as they join, nor for what a script set.
 export type ModesChangedEvent = {
 	--- The player.
@@ -984,6 +1072,8 @@ declare players: {
 	on_left: (handler: (event: PlayersLeftEvent) -> ()) -> (),
 	--- A player went from one realm to another, whoever sent it: it is there, and the land around it loads. Heard by the packs that say `realms: true` alone.
 	on_realm_changed: (handler: (event: PlayersRealmChangedEvent) -> ()) -> (),
+	--- A player is about to go to a realm beside the main one, whoever sends it there: asked before, and before that realm opens, so that `players.refuse` keeps it where it is. Of the players only that one is read, and only the realm it is in. Never asked of who goes to the main realm, goes `back` or comes back from death: nobody is kept in a realm. Heard by the packs that say `realms: true` alone.
+	on_going: (handler: (event: PlayersGoingEvent) -> ()) -> (),
 	--- A player who was to go to another realm stays where it is, whoever sent it. Heard by the packs that say `realms: true` alone.
 	on_realm_refused: (handler: (event: PlayersRealmRefusedEvent) -> ()) -> (),
 	--- The cell a player's feet are in, nothing for one who left.
@@ -1003,7 +1093,9 @@ declare players: {
 	--- Moves a player to a cell, its feet in the middle of it. Once the world there is loaded, one put in blocks is lifted out of them, and one for whom there is no room goes to the spawn point. To another realm, it is asked as with `send`.
 	teleport: (player: Player, at: Pos) -> (),
 	--- Sends a player to a realm of the packs, where one comes in it. The realm opens first if it is not open, and the player plays on meanwhile: `players.on_realm_changed` says that it is there, `players.on_realm_refused` that it does not go. What it was at ends, as its screen. Refused for a realm of no pack, for a player who is dead, for one that scripts sent just before (`realm_passage_cooldown_ms`), and for a pack that does not say `realms: true`.
-	send: (player: Player, realm: string) -> (),
+	send: (player: Player, realm: string, key: string?) -> (),
+	--- Keeps a player where it is: from `on_going` alone. The other scripts are not asked.
+	refuse: (why: string) -> (),
 }
 
 --- The players' things.
@@ -1456,8 +1548,16 @@ declare mods: {
 	send: (to: string, topic: string, value: Value?) -> (),
 }
 
---- The lands beside the main one (`realms/<name>.ron`), each open while it is of use. One has a number, which the `realm` of a place is: the same each time it opens, and never that of another land. A pack hears of what happens in them, and reads and changes them, when its `pack.ron` says `realms: true`.
+--- The lands beside the main one (`realms/<name>.ron`), each open while it is of use. One has a number, which the `realm` of a place is: the same each time it opens, and never that of another land. A pack hears of what happens in them, and reads and changes them, when its `pack.ron` says `realms: true`. Of a file that says `kept: false` there are as many as scripts ask for, each by a key of theirs, until each ends.
 declare realms: {
+	--- A realm is open, whoever asked for it: who was sent there comes in. Its land loads around them alone, so nothing is built in it before somebody is there. Heard each time it opens.
+	on_opened: (handler: (event: RealmsOpenedEvent) -> ()) -> (),
+	--- A realm that was asked for does not open. It is tried again by itself where time may mend it, as long as somebody asks for it: this is heard once for the same reason.
+	on_refused: (handler: (event: RealmsRefusedEvent) -> ()) -> (),
+	--- The last player of a realm left it. It closes after a while if nobody comes nor asks for it, and one made on demand ends later still, as its file says.
+	on_emptied: (handler: (event: RealmsEmptiedEvent) -> ()) -> (),
+	--- A realm made on demand is no more, with all that was in it: what its players brought there is theirs again, or not, as its file says. Its key may be used again, for another.
+	on_ended: (handler: (event: RealmsEndedEvent) -> ()) -> (),
 	--- Every realm the packs describe, `pack:name`, open or not. The main one is none of them.
 	all: () -> { string },
 	--- The numbers of those that are open, the main one apart.
@@ -1468,6 +1568,28 @@ declare realms: {
 	is_open: (realm: Realm?) -> boolean,
 	--- Who is in a realm now, by number.
 	players: (realm: Realm?) -> { Player },
+	--- The key of a realm made on demand, which is open; nothing for any other.
+	key: (realm: Realm?) -> string?,
+	--- The number of a realm that is open, nothing if it is not.
+	find: (realm: string, key: string?) -> Realm?,
+	--- Opens a realm, which `realms.on_opened` tells, and keeps it open for a while, in which somebody has to come. One made on demand is made if there is none of that key, for a script of its pack alone: as many in an hour as `realms_made_per_hour` and `pack_realms_made_per_hour` say. One that is open stays as it is. `players.send` opens one too.
+	open: (realm: string, key: string?, players: { Player }?) -> (),
+	--- Ends a realm made on demand, for a script of its pack alone: who is in it goes back where they came from, nobody else comes in, and it is no more once `realms.on_ended` is heard.
+	close: (realm: string, key: string?) -> (),
+}
+
+--- What waits for players: the things they brought in a realm made on demand that ended, where its file says `hold` or `way_back`. `/held` gives them without any script. Nothing answers while an action is decided.
+declare held: {
+	--- Something waits for a player who is in the game: a realm ended, or the player joined and it is there still. Heard once for many stacks, and again while the realm is emptied of what it held.
+	on_added: (handler: (event: HeldAddedEvent) -> ()) -> (),
+	--- Some of what waited for a player is in its slots: by `held.give`, by `/held take`, or by itself where the file of the realm says `way_back`. Heard once for an item, however many stacks of it came together.
+	on_taken: (handler: (event: HeldTakenEvent) -> ()) -> (),
+	--- Nobody took a stack for as long as it waits: it is gone. Heard of players in the game.
+	on_expired: (handler: (event: HeldExpiredEvent) -> ()) -> (),
+	--- The stacks that wait for a player in the game, in the order they were left: the first 256, the others once some of these are taken.
+	list: (player: Player) -> { WaitingStack },
+	--- Gives a player a stack that waits for it, as much of it as there is room for. Refused without room for any, for a player who is dead, and where the realm it is in lends it other slots: what is put there stays there.
+	give: (player: Player, slot: number) -> (),
 }
 
 --- The modes players are in (`rules/modes/<name>.ron`): what each lets them do. One is chosen for each player, and is saved with them.

@@ -88,6 +88,7 @@ fn seen(inventory: Inventory) -> Seen {
         inventory: Some(inventory),
         vitals: Vitals::default(),
         mode: None,
+        waiting: Waits::default(),
     }
 }
 

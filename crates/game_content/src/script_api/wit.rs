@@ -90,6 +90,7 @@ const fn kind(of: Kind) -> &'static str {
         Kind::Mode => "mode-name",
         Kind::Stack => "stack",
         Kind::InnerStack => "inner-stack",
+        Kind::WaitingStack => "waiting-stack",
         Kind::WornStack => "worn-stack",
         Kind::Improvement => "improvement",
         Kind::ItemKind => "item-kind",
@@ -172,6 +173,12 @@ pub(super) fn write() -> String {
          \x20   /// A stack inside another.\n\
          \x20   record inner-stack {{\n        /// Its slot there, from 1.\n        slot: u32,\n        \
          item: item-name,\n        count: u32,\n        wear: u32,\n    }}\n\
+         \x20   /// A stack that waits for its player.\n\
+         \x20   record waiting-stack {{\n        /// Which it is among those that wait, from 1.\n        slot: u32,\n        \
+         item: item-name,\n        count: u32,\n        wear: u32,\n        \
+         /// The realm it was left in, `pack:name`.\n        realm: string,\n        \
+         /// The seconds it is there still, while the server runs.\n        left: f64,\n        \
+         /// Whether it comes back by itself once there is room.\n        returns: bool,\n    }}\n\
          \x20   /// What is worn, one item.\n\
          \x20   record worn-stack {{\n        /// The slot it is worn in, `pack:name`.\n        place: string,\n        \
          /// Which slot of the inventory that is, from 1.\n        slot: u32,\n        \

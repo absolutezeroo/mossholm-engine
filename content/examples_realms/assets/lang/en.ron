@@ -3,6 +3,7 @@
     texts: {
         "examples_realms.realm.arena": "The arena",
         "examples_realms.realm.quarry": "The quarry",
+        "examples_realms.realm.trial": "The trial",
         "examples_realms.status.light_footed": "Light-footed",
     },
 )

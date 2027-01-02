@@ -28,6 +28,7 @@ pub(crate) fn decides(hook: Hook) -> bool {
             | Hook::CreaturesUsing
             | Hook::CreaturesHarming
             | Hook::ProjectilesStriking
+            | Hook::PlayersGoing
     )
 }
 

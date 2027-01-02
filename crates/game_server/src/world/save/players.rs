@@ -281,7 +281,9 @@ impl PlayerRows {
 /// The players whose stacks `op` changes.
 fn holders(op: &ItemOp) -> impl Iterator<Item = PlayerId> + use<> {
     op.owners().into_iter().filter_map(|owner| match owner {
-        ItemOwner::Player(player) | ItemOwner::Aside(player, _) => Some(player),
+        ItemOwner::Player(player) | ItemOwner::Aside(player, _) | ItemOwner::Waiting(player) => {
+            Some(player)
+        }
         // A chunk, not a player, waits for the write.
         ItemOwner::Block(..) | ItemOwner::Item(_) | ItemOwner::Lying(..) => None,
     })

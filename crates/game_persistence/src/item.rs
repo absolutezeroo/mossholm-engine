@@ -9,6 +9,7 @@ mod batch;
 mod load;
 mod lying;
 mod owed;
+mod waiting;
 
 use std::num::{NonZeroU8, NonZeroU16};
 
@@ -20,11 +21,12 @@ use crate::chunk::{PACKED_BITS, packed, unpacked};
 use crate::{ChunkKey, DbError, RealmId};
 
 pub use batch::ItemOp;
-pub(crate) use load::stacks_of;
+pub(crate) use load::{stacks_from, stacks_of};
 pub use lying::{LyingPlace, LyingWrite, StoredLying};
 pub(crate) use lying::{LyingRow, place_from_db, place_to_db};
 pub(crate) use owed::OwedRow;
 pub use owed::{OwedChunk, OwedGive, OwedWhat};
+pub use waiting::{EndingStep, WaitingStack};
 
 /// The most stacks one player may hold: a bound on what a load allocates from an untrusted file,
 /// 1024 of an inventory, far above any, 81 of the largest grid (ADR 0092) and 32 worn.
@@ -32,6 +34,9 @@ pub const MAX_PLAYER_STACKS: usize = 1024 + 81 + 32;
 
 /// The most stacks one container may hold, as a screen shows at most that many slots.
 pub const MAX_CONTAINER_STACKS: usize = 256;
+
+/// The most stacks that may wait for one player: as many as their slots can be numbered.
+pub const MAX_WAITING_STACKS: usize = 1 << 16;
 
 /// The most stacks that may lie in one chunk.
 pub const MAX_LYING_STACKS: usize = 4096;
@@ -60,10 +65,16 @@ pub enum ItemOwner {
     Lying(RealmId, ChunkPos),
     /// A player, in the set of slots of that number they have aside (ADR 0099, [`crate::StoredAside`]).
     Aside(PlayerId, NonZeroU8),
+    /// Nobody yet: it waits for that player, who left it in a realm that ended (ADR 0109, [`crate::WaitingStack`]). The writer
+    /// alone puts one there.
+    Waiting(PlayerId),
 }
 
 /// The `owner_kind` of [`ItemOwner::Lying`].
 pub(crate) const LYING: i64 = 3;
+
+/// The `owner_kind` of [`ItemOwner::Waiting`].
+pub(crate) const WAITING: i64 = 5;
 
 /// The `owner_kind` and `owner_id` of the set of slots `number` that `player` has aside.
 pub(crate) fn aside_columns(player: PlayerId, number: NonZeroU8) -> (i64, i64) {
@@ -84,6 +95,7 @@ impl ItemOwner {
                 (LYING, ChunkKey::of(realm, chunk).map_or(0, ChunkKey::get))
             }
             Self::Aside(player, number) => aside_columns(player, number),
+            Self::Waiting(player) => (WAITING, i64::from(player.get())),
         }
     }
 }
@@ -96,6 +108,7 @@ pub(crate) fn owner_from_db(kind: i64, id: i64) -> Result<ItemOwner, DbError> {
         2 => Some(ItemOwner::Item(item_id_from_db("item", id)?)),
         LYING => ChunkKey::from_raw(id).map(|key| ItemOwner::Lying(key.realm(), key.pos())),
         4 => aside_from_id(id),
+        WAITING => (u32::try_from(id).ok().and_then(PlayerId::new)).map(ItemOwner::Waiting),
         _ => None,
     };
     owner.ok_or_else(|| DbError::corrupt("item", format!("owner {kind}/{id}")))
@@ -128,6 +141,12 @@ pub(crate) fn cell_id(realm: RealmId, cell: BlockPos) -> i64 {
     let (chunk, local) = cell.split();
     let local = i64::try_from(local.index()).unwrap_or_default();
     1 + ((i64::from(realm.get()) << CELL_BITS) | (packed(chunk) << LOCAL_BITS) | local)
+}
+
+/// The first and the last `owner_id` that a container of `realm` may have.
+pub(crate) fn cells_of(realm: RealmId) -> (i64, i64) {
+    let first = 1 + (i64::from(realm.get()) << CELL_BITS);
+    (first, first + ((1 << CELL_BITS) - 1))
 }
 
 /// One place for a stack. An owner holds at most one stack in each.

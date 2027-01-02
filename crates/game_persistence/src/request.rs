@@ -4,13 +4,15 @@
 
 use std::num::NonZeroU32;
 
-use game_protocol::ItemId;
+use game_protocol::{ItemId, PlayerId};
 use game_voxel::registry::BlockNameRow;
 
 use crate::chunk::{Checkpoint, ChunkKey, SavedChunk, SkyWrite};
 use crate::meta::{MetaChange, MetaKey};
 use crate::mod_data::ModEntry;
-use crate::{DbError, NewRealm, StoredRealm, TickBatch};
+use crate::{
+    DbError, EndingStep, LeftRealms, NewRealm, RealmId, StoredRealm, TickBatch, WaitingStack,
+};
 
 /// Number of a request, unique for the life of a [`crate::DbClient`]: its [`Reply`] carries it.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
@@ -159,8 +161,26 @@ pub enum Request {
     /// A tick commit may then use them, in the order the requests were sent.
     ReserveItemIds { count: NonZeroU32 },
     /// The living realm of that name and key, made if there is none, committed before the answer:
-    /// [`Outcome::RealmOpened`]. Refused while the journal is halted; a failure writes nothing and halts nothing.
+    /// [`Outcome::RealmOpened`]. It has no end as long as it is not left. Refused while the journal is halted; a failure writes
+    /// nothing and halts nothing.
     OpenRealm(NewRealm),
+    /// Nobody is in these realms any more, which are closed, since the time `now` of the world's clock: one that ends does so once it has
+    /// lasted as long as its file said, or `at_once`. [`Outcome::RealmsLeft`].
+    LeaveRealms {
+        which: LeftRealms,
+        now: u64,
+        at_once: bool,
+    },
+    /// Who may enter `realm` from now on, [`crate::MAX_REALM_MEMBERS`] at most; anyone if there is none: [`Outcome::RealmsLeft`].
+    LetIn {
+        realm: RealmId,
+        players: Vec<PlayerId>,
+    },
+    /// One step of the end of a realm, of those whose time has come at `now`: a few rows, in one transaction. To be asked again as long
+    /// as the answer names one: [`Outcome::RealmEnding`].
+    EndRealms { now: u64 },
+    /// Reads what waits for a player, once every request sent before is done: [`Outcome::Waiting`].
+    Waiting(PlayerId),
 }
 
 /// What a request did, when it succeeded.
@@ -189,6 +209,14 @@ pub enum Outcome {
         /// It was made by this request.
         made: bool,
     },
+    /// What was asked of some realms is written.
+    RealmsLeft,
+    RealmEnding(EndingStep),
+    /// In the order it was put aside.
+    Waiting {
+        player: PlayerId,
+        stacks: Vec<WaitingStack>,
+    },
 }
 
 impl Outcome {
@@ -209,6 +237,9 @@ impl Outcome {
             Self::ReleasedTimed => "ReleasedTimed",
             Self::ItemIds(_) => "ItemIds",
             Self::RealmOpened { .. } => "RealmOpened",
+            Self::RealmsLeft => "RealmsLeft",
+            Self::RealmEnding(_) => "RealmEnding",
+            Self::Waiting { .. } => "Waiting",
         }
     }
 }

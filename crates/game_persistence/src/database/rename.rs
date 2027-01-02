@@ -26,13 +26,13 @@ struct Column {
     kind: KeptName,
     /// Every name there, once, of at most `?1` bytes.
     names: &'static str,
-    /// Takes out the rows of the name it was beside which there is one of today's, where two cannot be: what is known
-    /// under today's name was written last.
+    /// Goes first, where two rows cannot be beside each other: it takes out those of the name it was beside which there is one of
+    /// today's, since what is known under today's name was written last, or adds them up.
     beside: Option<&'static str>,
     rename: &'static str,
 }
 
-const COLUMNS: [Column; 15] = [
+const COLUMNS: [Column; 17] = [
     Column {
         kind: KeptName::Fluid,
         names: "SELECT DISTINCT fluid FROM block_fluid WHERE length(CAST(fluid AS BLOB)) <= ?1",
@@ -60,6 +60,19 @@ const COLUMNS: [Column; 15] = [
              AND player IN (SELECT player FROM player_cooldown WHERE name = ?2)",
         ),
         rename: "UPDATE player_cooldown SET name = ?2 WHERE name = ?1",
+    },
+    // What one brought under both names is one number.
+    Column {
+        kind: KeptName::Item,
+        names: "SELECT DISTINCT type_name FROM realm_share \
+                WHERE length(CAST(type_name AS BLOB)) <= ?1",
+        beside: Some(
+            "INSERT INTO realm_share (realm, type_name, player, brought, due) \
+             SELECT realm, ?2, player, brought, due FROM realm_share WHERE type_name = ?1 \
+             ON CONFLICT (realm, type_name, player) DO UPDATE \
+             SET brought = brought + excluded.brought, due = due + excluded.due",
+        ),
+        rename: "DELETE FROM realm_share WHERE type_name = ?1 AND ?2 <> ?1",
     },
     Column {
         kind: KeptName::Creature,
@@ -157,6 +170,12 @@ const COLUMNS: [Column; 15] = [
         rename: "UPDATE realm SET name = ?2 WHERE name = ?1 AND NOT EXISTS \
                  (SELECT 1 FROM realm AS other \
                   WHERE other.name = ?2 AND other.key = realm.key AND other.state = 0)",
+    },
+    Column {
+        kind: KeptName::Realm,
+        names: "SELECT DISTINCT realm FROM waiting WHERE length(CAST(realm AS BLOB)) <= ?1",
+        beside: None,
+        rename: "UPDATE waiting SET realm = ?2 WHERE realm = ?1",
     },
 ];
 

@@ -77,6 +77,26 @@ impl ItemOp {
         }
     }
 
+    /// Whether it puts a stack where one waits for a player.
+    fn holds(&self) -> bool {
+        let to = match self {
+            Self::Create { stack, .. } => stack.at,
+            Self::Move { to, .. } | Self::Split { to, .. } => *to,
+            Self::Swap { a, b } => {
+                return [a, b]
+                    .iter()
+                    .any(|stack| matches!(stack.at.owner, ItemOwner::Waiting(_)));
+            }
+            Self::Merge { into, .. } | Self::Add { into, .. } => into.at,
+            Self::Destroy { .. }
+            | Self::Wear { .. }
+            | Self::SetData { .. }
+            | Self::Turn { .. }
+            | Self::Mend { .. } => return false,
+        };
+        matches!(to.owner, ItemOwner::Waiting(_))
+    }
+
     /// Its number in `item_events.op`: append only.
     pub(crate) const fn code(&self) -> i64 {
         match self {
@@ -99,10 +119,16 @@ impl ItemOp {
         let outside = |owner| match owner {
             ItemOwner::Block(_, cell) => !cell.is_in_world(),
             ItemOwner::Lying(_, chunk) => !chunk.is_in_world(),
-            ItemOwner::Player(_) | ItemOwner::Item(_) | ItemOwner::Aside(..) => false,
+            ItemOwner::Player(_)
+            | ItemOwner::Item(_)
+            | ItemOwner::Aside(..)
+            | ItemOwner::Waiting(_) => false,
         };
         if self.owners().into_iter().any(outside) {
             return Some("a stack held by a cell or a chunk outside the world");
+        }
+        if self.holds() {
+            return Some("a stack put where the writer alone puts one, for a player to take");
         }
         match self {
             Self::Create { name, .. } => (name.len() > MAX_ITEM_NAME_LEN || !is_valid_name(name))

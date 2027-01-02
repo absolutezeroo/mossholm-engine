@@ -20,8 +20,10 @@
 //! A player has no gauge, and is in the packs' first mode until a step or a script says otherwise.
 //!
 //! All of it is in the main realm until `In` says in which one the next steps happen, by its number (0 is the main one): one that
-//! `Opens` opened under a name, of a file of the packs or of any other. `Goes` has a player go to another. `players.send` and a teleport to another
-//! realm are only asked, as the rest.
+//! `Opens` opened under a name, of a file of the packs or of any other, with a key for one made on demand; it `Empties` and `Finishes`,
+//! both by its number. `Going` has a player about to go to one, `refused` or not, and `Goes` has a player go to another. `players.send` and a teleport to another
+//! realm are only asked, as the rest. `Waits` has a stack wait for a player, as a realm that ended leaves it, `Takes` has the first go to
+//! the player's slots, and `Expires` has it go for good.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -40,15 +42,17 @@ use game_script::{
     ContainersPuttingEvent, ContainersTakingEvent, Creature, CreaturesCameEvent,
     CreaturesDiedEvent, CreaturesHarmedEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
     GroundPickedUpEvent, GroundPickingUpEvent, GroundStack, GroundThrowingEvent, GroundThrownEvent,
-    Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Improvement, InnerStack, ItemKind,
-    ItemsBlockGivesEvent, ItemsCraftedEvent, ItemsCraftingEvent, ItemsCreatureGivesEvent,
-    ItemsDrawingEvent, ItemsImprovedEvent, ItemsMendedEvent, ItemsReleasedEvent,
-    ItemsReleasingEvent, ItemsTakenOffEvent, ItemsTakingOffEvent, ItemsWearingEvent,
-    ItemsWornEvent, Limits, LootDrawn, LootEntry, ModesChangedEvent, PlayersJoinedEvent,
-    PlayersLeftEvent, PlayersRealmChangedEvent, Pos, ProjectilesMetEvent, ProjectilesStrikingEvent,
-    ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent, ScriptHost, ScriptWorld, Stack,
-    StatusesEndedEvent, StatusesStartedEvent, TransactionsEndedEvent, WornStack, read_rows,
-    read_scalar, stored_value,
+    Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, HeldAddedEvent, HeldExpiredEvent,
+    HeldTakenEvent, Improvement, InnerStack, ItemKind, ItemsBlockGivesEvent, ItemsCraftedEvent,
+    ItemsCraftingEvent, ItemsCreatureGivesEvent, ItemsDrawingEvent, ItemsImprovedEvent,
+    ItemsMendedEvent, ItemsReleasedEvent, ItemsReleasingEvent, ItemsTakenOffEvent,
+    ItemsTakingOffEvent, ItemsWearingEvent, ItemsWornEvent, Limits, LootDrawn, LootEntry,
+    ModesChangedEvent, PlayersGoingEvent, PlayersJoinedEvent, PlayersLeftEvent,
+    PlayersRealmChangedEvent, Pos, ProjectilesMetEvent, ProjectilesStrikingEvent,
+    RealmsEmptiedEvent, RealmsEndedEvent, RealmsOpenedEvent, ScreensClosedEvent,
+    ScreensEnteredEvent, ScreensPressedEvent, ScriptHost, ScriptWorld, Stack, StatusesEndedEvent,
+    StatusesStartedEvent, TransactionsEndedEvent, WaitingStack, WornStack, read_rows, read_scalar,
+    stored_value,
 };
 use game_server::known::{self, LootTables};
 use game_voxel::BlockRegistry;
@@ -101,11 +105,39 @@ impl CameFrom {
 enum Step {
     Joined(u32),
     Left(u32),
-    /// A realm, `pack:name`, is open from here on, under this number, from 1.
+    /// A realm, `pack:name`, is open from here on, under this number, from 1: that of a key for one made on demand, and there for
+    /// the first time unless said.
     Opens {
         realm: u32,
         name: String,
+        #[serde(default)]
+        key: Option<String>,
+        #[serde(default = "yes")]
+        made: bool,
     },
+    /// The last player left that realm, which is open.
+    Empties(u32),
+    /// That realm, made on demand, is no more.
+    Finishes(u32),
+    /// A player is about to go to a realm, `pack:name`, which the scripts may refuse.
+    Going {
+        player: u32,
+        to: String,
+        #[serde(default)]
+        key: Option<String>,
+        refused: bool,
+    },
+    /// A stack waits for a player, from a realm that ended: in the slot after the last one.
+    Waits {
+        player: u32,
+        realm: String,
+        item: String,
+        #[serde(default = "one")]
+        count: u32,
+    },
+    /// The first stack that waits for a player waited too long.
+    Takes(u32),
+    Expires(u32),
     /// The next steps happen in this realm.
     In(u32),
     /// A player goes to this realm.
@@ -562,7 +594,7 @@ struct Played {
     /// The ticks between two runs of the scripts.
     lag: u64,
     /// The realms that are open beside the main one, each with its name, and all there are.
-    open: BTreeMap<u32, String>,
+    open: BTreeMap<u32, (String, Option<String>)>,
     realms: Vec<String>,
     /// Where the steps happen, which questions are answered of, and where each player is.
     step_in: Option<u32>,
@@ -588,6 +620,8 @@ struct Played {
     screens: BTreeMap<u32, Shown>,
     sources: BTreeMap<SourceName, Source>,
     statuses: BTreeSet<(u32, String)>,
+    /// What waits for each player.
+    waiting: BTreeMap<u32, Vec<WaitingStack>>,
     /// The creatures that are there, by id, each with what it has of its gauges.
     creatures: BTreeMap<u32, (Creature, BTreeMap<String, f64>)>,
     /// The modes there are, and the number of the one each player was put in.
@@ -990,8 +1024,24 @@ impl ScriptWorld for Played {
     fn realm_name(&self) -> Option<String> {
         match self.here {
             None => Some("main".to_owned()),
-            Some(realm) => self.open.get(&realm).cloned(),
+            Some(realm) => self.open.get(&realm).map(|(name, _)| name.clone()),
         }
+    }
+
+    fn realm_key(&self) -> Option<String> {
+        self.open.get(&self.here?)?.1.clone()
+    }
+
+    fn find_realm(&self, name: &str, key: Option<&str>) -> Option<u32> {
+        let mut open = self.open.iter();
+        let is_it = |(of, by): &(String, Option<String>)| of == name && by.as_deref() == key;
+        open.find_map(|(&number, realm)| is_it(realm).then_some(number))
+    }
+
+    fn waiting(&self, player: u32) -> Vec<WaitingStack> {
+        let here = self.players.contains(&player);
+        let waiting = self.waiting.get(&player).filter(|_| here);
+        waiting.cloned().unwrap_or_default()
     }
 
     fn realms(&self) -> Vec<String> {
@@ -1323,6 +1373,10 @@ fn name(command: &Command) -> &'static str {
         Command::CreaturesRefuse(_) => "creatures.refuse",
         Command::BlocksSet(_) => "blocks.set",
         Command::PlayersTeleport(_) => "players.teleport",
+        Command::PlayersRefuse(_) => "players.refuse",
+        Command::RealmsOpen(_) => "realms.open",
+        Command::RealmsClose(_) => "realms.close",
+        Command::HeldGive(_) => "held.give",
         Command::PlayersSend(_) => "players.send",
         Command::PlayersTell(_) => "players.tell",
         Command::ModsSend(_) => "mods.send",
@@ -1552,12 +1606,96 @@ fn play(
                 world.players.insert(player);
                 host.push(Event::PlayersJoined(PlayersJoinedEvent { player }));
             }
-            Step::Opens { realm, name } => {
+            Step::Opens {
+                realm,
+                name,
+                key,
+                made,
+            } => {
                 if realm == 0 {
                     bail!("step {number}: 0 is the main realm, which is open");
                 }
-                world.open.insert(realm, name);
-                continue;
+                world.open.insert(realm, (name.clone(), key.clone()));
+                host.push(Event::RealmsOpened(RealmsOpenedEvent {
+                    realm: name,
+                    key,
+                    number: realm,
+                    made,
+                }));
+            }
+            Step::Empties(realm) => {
+                let (name, key) = (world.open.get(&realm).cloned())
+                    .with_context(|| format!("step {number}: the realm {realm} is not open"))?;
+                host.push(Event::RealmsEmptied(RealmsEmptiedEvent {
+                    realm: name,
+                    key,
+                    number: realm,
+                }));
+            }
+            Step::Finishes(realm) => {
+                let (name, key) = (world.open.remove(&realm))
+                    .with_context(|| format!("step {number}: the realm {realm} is not open"))?;
+                host.push(Event::RealmsEnded(RealmsEndedEvent {
+                    realm: name,
+                    key,
+                    number: realm,
+                }));
+            }
+            Step::Going {
+                player,
+                to,
+                key,
+                refused,
+            } => {
+                world.players.insert(player);
+                let event = Event::PlayersGoing(PlayersGoingEvent { player, to, key });
+                world = decide(&mut host, world, &event, refused)
+                    .with_context(|| format!("step {number}"))?;
+            }
+            Step::Waits {
+                player,
+                realm,
+                item,
+                count,
+            } => {
+                world.players.insert(player);
+                let waiting = world.waiting.entry(player).or_default();
+                waiting.push(WaitingStack {
+                    slot: waiting.last().map_or(1, |last| last.slot + 1),
+                    item,
+                    count,
+                    wear: 0,
+                    realm: realm.clone(),
+                    left: 3600.0,
+                    returns: false,
+                });
+                host.push(Event::HeldAdded(HeldAddedEvent { player, realm }));
+            }
+            Step::Takes(player) | Step::Expires(player) => {
+                let waiting = world.waiting.get_mut(&player);
+                let first = waiting.filter(|waiting| !waiting.is_empty());
+                let gone = first.map(|waiting| waiting.remove(0));
+                let gone = gone.with_context(|| {
+                    format!("step {number}: nothing waits for the player {player}")
+                })?;
+                let WaitingStack {
+                    realm, item, count, ..
+                } = gone;
+                host.push(if matches!(step, Step::Takes(_)) {
+                    Event::HeldTaken(HeldTakenEvent {
+                        player,
+                        realm,
+                        item,
+                        count,
+                    })
+                } else {
+                    Event::HeldExpired(HeldExpiredEvent {
+                        player,
+                        realm,
+                        item,
+                        count,
+                    })
+                });
             }
             Step::In(realm) => {
                 if realm != 0 && !world.open.contains_key(&realm) {

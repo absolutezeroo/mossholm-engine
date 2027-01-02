@@ -242,6 +242,7 @@ fn holder_name(probe: &mut WorldProbe, owner: ItemOwner) -> Result<String, DbErr
 fn place_name(owner: ItemOwner) -> String {
     match owner {
         ItemOwner::Player(player) => format!("player {}", player.get()),
+        ItemOwner::Waiting(player) => format!("what waits for player {}", player.get()),
         ItemOwner::Aside(player, set) => {
             format!("player {}, set {set} of its other modes", player.get())
         }

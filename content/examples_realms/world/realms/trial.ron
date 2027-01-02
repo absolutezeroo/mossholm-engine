@@ -1,0 +1,18 @@
+// A small land made for each player who asks for it, and gone some time after they left. Format: `docs/pack-reference/realms.md`.
+// `scripts/trial.luau` opens it: with `kept: false` nothing else does, not even `/realm`.
+(
+    generation: flat(
+        top: 0,
+        layers: [(block: "mossholm_survival:stone", thick: 8)],
+    ),
+    arrival: (0, 1, 0),
+    extent: 32,
+    hour: 12,
+    // Who dies there is back where they were, and may come again while it is there.
+    comes_back: way_back,
+    kept: false,
+    // Who comes back within ten minutes finds it as they left it.
+    ends_after_s: 600,
+    // What they left in a chest or on the ground waits for them a week. What was there before they came goes with it.
+    on_end: hold(days: 7),
+)

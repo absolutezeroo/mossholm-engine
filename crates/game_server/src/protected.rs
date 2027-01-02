@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_persistence::RealmId;
+use game_persistence::{ModSpace, RealmId};
 use game_protocol::PlayerId;
 use game_voxel::{BlockPos, SubBlockPos};
 
@@ -24,7 +24,7 @@ pub(crate) const MAX_ALLOWED: usize = 64;
 /// The first byte of a saved area: what it means never changes. One of another realm than the main one has its number after
 /// the two first bytes.
 const FORMAT: u8 = 1;
-const FORMAT_IN_REALM: u8 = 2;
+const FORMAT_IN_REALM: u8 = ModSpace::AREA_IN_REALM;
 /// What the second byte of a saved area says, a bit each.
 const USABLE: u8 = 1;
 const HARMLESS: u8 = 1 << 1;
@@ -234,6 +234,11 @@ impl AllAreas {
         };
         let areas = &mut self.0.entry(realm).or_default().0;
         areas.insert((pack.to_owned(), name.to_owned()), area);
+    }
+
+    /// Nothing is left of `realm`: the writer took out what is kept of its areas with it.
+    pub(crate) fn forget(&mut self, realm: RealmId) {
+        self.0.remove(&realm);
     }
 }
 

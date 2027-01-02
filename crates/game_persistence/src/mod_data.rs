@@ -17,11 +17,15 @@ pub enum ModSpace {
     Storage,
     /// Their timers.
     Timers,
-    /// The areas it protects.
+    /// The areas it protects. The end of a realm forgets those of it (ADR 0109): one that is in another than the main one begins
+    /// with [`Self::AREA_IN_REALM`], another byte, then the number of its realm in four, the least first.
     Areas,
 }
 
 impl ModSpace {
+    /// The first byte of an area that says its realm.
+    pub const AREA_IN_REALM: u8 = 2;
+
     pub(crate) fn number(self) -> i64 {
         match self {
             Self::Storage => 0,

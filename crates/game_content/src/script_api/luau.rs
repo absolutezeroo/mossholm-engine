@@ -28,6 +28,7 @@ pub(super) const fn kind(of: Kind) -> &'static str {
         Kind::Mode => "ModeName",
         Kind::Stack => "Stack",
         Kind::InnerStack => "InnerStack",
+        Kind::WaitingStack => "WaitingStack",
         Kind::WornStack => "WornStack",
         Kind::Improvement => "Improvement",
         Kind::ItemKind => "ItemKind",
@@ -127,6 +128,10 @@ pub(super) fn write() -> String {
          --- What a slot holds: `wear` is the uses a tool has taken, 0 for a new one.\n\
          export type Stack = { item: ItemName, count: number, wear: number }\n\
          export type InnerStack = { slot: number, item: ItemName, count: number, wear: number }\n\
+         --- What waits for a player: the `realm` it was left in, the seconds it is there still while the server runs, and \
+         whether it comes back by itself once there is room.\n\
+         export type WaitingStack = { slot: number, item: ItemName, count: number, wear: number, realm: string, left: number, \
+         returns: boolean }\n\
          --- What is worn: `place` is the slot of `player/worn_slots/`, `slot` the one of the inventory.\n\
          export type WornStack = { place: string, slot: number, item: ItemName, wear: number }\n\
          --- What a stack is improved by: `name` is a file of `rules/improvements/`, `pack:name`.\n\

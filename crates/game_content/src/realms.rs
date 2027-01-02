@@ -42,14 +42,25 @@ pub const MAX_REALM_NAME_BYTES: usize = 64;
 pub const MAX_GUARDS: usize = 8;
 /// The most layers of a flat land.
 pub const MAX_FLAT_LAYERS: usize = 32;
+/// How long a realm made on demand stays once it is left, in seconds: without `ends_after_s`, and at most (a week).
+pub const DEFAULT_ENDS_AFTER_S: u32 = 300;
+pub const MAX_ENDS_AFTER_S: u32 = 7 * 24 * 60 * 60;
+/// The most days that what players brought in a realm is held for them.
+pub const MAX_HELD_DAYS: u16 = 365;
 
 /// Contents of a `world/realms/<name>.ron` file: a land that a world has beside its main one. There is one of it in each
 /// world, made the first time it opens, and it stays as it was made: its land is kept with the world. What the file does not
-/// say is as the world has it, then and later.
+/// say is as the world has it, then and later. With `kept: false` there is one for each key that scripts open it with, and each
+/// ends.
 ///
 /// ```ron
 /// // content/mymod/world/realms/depths.ron
 /// (generation: land("depths"), hour: 0, danger: "mymod:grim")
+/// ```
+///
+/// ```ron
+/// // content/mymod/world/realms/trial.ron
+/// (generation: land("trial"), kept: false, ends_after_s: 600, on_end: way_back(days: 7))
 /// ```
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -102,6 +113,51 @@ pub struct RealmFile {
     /// while one of its scripts is stopped nobody goes there. For what must hold in it, such as locks.
     #[serde(default)]
     pub guards: Vec<String>,
+    /// `false` for one made on demand: a script opens it by a key of its own (`realms.open`), one for each key, and each ends, with
+    /// all that was built there. Without it, `true`: there is one, for ever.
+    #[serde(default = "kept")]
+    pub kept: bool,
+    /// What becomes, as it ends, of the items that players brought there and that are in its containers or on its ground. One that is
+    /// not `kept` must say it, and only `destroy` where players hold other slots than their own (`inventory`, or that of its `mode`).
+    /// What nobody brought goes with it.
+    #[serde(default)]
+    pub on_end: Option<OnEnd>,
+    /// How many seconds one that is not `kept` stays once nobody is in it, 0 to 604,800 (a week): who comes back before finds it as
+    /// it was. Without it, 300. Counted while the world runs.
+    #[serde(default)]
+    pub ends_after_s: Option<u32>,
+}
+
+const fn kept() -> bool {
+    true
+}
+
+/// What becomes of what players brought in a realm that ends. Each is owed as many items of a type as they left there, less those
+/// they took, or a part of what is left when others took some; a stack like no other (a name, a wear, something inside) goes to
+/// who brought that very one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum OnEnd {
+    /// It goes with the realm.
+    Destroy,
+    /// It waits for each of them, who take it when they like (`/held`, or a screen of a pack).
+    Hold {
+        /// For how many days of 24 hours, 1 to 365, counted while the world runs.
+        days: u16,
+    },
+    /// Likewise, and it comes back to them by itself, as far as they have room.
+    WayBack {
+        /// For how many days of 24 hours, 1 to 365, counted while the world runs.
+        days: u16,
+    },
+}
+
+/// How a realm made on demand ends.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct RealmEnd {
+    /// How many seconds after it was left.
+    pub after_s: u32,
+    pub brought: OnEnd,
 }
 
 /// Where a player who died in a realm comes back.
@@ -334,12 +390,16 @@ pub struct RealmDef {
     pub mode: Option<String>,
     /// A set of slots.
     pub inventory: Option<String>,
+    /// Whether the slots players hold there are not their own: those of its `inventory`, or of its mode.
+    pub lends_slots: bool,
     /// Statuses of the packs.
     pub statuses: Vec<String>,
     /// What its mode and its statuses change of what a player may do.
     pub changes: RuleSet,
     /// The packs all of whose scripts run while somebody goes there.
     pub guards: Vec<String>,
+    /// `None` for one that is kept, and opens without a key.
+    pub ends: Option<RealmEnd>,
 }
 
 impl RealmDef {
@@ -634,8 +694,18 @@ fn judge<'a>(
         inventory,
         statuses,
         guards,
+        kept,
+        on_end,
+        ends_after_s,
     } = realm;
     let mut wrong = Vec::new();
+    let ends = match ends_of(kept, on_end, ends_after_s) {
+        Ok(ends) => ends,
+        Err(why) => {
+            wrong.push(why);
+            None
+        }
+    };
     if arrival.is_none() && generation == GenerationFile::Empty {
         wrong.push("`arrival`: an `empty` realm has no ground to come on, say the cell".to_owned());
     }
@@ -700,6 +770,18 @@ fn judge<'a>(
             RuleSet::default()
         }
     };
+    let of_mode = (mode.as_deref())
+        .and_then(|mode| names.modes.get(names.modes.number(mode)?))
+        .is_some_and(|(_, rules)| rules.inventory.is_some());
+    let lends_slots = inventory.is_some() || of_mode;
+    if lends_slots && ends.is_some_and(|ends| ends.brought != OnEnd::Destroy) {
+        // It would come out of there, whatever was given for nothing in those slots.
+        wrong.push(
+            "`on_end`: players hold slots of that realm in it (`inventory`, or that of its `mode`), and leave nothing of their own \
+             there: say `destroy`"
+                .to_owned(),
+        );
+    }
     match generation {
         Some(generation) if wrong.is_empty() => Ok(RealmDef {
             generation,
@@ -713,13 +795,45 @@ fn judge<'a>(
             comes_back,
             mode,
             inventory,
+            lends_slots,
             statuses,
             changes,
             guards,
+            ends,
         }),
         // Nothing to add when it is its land that is refused.
         _ => Err(wrong.into_iter().map(|why| problem(file, why)).collect()),
     }
+}
+
+/// How a realm ends, if it does, or what is wrong with what its file says of it.
+fn ends_of(
+    kept: bool,
+    on_end: Option<OnEnd>,
+    after_s: Option<u32>,
+) -> Result<Option<RealmEnd>, String> {
+    if kept {
+        let says = (on_end.map(|_| "on_end")).or(after_s.map(|_| "ends_after_s"));
+        return says.map_or(Ok(None), |entry| {
+            Err(format!(
+                "`{entry}`: one that is kept never ends, say `kept: false`"
+            ))
+        });
+    }
+    let brought = on_end.ok_or(
+        "`on_end`: a realm that is not kept says what becomes of what players brought there: `destroy`, \
+         `hold(days: 7)` or `way_back(days: 7)`",
+    )?;
+    if let OnEnd::Hold { days } | OnEnd::WayBack { days } = brought
+        && !(1..=MAX_HELD_DAYS).contains(&days)
+    {
+        return Err(format!("`on_end`: `days`, 1 to {MAX_HELD_DAYS}"));
+    }
+    let after_s = after_s.unwrap_or(DEFAULT_ENDS_AFTER_S);
+    if after_s > MAX_ENDS_AFTER_S {
+        return Err(format!("`ends_after_s`: 0 to {MAX_ENDS_AFTER_S}"));
+    }
+    Ok(Some(RealmEnd { after_s, brought }))
 }
 
 /// What is wrong with the `guards` of a realm of `pack`.

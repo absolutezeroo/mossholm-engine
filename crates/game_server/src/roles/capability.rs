@@ -71,6 +71,8 @@ pub const REALM: &str = "mossholm.realm";
 
 /// The capability to see which realms are open and why one does not open: `/realms` (ADR 0109). It opens none: no cheat.
 pub const REALMS: &str = "mossholm.realms";
+/// `/held` of another player: see what waits for them from a realm that ended, and give it.
+pub const HELD: &str = "mossholm.held";
 
 /// The capability to load the packs' scripts again and see what they cost: `/scripts`
 /// (ADR 0050). What a script does is the server owner's choice: no cheat.
@@ -145,6 +147,7 @@ pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
     (DANGER, "Say how dangerous the world is", "admin", false),
     (REALM, "Go to a realm", "admin", true),
     (REALMS, "See which realms are open", "admin", false),
+    (HELD, "See and give what waits for a player", "admin", false),
     (SCRIPTS, "Load the mods' scripts again", "admin", false),
     (
         TRACE,

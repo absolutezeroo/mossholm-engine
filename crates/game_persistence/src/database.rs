@@ -17,6 +17,7 @@
 mod chunks;
 pub(crate) mod clock;
 mod creatures;
+mod endings;
 mod items;
 mod mod_data;
 mod permissions;
@@ -24,6 +25,7 @@ mod players;
 mod realms;
 mod rename;
 pub(crate) mod rewrite;
+mod shares;
 mod tick;
 
 use std::path::{Path, PathBuf};
@@ -161,6 +163,23 @@ impl Database {
                 .map(Outcome::ItemIds),
             Request::OpenRealm(asked) => (self.open_realm(asked).await)
                 .map(|(realm, made)| Outcome::RealmOpened { realm, made }),
+            Request::LeaveRealms {
+                which,
+                now,
+                at_once,
+            } => {
+                let left = self.leave_realms(&which, now, at_once).await;
+                left.map(|()| Outcome::RealmsLeft)
+            }
+            Request::LetIn { realm, players } => {
+                let written = self.let_in(realm, &players).await;
+                written.map(|()| Outcome::RealmsLeft)
+            }
+            Request::EndRealms { now } => self.end_realms(now).await.map(Outcome::RealmEnding),
+            Request::Waiting(player) => {
+                let waits = self.waiting(player).await;
+                waits.map(|stacks| Outcome::Waiting { player, stacks })
+            }
             Request::ReleaseTimed { at } => {
                 let released = self.release_timed(at).await;
                 released.map(|()| Outcome::ReleasedTimed)

@@ -133,6 +133,9 @@ pub enum DbError {
     /// ahead of the clock.
     #[error("world database: the world's clock would go back to {clock}")]
     ClockBack { clock: u64 },
+    /// A realm that was not to be made ([`crate::NewRealm::may_make`]), and there is none of that name and key.
+    #[error("world database: no such realm")]
+    NoRealm,
     /// A read the server could not mean (a server bug, such as a surface load over more
     /// chunk columns than its bound), refused before anything is read.
     #[error("world database: invalid read: {0}")]
@@ -167,7 +170,10 @@ impl DbError {
             Self::Sql(sqlx::Error::Database(error)) => {
                 !matches!(error.kind(), sqlx::error::ErrorKind::Other)
             }
-            Self::Corrupt { .. } | Self::UnexpectedOutcome { .. } | Self::InvalidRead(_) => true,
+            Self::Corrupt { .. }
+            | Self::UnexpectedOutcome { .. }
+            | Self::InvalidRead(_)
+            | Self::NoRealm => true,
             _ => false,
         }
     }

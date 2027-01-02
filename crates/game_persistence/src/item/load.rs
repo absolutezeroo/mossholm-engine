@@ -12,7 +12,17 @@ use crate::DbError;
 /// one row past the bounds and never allocated.
 pub(crate) async fn stacks_of(
     connection: &mut SqliteConnection,
+    owner: (i64, i64),
+    max: usize,
+) -> Result<Vec<StoredStack>, DbError> {
+    stacks_from(connection, owner, 0, max).await
+}
+
+/// [`stacks_of`], from the slot `first` on.
+pub(crate) async fn stacks_from(
+    connection: &mut SqliteConnection,
     (kind, owner): (i64, i64),
+    first: u16,
     max: usize,
 ) -> Result<Vec<StoredStack>, DbError> {
     let limit = max.saturating_add(MAX_INNER_STACKS).saturating_add(1);
@@ -30,9 +40,9 @@ pub(crate) async fn stacks_of(
         "SELECT CASE owner_kind WHEN 2 THEN owner_id END AS holder, item_id, \
          CASE WHEN length(CAST(type_name AS BLOB)) <= ?3 THEN type_name END, quantity, slot, \
          wear, data IS NOT NULL, CASE WHEN length(data) <= ?4 THEN data END \
-         FROM item WHERE (owner_kind = ?5 AND owner_id = ?1) \
+         FROM item WHERE (owner_kind = ?5 AND owner_id = ?1 AND slot >= ?6) \
          OR (owner_kind = 2 AND owner_id IN \
-         (SELECT item_id FROM item WHERE owner_kind = ?5 AND owner_id = ?1)) \
+         (SELECT item_id FROM item WHERE owner_kind = ?5 AND owner_id = ?1 AND slot >= ?6)) \
          ORDER BY holder, slot LIMIT ?2",
     )
     .bind(owner)
@@ -40,6 +50,7 @@ pub(crate) async fn stacks_of(
     .bind(i64::try_from(MAX_ITEM_NAME_LEN).unwrap_or(i64::MAX))
     .bind(i64::try_from(MAX_STACK_DATA_LEN).unwrap_or(i64::MAX))
     .bind(kind)
+    .bind(i64::from(first))
     .fetch_all(connection)
     .await?;
     let too_many = |what: &str| DbError::corrupt("item", format!("owner {kind}/{owner}: {what}"));

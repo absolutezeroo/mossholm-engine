@@ -9,13 +9,15 @@ use crate::bindings::{
     CreaturesHarmedEvent, CreaturesHarmingEvent, CreaturesMadeEvent, CreaturesUsedEvent,
     CreaturesUsingEvent, EmotesAskedEvent, GaugesReachedEvent, GroundPickedUpEvent,
     GroundPickingUpEvent, GroundThrowingEvent, GroundThrownEvent, HarmsDealtEvent, HarmsDiedEvent,
-    HarmsRespawnedEvent, Hook, ItemsBlockGivesEvent, ItemsConsumedEvent, ItemsCraftedEvent,
-    ItemsCraftingEvent, ItemsCreatureGivesEvent, ItemsDrawingEvent, ItemsImprovedEvent,
-    ItemsMendedEvent, ItemsReleasedEvent, ItemsReleasingEvent, ItemsTakenOffEvent,
-    ItemsTakingOffEvent, ItemsUsedEvent, ItemsWearingEvent, ItemsWornEvent, ModesChangedEvent,
-    ModsMessageEvent, NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent,
+    HarmsRespawnedEvent, HeldAddedEvent, HeldExpiredEvent, HeldTakenEvent, Hook,
+    ItemsBlockGivesEvent, ItemsConsumedEvent, ItemsCraftedEvent, ItemsCraftingEvent,
+    ItemsCreatureGivesEvent, ItemsDrawingEvent, ItemsImprovedEvent, ItemsMendedEvent,
+    ItemsReleasedEvent, ItemsReleasingEvent, ItemsTakenOffEvent, ItemsTakingOffEvent,
+    ItemsUsedEvent, ItemsWearingEvent, ItemsWornEvent, ModesChangedEvent, ModsMessageEvent,
+    NetworksChangedEvent, PlayersGoingEvent, PlayersJoinedEvent, PlayersLeftEvent,
     PlayersRealmChangedEvent, PlayersRealmRefusedEvent, Pos, ProjectilesMetEvent,
-    ProjectilesStrikingEvent, ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent,
+    ProjectilesStrikingEvent, RealmsEmptiedEvent, RealmsEndedEvent, RealmsOpenedEvent,
+    RealmsRefusedEvent, ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent,
     ServerRefusedEvent, Stack, StatusesEndedEvent, StatusesStartedEvent, StorageUpgradeEvent,
     TimePartEvent, TimersFiredEvent, TransactionsEndedEvent, WeatherChangedEvent,
 };
@@ -64,10 +66,19 @@ pub enum Event {
     GroundThrowing(GroundThrowingEvent),
     GroundPickedUp(GroundPickedUpEvent),
     GroundThrown(GroundThrownEvent),
+    /// Asked before, as [`Self::BlocksBreaking`].
+    PlayersGoing(PlayersGoingEvent),
     PlayersJoined(PlayersJoinedEvent),
     PlayersRealmChanged(PlayersRealmChangedEvent),
     PlayersRealmRefused(PlayersRealmRefusedEvent),
     PlayersLeft(PlayersLeftEvent),
+    RealmsOpened(RealmsOpenedEvent),
+    RealmsRefused(RealmsRefusedEvent),
+    RealmsEmptied(RealmsEmptiedEvent),
+    RealmsEnded(RealmsEndedEvent),
+    HeldAdded(HeldAddedEvent),
+    HeldTaken(HeldTakenEvent),
+    HeldExpired(HeldExpiredEvent),
     ScreensPressed(ScreensPressedEvent),
     /// For a script with a block in it.
     NetworksChanged(NetworksChangedEvent),
@@ -186,10 +197,18 @@ impl Event {
             | Self::ItemsWorn(_)
             | Self::ItemsTakenOff(_)
             | Self::GroundThrowing(_)
+            | Self::PlayersGoing(_)
             | Self::PlayersJoined(_)
             | Self::PlayersLeft(_)
             | Self::PlayersRealmChanged(_)
             | Self::PlayersRealmRefused(_)
+            | Self::RealmsOpened(_)
+            | Self::RealmsRefused(_)
+            | Self::RealmsEmptied(_)
+            | Self::RealmsEnded(_)
+            | Self::HeldAdded(_)
+            | Self::HeldTaken(_)
+            | Self::HeldExpired(_)
             | Self::ScreensPressed(_)
             | Self::ModsMessage(_)
             | Self::TransactionsEnded(_)
@@ -211,12 +230,18 @@ impl Event {
         }
     }
 
-    /// Whether it is only for the packs that know of other realms than the main one: it happens in one, or is about going there.
+    /// Whether it is only for the packs that know of other realms than the main one: it happens in one, or is about one.
     #[must_use]
     pub fn is_of_realms(&self) -> bool {
         matches!(
             self,
-            Self::PlayersRealmChanged(_) | Self::PlayersRealmRefused(_)
+            Self::PlayersGoing(_)
+                | Self::PlayersRealmChanged(_)
+                | Self::PlayersRealmRefused(_)
+                | Self::RealmsOpened(_)
+                | Self::RealmsRefused(_)
+                | Self::RealmsEmptied(_)
+                | Self::RealmsEnded(_)
         ) || self.place().is_some_and(|at| at.realm.is_some())
     }
 
@@ -253,10 +278,18 @@ impl Event {
             Self::GroundThrowing(_) => Hook::GroundThrowing,
             Self::GroundPickedUp(_) => Hook::GroundPickedUp,
             Self::GroundThrown(_) => Hook::GroundThrown,
+            Self::PlayersGoing(_) => Hook::PlayersGoing,
             Self::PlayersJoined(_) => Hook::PlayersJoined,
             Self::PlayersLeft(_) => Hook::PlayersLeft,
             Self::PlayersRealmChanged(_) => Hook::PlayersRealmChanged,
             Self::PlayersRealmRefused(_) => Hook::PlayersRealmRefused,
+            Self::RealmsOpened(_) => Hook::RealmsOpened,
+            Self::RealmsRefused(_) => Hook::RealmsRefused,
+            Self::RealmsEmptied(_) => Hook::RealmsEmptied,
+            Self::RealmsEnded(_) => Hook::RealmsEnded,
+            Self::HeldAdded(_) => Hook::HeldAdded,
+            Self::HeldTaken(_) => Hook::HeldTaken,
+            Self::HeldExpired(_) => Hook::HeldExpired,
             Self::ScreensPressed(_) => Hook::ScreensPressed,
             Self::ModsMessage(_) => Hook::ModsMessage,
             Self::TransactionsEnded(_) => Hook::TransactionsEnded,

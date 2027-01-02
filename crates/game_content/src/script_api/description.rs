@@ -12,6 +12,24 @@ const fn field(name: &'static str, kind: Kind, doc: &'static str) -> Field {
 
 const PLAYER: Field = field("player", Kind::Player, "The player.");
 const AT: Field = field("at", Kind::Pos, "The block's cell.");
+/// Which one of a realm made on demand an event is about.
+const KEY_TOLD: Field = Field {
+    name: "key",
+    of: Type::Optional(Kind::Text),
+    doc: "Which one, of a realm made on demand: nothing for the others.",
+};
+/// The file of a realm, and which one of it: what names one that is open or not.
+const REALM_NAMED: Field = field("realm", Kind::Text, "Its file, `pack:name`.");
+const REALM_KEY: Field = Field {
+    name: "key",
+    of: Type::Optional(Kind::Text),
+    doc: "Which one, of a realm made on demand (`kept: false`): any text of 1 to 64 bytes. Left out for the others, of which there is one.",
+};
+const REALM_NUMBER: Field = field(
+    "number",
+    Kind::Realm,
+    "Its number, as the `realm` of a place.",
+);
 /// Which realm a question or a command without a place is about.
 const REALM: Field = Field {
     name: "realm",
@@ -491,6 +509,18 @@ pub const API: &[Module] = &[
                 ],
             },
             Event {
+                name: "going",
+                doc: "A player is about to go to a realm beside the main one, whoever sends it there: asked before, and before \
+                      that realm opens, so that `players.refuse` keeps it where it is. Of the players only that one is \
+                      read, and only the realm it is in. Never asked of who goes to the main realm, goes `back` or comes back from \
+                      death: nobody is kept in a realm. Heard by the packs that say `realms: true` alone.",
+                fields: &[
+                    PLAYER,
+                    field("to", Kind::Text, "Where it goes: `pack:name`."),
+                    KEY_TOLD,
+                ],
+            },
+            Event {
                 name: "realm_refused",
                 doc: "A player who was to go to another realm stays where it is, whoever sent it. Heard by the packs that \
                       say `realms: true` alone.",
@@ -501,12 +531,14 @@ pub const API: &[Module] = &[
                         Kind::Text,
                         "Where it was to go: `pack:name`, `main`, or `back` for where it was before.",
                     ),
+                    KEY_TOLD,
                     field(
                         "why",
                         Kind::Text,
                         "`there` (it is in that realm), `dead`, `closed` (the realm does not open, or is there no more), \
                          `slow` (it took too long to), `unsaved` (the world does not save now), `slots` (it has as \
-                         many inventories aside as one may) or `replaced` (it goes to another realm instead).",
+                         many inventories aside as one may), `others` (the realm is for the players listed as it was opened), \
+                         `refused` (a script did, in `players.on_going`) or `replaced` (it goes to another realm instead).",
                     ),
                 ],
             },
@@ -590,7 +622,22 @@ pub const API: &[Module] = &[
                         Kind::Text,
                         "`pack:name`, `main`, or `back` for where it was before the one it is in.",
                     ),
+                    Field {
+                        name: "key",
+                        of: Type::Optional(Kind::Text),
+                        doc: "Which one, of a realm made on demand: as `realms.open` takes it. One that is not open yet opens, or is \
+                              made, for a script of its pack alone.",
+                    },
                 ],
+            },
+            Command {
+                name: "refuse",
+                doc: "Keeps a player where it is: from `on_going` alone. The other scripts are not asked.",
+                takes: &[field(
+                    "why",
+                    Kind::Text,
+                    "Said to the player, 256 bytes at most; nothing is said when empty.",
+                )],
             },
         ],
     },
@@ -2716,9 +2763,56 @@ pub const API: &[Module] = &[
         name: "realms",
         doc: "The lands beside the main one (`realms/<name>.ron`), each open while it is of use. One has a number, which the \
               `realm` of a place is: the same each time it opens, and never that of another land. A pack hears of \
-              what happens in them, and reads and changes them, when its `pack.ron` says `realms: true`.",
+              what happens in them, and reads and changes them, when its `pack.ron` says `realms: true`. Of a file that says \
+              `kept: false` there are as many as scripts ask for, each by a key of theirs, until each ends.",
         experimental: false,
-        events: &[],
+        events: &[
+            Event {
+                name: "opened",
+                doc: "A realm is open, whoever asked for it: who was sent there comes in. Its land loads around them alone, so \
+                      nothing is built in it before somebody is there. Heard each time it opens.",
+                fields: &[
+                    REALM_NAMED,
+                    KEY_TOLD,
+                    REALM_NUMBER,
+                    field(
+                        "made",
+                        Kind::Flag,
+                        "Whether it was made for this: what must be known of it later is kept in `storage`.",
+                    ),
+                ],
+            },
+            Event {
+                name: "refused",
+                doc: "A realm that was asked for does not open. It is tried again by itself where time may mend it, as long as \
+                      somebody asks for it: this is heard once for the same reason.",
+                fields: &[
+                    REALM_NAMED,
+                    KEY_TOLD,
+                    field("why", Kind::Text, "Why, in words."),
+                ],
+            },
+            Event {
+                name: "emptied",
+                doc: "The last player of a realm left it. It closes after a while if nobody comes nor asks for it, and one made \
+                      on demand ends later still, as its file says.",
+                fields: &[REALM_NAMED, KEY_TOLD, REALM_NUMBER],
+            },
+            Event {
+                name: "ended",
+                doc: "A realm made on demand is no more, with all that was in it: what its players brought there is \
+                      theirs again, or not, as its file says. Its key may be used again, for another.",
+                fields: &[
+                    REALM_NAMED,
+                    KEY_TOLD,
+                    field(
+                        "number",
+                        Kind::Realm,
+                        "The number it had, which no other will have.",
+                    ),
+                ],
+            },
+        ],
         reads: &[
             Read {
                 name: "all",
@@ -2751,8 +2845,110 @@ pub const API: &[Module] = &[
                 takes: &[REALM],
                 gives: Type::List(Kind::Player),
             },
+            Read {
+                name: "key",
+                doc: "The key of a realm made on demand, which is open; nothing for any other.",
+                takes: &[REALM],
+                gives: Type::Optional(Kind::Text),
+            },
+            Read {
+                name: "find",
+                doc: "The number of a realm that is open, nothing if it is not.",
+                takes: &[REALM_NAMED, REALM_KEY],
+                gives: Type::Optional(Kind::Realm),
+            },
         ],
-        commands: &[],
+        commands: &[
+            Command {
+                name: "open",
+                doc: "Opens a realm, which `realms.on_opened` tells, and keeps it open for a while, in which somebody has to come. \
+                      One made on demand is made if there is none of that key, for a script of its pack alone: as many in an hour as \
+                      `realms_made_per_hour` and `pack_realms_made_per_hour` say. One that is open stays as it is. \
+                      `players.send` opens one too.",
+                takes: &[
+                    REALM_NAMED,
+                    REALM_KEY,
+                    Field {
+                        name: "players",
+                        of: Type::OptionalList(Kind::Player),
+                        doc: "Who may come in one made on demand, from now on: 1 to 64, in the game or not. Left out, as it was; anybody, for one that \
+                              was given none. Who is in it stays.",
+                    },
+                ],
+            },
+            Command {
+                name: "close",
+                doc: "Ends a realm made on demand, for a script of its pack alone: who is in it goes back where they came from, \
+                      nobody else comes in, and it is no more once `realms.on_ended` is heard.",
+                takes: &[REALM_NAMED, REALM_KEY],
+            },
+        ],
+    },
+    Module {
+        name: "held",
+        doc: "What waits for players: the things they brought in a realm made on demand that ended, where its file \
+              says `hold` or `way_back`. `/held` gives them without any script. Nothing answers while an action is decided.",
+        experimental: false,
+        events: &[
+            Event {
+                name: "added",
+                doc: "Something waits for a player who is in the game: a realm ended, or the player joined and it is there still. \
+                      Heard once for many stacks, and again while the realm is emptied of what it held.",
+                fields: &[
+                    PLAYER,
+                    field(
+                        "realm",
+                        Kind::Text,
+                        "The realm they were left in, `pack:name`.",
+                    ),
+                ],
+            },
+            Event {
+                name: "taken",
+                doc: "Some of what waited for a player is in its slots: by `held.give`, by `/held take`, or by itself where the file \
+                      of the realm says `way_back`. Heard once for an item, however many stacks of it came together.",
+                fields: &[
+                    PLAYER,
+                    field(
+                        "realm",
+                        Kind::Text,
+                        "The realm they were left in, `pack:name`.",
+                    ),
+                    field("item", Kind::Item, "The item."),
+                    field("count", Kind::Count, "How many."),
+                ],
+            },
+            Event {
+                name: "expired",
+                doc: "Nobody took a stack for as long as it waits: it is gone. Heard of players in the game.",
+                fields: &[
+                    PLAYER,
+                    field(
+                        "realm",
+                        Kind::Text,
+                        "The realm it was left in, `pack:name`.",
+                    ),
+                    field("item", Kind::Item, "The item."),
+                    field("count", Kind::Count, "How many."),
+                ],
+            },
+        ],
+        reads: &[Read {
+            name: "list",
+            doc: "The stacks that wait for a player in the game, in the order they were left: the first 256, the others once some of these \
+                  are taken.",
+            takes: &[PLAYER],
+            gives: Type::List(Kind::WaitingStack),
+        }],
+        commands: &[Command {
+            name: "give",
+            doc: "Gives a player a stack that waits for it, as much of it as there is room for. Refused without room for any, for a \
+                  player who is dead, and where the realm it is in lends it other slots: what is put there stays there.",
+            takes: &[
+                PLAYER,
+                field("slot", Kind::Count, "Which, as `held.list` gives it."),
+            ],
+        }],
     },
     Module {
         name: "modes",

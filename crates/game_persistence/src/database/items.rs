@@ -10,9 +10,9 @@ use game_protocol::ItemId;
 use sqlx::sqlite::SqliteQueryResult;
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
-use super::rollback;
+use super::{rollback, shares};
 use crate::item::{
-    ItemOp, ItemOwner, ItemSlot, LYING, LyingWrite, OwedChunk, OwedGive, OwedWhat, Stack,
+    ItemOp, ItemOwner, ItemSlot, LYING, LyingWrite, OwedChunk, OwedGive, OwedWhat, Stack, WAITING,
     item_id_from_db, place_to_db,
 };
 use crate::{DbError, TickBatch};
@@ -52,7 +52,10 @@ pub(super) async fn write(
     now_ms: i64,
 ) -> Result<(), DbError> {
     for op in ops {
+        // Whose it was goes with a stack that ends.
+        let passing = shares::passing(tx, op).await?;
         apply(tx, op, now_ms).await?;
+        shares::count(tx, passing).await?;
     }
     Ok(())
 }
@@ -119,7 +122,8 @@ pub(super) async fn write_owed(
     Ok(())
 }
 
-async fn apply(
+/// One operation and its rows of the ledger.
+pub(super) async fn apply(
     tx: &mut Transaction<'static, Sqlite>,
     op: &ItemOp,
     now_ms: i64,
@@ -521,11 +525,18 @@ async fn place(
             .execute(&mut **tx)
             .await?;
     }
+    // Taken: nothing says any more until when it waits.
+    if from_kind == WAITING {
+        sqlx::query("DELETE FROM waiting WHERE item_id = ?1")
+            .bind(id(stack.item)?)
+            .execute(&mut **tx)
+            .await?;
+    }
     Ok(())
 }
 
 /// `item` as its column. The ids of a block end at `i64::MAX`, the column's.
-fn id(item: ItemId) -> Result<i64, DbError> {
+pub(super) fn id(item: ItemId) -> Result<i64, DbError> {
     i64::try_from(item.get())
         .map_err(|_| DbError::InvalidBatch(format!("item id {} past what is stored", item.get())))
 }
@@ -555,7 +566,8 @@ pub(super) async fn reserve(writer: &SqlitePool, count: NonZeroU32) -> Result<It
     }
 }
 
-async fn reserve_in(
+/// [`reserve`], in the transaction that uses them.
+pub(super) async fn reserve_in(
     tx: &mut Transaction<'static, Sqlite>,
     count: NonZeroU32,
 ) -> Result<ItemId, DbError> {

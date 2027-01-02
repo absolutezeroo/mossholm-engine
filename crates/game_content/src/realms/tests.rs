@@ -122,9 +122,11 @@ fn a_realm_says_its_land_and_what_it_changes() {
         comes_back: ComesBack::Main,
         mode: None,
         inventory: None,
+        lends_slots: false,
         statuses: Vec::new(),
         changes: RuleSet::default(),
         guards: Vec::new(),
+        ends: None,
     };
     assert_eq!(all.get("mymod:void"), Some(&void));
 }
@@ -195,12 +197,65 @@ fn what_cannot_be_is_refused() {
     }
 }
 
-/// An entry that no step applies yet is a mistake, and not a promise.
+/// An entry that nothing applies is a mistake, and not a promise.
 #[test]
 fn an_entry_that_does_nothing_is_unknown() {
-    for entry in ["kept: false", "on_end: destroy", "guards: []"] {
+    for entry in ["unclaimed: members", "guard: []", "key: \"red\""] {
         let errors = refused(&format!("(generation: empty, arrival: (0, 0, 0), {entry})"));
         assert!(errors[0].contains("x.ron:1:"), "{errors:?}");
+    }
+}
+
+/// No author loses what players brought by leaving something out, nor writes an end that never comes.
+#[test]
+fn a_realm_that_ends_says_what_becomes_of_what_was_brought() {
+    let with = |says: &str| format!("(generation: empty, arrival: (0, 0, 0), {says})");
+    for (says, ends) in [
+        ("kept: true", None),
+        ("kept: false, on_end: destroy", Some((300, OnEnd::Destroy))),
+        (
+            "kept: false, on_end: hold(days: 1), ends_after_s: 0",
+            Some((0, OnEnd::Hold { days: 1 })),
+        ),
+        (
+            "kept: false, on_end: way_back(days: 365), ends_after_s: 604800",
+            Some((604_800, OnEnd::WayBack { days: 365 })),
+        ),
+        (
+            r#"kept: false, on_end: destroy, mode: "mossholm_survival:creative""#,
+            Some((300, OnEnd::Destroy)),
+        ),
+    ] {
+        let realms = load(&[("x.ron", with(says).as_str())], &[]).unwrap();
+        let (_, realm) = realms.iter().next().unwrap();
+        let ends = ends.map(|(after_s, brought)| RealmEnd { after_s, brought });
+        assert_eq!(realm.ends, ends, "{says}");
+    }
+    for (says, why) in [
+        ("kept: false", "`on_end`: a realm that is not kept"),
+        ("on_end: destroy", "`on_end`: one that is kept"),
+        ("ends_after_s: 5", "`ends_after_s`: one that is kept"),
+        ("kept: false, on_end: hold(days: 0)", "1 to 365"),
+        // What is given there for nothing would come out.
+        (
+            r#"kept: false, on_end: hold(days: 1), inventory: "mymod:set""#,
+            "say `destroy`",
+        ),
+        (
+            r#"kept: false, on_end: way_back(days: 1), mode: "mossholm_survival:creative""#,
+            "say `destroy`",
+        ),
+        ("kept: false, on_end: way_back(days: 366)", "1 to 365"),
+        (
+            "kept: false, on_end: destroy, ends_after_s: 604801",
+            "0 to 604800",
+        ),
+    ] {
+        let errors = refused(&with(says));
+        assert!(
+            errors.len() == 1 && errors[0].contains(why),
+            "{says}: {errors:?}"
+        );
     }
 }
 

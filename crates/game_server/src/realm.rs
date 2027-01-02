@@ -29,8 +29,8 @@ pub(crate) use follows::{EachOwn, begins_as_main, differs, follow};
 pub(crate) use numbers::{Numbers, begins_beside_main};
 pub use open::{InRealm, RealmChunk, open_realm};
 pub(crate) use open::{
-    RealmCloses, RealmFile, Realms, Turns, begins_as, begins_from, close_realm, entity_of,
-    is_kept_open, keeps_open,
+    RealmCloses, RealmFile, RealmKey, Realms, Turns, begins_as, begins_from, close_realm,
+    entity_of, is_kept_open, keeps_open,
 };
 pub(crate) use shown::{LandLeft, LandMark, LandShown, Marked, forgets_with_land};
 pub use wanted::RealmName;

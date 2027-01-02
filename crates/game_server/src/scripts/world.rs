@@ -14,7 +14,7 @@ use game_content::recipes::{Recipe, RecipeTable};
 use game_protocol::{CreatureId, PlayerId};
 use game_script::{
     BlockBox, Command, Creature, Given, GroundStack, Improvement, Ingredient, InnerStack, ItemKind,
-    LootDrawn, LootEntry, Pos, ScriptWorld, Stack, WornStack, box_of,
+    LootDrawn, LootEntry, Pos, ScriptWorld, Stack, WaitingStack, WornStack, box_of,
 };
 use game_sim::{Gauges, Items, Statuses, TICK_HZ, Tick, VoxelWorld};
 use game_voxel::registry::PropertyId;
@@ -30,6 +30,7 @@ use crate::mechanisms::around::first_part;
 use crate::mechanisms::networks::Networks;
 use crate::mechanisms::reservoirs::Reservoir;
 use crate::screens::Lists;
+use crate::waiting::Listed;
 use crate::world::{BlockData, BlockFluids, ChunkGenerator, ChunkMessages};
 
 use super::commands::About;
@@ -56,6 +57,20 @@ pub(super) struct Seen {
     pub vitals: Vitals,
     /// The number of the mode it is in.
     pub mode: Option<u8>,
+    /// What waits for it, from realms that ended: nothing while an action is decided.
+    pub waiting: Waits,
+}
+
+/// What waits for a player at a time of the world's clock: told as it is asked for.
+#[derive(Default)]
+pub(super) struct Waits {
+    pub listed: Arc<[Listed]>,
+    pub now: u64,
+}
+
+/// `ticks` in seconds, past a century a little less than they are.
+fn seconds_of(ticks: u64) -> f64 {
+    f64::from(u32::try_from(ticks / u64::from(TICK_HZ)).unwrap_or(u32::MAX))
 }
 
 /// What a player has of the gauges and the statuses, copied for scripts to read.
@@ -133,6 +148,8 @@ pub(super) struct Land {
     pub sky: SkyView,
     /// The file of the packs that describes it: none for the main one.
     pub file: Option<Arc<str>>,
+    /// The key of one made on demand.
+    pub key: Option<Arc<str>>,
 }
 
 /// The realms that are read, and the one that questions about a cell are answered of.
@@ -426,6 +443,33 @@ impl ScriptWorld for Looked {
     fn realm_name(&self) -> Option<String> {
         let land = self.lands.here()?;
         Some(land.file.as_deref().unwrap_or(MAIN_REALM).to_owned())
+    }
+
+    fn realm_key(&self) -> Option<String> {
+        self.lands.here()?.key.as_deref().map(str::to_owned)
+    }
+
+    fn find_realm(&self, name: &str, key: Option<&str>) -> Option<u32> {
+        let is_it = |land: &Land| land.file.as_deref() == Some(name) && land.key.as_deref() == key;
+        let (realm, ()) = self.lands.find(|land| is_it(land).then_some(()))?;
+        realm_told(realm)
+    }
+
+    fn waiting(&self, player: u32) -> Vec<WaitingStack> {
+        let seen = self.players.get(&player);
+        let waits = seen.map(|seen| &seen.waiting);
+        (waits.into_iter())
+            .flat_map(|waits| waits.listed.iter().map(|one| (waits.now, one)))
+            .map(|(now, one)| WaitingStack {
+                slot: u32::from(one.slot) + 1,
+                item: one.item.clone(),
+                count: one.count.into(),
+                wear: one.wear.into(),
+                realm: one.about.realm.to_string(),
+                left: seconds_of(one.about.until.saturating_sub(now)),
+                returns: one.about.returns(),
+            })
+            .collect()
     }
 
     fn realms(&self) -> Vec<String> {

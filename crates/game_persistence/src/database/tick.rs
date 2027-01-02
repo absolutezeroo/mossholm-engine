@@ -188,7 +188,7 @@ fn code_may_pass(code: i32) -> bool {
 }
 
 /// Now, in Unix milliseconds (the rows' timestamps, bound by the writer).
-fn now_ms() -> i64 {
+pub(super) fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| {

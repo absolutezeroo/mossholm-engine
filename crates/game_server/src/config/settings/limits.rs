@@ -501,17 +501,22 @@ impl ServerConfig {
 
     /// How many realms there may be beside the main one, and for how long (validated by `load`).
     pub fn realm_limits(&self) -> RealmLimits {
+        let limits = RealmLimits::of(
+            self.realm_idle_secs.value,
+            (
+                self.realms_open_most.value,
+                self.realms_opening_at_once.value,
+            ),
+            self.realm_memory_mib.value,
+        );
+        let made = (
+            self.realms_made_per_hour.value,
+            self.pack_realms_made_per_hour.value,
+        );
         RealmLimits {
             modes_never: self.realm_modes_never.value.rules().unwrap_or_default(),
             passage_cooldown_ticks: ticks_of_ms(self.realm_passage_cooldown_ms.value),
-            ..RealmLimits::of(
-                self.realm_idle_secs.value,
-                (
-                    self.realms_open_most.value,
-                    self.realms_opening_at_once.value,
-                ),
-                self.realm_memory_mib.value,
-            )
+            ..limits.making(made, self.realm_may_destroy_items.value)
         }
     }
 

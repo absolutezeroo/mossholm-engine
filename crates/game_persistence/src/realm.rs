@@ -6,7 +6,16 @@
 
 use std::sync::Arc;
 
+use game_protocol::PlayerId;
+
 use crate::DbError;
+
+mod ends;
+
+pub use ends::{Brought, LeftRealms, RealmEnds};
+
+/// The most players that a realm lets in, when it does not let in anyone.
+pub const MAX_REALM_MEMBERS: usize = 64;
 
 /// The most bytes of a land: what its table takes.
 pub const MAX_STORED_LAND_BYTES: usize = 16 * 1024 * 1024;
@@ -65,6 +74,13 @@ pub struct NewRealm {
     pub generator: u32,
     /// The world's clock.
     pub made: u64,
+    /// `None` for one that is kept.
+    pub ends: Option<RealmEnds>,
+    /// Who may enter it from now on, be it made or found, [`MAX_REALM_MEMBERS`] at most, anyone if there is none; `None`: as it
+    /// was, anyone in one that is made.
+    pub members: Option<Vec<PlayerId>>,
+    /// Whether it is made if there is none; else [`DbError::NoRealm`].
+    pub may_make: bool,
 }
 
 /// The most bytes of the name of a realm, and of its key: what its table takes.
@@ -105,6 +121,10 @@ pub struct StoredRealm {
     pub land: StoredLand,
     pub generator: u32,
     pub made: u64,
+    /// As [`NewRealm::ends`] said when it was made.
+    pub ends: Option<RealmEnds>,
+    /// Who may enter it, by number: anyone if there is none.
+    pub members: Vec<PlayerId>,
 }
 
 #[cfg(test)]

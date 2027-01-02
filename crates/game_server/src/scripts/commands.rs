@@ -17,6 +17,8 @@ pub(super) enum Effect {
     /// Stacks, in the inventory of the player it names if it names one: it is with the others of its call where
     /// those are made whole or not at all.
     Stacks,
+    /// What waits for its player, which comes in its inventory: made alone, whatever its call makes together.
+    Waiting,
     /// The mode of its player, whose stacks may be exchanged for others.
     Mode,
     /// The gauges or the statuses of its player.
@@ -147,6 +149,13 @@ impl<'a> About<'a> {
             Command::PlayersSend(send) => Self::new("players.send")
                 .player(send.player)
                 .named(&send.realm),
+            Command::PlayersRefuse(_) => Self::new("players.refuse"),
+            // A land is made for it, or a row read.
+            Command::RealmsOpen(open) => Self::new("realms.open").named(&open.realm).heavy(),
+            Command::RealmsClose(close) => Self::new("realms.close").named(&close.realm),
+            Command::HeldGive(give) => Self::new("held.give")
+                .player(give.player)
+                .does(Effect::Waiting),
             Command::PlayersTell(tell) => Self::new("players.tell").player(tell.player),
             Command::PlayersTeleport(to) => {
                 Self::new("players.teleport").player(to.player).at(to.at)
@@ -443,7 +452,8 @@ impl<'a> About<'a> {
 
     /// The player whose inventory it changes: the server has to hold that inventory while it is made.
     pub fn touched_player(&self) -> Option<u32> {
-        (self.player).filter(|_| matches!(self.effect, Effect::Stacks | Effect::Mode))
+        (self.player)
+            .filter(|_| matches!(self.effect, Effect::Stacks | Effect::Mode | Effect::Waiting))
     }
 
     /// The player whose gauges or statuses it changes.

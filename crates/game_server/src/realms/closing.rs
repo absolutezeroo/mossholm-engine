@@ -11,7 +11,7 @@ use bevy::prelude::*;
 use game_persistence::RealmId;
 use game_sim::Tick;
 
-use super::{RealmLimits, Stage, WorldRealms};
+use super::{RealmEmptied, RealmLimits, Stage, WorldRealms};
 use crate::far::TileGenerator;
 use crate::realm::{InRealm, close_realm, entity_of, is_kept_open};
 use crate::world::{
@@ -29,15 +29,21 @@ pub(super) fn close_empty_realms(
         return;
     };
     let inhabited: BTreeSet<RealmId> = players.iter().map(|realm| realm.0).collect();
-    for known in realms.known.values_mut() {
+    for (name, known) in &mut realms.known {
         let Stage::Open(open) = &mut known.stage else {
             continue;
         };
-        if inhabited.contains(&open.number) {
+        let peopled = inhabited.contains(&open.number);
+        if peopled {
             open.used = *tick;
+        } else if open.peopled {
+            let (name, number) = (name.clone(), open.number);
+            commands.trigger(RealmEmptied { name, number });
         }
+        open.peopled = peopled;
         let of_no_use = ticks_since(*tick, open.used).min(ticks_since(*tick, known.asked));
-        if of_no_use < limits.idle_ticks {
+        // One that ends waits for nobody.
+        if peopled || (of_no_use < limits.idle_ticks && !known.ending) {
             open.mark = None;
             continue;
         }
@@ -98,9 +104,15 @@ impl WorldRealms {
         })
     }
 
-    /// The realm `number` is open no more.
+    /// The realm `number` is open no more, and ends in its time.
     fn forget(&mut self, number: RealmId) {
         let is_it = |stage: &Stage| matches!(stage, Stage::Open(open) if open.number == number);
-        self.known.retain(|_, known| !is_it(&known.stage));
+        let mut at_once = false;
+        self.known.retain(|_, known| {
+            let is_it = is_it(&known.stage);
+            at_once |= is_it && known.ending;
+            !is_it
+        });
+        self.endings.is_left(number, at_once);
     }
 }

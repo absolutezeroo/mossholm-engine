@@ -7,9 +7,11 @@
 //!
 //! One path changes them once the player is in the world, `mode_switch::ModeSwitch`.
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::modes::ModeTable;
 use game_persistence::{ModeSave, StoredMode};
+use game_sim::GameModes;
 
 use crate::inventory::{AsideSets, Inventory};
 use crate::session::SessionPlayer;
@@ -66,7 +68,32 @@ pub(crate) fn own_mode(chosen: Option<&str>, modes: &ModeTable, world: Option<u8
     chosen.and_then(|name| modes.number(name)).or(world)
 }
 
+/// Who holds slots of their own.
+#[derive(SystemParam)]
+pub(crate) struct OwnSlots<'w> {
+    modes: Option<Res<'w, GameModes>>,
+    world: Option<Res<'w, WorldMode>>,
+}
+
+impl OwnSlots<'_> {
+    /// [`KeptMode::has_own_slots`].
+    pub(crate) fn has(&self, kept: &KeptMode) -> bool {
+        let modes = self.modes.as_deref().map(|modes| &modes.0);
+        kept.has_own_slots(modes, self.world.as_deref().and_then(|world| world.0))
+    }
+}
+
 impl KeptMode {
+    /// Whether the slots a player holds are those it would hold where nothing is lent, `modes` and `world` as for [`own_mode`]: what
+    /// is put in those that a realm lends, by itself or with a mode, stays there.
+    pub(crate) fn has_own_slots(&self, modes: Option<&ModeTable>, world: Option<u8>) -> bool {
+        let Some(modes) = modes else {
+            return !self.lent.is_some();
+        };
+        let own = own_mode(self.chosen.as_deref(), modes, world);
+        Lent::default().set_in(modes, own) == self.holds
+    }
+
     /// That of the player `whose`, which enters holding `held` with the row `stored`, in a world whose players
     /// start in `world` and a realm that lends `lent`. The mode it is in may have another set than when it left, its pack
     /// gone or back, its file changed or its realm another: they are exchanged here, in the batch of its join. The saves

@@ -14,7 +14,7 @@ use game_sim::{
 use game_voxel::{Aabb, BlockPos, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::super::screens::Shown;
-use super::super::world::{Seen, Vitals};
+use super::super::world::{Seen, Vitals, Waits};
 use super::{feet_of, script_pos_in};
 use crate::creatures::harmed::Attacker;
 use crate::gauges::{BodyRules, Dead, GaugeRules, PlayerGauges, boxes_of_living};
@@ -99,6 +99,7 @@ impl Present<'_, '_> {
                         inventory: items.lend(entity),
                         vitals: Vitals::of(gauges, statuses, rules, at_tick),
                         mode: mode.map(|mode| mode.0),
+                        waiting: Waits::default(),
                     };
                     (session.player.get(), seen)
                 },

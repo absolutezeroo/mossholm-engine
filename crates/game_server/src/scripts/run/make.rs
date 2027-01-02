@@ -2,14 +2,17 @@
 //! names, the main one when it names none ([`Makes::realm_of`]).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::realms::MAIN_REALM;
 use game_content::screens::ValueKind;
-use game_persistence::{ModSpace, ModWrite, RealmId};
-use game_protocol::{EffectName, ParticlesStarted, ScreenValue, SoundName, SoundStarted, StartsAt};
+use game_persistence::{MAX_REALM_MEMBERS, ModSpace, ModWrite, RealmId};
+use game_protocol::{
+    EffectName, ParticlesStarted, PlayerId, ScreenValue, SoundName, SoundStarted, StartsAt,
+};
 use game_script::{
     AreasProtectCommand, Asked, BlocksSetCommand, Command, PlayersTeleportCommand, Pos, read_scalar,
 };
@@ -25,7 +28,7 @@ use super::super::items::{Hands, Written};
 use super::super::lone::{MainAlone, NOT_SET};
 use super::super::sky::{NOT_OPEN, Sky};
 use super::super::tell::Lines;
-use super::super::world::{Land, Lent, Looked};
+use super::super::world::{Land, Lent, Looked, Waits};
 use super::super::{Happened, Heard, ScriptSettings, hear, lists, pack_of, screens};
 use super::present::{ELSEWHERE, GONE, Present};
 use super::together::{Refused, Together};
@@ -39,9 +42,10 @@ use crate::mechanisms::BlockScripts;
 use crate::mode_switch::ModeSwitch;
 use crate::passage::{BACK, Destination, Going, goes};
 use crate::protected::{Area, AreaRules, ChangesAreas};
-use crate::realm::{RealmFile, Realms};
+use crate::realm::{RealmFile, RealmKey, Realms};
 use crate::realms::{RealmLimits, RealmName, WorldRealms};
 use crate::session::{Placing, put_at};
+use crate::waiting::Waiting;
 use crate::world::{
     ChunkGenerator, ModifiedCaps, RealmChunks, RealmChunksItem, WorldClock, WorldLimits,
     ticks_since,
@@ -49,6 +53,10 @@ use crate::world::{
 
 /// Why a pack changes nothing out of the main realm.
 const KNOWS_NONE: &str = "the pack does not say `realms: true`: it knows the main realm alone";
+/// Why one that no file has made on demand is not found by a key.
+const NO_KEY: &str = "there is one of that realm: it has no key";
+/// Why a pack does nothing with one made on demand for another.
+const NOT_MINE: &str = "a realm made on demand is made and ended by the scripts of its own pack";
 /// Why nobody is put in a cell that is of no land.
 const PAST_EXTENT: &str = "the cell is past how far that realm goes";
 /// Why what is made together, or about two places, is not.
@@ -64,6 +72,7 @@ pub(super) struct MadeLand {
     sounds: &'static mut SoundsAsked,
     pub generator: Option<&'static ChunkGenerator>,
     pub file: Option<&'static RealmFile>,
+    pub key: Option<&'static RealmKey>,
 }
 
 /// All that the commands change, and that is lent to the scripts in between.
@@ -87,7 +96,8 @@ pub(in crate::scripts) struct Makes<'w, 's> {
     world_limits: Res<'w, WorldLimits>,
     pub(super) tick: Res<'w, game_sim::Tick>,
     pub(super) clock: Res<'w, WorldClock>,
-    pub(super) realms: Option<Res<'w, WorldRealms>>,
+    pub(super) realms: Option<ResMut<'w, WorldRealms>>,
+    waits: Query<'w, 's, &'static mut Waiting>,
     sends: Sends<'w, 's>,
     alone: Option<Res<'w, MainAlone>>,
     commands: Commands<'w, 's>,
@@ -162,10 +172,11 @@ impl Makes<'_, '_> {
     pub(super) fn land(&mut self, realm: RealmId, now: u64) -> Land {
         let (data, networks) = self.writes.shared(realm);
         let there = self.lands.get(realm);
-        let (generator, file) = there.map_or((None, None), |there| {
+        let (generator, file, key) = there.map_or((None, None, None), |there| {
             (
                 there.generator.cloned(),
                 there.file.and_then(|file| file.0.clone()),
+                there.key.map(|key| Arc::clone(&key.0)),
             )
         });
         Land {
@@ -175,6 +186,7 @@ impl Makes<'_, '_> {
             generator,
             sky: self.sky.view(realm, now),
             file,
+            key,
         }
     }
 
@@ -370,6 +382,7 @@ impl Makes<'_, '_> {
             | Command::ItemsRefuse(_)
             | Command::GroundRefuse(_)
             | Command::ProjectilesRefuse(_)
+            | Command::PlayersRefuse(_)
             | Command::CreaturesRefuse(_) => Err("only while an action is decided".to_owned()),
             Command::ItemsGiveMore(more) => {
                 let carries = more.data.is_some() || !more.lines.is_empty() || more.bar.is_some();
@@ -403,17 +416,47 @@ impl Makes<'_, '_> {
                 if !made.knows_realms(asked) {
                     return Err(KNOWS_NONE.to_owned());
                 }
-                let to = match send.realm.as_str() {
-                    MAIN_REALM => Destination::Main,
-                    BACK => Destination::Back,
-                    name => {
-                        let packs = self.realms.as_deref().map(WorldRealms::packs);
-                        (packs.and_then(|packs| packs.get(name)))
-                            .ok_or_else(|| format!("no realm {name:?}"))?;
-                        Destination::Realm(RealmName::only(name))
+                let to = match (send.realm.as_str(), &send.key) {
+                    (MAIN_REALM | BACK, Some(_)) => return Err(NO_KEY.to_owned()),
+                    (MAIN_REALM, None) => Destination::Main,
+                    (BACK, None) => Destination::Back,
+                    (name, key) => {
+                        let (realm, mine) = self.realm_named(pack, name, key.as_deref())?;
+                        // One that is there is for whom its own pack says.
+                        let there = (self.realms.as_ref()).is_some_and(|all| all.knows(&realm));
+                        if !mine && !there {
+                            return Err(NOT_MINE.to_owned());
+                        }
+                        Destination::Realm {
+                            name: realm,
+                            makes: mine,
+                        }
                     }
                 };
                 self.send(send.player, to)
+            }
+            command @ (Command::RealmsOpen(_) | Command::RealmsClose(_)) => {
+                if !made.knows_realms(asked) {
+                    return Err(KNOWS_NONE.to_owned());
+                }
+                self.of_realms(command, pack)
+            }
+            Command::HeldGive(give) => {
+                let player = self.present.living(give.player)?;
+                if !self.at.p1().has_own_slots(player) {
+                    return Err("the realm it is in lends it other slots".to_owned());
+                }
+                // Scripts count from 1.
+                let slot = give.slot.checked_sub(1).and_then(|slot| u16::try_from(slot).ok());
+                let slot = slot.ok_or("nothing waits there")?;
+                let mut waits = self.waits.get_mut(player).map_err(|_| GONE)?;
+                if waits.take((player, slot), &mut self.inventories)? == 0 {
+                    return Err("there is no room for it".to_owned());
+                }
+                if let Some(seen) = made.looked.players.get_mut(&give.player) {
+                    seen.waiting = self.waiting_for(player);
+                }
+                Ok(())
             }
             Command::PlayersTell(tell) => {
                 let entity = self.present.entity(tell.player).ok_or(GONE)?;
@@ -692,6 +735,67 @@ impl Makes<'_, '_> {
         Ok(())
     }
 
+    /// What waits for `player`, as scripts read it.
+    pub(super) fn waiting_for(&mut self, player: Entity) -> Waits {
+        let now = self.clock.ticks();
+        let waits = self.waits.get_mut(player);
+        // Listed, which changes nothing of it.
+        let listed = waits.map(|mut waits| waits.bypass_change_detection().listed());
+        Waits {
+            listed: listed.unwrap_or_default(),
+            now,
+        }
+    }
+
+    /// The realm of the file `name` that `key` names, and whether `pack` may make and end it: one made on demand is its own pack's.
+    fn realm_named(
+        &self,
+        pack: &str,
+        name: &str,
+        key: Option<&str>,
+    ) -> Result<(RealmName, bool), String> {
+        let packs = self.realms.as_deref().map(WorldRealms::packs);
+        let found = packs.and_then(|packs| packs.get(name));
+        let described = found.ok_or_else(|| format!("no realm {name:?}"))?;
+        let key = match (described.ends.is_some(), key) {
+            (false, Some(_)) => return Err(NO_KEY.to_owned()),
+            (true, None | Some("")) => {
+                return Err("a realm made on demand is named by a key too".to_owned());
+            }
+            (_, key) => key.unwrap_or_default().to_owned(),
+        };
+        let mine = described.ends.is_none() || pack_of(name) == pack;
+        let name = name.to_owned();
+        Ok((RealmName { name, key }, mine))
+    }
+
+    /// Makes what `command`, one of the module `realms`, asks.
+    fn of_realms(&mut self, command: &Command, pack: &str) -> Result<(), String> {
+        let (name, key) = match command {
+            Command::RealmsOpen(open) => (&open.realm, &open.key),
+            Command::RealmsClose(close) => (&close.realm, &close.key),
+            _ => return Err("not about realms".to_owned()),
+        };
+        let (realm, mine) = self.realm_named(pack, name, key.as_deref())?;
+        if !mine {
+            return Err(NOT_MINE.to_owned());
+        }
+        let limits = self.sends.limits.as_deref().copied().unwrap_or_default();
+        let now = *self.tick;
+        let realms = self.realms.as_mut().ok_or(NOT_OPEN)?;
+        let Command::RealmsOpen(open) = command else {
+            let ends = realms.end(&realm);
+            return (ends.then_some(())).ok_or_else(|| "that realm is kept".to_owned());
+        };
+        if open.players.is_some() && realm.key.is_empty() {
+            return Err("players are listed for a realm made on demand alone".to_owned());
+        }
+        let members = open.players.as_deref().map(members_of).transpose()?;
+        (realms.open_for(&realm, members, &limits, now))
+            .map(|_| ())
+            .map_err(|why| why.to_string())
+    }
+
     /// Has a player go to another realm, unless scripts sent it to one just before: two of them would have it go to and fro for
     /// ever, a land shown again each time.
     fn send(&mut self, player: u32, to: Destination) -> Result<(), String> {
@@ -862,6 +966,16 @@ impl Makes<'_, '_> {
         self.inventories.record_mod_data([write]);
         Ok(())
     }
+}
+
+/// Those a realm is to be for, each a number that a player may have, and one at least: none would be anybody.
+fn members_of(players: &[u32]) -> Result<Vec<PlayerId>, String> {
+    let members: Option<Vec<_>> = players
+        .iter()
+        .map(|&player| PlayerId::new(player))
+        .collect();
+    (members.filter(|members| (1..=MAX_REALM_MEMBERS).contains(&members.len())))
+        .ok_or_else(|| format!("a realm is for 1 to {MAX_REALM_MEMBERS} players"))
 }
 
 /// The cell `at`, for what starts there.

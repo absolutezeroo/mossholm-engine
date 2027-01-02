@@ -43,7 +43,10 @@ fn who_is_sent_on_the_way_waits_no_longer_and_goes_to_the_last() {
         let told = std::mem::take(&mut app.world_mut().resource_mut::<Told>().0);
         (going.to, going.since.0, told)
     };
-    let to = Destination::Realm(arena());
+    let to = Destination::Realm {
+        name: arena(),
+        makes: false,
+    };
     assert_eq!(send(to.clone(), 5), (to.clone(), 5, vec![]));
     assert_eq!(send(to.clone(), 40), (to, 5, vec![]));
     assert_eq!(send(place(1), 50), (place(1), 5, vec![]));
@@ -74,6 +77,8 @@ fn the_way_back_stays_while_the_guards_are_stopped() {
         realms: Some(&mut realms),
         limits: &RealmLimits::default(),
         now: Tick(1),
+        player: PlayerId::new(1).unwrap(),
+        leaves: false,
     };
     let goes = ways.step(&Destination::Back, &mut way, false);
     assert!(matches!(goes, Goes::Not(Stays::Closed, _)));

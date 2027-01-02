@@ -77,6 +77,7 @@ mod striking;
 mod test_support;
 mod ticks;
 mod trail;
+mod waiting;
 mod world;
 
 pub use appearance::{AppearanceRequest, DEFAULT_APPEARANCE_COOLDOWN_TICKS, PlayerLooks};
@@ -278,7 +279,7 @@ impl Plugin for ServerPlugin {
                 (streaming::plugin, sending::plugin),
                 // The far view (ADR 0046): after the chunks, from what they leave.
                 far::plugin,
-                (realms::plugin, passage::plugin),
+                (realms::plugin, passage::plugin, waiting::plugin),
                 (world::plugin, opening::plugin),
                 metrics::plugin,
                 shutdown::plugin,

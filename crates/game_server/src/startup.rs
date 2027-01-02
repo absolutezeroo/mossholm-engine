@@ -1190,7 +1190,14 @@ mod tests {
 
         let realms = &worldgen.content.realms;
         let names: Vec<&str> = realms.iter().map(|(name, _)| name).collect();
-        assert_eq!(names, ["examples_realms:arena", "examples_realms:quarry"]);
+        assert_eq!(
+            names,
+            [
+                "examples_realms:arena",
+                "examples_realms:quarry",
+                "examples_realms:trial"
+            ]
+        );
         let arena = realms.get("examples_realms:arena").unwrap();
         assert!(matches!(arena.generation, Generation::Flat { top: 0, .. }));
         assert_eq!(arena.edge.chunks(), Some(2));

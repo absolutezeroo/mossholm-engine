@@ -1,7 +1,7 @@
 # Realms: what exists, what is missing, and the steps
 
 The plan of ADR 0109. The decisions are there; here is what the code of 2027-01-02 already does for each subject, what the chosen architecture must leave room for, and how each step is tested.
-**R1 to R4 are written** (the keys and the tables; the state of each realm on its entity; two realms beside each other; the files of realms, opened and closed while the server runs), R5 is under way; nothing else here is. "Reserved" means: the format or the type allows it, no code is written for it before its step.
+**R1 to R7 are written**, each told in its section below; R8 (blocks that lead to a realm, load tests) is not. "Reserved" means: the format or the type allows it, no code is written for it before its step.
 
 ## Before the first step (gate G0)
 
@@ -57,14 +57,14 @@ One rule makes this cheap: **whoever reads such a value asks its realm, never th
 
 - The engine has no notion of a group of players, and this does not add one. **A realm made on demand has a key**, a text of at most 64 bytes given by whoever opens it: `player/12`, `party/7`, `arena/red`. Opening the same file with the same key gives the same realm, so two members who walk in together find one dungeon, not two.
 - The server itself makes the key of a personal one (`for: player` in the file, or at a portal); all others come from a script, which knows what a group is.
-- Who may enter: anyone, or the players listed, 64 at most, kept by the server as areas are (`protected.rs`): a script that stops opens nothing.
+- Who may enter: anyone, or the players listed, 64 at most, kept with the realm (`realm_member`): a script that stops opens nothing.
 - Reserved in R1: `name`, `key` and `state` in the table `realm`, unique together while it lives. The list is a table of its own, added in R7.
 
 ### Inventories of their own
 
 - **Exists**: sets of slots by name. A mode with another `inventory` puts the stacks aside whole (`ItemOwner::Aside`), in the tick's transaction, and brings them back (`inventory/aside.rs`, `ModeSwitch::change`); 32 sets a player at most.
 - A realm's `inventory: "pack:set"` uses the same: the set in force is the realm's, else the mode's, answered by one function (`set_of` today). Realms that write the same name share it: that is the group of inventories.
-- Left to decide in R7: a set for one instance alone. Its stacks are of the instance, so they end with it, by the same policy as its chests. Gauges and statuses do not go aside today; a realm that wants them apart waits for a use.
+- No set for one instance alone: nobody asked for it, and what a player holds in one is theirs, whatever becomes of the realm. Gauges and statuses do not go aside today; a realm that wants them apart waits for a use.
 
 ### Passing from one realm to another
 
@@ -112,14 +112,14 @@ Nothing is ever laid on the ground at somebody's feet: **the last one out gets t
 the transaction of the move. At the end:
 - each type found is shared by these counts, in proportion when less is left than was brought, the odd ones in the order of the players' numbers;
 - a stack with data of its own (a named tool, a bag) never merges with another: it goes to the last player who held that very one;
-- what nobody brought (the treasure nobody took) is no player's. The file says `unclaimed: destroy`, the default, or `members`: held in common for those listed, out of which only a script or an operator gives.
+- what nobody brought (the treasure nobody took) is no player's, and is destroyed.
 
 The count is bounded by what there is, so it can neither make an item nor give one twice.
 
-**Who does what.** Packs show what waits and ask for it (`held.list`, `held.give`, heard as `held.on_added` and `held.on_expired`). The engine owns the stacks (`ItemOwner::Held`), and alone moves them: each withdrawal is an `ItemOp::Move` or `Split` in the tick's transaction, which checks the stack as it was (INV-08), so asking twice
-gives once. Expiry goes through the same queue, after the withdrawals of its tick.
+**Who does what.** Packs show what waits and ask for it (`held.list`, `held.give`, heard as `held.on_added` and `held.on_expired`). The engine owns the stacks (`ItemOwner::Waiting`), and alone moves them: each that is taken is an `ItemOp::Move`, `Merge` or `Split` in the tick's transaction, which checks the stack as it was (INV-08), so asking twice
+gives once. What nobody took in time goes by the same system.
 
-**Without any pack**: `/held` lists one's own and `/held take` takes them, for everybody; `/held <player>` shows, gives or lengthens, for operators (`mossholm.held`). They are the engine's, so a pack that is broken or gone keeps nobody from their things.
+**Without any pack**: `/held` lists one's own and `/held take` takes them, for everybody; with a player's name, who is online, the same for operators (`mossholm.held`). They are the engine's, so a pack that is broken or gone keeps nobody from their things.
 
 `server.ron` may forbid `destroy`. R1 has nothing to reserve for it: a new `owner_kind` comes with its own migration.
 
@@ -171,7 +171,7 @@ Found by the review of R1. Each is harmless while every row is the main realm's,
 | `probe/stacks.rs` | **Done**: it lists the stacks of every realm, and `world-check` says which | R3 |
 | `database/rename.rs` | **Done**: `realm.name` holds a name of a pack, and has its line; where both names have a living realm, neither goes | R4 |
 | `ServerSurface` (`far/surface.rs`) | **Done**: its pool and its cache went to the server (`FarWorks`), and its bounds are shared | R3 |
-| `creature_land`, `creature_lack` | No index begins with the column: the end of a realm would read them whole | R7 |
+| `creature_land`, `creature_lack` | **Done**: an index of each begins with its place | R7 |
 
 ## Steps
 
@@ -448,7 +448,7 @@ written for it. An area of a realm that closed stays; those of a realm that ende
 place of another realm, to that very place. It is asked, not done: the script hears `players.on_realm_changed`
 (player, from, to) once it is, or `players.on_realm_refused` (player, to, why) if it is not, a word and not an error of the database.
 Both events are for every passage, whoever asked for it. `realm_passage_cooldown_ms` bounds the passages of one player that scripts ask for.
-To ask before a player goes, with a refusal, waits for R7.
+R7 adds `players.on_going`, which asks before, with a refusal.
 
 **Guards.** `guards: ["pack", ...]` in a realm's file, and `realm_guards` in `server.ron`, for all realms. A realm does not open unless each is loaded, says `realms: true`
 and has all its scripts running (`RealmRefused::Unguarded`). One that stops later refuses what it decides, as anywhere, and lets nobody else in; who is there stays.
@@ -484,6 +484,68 @@ The main realm has none. A guard that the packs do not have, or that does not sa
 is told nothing by any event of the API (a test that goes through them all); a script that keeps a place and uses it once its realm closed; a
 realm that closes between the event and its handler; a guard that fails while somebody is in, and while somebody is on the way; an area saved in
 the first format; a teleport asked twice, for one who leaves, who dies; two scripts that send one player to and fro.
+
+## R7 in detail
+
+Realms made on demand, and ended. Everything that a world loses or gives back as one ends is done **by the writer, in the database, once the
+realm is closed**: nothing of it is in memory then, its stacks are rows, and no system of a tick has a case for a land that is going away.
+
+**Entries of the file.** `kept: false` alone takes the others: `on_end: destroy | hold(days: n) | way_back(days: n)`, which it must say, and `ends_after_s`,
+how long it stays once nobody is in it, 300 by default. Where players hold other slots than their own (`inventory`, or that of its `mode`), `destroy` alone: what is given
+for nothing in those slots would come out as theirs, and a realm made to give back whose file lends slots since does not open again. A file with `kept: true`, the default, is the realm of R4. What nobody brought is always
+destroyed: a common share (`unclaimed: members`) would need a rule of who may take from it, and waits for a pack that wants one.
+
+**A key.** `realms.open(name, key, players?)` of a script gives it. A file with `kept: false` and no key given is refused, and one with `kept: true` and a key too.
+The players listed, 64 at most, are rows of `realm_member`, asked where a player passes; who is in it already stays, and is found there again. Left out,
+the list is as it was, or anybody for a new realm. The server keeps the list until the database confirmed it, and a list of which the world knows nobody is refused: either way the realm would be anybody's.
+
+**Whose it is.** The scripts of the pack that wrote the file alone open and close a realm made on demand. Another pack sends somebody to one that is open, or that was asked for of late;
+a realm that is kept may be opened by any pack that says `realms: true`. Who goes back to one that ended, or was saved in it, has none made in its place: they go further back.
+
+**How it ends is kept with it** as it is made (`realm.lasts`, `brought`, `held_for`), as its land is: a file that changes since, or goes, takes nothing from who is owed.
+`lasts` counts the ticks of the world's clock, and is `NULL` for a realm that is kept. `realm.ends_at` is written as it closes and taken away as it opens.
+At a start, each realm that lasts and has no end is given one: the server stopped while it was open. The server tells the writer of those that were left before it asks for any to be opened, in
+order, so that none ends under somebody's feet. Once a minute the writer is asked for one that is due, by an index: the cost follows those that end, never those there are (INV-30).
+
+| Stage, each step one transaction of a bounded size | If the server stops after it |
+|---|---|
+| The realm is ending (`state` 1), at once when a script closed it: its name and its key are free for another; what each player is owed of each type is written beside their count | The next start goes on with it, and nothing is worked out again |
+| Its stacks go, 128 at once: to who is owed them, to who brought that very one last, or away, each told to `item_events` | The rest is still there, and what is owed is what is left of `due` |
+| Its chunks, its creatures, its sky and the rest of its rows, by ranges, some at once | Goes on |
+| Its areas, its own row, and its land if no other realm has it | Done |
+
+**Who brought what** is counted where every change of an item is written, by the writer as it applies an `ItemOp`: from the hands of a player to a block or the ground of a realm that
+gives back, added; the other way, taken off, never under zero. No system can forget to count. A stack like no other (data, wear, stacks inside) is noted by itself, and so is what is split off it there; what becomes like no other once it is there, by a script, is still one
+of the items brought. What is put in a holder that lies there goes with it, to who brought that one.
+
+**What a pack gives up a name of** (`former_names`) is followed in what was brought and in what waits.
+
+**What waits** is `ItemOwner::Waiting(player)`, `owner_kind` 5, with a row that says which realm, until when, and whether it comes back by itself. It is read once as the player comes in the game,
+and told by the writer when a realm that ended left them more, through one queue, so none is there twice. `ItemSystem` alone moves it to their slots, as any stack.
+It is given into the player's own slots alone: in those that a realm lends, or the mode it lends, it would stay behind. As many stacks a player as their slots can be numbered (65,536): what is past it is destroyed, and said in the log.
+
+**Ended by a script**: `realms.close(name, key)` sends back who is there, lets nobody in, and has it end as soon as it is empty: who died there leaves as they come back. Its key is another's from then on.
+**One that does not open any more** (its land cannot be made) ends in its time all the same, with what is owed.
+
+**Asked before a player goes**: `players.on_going`, with `players.refuse`, for who goes to another realm than the main one; never for the dead who come back, nor for
+who leaves: nobody is kept in one. It is asked before the realm opens, so a refusal makes nothing.
+
+**Limits**: `realms_made_per_hour` and `pack_realms_made_per_hour`, for those that are made and not for those that open again, and `realm_may_destroy_items`.
+
+**A land cannot be built by scripts as it opens**: no chunk is loaded before somebody comes. `plan` is for that.
+
+**Order**, each line one commit:
+1. **Written**: the migration, the endings in the writer, the counts, what waits: pure persistence, with its kill test.
+2. **Written**: the files, the server that asks for endings and sends players back, `/held`, `way_back`.
+3. **Written**: the scripts: `realms.open`, `close`, `key`, `find` and its events, `players.on_going`, the module `held` (`on_added`, `on_taken`, `on_expired`); `mod-test`; the example `trial`.
+4. `plan`, a land laid out room by room in a file.
+5. A realm follows the world again (`/time`, `/weather`, `/danger`, `/pvp`).
+
+**Failure modes with a test**: killed in any step; the same key opened while the one before ends; a holder with stacks inside; an answer that comes after its player left and came back;
+slots full; slots that are lent; a stack cut in two, named there or put in a holder; a name that changed; a realm closed and asked for again at once; a list that waits; two who brought the same type and a third who took it; nothing taken of the realms whose numbers are beside; a whole end over real links, by each of the three policies.
+Without one: a player saved in a realm that ended while they were away (found by their way, as of any realm that does not open, which has its tests); a type of item whose pack is gone; a realm that lends slots
+since it was made.
+Left to the load tests: a thousand realms that are empty.
 
 ## Load tests
 

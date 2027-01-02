@@ -38,6 +38,20 @@ interface types {
         count: u32,
         wear: u32,
     }
+    /// A stack that waits for its player.
+    record waiting-stack {
+        /// Which it is among those that wait, from 1.
+        slot: u32,
+        item: item-name,
+        count: u32,
+        wear: u32,
+        /// The realm it was left in, `pack:name`.
+        realm: string,
+        /// The seconds it is there still, while the server runs.
+        left: f64,
+        /// Whether it comes back by itself once there is room.
+        returns: bool,
+    }
     /// What is worn, one item.
     record worn-stack {
         /// The slot it is worn in, `pack:name`.
@@ -406,13 +420,24 @@ interface types {
         /// The realm it is in, nothing for the main one. `realms.name` says which that is.
         to: option<u32>,
     }
+    /// A player is about to go to a realm beside the main one, whoever sends it there: asked before, and before that realm opens, so that `players.refuse` keeps it where it is. Of the players only that one is read, and only the realm it is in. Never asked of who goes to the main realm, goes `back` or comes back from death: nobody is kept in a realm. Heard by the packs that say `realms: true` alone.
+    record players-going-event {
+        /// The player.
+        player: player,
+        /// Where it goes: `pack:name`.
+        to: string,
+        /// Which one, of a realm made on demand: nothing for the others.
+        key: option<string>,
+    }
     /// A player who was to go to another realm stays where it is, whoever sent it. Heard by the packs that say `realms: true` alone.
     record players-realm-refused-event {
         /// The player.
         player: player,
         /// Where it was to go: `pack:name`, `main`, or `back` for where it was before.
         to: string,
-        /// `there` (it is in that realm), `dead`, `closed` (the realm does not open, or is there no more), `slow` (it took too long to), `unsaved` (the world does not save now), `slots` (it has as many inventories aside as one may) or `replaced` (it goes to another realm instead).
+        /// Which one, of a realm made on demand: nothing for the others.
+        key: option<string>,
+        /// `there` (it is in that realm), `dead`, `closed` (the realm does not open, or is there no more), `slow` (it took too long to), `unsaved` (the world does not save now), `slots` (it has as many inventories aside as one may), `others` (the realm is for the players listed as it was opened), `refused` (a script did, in `players.on_going`) or `replaced` (it goes to another realm instead).
         why: string,
     }
     /// Shows a player a line over the game, 4 a tick at most.
@@ -437,6 +462,13 @@ interface types {
         player: player,
         /// `pack:name`, `main`, or `back` for where it was before the one it is in.
         realm: string,
+        /// Which one, of a realm made on demand: as `realms.open` takes it. One that is not open yet opens, or is made, for a script of its pack alone.
+        key: option<string>,
+    }
+    /// Keeps a player where it is: from `on_going` alone. The other scripts are not asked.
+    record players-refuse-command {
+        /// Said to the player, 256 bytes at most; nothing is said when empty.
+        why: string,
     }
     /// A player pressed use with an item that neither places a block nor is consumed, on no block that answers: a tool of a mod. The player holds it and may interact; `at` is within its reach and in no area that keeps it out.
     record items-used-event {
@@ -1560,6 +1592,96 @@ interface types {
         /// What to carry, as `storage.set` takes it.
         value: option<stored-value>,
     }
+    /// A realm is open, whoever asked for it: who was sent there comes in. Its land loads around them alone, so nothing is built in it before somebody is there. Heard each time it opens.
+    record realms-opened-event {
+        /// Its file, `pack:name`.
+        realm: string,
+        /// Which one, of a realm made on demand: nothing for the others.
+        key: option<string>,
+        /// Its number, as the `realm` of a place.
+        number: u32,
+        /// Whether it was made for this: what must be known of it later is kept in `storage`.
+        made: bool,
+    }
+    /// A realm that was asked for does not open. It is tried again by itself where time may mend it, as long as somebody asks for it: this is heard once for the same reason.
+    record realms-refused-event {
+        /// Its file, `pack:name`.
+        realm: string,
+        /// Which one, of a realm made on demand: nothing for the others.
+        key: option<string>,
+        /// Why, in words.
+        why: string,
+    }
+    /// The last player of a realm left it. It closes after a while if nobody comes nor asks for it, and one made on demand ends later still, as its file says.
+    record realms-emptied-event {
+        /// Its file, `pack:name`.
+        realm: string,
+        /// Which one, of a realm made on demand: nothing for the others.
+        key: option<string>,
+        /// Its number, as the `realm` of a place.
+        number: u32,
+    }
+    /// A realm made on demand is no more, with all that was in it: what its players brought there is theirs again, or not, as its file says. Its key may be used again, for another.
+    record realms-ended-event {
+        /// Its file, `pack:name`.
+        realm: string,
+        /// Which one, of a realm made on demand: nothing for the others.
+        key: option<string>,
+        /// The number it had, which no other will have.
+        number: u32,
+    }
+    /// Opens a realm, which `realms.on_opened` tells, and keeps it open for a while, in which somebody has to come. One made on demand is made if there is none of that key, for a script of its pack alone: as many in an hour as `realms_made_per_hour` and `pack_realms_made_per_hour` say. One that is open stays as it is. `players.send` opens one too.
+    record realms-open-command {
+        /// Its file, `pack:name`.
+        realm: string,
+        /// Which one, of a realm made on demand (`kept: false`): any text of 1 to 64 bytes. Left out for the others, of which there is one.
+        key: option<string>,
+        /// Who may come in one made on demand, from now on: 1 to 64, in the game or not. Left out, as it was; anybody, for one that was given none. Who is in it stays.
+        players: option<list<player>>,
+    }
+    /// Ends a realm made on demand, for a script of its pack alone: who is in it goes back where they came from, nobody else comes in, and it is no more once `realms.on_ended` is heard.
+    record realms-close-command {
+        /// Its file, `pack:name`.
+        realm: string,
+        /// Which one, of a realm made on demand (`kept: false`): any text of 1 to 64 bytes. Left out for the others, of which there is one.
+        key: option<string>,
+    }
+    /// Something waits for a player who is in the game: a realm ended, or the player joined and it is there still. Heard once for many stacks, and again while the realm is emptied of what it held.
+    record held-added-event {
+        /// The player.
+        player: player,
+        /// The realm they were left in, `pack:name`.
+        realm: string,
+    }
+    /// Some of what waited for a player is in its slots: by `held.give`, by `/held take`, or by itself where the file of the realm says `way_back`. Heard once for an item, however many stacks of it came together.
+    record held-taken-event {
+        /// The player.
+        player: player,
+        /// The realm they were left in, `pack:name`.
+        realm: string,
+        /// The item.
+        item: item-name,
+        /// How many.
+        count: u32,
+    }
+    /// Nobody took a stack for as long as it waits: it is gone. Heard of players in the game.
+    record held-expired-event {
+        /// The player.
+        player: player,
+        /// The realm it was left in, `pack:name`.
+        realm: string,
+        /// The item.
+        item: item-name,
+        /// How many.
+        count: u32,
+    }
+    /// Gives a player a stack that waits for it, as much of it as there is room for. Refused without room for any, for a player who is dead, and where the realm it is in lends it other slots: what is put there stays there.
+    record held-give-command {
+        /// The player.
+        player: player,
+        /// Which, as `held.list` gives it.
+        slot: u32,
+    }
     /// A player is in another mode, by `/mode` for instance, their stacks already those of its inventory. Not heard as they join, nor for what a script set.
     record modes-changed-event {
         /// The player.
@@ -1861,6 +1983,7 @@ interface types {
         players-tell(players-tell-command),
         players-teleport(players-teleport-command),
         players-send(players-send-command),
+        players-refuse(players-refuse-command),
         items-give(items-give-command),
         items-take(items-take-command),
         items-take-slot(items-take-slot-command),
@@ -1935,6 +2058,9 @@ interface types {
         harms-deal(harms-deal-command),
         transactions-open(transactions-open-command),
         mods-send(mods-send-command),
+        realms-open(realms-open-command),
+        realms-close(realms-close-command),
+        held-give(held-give-command),
         modes-set(modes-set-command),
         creatures-spawn(creatures-spawn-command),
         creatures-remove(creatures-remove-command),
@@ -1967,6 +2093,7 @@ interface types {
         players-joined,
         players-left,
         players-realm-changed,
+        players-going,
         players-realm-refused,
         items-used,
         items-consumed,
@@ -2010,6 +2137,13 @@ interface types {
         networks-changed,
         transactions-ended,
         mods-message,
+        realms-opened,
+        realms-refused,
+        realms-emptied,
+        realms-ended,
+        held-added,
+        held-taken,
+        held-expired,
         modes-changed,
         creatures-using,
         creatures-harming,
@@ -2264,7 +2398,7 @@ interface mods {
     read: func(pack: string, key: storage-key) -> option<stored-value>;
 }
 
-/// The lands beside the main one (`realms/<name>.ron`), each open while it is of use. One has a number, which the `realm` of a place is: the same each time it opens, and never that of another land. A pack hears of what happens in them, and reads and changes them, when its `pack.ron` says `realms: true`.
+/// The lands beside the main one (`realms/<name>.ron`), each open while it is of use. One has a number, which the `realm` of a place is: the same each time it opens, and never that of another land. A pack hears of what happens in them, and reads and changes them, when its `pack.ron` says `realms: true`. Of a file that says `kept: false` there are as many as scripts ask for, each by a key of theirs, until each ends.
 interface realms {
     use types.{player};
     /// Every realm the packs describe, `pack:name`, open or not. The main one is none of them.
@@ -2277,6 +2411,17 @@ interface realms {
     is-open: func(realm: option<u32>) -> bool;
     /// Who is in a realm now, by number.
     players: func(realm: option<u32>) -> list<player>;
+    /// The key of a realm made on demand, which is open; nothing for any other.
+    key: func(realm: option<u32>) -> option<string>;
+    /// The number of a realm that is open, nothing if it is not.
+    find: func(realm: string, key: option<string>) -> option<u32>;
+}
+
+/// What waits for players: the things they brought in a realm made on demand that ended, where its file says `hold` or `way_back`. `/held` gives them without any script. Nothing answers while an action is decided.
+interface held {
+    use types.{player, waiting-stack};
+    /// The stacks that wait for a player in the game, in the order they were left: the first 256, the others once some of these are taken.
+    %list: func(player: player) -> list<waiting-stack>;
 }
 
 /// The modes players are in (`rules/modes/<name>.ron`): what each lets them do. One is chosen for each player, and is saved with them.
@@ -2316,7 +2461,7 @@ interface creatures {
 }
 
 world mod {
-    use types.{command, hook, blocks-breaking-event, blocks-placing-event, blocks-using-event, blocks-broken-event, blocks-placed-event, blocks-used-event, blocks-changed-event, blocks-item-rested-event, blocks-neighbor-changed-event, blocks-signalled-event, blocks-matched-event, players-joined-event, players-left-event, players-realm-changed-event, players-realm-refused-event, items-used-event, items-consumed-event, items-crafted-event, items-crafting-event, items-improved-event, items-mended-event, items-block-gives-event, items-creature-gives-event, items-wearing-event, items-taking-off-event, items-worn-event, items-taken-off-event, items-drawing-event, items-releasing-event, items-released-event, containers-loaded-event, containers-putting-event, containers-taking-event, containers-put-event, containers-taken-event, ground-picking-up-event, ground-throwing-event, ground-picked-up-event, ground-thrown-event, storage-upgrade-event, time-part-event, weather-changed-event, timers-fired-event, screens-pressed-event, screens-closed-event, screens-entered-event, gauges-reached-event, statuses-started-event, statuses-ended-event, harms-dealt-event, harms-died-event, harms-respawned-event, commands-typed-event, server-refused-event, networks-changed-event, transactions-ended-event, mods-message-event, modes-changed-event, creatures-using-event, creatures-harming-event, creatures-harmed-event, creatures-deed-event, creatures-used-event, creatures-died-event, creatures-made-event, creatures-came-event, emotes-asked-event, projectiles-striking-event, projectiles-met-event};
+    use types.{command, hook, blocks-breaking-event, blocks-placing-event, blocks-using-event, blocks-broken-event, blocks-placed-event, blocks-used-event, blocks-changed-event, blocks-item-rested-event, blocks-neighbor-changed-event, blocks-signalled-event, blocks-matched-event, players-joined-event, players-left-event, players-realm-changed-event, players-going-event, players-realm-refused-event, items-used-event, items-consumed-event, items-crafted-event, items-crafting-event, items-improved-event, items-mended-event, items-block-gives-event, items-creature-gives-event, items-wearing-event, items-taking-off-event, items-worn-event, items-taken-off-event, items-drawing-event, items-releasing-event, items-released-event, containers-loaded-event, containers-putting-event, containers-taking-event, containers-put-event, containers-taken-event, ground-picking-up-event, ground-throwing-event, ground-picked-up-event, ground-thrown-event, storage-upgrade-event, time-part-event, weather-changed-event, timers-fired-event, screens-pressed-event, screens-closed-event, screens-entered-event, gauges-reached-event, statuses-started-event, statuses-ended-event, harms-dealt-event, harms-died-event, harms-respawned-event, commands-typed-event, server-refused-event, networks-changed-event, transactions-ended-event, mods-message-event, realms-opened-event, realms-refused-event, realms-emptied-event, realms-ended-event, held-added-event, held-taken-event, held-expired-event, modes-changed-event, creatures-using-event, creatures-harming-event, creatures-harmed-event, creatures-deed-event, creatures-used-event, creatures-died-event, creatures-made-event, creatures-came-event, emotes-asked-event, projectiles-striking-event, projectiles-met-event};
     import blocks;
     import players;
     import items;
@@ -2337,6 +2482,7 @@ world mod {
     import networks;
     import mods;
     import realms;
+    import held;
     import modes;
     import creatures;
 
@@ -2364,6 +2510,7 @@ world mod {
     export players-joined: func(event: players-joined-event) -> result<list<command>, string>;
     export players-left: func(event: players-left-event) -> result<list<command>, string>;
     export players-realm-changed: func(event: players-realm-changed-event) -> result<list<command>, string>;
+    export players-going: func(event: players-going-event) -> result<list<command>, string>;
     export players-realm-refused: func(event: players-realm-refused-event) -> result<list<command>, string>;
     export items-used: func(event: items-used-event) -> result<list<command>, string>;
     export items-consumed: func(event: items-consumed-event) -> result<list<command>, string>;
@@ -2407,6 +2554,13 @@ world mod {
     export networks-changed: func(event: networks-changed-event) -> result<list<command>, string>;
     export transactions-ended: func(event: transactions-ended-event) -> result<list<command>, string>;
     export mods-message: func(event: mods-message-event) -> result<list<command>, string>;
+    export realms-opened: func(event: realms-opened-event) -> result<list<command>, string>;
+    export realms-refused: func(event: realms-refused-event) -> result<list<command>, string>;
+    export realms-emptied: func(event: realms-emptied-event) -> result<list<command>, string>;
+    export realms-ended: func(event: realms-ended-event) -> result<list<command>, string>;
+    export held-added: func(event: held-added-event) -> result<list<command>, string>;
+    export held-taken: func(event: held-taken-event) -> result<list<command>, string>;
+    export held-expired: func(event: held-expired-event) -> result<list<command>, string>;
     export modes-changed: func(event: modes-changed-event) -> result<list<command>, string>;
     export creatures-using: func(event: creatures-using-event) -> result<list<command>, string>;
     export creatures-harming: func(event: creatures-harming-event) -> result<list<command>, string>;

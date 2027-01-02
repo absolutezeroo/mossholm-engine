@@ -38,6 +38,7 @@ use game_worldgen::{WorldGenError, WorldGenerator};
 use origin::{Kept, Today};
 
 use crate::realms::WorldRealms;
+use crate::waiting::WaitingReads;
 use crate::world::started::{LostDatabase, mark_started, refuse_lost_database};
 use crate::world::{
     DATABASE_FILE, OpenedWorld, WorldClock, WorldContent, WorldDatabase, WorldLoads, WorldLock,
@@ -627,6 +628,7 @@ fn drain_replies(
     mut saves: Option<ResMut<'_, crate::world::ChunkSaves>>,
     mut ids: Option<ResMut<'_, ItemIds>>,
     mut realms: Option<ResMut<'_, WorldRealms>>,
+    mut waiting: Option<ResMut<'_, WaitingReads>>,
     mut gone: Local<'_, bool>,
 ) {
     let Some(mut database) = database else {
@@ -639,6 +641,7 @@ fn drain_replies(
                 // any other failure is logged here.
                 let handled = saves.as_mut().is_some_and(|saves| saves.on_reply(&reply))
                     || ids.as_mut().is_some_and(|ids| ids.on_reply(&reply))
+                    || (waiting.as_mut()).is_some_and(|waiting| waiting.on_reply(&reply))
                     || (realms.as_mut()).is_some_and(|realms| realms.on_reply(&reply));
                 if !handled && let Reply { id, result: Err(e) } = reply {
                     error!(request = id.0, error = %e, "world database request failed");

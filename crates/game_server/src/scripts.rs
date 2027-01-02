@@ -48,10 +48,12 @@ use game_protocol::PlayerId;
 use game_script::{
     ContainersPutEvent, ContainersTakenEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
     GroundPickedUpEvent, GroundThrownEvent, Guest, HarmsDealtEvent, HarmsDiedEvent,
-    HarmsRespawnedEvent, ItemsConsumedEvent, ItemsCraftedEvent, ItemsTakenOffEvent, ItemsUsedEvent,
-    ItemsWornEvent, Limits, ModesChangedEvent, PlayersJoinedEvent, PlayersLeftEvent,
-    PlayersRealmChangedEvent, PlayersRealmRefusedEvent, ScreensClosedEvent, ScreensEnteredEvent,
-    ScreensPressedEvent, ScriptHost, StatusesEndedEvent, StatusesStartedEvent, stored_value,
+    HarmsRespawnedEvent, HeldAddedEvent, HeldExpiredEvent, HeldTakenEvent, ItemsConsumedEvent,
+    ItemsCraftedEvent, ItemsTakenOffEvent, ItemsUsedEvent, ItemsWornEvent, Limits,
+    ModesChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, PlayersRealmChangedEvent,
+    PlayersRealmRefusedEvent, RealmsEmptiedEvent, RealmsEndedEvent, RealmsOpenedEvent,
+    RealmsRefusedEvent, ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent, ScriptHost,
+    StatusesEndedEvent, StatusesStartedEvent, stored_value,
 };
 use game_sim::{Blocks, GaugeNames, Items, PlayModes};
 
@@ -71,12 +73,15 @@ use crate::inventory::{
 use crate::item_use::{ItemUsed, PaysUses};
 use crate::mechanisms::{BlockScripts, BlockUpdates};
 use crate::mode_switch::ModeChanged;
-use crate::passage::{RealmChanged, RealmRefusedTo};
+use crate::passage::{PassageJudge, RealmChanged, RealmRefusedTo};
 use crate::protected::{AllAreas, begin_areas};
-use crate::realms::{WorldRealms, answer_wanted};
+use crate::realms::{
+    RealmEmptied, RealmEnded, RealmNotOpened, RealmOpened, WorldRealms, answer_wanted,
+};
 use crate::schedule::{ServerSet, Step};
 use crate::screens::{PackScreens, ScreenDid, ScreenUsed};
 use crate::session::SessionPlayer;
+use crate::waiting::{WaitingAdded, WaitingExpired, WaitingTaken};
 
 use judge::{Judged, ScriptJudge};
 use lone::MainAlone;
@@ -300,6 +305,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         .insert_resource(CreatureJudge(Some(Box::new(judge.clone()))))
         .insert_resource(DrawJudge(Some(Box::new(judge.clone()))))
         .insert_resource(FlightJudge(Some(Box::new(judge.clone()))))
+        .insert_resource(PassageJudge(Some(Box::new(judge.clone()))))
         .insert_resource(LeftJudge(Some(Box::new(judge))))
         .insert_resource(judged)
         .add_systems(
@@ -371,6 +377,13 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         .add_observer(changed_mode)
         .add_observer(changed_realm)
         .add_observer(refused_realm)
+        .add_observer(opened_realm)
+        .add_observer(not_opened_realm)
+        .add_observer(emptied_realm)
+        .add_observer(ended_realm)
+        .add_observer(waiting_added)
+        .add_observer(waiting_taken)
+        .add_observer(waiting_expired)
         .add_observer(became)
         .add_observer(used_container)
         .add_observer(used_ground)
@@ -545,9 +558,94 @@ fn refused_realm(refused: On<'_, '_, RealmRefusedTo>, mut telling: Telling<'_, '
     let event = Event::PlayersRealmRefused(PlayersRealmRefusedEvent {
         player,
         to: refused.to.clone(),
+        key: refused.key.clone(),
         why: refused.why.word().to_owned(),
     });
     telling.came(realm, event);
+}
+
+/// The key of a realm as scripts are told it: nothing for one that is not made on demand.
+fn key_told(key: &str) -> Option<String> {
+    (!key.is_empty()).then(|| key.to_owned())
+}
+
+/// A realm is open from now on.
+fn opened_realm(opened: On<'_, '_, RealmOpened>, mut telling: Telling<'_, '_>) {
+    let event = Event::RealmsOpened(RealmsOpenedEvent {
+        realm: opened.name.name.clone(),
+        key: key_told(&opened.name.key),
+        number: opened.number.get(),
+        made: opened.made,
+    });
+    telling.came(opened.number, event);
+}
+
+/// A realm somebody asked for does not open.
+fn not_opened_realm(refused: On<'_, '_, RealmNotOpened>, mut telling: Telling<'_, '_>) {
+    let event = Event::RealmsRefused(RealmsRefusedEvent {
+        realm: refused.name.name.clone(),
+        key: key_told(&refused.name.key),
+        why: refused.why.to_string(),
+    });
+    telling.came(RealmId::MAIN, event);
+}
+
+/// Nobody is in a realm any more.
+fn emptied_realm(emptied: On<'_, '_, RealmEmptied>, mut telling: Telling<'_, '_>) {
+    let event = Event::RealmsEmptied(RealmsEmptiedEvent {
+        realm: emptied.name.name.clone(),
+        key: key_told(&emptied.name.key),
+        number: emptied.number.get(),
+    });
+    telling.came(emptied.number, event);
+}
+
+/// A realm is no more.
+fn ended_realm(ended: On<'_, '_, RealmEnded>, mut telling: Telling<'_, '_>) {
+    let realm = &ended.0;
+    let event = Event::RealmsEnded(RealmsEndedEvent {
+        realm: realm.name.clone(),
+        key: key_told(&realm.key),
+        number: realm.id.get(),
+    });
+    telling.came(RealmId::MAIN, event);
+}
+
+/// Something waits for a player, from a realm that ended.
+fn waiting_added(added: On<'_, '_, WaitingAdded>, mut telling: Telling<'_, '_>) {
+    let Some((player, is_in)) = telling.who(added.player) else {
+        return;
+    };
+    let realm = added.realm.to_string();
+    telling.came(is_in, Event::HeldAdded(HeldAddedEvent { player, realm }));
+}
+
+/// What waited for a player is in its slots.
+fn waiting_taken(taken: On<'_, '_, WaitingTaken>, mut telling: Telling<'_, '_>) {
+    let Some((player, is_in)) = telling.who(taken.player) else {
+        return;
+    };
+    let event = Event::HeldTaken(HeldTakenEvent {
+        player,
+        realm: taken.realm.to_string(),
+        item: taken.item.clone(),
+        count: taken.count,
+    });
+    telling.came(is_in, event);
+}
+
+/// What waited for a player is gone.
+fn waiting_expired(expired: On<'_, '_, WaitingExpired>, mut telling: Telling<'_, '_>) {
+    let Some((player, is_in)) = telling.who(expired.player) else {
+        return;
+    };
+    let event = Event::HeldExpired(HeldExpiredEvent {
+        player,
+        realm: expired.realm.to_string(),
+        item: expired.item.clone(),
+        count: expired.count.into(),
+    });
+    telling.came(is_in, event);
 }
 
 /// A player consumed an item, told after what it did before.

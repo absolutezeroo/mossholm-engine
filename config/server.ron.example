@@ -682,6 +682,15 @@
     // who come back do not wait.
     // Range: 100 to 60000.
     realm_passage_cooldown_ms: 1000,
+    // Realms the mods' scripts may have made in an hour, all mods together: each is a land
+    // to make, then to take out of the world. One that is there already opens all the
+    // same. 0: none is made. Range: 0 to 100000.
+    realms_made_per_hour: 600,
+    // Likewise, by the realms of one mod. Range: 0 to 100000.
+    pack_realms_made_per_hour: 300,
+    // Whether a realm made on demand may destroy, as it ends, the items players left in it.
+    // false: one whose file says so (on_end: destroy) never opens.
+    realm_may_destroy_items: true,
     // What no realm may change of what a player may do, by the mode or the statuses its file
     // gives whoever is there: one that does never opens. [] lets them all. Any of free_blocks,
     // free_items, breaks_at_once, drops, harmed, drained, sensed, noclip, builds, interacts,

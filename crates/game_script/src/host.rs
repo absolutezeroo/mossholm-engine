@@ -114,6 +114,7 @@ fn answers(hook: Hook, command: &Command) -> bool {
             | Command::CreaturesRefuse(_)
             | Command::GroundRefuse(_)
             | Command::ProjectilesRefuse(_)
+            | Command::PlayersRefuse(_)
     );
     if changes_gives(hook) {
         changes
@@ -131,6 +132,7 @@ fn refusal(command: Command) -> Option<String> {
         Command::CreaturesRefuse(refuse) => Some(refuse.why),
         Command::GroundRefuse(refuse) => Some(refuse.why),
         Command::ProjectilesRefuse(refuse) => Some(refuse.why),
+        Command::PlayersRefuse(refuse) => Some(refuse.why),
         _ => None,
     }
 }

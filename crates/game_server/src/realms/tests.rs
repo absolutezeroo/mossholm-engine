@@ -23,6 +23,12 @@ use crate::world::{
 pub(crate) const FLAT: &str =
     r#"(generation: flat(top: 10, layers: [(block: "mossholm_survival:stone", thick: 3)]))"#;
 
+/// The same, made on demand, for a tick once it is left.
+fn on_demand() -> String {
+    let flat = FLAT.strip_suffix(')').unwrap();
+    format!("{flat}, kept: false, on_end: hold(days: 1), ends_after_s: 0)")
+}
+
 /// The realms of one pack, `mymod`.
 fn described(files: &[(&str, &str)]) -> PackRealms {
     let manifest = game_content::pack::parse_manifest(
@@ -76,6 +82,9 @@ const LIMITS: RealmLimits = RealmLimits {
     chunks_most: 10_000,
     modes_never: RuleSet::NONE,
     passage_cooldown_ticks: 30,
+    made_per_hour: 3,
+    made_per_hour_by_pack: 3,
+    may_destroy: true,
 };
 
 impl Running {
@@ -140,12 +149,32 @@ impl Running {
         world.resource_mut::<WorldRealms>().ask(of, &limits, now)
     }
 
+    /// The same, for a script that lets `members` in, or whoever was.
+    fn makes(
+        &mut self,
+        of: &RealmName,
+        members: Option<Vec<PlayerId>>,
+    ) -> Result<RealmState, RealmRefused> {
+        let world = self.app.world_mut();
+        let (limits, now) = (*world.resource::<RealmLimits>(), *world.resource::<Tick>());
+        let mut realms = world.resource_mut::<WorldRealms>();
+        realms.open_for(of, members, &limits, now)
+    }
+
     /// Asks for `of` at each tick until it is open or refused.
     #[track_caller]
     fn comes_to(&mut self, of: &RealmName) -> Result<RealmId, RealmRefused> {
+        self.until_open(|running| running.ask(of))
+    }
+
+    #[track_caller]
+    fn until_open(
+        &mut self,
+        mut ask: impl FnMut(&mut Self) -> Result<RealmState, RealmRefused>,
+    ) -> Result<RealmId, RealmRefused> {
         let mut found = None;
         self.until("it opens, or says why not", |running| {
-            found = match running.ask(of) {
+            found = match ask(running) {
                 Ok(RealmState::Opening) => None,
                 Ok(RealmState::Open(number)) => Some(Ok(number)),
                 Err(why) => Some(Err(why)),
@@ -478,6 +507,8 @@ fn the_biomes_of_a_realm_go_by_the_numbers_of_all_lands() {
         },
         generator: GENERATOR_VERSION,
         made: 0,
+        ends: None,
+        members: Vec::new(),
     };
     let made = maker.make(&stored, &Said::default()).unwrap();
     for (x, z) in [(0, 0), (3_000, -2_000), (-9_000, 7_000)] {
@@ -526,12 +557,16 @@ fn a_realm_is_refused_to_whom_it_cannot_be_given() {
     let (registry, _) = shipped_content();
     let free = FLAT.strip_suffix(')').unwrap();
     let free = format!(r#"{free}, mode: "mossholm_survival:creative")"#);
-    let files = [("arena.ron", FLAT), ("free.ron", free.as_str())];
+    let (flat, many) = (("flat.ron", FLAT), on_demand());
+    let files = [flat, ("arena.ron", &many), ("free.ron", free.as_str())];
     let mut running = Running::new(&temp, realms_of(&files, registry));
-    let arena = |key: &str| RealmName {
-        key: key.to_owned(),
-        ..of_file("arena")
+    let arena = keyed;
+    assert_eq!(running.ask(&of_file("arena")), Err(RealmRefused::OnDemand));
+    let flat = RealmName {
+        key: "a".to_owned(),
+        ..of_file("flat")
     };
+    assert_eq!(running.ask(&flat), Err(RealmRefused::HasNoKey));
     let none = of_file("none");
     assert_eq!(
         running.ask(&none),
@@ -553,8 +588,8 @@ fn a_realm_is_refused_to_whom_it_cannot_be_given() {
     assert!(matches!(long, Err(RealmRefused::Broken(_))), "{long:?}");
 
     // Two of one file are two realms, one on its way at a time; a third has no room.
-    assert_eq!(running.ask(&arena("a")), Ok(RealmState::Opening));
-    assert_eq!(running.ask(&arena("b")), Ok(RealmState::Opening));
+    assert_eq!(running.makes(&arena("a"), None), Ok(RealmState::Opening));
+    assert_eq!(running.makes(&arena("b"), None), Ok(RealmState::Opening));
     assert_eq!(running.ask(&arena("c")), Err(RealmRefused::TooMany));
     let mut open = Vec::new();
     running.until("both open", |running| {
@@ -580,6 +615,160 @@ fn a_realm_is_refused_to_whom_it_cannot_be_given() {
     assert_eq!(running.ask(&arena("a")), Ok(open[0]), "it is open");
     running.tick();
     assert_eq!(running.ask(&arena("c")), Ok(RealmState::Opening));
+    running.close();
+}
+
+fn keyed(key: &str) -> RealmName {
+    RealmName {
+        key: key.to_owned(),
+        ..of_file("arena")
+    }
+}
+
+/// The numbers of the realms that ended.
+#[derive(Resource, Default)]
+struct Ended(Vec<u32>);
+
+fn on_demand_at(temp: &TempDir) -> Running {
+    let (registry, _) = shipped_content();
+    let realms = realms_of(&[("arena.ron", &on_demand())], registry);
+    let mut running = Running::new(temp, realms);
+    (running.app.init_resource::<Ended>()).add_observer(
+        |ended: On<'_, '_, ending::RealmEnded>, mut all: ResMut<'_, Ended>| {
+            all.0.push(ended.0.id.get());
+        },
+    );
+    running
+}
+
+/// Who goes back to one that is no more, or is found there, has none made: a script of its pack alone does.
+#[test]
+fn a_realm_made_on_demand_is_made_by_who_makes_it() {
+    let temp = TempDir::new("realms", "found");
+    let mut running = on_demand_at(&temp);
+    let arena = keyed("a");
+    assert_eq!(running.comes_to(&arena), Err(RealmRefused::Gone));
+    let made = running.until_open(|running| running.makes(&arena, None));
+    assert!(made.is_ok(), "{made:?}");
+    assert_eq!(running.comes_to(&arena), made);
+    running.close();
+}
+
+/// One that is ended leaves its key at once: who asks for it again, in the same tick, is given another, and the first goes.
+#[test]
+fn a_realm_that_was_ended_is_not_found_again() {
+    let temp = TempDir::new("realms", "ended");
+    let mut running = on_demand_at(&temp);
+    let arena = keyed("a");
+    let opens = |running: &mut Running| {
+        let open = running.until_open(|running| match running.makes(&keyed("a"), None) {
+            // Until it is closed.
+            Err(RealmRefused::Ending) => Ok(RealmState::Opening),
+            said => said,
+        });
+        open.unwrap()
+    };
+    let first = opens(&mut running);
+    let ends = |running: &mut Running| {
+        let mut realms = running.app.world_mut().resource_mut::<WorldRealms>();
+        assert!(realms.end(&keyed("a")));
+    };
+    ends(&mut running);
+    let second = opens(&mut running);
+    assert_ne!(first, second);
+    // Closed for a while, then ended and asked for at once.
+    running.until("it closes", |running| running.entity(second).is_none());
+    ends(&mut running);
+    let third = opens(&mut running);
+    assert!(![first, second].contains(&third));
+    running.until("both are gone", |running| {
+        running.app.world().resource::<Ended>().0.len() == 2
+    });
+    let ended = &running.app.world().resource::<Ended>().0;
+    assert_eq!(*ended, [first.get(), second.get()]);
+    assert_eq!(running.comes_to(&arena), Ok(third));
+    running.close();
+}
+
+#[derive(Resource, Default)]
+struct Refused(Vec<RealmRefused>);
+
+/// One that could not be made for now is still for those alone whom it was asked for, and its refusal is told.
+#[test]
+fn a_realm_for_some_players_stays_so_while_it_waits() {
+    let temp = TempDir::new("realms", "members");
+    let mut running = on_demand_at(&temp);
+    (running.app.init_resource::<Refused>()).add_observer(
+        |refused: On<'_, '_, RealmNotOpened>, mut all: ResMut<'_, Refused>| {
+            all.0.push(refused.why.clone());
+        },
+    );
+    let limits = |running: &mut Running, most: usize| {
+        let world = running.app.world_mut();
+        world.resource_mut::<RealmLimits>().made_per_hour = most;
+    };
+    limits(&mut running, 0);
+    let arena = keyed("a");
+    let list = || Some(vec![PlayerId::FIRST]);
+    let said = running.until_open(|running| running.makes(&arena, list()));
+    assert_eq!(said, Err(RealmRefused::TooManyMade));
+    running.tick();
+    let told = &running.app.world().resource::<Refused>().0;
+    assert_eq!(*told, [RealmRefused::TooManyMade]);
+    limits(&mut running, 3);
+    // No script says who, from then on. This world knows no player yet: the list is not forgotten if it is refused for that, where a
+    // realm without one would open.
+    let said = running.until_open(|running| match running.ask(&arena) {
+        Err(RealmRefused::TooManyMade) => Ok(RealmState::Opening),
+        said => said,
+    });
+    let Err(why) = said else {
+        panic!("it is anybody's");
+    };
+    assert!(why.to_string().contains("the world does not know"), "{why}");
+    running.close();
+}
+
+/// One whose land cannot be made any more still ends, and gives back what is there.
+#[test]
+fn a_realm_that_does_not_open_ends_all_the_same() {
+    let temp = TempDir::new("realms", "lost");
+    let mut running = on_demand_at(&temp);
+    let arena = keyed("a");
+    let number = running
+        .until_open(|running| running.makes(&arena, None))
+        .unwrap();
+    running.close();
+
+    // Another block has the place of the one it is made of.
+    let of = |name: &str, flags| BlockDef {
+        name: name.to_owned(),
+        flags,
+        color: [0; 3],
+    };
+    let gone = vec![
+        of("mossholm:air", BlockFlags::default()),
+        of("mossholm_survival:stone", BlockFlags::UNKNOWN_BLOCK),
+    ];
+    let gone = BlockRegistry::new(gone).unwrap();
+    let mut running = Running::new(&temp, realms_of(&[("arena.ron", &on_demand())], gone));
+    (running.app.init_resource::<Ended>()).add_observer(
+        |ended: On<'_, '_, ending::RealmEnded>, mut all: ResMut<'_, Ended>| {
+            all.0.push(ended.0.id.get());
+        },
+    );
+    let refused = running.comes_to(&arena);
+    assert!(
+        matches!(refused, Err(RealmRefused::Broken(_))),
+        "{refused:?}"
+    );
+    // As if a minute had passed.
+    running.until("it ends", |running| {
+        let mut realms = running.app.world_mut().resource_mut::<WorldRealms>();
+        realms.endings.wait = 0;
+        !running.app.world().resource::<Ended>().0.is_empty()
+    });
+    assert_eq!(running.app.world().resource::<Ended>().0, [number.get()]);
     running.close();
 }
 

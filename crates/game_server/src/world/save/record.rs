@@ -547,6 +547,9 @@ pub(super) fn item_chunks(op: &ItemOp) -> impl Iterator<Item = RealmChunk> + use
             pos: cell.chunk(),
         }),
         ItemOwner::Lying(realm, pos) => Some(RealmChunk { realm, pos }),
-        ItemOwner::Player(_) | ItemOwner::Item(_) | ItemOwner::Aside(..) => None,
+        ItemOwner::Player(_)
+        | ItemOwner::Item(_)
+        | ItemOwner::Aside(..)
+        | ItemOwner::Waiting(_) => None,
     })
 }

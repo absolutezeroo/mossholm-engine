@@ -75,6 +75,27 @@ impl ScriptWorld for Flat {
         BESIDE.get().into_iter().collect()
     }
 
+    fn realm_key(&self) -> Option<String> {
+        HERE.get().map(|_| "first".to_owned())
+    }
+
+    fn find_realm(&self, name: &str, key: Option<&str>) -> Option<u32> {
+        (BESIDE.get()).filter(|_| (name, key) == ("ns:depths", Some("first")))
+    }
+
+    fn waiting(&self, player: u32) -> Vec<crate::WaitingStack> {
+        let left = (player == 7).then(|| crate::WaitingStack {
+            slot: 2,
+            item: "ns:item".to_owned(),
+            count: 12,
+            wear: 1,
+            realm: "ns:depths".to_owned(),
+            left: 90.5,
+            returns: true,
+        });
+        left.into_iter().collect()
+    }
+
     fn block(&self, at: (i32, i32, i32)) -> Option<String> {
         let named = HERE.get().map_or("ns:block", |_| "ns:other");
         (at.1 == 0).then(|| named.to_owned())

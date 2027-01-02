@@ -2,6 +2,8 @@
 //!
 //! - **Asked**: the realm is asked for at each tick until it is open. The player plays on meanwhile, and stays where it is if
 //!   the realm does not open, which it is told, or if it dies.
+//! - **Allowed**: who goes to a realm beside the main one does once whoever keeps it agrees ([`LetsPass`]), which is asked before
+//!   that realm opens. Who leaves for the main one, goes back or comes back from death asks nobody: no realm keeps anyone.
 //! - **Passed**, in one tick and in its transaction, or not at all: what it was at ends, what lay in a grid is given back in the
 //!   realm it leaves, what that one lent it goes and what the other lends comes (`joining::Lent`), and it is put, and saved,
 //!   where one comes in the other.
@@ -19,13 +21,13 @@ use bevy::prelude::*;
 use game_content::realms::{ComesBack, MAIN_REALM};
 use game_net::WorldChannel;
 use game_persistence::{PlayerSnapshot, RealmId, WayPlace};
-use game_protocol::{ContentName, EnterRealm, WorldToClient};
-use game_sim::{DayAnchor, MoveState, PlayerInput, SimPos, Tick};
+use game_protocol::{ContentName, EnterRealm, PlayerId, WorldToClient};
+use game_sim::{DayAnchor, MoveState, PlayerInput, SimPos, Tick, VoxelWorld};
 use game_voxel::SubBlockPos;
 use lightyear::prelude::{ControlledBy, MessageSender};
 
 use crate::gauges::Dead;
-use crate::inventory::ItemSystem;
+use crate::inventory::{Answer, Inventory, ItemSystem, PlayerNow, PlayerParts};
 use crate::joining::{LastSaved, Lent, advance_joins, save_if_changed};
 use crate::mode_switch::{ModeSwitch, NotChanged};
 use crate::realm::{InRealm, LandLeft, LandShown, RealmBlocks, RealmFile, Realms};
@@ -38,10 +40,11 @@ use crate::streaming::ChunkStream;
 use crate::world::{SpawnPoint, ticks_since};
 
 pub(crate) fn plugin(app: &mut App) {
+    app.init_resource::<PassageJudge>();
     app.add_observer(comes_back).add_systems(
         Update,
         // Those who join are spawned, and none is placed yet: who passes is placed in the same tick if its land is there.
-        (show_joined, pass_players)
+        (show_joined, leave_ending, ask_to_pass, pass_players)
             .chain()
             .in_set(ServerSet::Join)
             .after(advance_joins)
@@ -58,7 +61,11 @@ pub(crate) const BACK: &str = "back";
 pub(crate) enum Destination {
     /// Where one comes in the main realm.
     Main,
-    Realm(RealmName),
+    Realm {
+        name: RealmName,
+        /// One made on demand is made if there is none: for the scripts of its own pack.
+        makes: bool,
+    },
     /// Where it was before the realm it is in, and where one comes in the main realm if nothing is left of its way.
     Back,
     /// That place of a realm that was open when it was asked, and its name but for the main one.
@@ -75,8 +82,28 @@ impl Destination {
         match self {
             Self::Main => MAIN_REALM,
             Self::Back => BACK,
-            Self::Realm(realm) => &realm.name,
+            Self::Realm { name, .. } => &name.name,
             Self::Place { name, .. } => name.as_ref().map_or(MAIN_REALM, |realm| &realm.name),
+        }
+    }
+
+    /// Which one of those its realm's file makes on demand, as who asked for it named it.
+    fn key(&self) -> Option<&str> {
+        let name = match self {
+            Self::Main | Self::Back => None,
+            Self::Realm { name, .. } => Some(name),
+            Self::Place { name, .. } => name.as_ref(),
+        };
+        name.map(|name| name.key.as_str())
+            .filter(|key| !key.is_empty())
+    }
+
+    /// The realm beside the main one it leads into; `None` for who goes to the main one or back, whom nobody keeps.
+    const fn enters(&self) -> Option<&RealmName> {
+        match self {
+            Self::Main | Self::Back => None,
+            Self::Realm { name, .. } => Some(name),
+            Self::Place { name, .. } => name.as_ref(),
         }
     }
 
@@ -84,7 +111,7 @@ impl Destination {
     fn leads_as(&self, other: &Self) -> bool {
         let realm = |to: &Self| match to {
             Self::Main => Some(None),
-            Self::Realm(name) => Some(Some(name.clone())),
+            Self::Realm { name, .. } => Some(Some(name.clone())),
             Self::Place { name, .. } => Some(name.clone()),
             Self::Back => None,
         };
@@ -106,8 +133,27 @@ pub(crate) struct RealmRefusedTo {
     pub player: Entity,
     /// As who asked for it named it: a realm's name, [`MAIN_REALM`] or [`BACK`].
     pub to: String,
+    /// Which one, of a realm made on demand.
+    pub key: Option<String>,
     pub why: Stays,
 }
+
+/// A player about to go to another realm.
+#[derive(Clone, Copy)]
+pub(crate) struct Passes<'a> {
+    pub who: PlayerNow<'a>,
+    pub to: &'a RealmName,
+}
+
+/// Who else is asked before a player goes to a realm beside the main one: the mods' scripts, which may refuse it.
+pub(crate) trait LetsPass: Send + Sync {
+    /// Whether it may go. `world`, the land it is in, is given back as it was.
+    fn lets_pass(&mut self, world: &mut VoxelWorld, passes: &Passes<'_>) -> Answer;
+}
+
+/// The one asked, if there is one.
+#[derive(Resource, Default)]
+pub(crate) struct PassageJudge(pub Option<Box<dyn LetsPass>>);
 
 /// On a player: it goes to another realm as soon as that is open. Put there by [`goes`] alone.
 #[derive(Component, Clone, PartialEq, Eq, Debug)]
@@ -115,6 +161,8 @@ pub(crate) struct Going {
     pub to: Destination,
     /// When it was asked first.
     pub since: Tick,
+    /// Nobody keeps it from going there, or nobody is to be asked.
+    allowed: bool,
 }
 
 /// Has `player`, which was `going` somewhere or not, go to `to` from the tick `now` on. To the realm it was going to, it waits
@@ -125,21 +173,22 @@ pub(crate) fn goes(
     to: Destination,
     now: Tick,
 ) {
-    let mut since = now;
+    let (mut since, mut allowed) = (now, to.enters().is_none());
     if let Some(before) = going {
         if before.to.leads_as(&to) {
-            since = before.since;
+            (since, allowed) = (before.since, before.allowed);
         } else {
             commands.trigger(RealmRefusedTo {
                 player,
                 to: before.to.named().to_owned(),
+                key: before.to.key().map(str::to_owned),
                 why: Stays::Replaced,
             });
         }
     }
     // One that leaves is no more when this is done.
     if let Ok(mut player) = commands.get_entity(player) {
-        player.try_insert(Going { to, since });
+        player.try_insert(Going { to, since, allowed });
     }
 }
 
@@ -199,6 +248,10 @@ pub(crate) enum Stays {
     Slots,
     /// It goes to another one instead.
     Replaced,
+    /// The realm is for others alone.
+    Others,
+    /// Who keeps that realm does not let it in, and told it why.
+    Refused,
 }
 
 impl Stays {
@@ -212,6 +265,8 @@ impl Stays {
             Self::Unsaved => "unsaved",
             Self::Slots => "slots",
             Self::Replaced => "replaced",
+            Self::Others => "others",
+            Self::Refused => "refused",
         }
     }
 }
@@ -370,6 +425,83 @@ fn comes_back(
     goes(&mut commands, (player, going), to, *tick);
 }
 
+/// Who is in a realm that is to end goes back where they came from, however often it takes; the dead once they are back.
+fn leave_ending(
+    realms: Option<Res<'_, WorldRealms>>,
+    tick: Res<'_, Tick>,
+    players: Query<
+        '_,
+        '_,
+        (Entity, &InRealm),
+        (With<SessionPlayer>, Without<Going>, Without<Dead>),
+    >,
+    mut commands: Commands<'_, '_>,
+) {
+    let Some(realms) = realms.filter(|realms| realms.any_ends()) else {
+        return;
+    };
+    for (player, realm) in &players {
+        if realms.is_ending(realm.0) {
+            goes(&mut commands, (player, None), Destination::Back, *tick);
+        }
+    }
+}
+
+/// Asks whoever keeps a realm about each player who is to go there, until it answers.
+fn ask_to_pass(
+    mut goers: Query<
+        '_,
+        '_,
+        (PlayerParts, &InRealm, &mut Going, Option<&Inventory>),
+        Without<Dead>,
+    >,
+    mut judge: ResMut<'_, PassageJudge>,
+    named: Option<Res<'_, WorldRealms>>,
+    mut worlds: Realms<'_, '_, Option<&'static mut RealmBlocks>>,
+    mut commands: Commands<'_, '_>,
+) {
+    for (parts, &InRealm(from), mut going, inventory) in &mut goers {
+        if going.allowed {
+            continue;
+        }
+        let answer = match (&mut judge.0, going.to.enters()) {
+            (None, _) | (_, None) => Answer::Lets,
+            // It does not go far.
+            (_, Some(to))
+                if (named.as_ref()).is_some_and(|named| named.name_of(from) == Some(to)) =>
+            {
+                Answer::Lets
+            }
+            (Some(judge), Some(to)) => match (worlds.get_mut(from).flatten(), inventory) {
+                (Some(mut world), Some(inventory)) => {
+                    let who = PlayerNow::of(parts, inventory);
+                    // Lent, and given back as it was: nothing of it changes.
+                    judge.lets_pass(world.bypass_change_detection(), &Passes { who, to })
+                }
+                // What decides cannot be asked about a player that is not whole.
+                _ => Answer::NotAsked,
+            },
+        };
+        match answer {
+            Answer::Lets => going.allowed = true,
+            // At a later tick, for as long as it may wait.
+            Answer::NotAsked => {}
+            Answer::Refuses => {
+                let (player, whose, ..) = parts;
+                let player_id = whose.player.get();
+                debug!(player_id, going = ?going.to, "a script keeps a player in its realm");
+                commands.entity(player).remove::<Going>();
+                commands.trigger(RealmRefusedTo {
+                    player,
+                    to: going.to.named().to_owned(),
+                    key: going.to.key().map(str::to_owned),
+                    why: Stays::Refused,
+                });
+            }
+        }
+    }
+}
+
 /// Where a player goes at this tick.
 enum Goes {
     /// To that place of that realm, which is open, or where one comes in it.
@@ -385,21 +517,36 @@ struct Ways<'a> {
     realms: Option<&'a mut WorldRealms>,
     limits: &'a RealmLimits,
     now: Tick,
+    /// Who goes.
+    player: PlayerId,
+    /// The realm it is in ends as soon as it is out: it goes as far back as it takes.
+    leaves: bool,
 }
 
 impl Ways<'_> {
-    fn ask(&mut self, name: &RealmName) -> Result<RealmState, RealmRefused> {
+    /// How the realm `name` is, which is made if there is none and who goes there `makes` it.
+    fn ask(&mut self, name: &RealmName, makes: bool) -> Result<RealmState, RealmRefused> {
         let unknown = || RealmRefused::Unknown(name.name.clone());
         let realms = self.realms.as_mut().ok_or_else(unknown)?;
-        realms.ask(name, self.limits, self.now)
+        realms.wants((name, makes), self.limits, self.now)
+    }
+
+    /// Goes to the realm `number`, which is open, if it lets that player in.
+    fn enters(&self, number: RealmId, at: Option<SubBlockPos>) -> Goes {
+        let lets = (self.realms.as_ref()).is_none_or(|realms| realms.lets(number, self.player));
+        if lets {
+            Goes::To(number, at)
+        } else {
+            Goes::Not(Stays::Others, "it is for others alone".to_owned())
+        }
     }
 
     /// The next step to `to`, `way` being the way back of who goes there; `late` once it has waited enough.
     fn step(&mut self, to: &Destination, way: &mut Way, late: bool) -> Goes {
         match to {
             Destination::Main => Goes::To(RealmId::MAIN, None),
-            Destination::Realm(name) => match self.ask(name) {
-                Ok(RealmState::Open(realm)) => Goes::To(realm, None),
+            Destination::Realm { name, makes } => match self.ask(name, *makes) {
+                Ok(RealmState::Open(realm)) => self.enters(realm, None),
                 Ok(RealmState::Opening) if late => {
                     Goes::Not(Stays::Slow, "it takes too long to open".to_owned())
                 }
@@ -414,8 +561,8 @@ impl Ways<'_> {
                         Goes::Not(Stays::Closed, "that realm has no name".to_owned())
                     };
                 };
-                match self.ask(name) {
-                    Ok(RealmState::Open(open)) if open == *realm => Goes::To(open, Some(*feet)),
+                match self.ask(name, false) {
+                    Ok(RealmState::Open(open)) if open == *realm => self.enters(open, Some(*feet)),
                     Ok(RealmState::Opening) if !late => Goes::Waits,
                     Ok(RealmState::Opening) => {
                         Goes::Not(Stays::Slow, "it takes too long to open".to_owned())
@@ -431,14 +578,14 @@ impl Ways<'_> {
                     let Some(name) = name else {
                         return Goes::To(at.realm, Some(at.pos));
                     };
-                    match self.ask(name) {
+                    match self.ask(name, false) {
                         Ok(RealmState::Open(realm)) if realm == at.realm => {
                             return Goes::To(realm, Some(at.pos));
                         }
                         Ok(RealmState::Opening) if !late => return Goes::Waits,
                         Err(why) if why.passes() && !late => return Goes::Waits,
                         // It is there still, and takes them once its guards run again.
-                        Err(why @ RealmRefused::Unguarded(_)) => {
+                        Err(why @ RealmRefused::Unguarded(_)) if !self.leaves => {
                             return Goes::Not(Stays::Closed, why.to_string());
                         }
                         // That realm is no more, or does not open: one place further back.
@@ -468,9 +615,11 @@ fn pass_players(
     for (player, whose, going, &InRealm(from), dead) in all {
         let late = ticks_since(*tick, going.since) >= joins.load_timeout_ticks;
         let mut ways = Ways {
+            leaves: (realms.as_ref()).is_some_and(|realms| realms.is_ending(from)),
             realms: realms.as_deref_mut(),
             limits: &limits,
             now: *tick,
+            player: whose.player,
         };
         // Its own stays whole until it goes.
         let kept = (passage.players.get(player)).map(|(.., way, _)| way.clone());
@@ -478,6 +627,11 @@ fn pass_players(
         let goes = match kept {
             // It comes back where the dead do.
             _ if dead => Goes::Not(Stays::Dead, "it died".to_owned()),
+            _ if !going.allowed && late => Goes::Not(
+                Stays::Slow,
+                "who keeps that realm did not answer".to_owned(),
+            ),
+            _ if !going.allowed => Goes::Waits,
             Ok(_) => ways.step(&going.to, &mut way, late),
             Err(_) => Goes::Not(Stays::Closed, "it cannot be moved".to_owned()),
         };
@@ -504,8 +658,12 @@ fn pass_players(
         let player_id = whose.player.get();
         info!(player_id, going = ?going.to, why = said, "a player stays in its realm");
         passage.commands.entity(player).remove::<Going>();
-        let to = going.to.named().to_owned();
-        (passage.commands).trigger(RealmRefusedTo { player, to, why });
+        (passage.commands).trigger(RealmRefusedTo {
+            player,
+            to: going.to.named().to_owned(),
+            key: going.to.key().map(str::to_owned),
+            why,
+        });
         // The dead have a screen of their own.
         if !dead {
             passage.tell_stays(player);

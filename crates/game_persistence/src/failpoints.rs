@@ -31,6 +31,11 @@
 //! - [`REWRITE_BEFORE_COMMIT`]: inside the transaction, everything written, before `COMMIT`;
 //! - [`REWRITE_COMMITTED`]: after `COMMIT`, before the reply is sent.
 //!
+//! The points of each step of the end of a realm (ADR 0109), in order:
+//!
+//! - [`ENDING_BEFORE_COMMIT`]: inside the transaction, everything of the step written, before `COMMIT`;
+//! - [`ENDING_COMMITTED`]: after `COMMIT`, before the reply is sent.
+//!
 //! The points of a world's backup, in order:
 //!
 //! - [`BACKUP_COPIED`]: the database copied into the `.tmp` folder, neither checked nor synced;
@@ -59,6 +64,10 @@ pub const REWRITE_CHUNKS_WRITTEN: &str = "rewrite.chunks_written";
 pub const REWRITE_BEFORE_COMMIT: &str = "rewrite.before_commit";
 /// After a rewrite's `COMMIT`, before its reply is sent.
 pub const REWRITE_COMMITTED: &str = "rewrite.committed";
+/// Inside the transaction of a step of a realm's end: everything written, before `COMMIT`.
+pub const ENDING_BEFORE_COMMIT: &str = "ending.before_commit";
+/// After the `COMMIT` of a step of a realm's end, before its reply is sent.
+pub const ENDING_COMMITTED: &str = "ending.committed";
 /// The world's database copied into the backup's `.tmp` folder, neither checked nor synced.
 pub const BACKUP_COPIED: &str = "backup.copied";
 /// Everything in the backup's `.tmp` folder, checked and synced, not renamed.

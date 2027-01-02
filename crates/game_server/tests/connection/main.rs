@@ -22,6 +22,7 @@ mod commands;
 mod craft;
 mod creatures;
 mod edits;
+mod endings;
 mod far;
 mod gauges;
 mod hour;

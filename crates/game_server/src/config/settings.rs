@@ -109,9 +109,10 @@ use crate::player_interest::{
 };
 use crate::protected::SAFE_SPAWN_RANGE;
 use crate::realms::{
-    DEFAULT_REALM_IDLE_SECS, DEFAULT_REALM_MEMORY_MIB, DEFAULT_REALM_PASSAGE_COOLDOWN_MS,
-    DEFAULT_REALMS_OPEN_MOST, DEFAULT_REALMS_OPENING_AT_ONCE, NeverLent, REALM_IDLE_SECS_RANGE,
-    REALM_MEMORY_MIB_RANGE, REALM_PASSAGE_COOLDOWN_MS_RANGE, REALMS_OPEN_MOST_RANGE,
+    DEFAULT_PACK_REALMS_MADE_PER_HOUR, DEFAULT_REALM_IDLE_SECS, DEFAULT_REALM_MEMORY_MIB,
+    DEFAULT_REALM_PASSAGE_COOLDOWN_MS, DEFAULT_REALMS_MADE_PER_HOUR, DEFAULT_REALMS_OPEN_MOST,
+    DEFAULT_REALMS_OPENING_AT_ONCE, NeverLent, REALM_IDLE_SECS_RANGE, REALM_MEMORY_MIB_RANGE,
+    REALM_PASSAGE_COOLDOWN_MS_RANGE, REALMS_MADE_PER_HOUR_RANGE, REALMS_OPEN_MOST_RANGE,
     REALMS_OPENING_AT_ONCE_RANGE, RealmGuards,
 };
 use crate::rights::{AdminList, MAX_INITIAL_ADMINS};
@@ -1789,6 +1790,27 @@ server_settings! {
                 REALM_PASSAGE_COOLDOWN_MS_RANGE.start(),
                 REALM_PASSAGE_COOLDOWN_MS_RANGE.end()
             );
+        /// How many realms are made on demand in an hour (`realms/ending.rs`).
+        realms_made_per_hour: u32 = DEFAULT_REALMS_MADE_PER_HOUR, range(REALMS_MADE_PER_HOUR_RANGE),
+            format!(
+                "Realms the mods' scripts may have made in an hour, all mods together: each is a land\n\
+                 to make, then to take out of the world. One that is there already opens all the\n\
+                 same. 0: none is made. Range: {} to {}.",
+                REALMS_MADE_PER_HOUR_RANGE.start(),
+                REALMS_MADE_PER_HOUR_RANGE.end()
+            );
+        /// Likewise, by one pack.
+        pack_realms_made_per_hour: u32 = DEFAULT_PACK_REALMS_MADE_PER_HOUR,
+            range(REALMS_MADE_PER_HOUR_RANGE),
+            format!(
+                "Likewise, by the realms of one mod. Range: {} to {}.",
+                REALMS_MADE_PER_HOUR_RANGE.start(),
+                REALMS_MADE_PER_HOUR_RANGE.end()
+            );
+        /// Whether what players left in a realm may be destroyed as it ends.
+        realm_may_destroy_items: bool = true, none,
+            "Whether a realm made on demand may destroy, as it ends, the items players left in it.\n\
+             false: one whose file says so (on_end: destroy) never opens.";
         /// What no realm may change of what a player may do (`realms.rs`).
         realm_modes_never: NeverLent = NeverLent::default(), none then check_modes_never,
             "What no realm may change of what a player may do, by the mode or the statuses its file\n\

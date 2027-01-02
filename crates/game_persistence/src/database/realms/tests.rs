@@ -17,6 +17,9 @@ fn asked(name: &str, key: &str, land: &[u8]) -> NewRealm {
         },
         generator: 3,
         made: 70,
+        ends: None,
+        members: None,
+        may_make: true,
     }
 }
 
@@ -47,6 +50,8 @@ fn a_realm_is_made_once_and_stays_as_it_was_made() {
             land: first.land,
             generator: first.generator,
             made: first.made,
+            ends: None,
+            members: Vec::new(),
         };
         assert_eq!(made, kept);
         db.close().await.unwrap();

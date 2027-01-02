@@ -75,11 +75,15 @@ impl Named<'_, '_> {
             Arc::new(names.map_or_else(GaugeTable::default, |names| names.0.clone()))
         });
         let named = (self.realms).get_or_insert_with(|| realm_names(makes.realms.as_deref()));
+        let mut players = (makes.present).seen(&mut makes.inventories, (now, next));
+        for seen in players.values_mut() {
+            seen.waiting = makes.waiting_for(seen.entity);
+        }
         Looked {
             lands: Lands::new(lands),
             lists: Default::default(),
             blocks: Arc::clone(registry),
-            players: (makes.present).seen(&mut makes.inventories, (now, next)),
+            players,
             now,
             container_slots: makes.containers.slots(),
             items: Arc::clone(items),

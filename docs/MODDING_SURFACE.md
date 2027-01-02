@@ -374,6 +374,12 @@ What is written here was read in the two references and in the code on 2026-12-3
   sky and a fixed hour, the danger, whether players harm one another, what death takes and where the dead come back (`comes_back`). What
   a file does not say is the world's, then and later. And the packs that guard it (`guards`): nobody goes there while a script of one is
   stopped, and each says in its `pack.ron` that it knows of realms (`realms: true`), as any whose scripts are to hear of them. Who is there stays.
+  With `kept: false`, the file is of as many realms as its pack's scripts ask for, each by a key of theirs, with who may enter
+  it. Such a realm goes `ends_after_s` seconds after the last player left it, and the file must say what becomes then of what
+  players brought there and left (`on_end`): `destroy`, `hold(days: n)`, kept for each until they take it, or `way_back(days: n)`, which
+  comes back by itself as they have room. Each has what they brought, in proportion when less is left; what nobody brought goes with the realm. One that lends slots says `destroy`: nothing
+  there is from outside. `/held` says what waits and
+  `/held take` takes it, whatever becomes of the pack.
 - **What it lends** to whoever is in it, and takes back as they leave: a `mode`, which they may not change there, a set of slots
   (`inventory`), and `statuses`, by which it gives a flight, another weight, another speed. Never a command nor a role.
 - **Other packs**: each may add realms, with the blocks, skies and dangers of the packs it depends on, and have creatures come in those
@@ -384,22 +390,30 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Scripts**: a pack that says it knows of realms (as **Data** says) hears of what happens in every realm, is asked before it there, and
   reads and changes it: a place says its realm by a number, left out in the main one, that no other realm ever has. The module `realms` says
   which there are, which are open, their names and who is in one; `time` and `weather` take a realm, last. `players.send` has a player go to one or
-  back, `players.teleport` to a place of one, and `players.on_realm_changed` and `players.on_realm_refused` say what became of it, whoever asked. For
+  back, `players.teleport` to a place of one, and `players.on_realm_changed` and `players.on_realm_refused` say what became of it, whoever asked. `players.on_going` is asked before a player goes to another realm than
+  the main one, and `players.refuse` keeps them where they are; nobody is kept in one, nor asked about for the dead who come back. `realms.open` and `realms.close` make and end
+  a realm made on demand, for the scripts of its own pack; `realms.find` and `realms.key` go from a key to its number and back, and `realms.on_opened`, `realms.on_refused`, `realms.on_emptied`
+  and `realms.on_ended` tell of each. The module `held` is every pack's: `held.list` says what waits for a player and `held.give` gives it, heard by `held.on_added`, `held.on_taken` and
+  `held.on_expired`, so that a pack shows it on a screen of its own. For
   the other packs there is the main realm alone: nothing of another is told to them, read nor changed by them, and a block that names one of their
   scripts is placed in no other, for it would do nothing there. What is made together in one call is in one realm. Of `time` and
-  `weather`, the events are of the main realm alone. None is asked before a player goes, opens a realm nor closes it. No block leads to one.
+  `weather`, the events are of the main realm alone. Nobody builds in a realm before a player is there: its file says what it is made of. No block leads to one.
 - **Shown**: the sky of packs; the loading screen, with the name of the realm in the player's language: the key `<pack>.realm.<name>` of any pack's
   language file. Who asked for a realm that does not take them is told so, in words of the engine's language file.
 - **Kept**: a realm keeps the land it was made with and how far it goes, as the world does; without its pack it is kept, and does not open:
   who was there is found where they came from. A renamed file is followed (`former_names`). What `/time`, `/weather`, `/danger` and `/pvp`
-  change in a realm is that realm's alone and stays, whatever its file says since. What a player held in a realm waits there for them.
+  change in a realm is that realm's alone and stays, whatever its file says since. What a player held in a realm waits there for them. How a realm made on demand ends is
+  kept with it as it was made, so that a file that changes, or goes, takes nothing from anybody.
 - **Server**: `realms_open_most`, `realms_opening_at_once`, `realm_memory_mib`, `realm_idle_secs`, `realm_guards`, `realm_passage_cooldown_ms`
-  (between two passages of a player that scripts ask for), and `realm_modes_never`, the rules that no realm
+  (between two passages of a player that scripts ask for), `realms_made_per_hour` and `pack_realms_made_per_hour`, `realm_may_destroy_items` (without it a realm whose file says
+  `destroy` never opens), and `realm_modes_never`, the rules that no realm
   may lend (`fly`, `free_items`...): one that does never opens. What a status does by degrees is not one of them. `/realm <name>` (`mossholm.realm`, a cheat) goes to one, `/realm main` and
   `/realm back` lead out, whatever packs do; `/realms` (`mossholm.realms`) says which are open and why one does not open.
 - **Example**: `content/examples_realms`: a quarry with a land of its own, what grows and lives in it, and a flat arena at night, with a wall
   around it, slots of its own and a status; its script, `content/examples_realms/scripts/arena.luau`, which guards it, and that script played,
-  `content/examples_realms/tests/arena.ron`. A lock that locks in every realm: `content/examples/scripts/lock.luau`, `content/examples/tests/lock.ron`
+  `content/examples_realms/tests/arena.ron`. A lock that locks in every realm: `content/examples/scripts/lock.luau`, `content/examples/tests/lock.ron`.
+  A land made for each who asks, and ended: `content/examples_realms/world/realms/trial.ron`, its script `content/examples_realms/scripts/trial.luau`, that script played
+  `content/examples_realms/tests/trial.ron`
 - **Holes**: `MS-42`
 
 ### Screens and menus

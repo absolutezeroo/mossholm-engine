@@ -32,6 +32,7 @@ mod fluid;
 mod gauge;
 mod give;
 mod harm;
+mod held;
 mod improve;
 mod limiter;
 mod mode;
@@ -283,6 +284,7 @@ pub(crate) fn plugin(app: &mut App) {
     danger::register(app);
     realm::register(app);
     realms::register(app);
+    held::register(app);
     sound::register(app);
     why::register(app);
     vitals::register(app);

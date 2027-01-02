@@ -7,7 +7,7 @@ use sqlx::{Sqlite, SqlitePool, Transaction};
 use crate::mod_data::{
     MAX_MOD_KEY_LEN, MAX_MOD_PACK_LEN, MAX_MOD_VALUE_LEN, ModEntry, ModSpace, fault,
 };
-use crate::{DbError, TickBatch};
+use crate::{DbError, RealmId, TickBatch};
 
 #[cfg(test)]
 mod tests;
@@ -50,6 +50,24 @@ pub(super) async fn write(
         };
         query.execute(&mut **tx).await?;
     }
+    Ok(())
+}
+
+/// The areas of `realm` are of no land any more. What is read of an area here is how it says its realm alone
+/// ([`ModSpace::Areas`]).
+pub(super) async fn forget_areas(
+    tx: &mut Transaction<'static, Sqlite>,
+    realm: RealmId,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "DELETE FROM mod_data WHERE space = ?1 \
+         AND substr(value, 1, 1) = ?2 AND substr(value, 3, 4) = ?3",
+    )
+    .bind(ModSpace::Areas.number())
+    .bind([ModSpace::AREA_IN_REALM].as_slice())
+    .bind(realm.get().to_le_bytes().to_vec())
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 

@@ -53,7 +53,14 @@ fn realm(
             let all = joined(packs.iter().map(|(name, _)| name));
             ReplyText::new("mossholm.realms.unknown", &[word, &all])
         })?;
-        (name, Destination::Realm(RealmName::only(name)))
+        let only = RealmName::only(name);
+        (
+            name,
+            Destination::Realm {
+                name: only,
+                makes: false,
+            },
+        )
     };
     let (&InRealm(now), dead, going) =
         players
@@ -65,9 +72,11 @@ fn realm(
     let there = match (&to, &named) {
         // No way back begins in the main realm: one only goes on from there.
         (Destination::Main | Destination::Back, _) => now.is_main(),
-        (Destination::Realm(to), Some(named)) => named.open().any(|(at, of)| at == now && of == to),
+        (Destination::Realm { name: to, .. }, Some(named)) => {
+            named.open().any(|(at, of)| at == now && of == to)
+        }
         // No word names a place.
-        (Destination::Realm(_), None) | (Destination::Place { .. }, _) => false,
+        (Destination::Realm { .. }, None) | (Destination::Place { .. }, _) => false,
     };
     if there {
         return Err(ReplyText::new("mossholm.realm.there", &[]));

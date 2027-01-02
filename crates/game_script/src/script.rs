@@ -8,13 +8,13 @@ use wasmtime::component::Linker;
 use wasmtime::{Store, StoreLimits, StoreLimitsBuilder};
 
 use crate::bindings::mossholm_script::api::{
-    blocks, commands, containers, creatures, fluids, gauges, ground, improvements, items, loot,
-    modes, mods, networks, players, realms, recipes, screens, statuses, storage, time, timers,
-    types, weather,
+    blocks, commands, containers, creatures, fluids, gauges, ground, held, improvements, items,
+    loot, modes, mods, networks, players, realms, recipes, screens, statuses, storage, time,
+    timers, types, weather,
 };
 use crate::bindings::{
     BlockBox, Command, Creature, GroundStack, Hook, Improvement, InnerStack, ItemKind, LabelLine,
-    LootDrawn, LootEntry, Mod, ModImports, ModPre, Pos, Recipe, Stack, WornStack,
+    LootDrawn, LootEntry, Mod, ModImports, ModPre, Pos, Recipe, Stack, WaitingStack, WornStack,
 };
 use crate::block_box::{self, box_of};
 use crate::event::Event;
@@ -44,6 +44,21 @@ pub trait ScriptWorld: 'static {
 
     /// Every realm the packs describe, open or not.
     fn realms(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// The key of the realm turned to, if it is one of those made on demand.
+    fn realm_key(&self) -> Option<String> {
+        None
+    }
+
+    /// The number of the realm of that file and key, if it is open.
+    fn find_realm(&self, _name: &str, _key: Option<&str>) -> Option<u32> {
+        None
+    }
+
+    /// The stacks that wait for a player, in the order they were left.
+    fn waiting(&self, _player: u32) -> Vec<WaitingStack> {
         Vec::new()
     }
 
@@ -407,7 +422,15 @@ fn bounded(command: &Command) -> bool {
         Command::GroundRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
         Command::ProjectilesRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
         Command::PlayersTeleport(_) => true,
-        Command::PlayersSend(send) => name(&send.realm),
+        Command::PlayersRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
+        Command::PlayersSend(send) => name(&send.realm) && send.key.as_ref().is_none_or(name),
+        Command::RealmsOpen(open) => {
+            let players = open.players.as_ref().map_or(0, Vec::len);
+            name(&open.realm) && open.key.as_ref().is_none_or(name) && players <= MAX_OFFERED
+        }
+        Command::RealmsClose(close) => name(&close.realm) && close.key.as_ref().is_none_or(name),
+        // Which slot is the server's to judge.
+        Command::HeldGive(_) => true,
         Command::PlayersTell(tell) => tell.text.len() <= MAX_TOLD,
         Command::AreasProtect(area) => {
             !area.name.is_empty() && name(&area.name) && area.allowed.len() <= MAX_OFFERED
@@ -912,6 +935,16 @@ impl<W: ScriptWorld> realms::Host for State<W> {
         Ok(self.read_in(realm)?.is_some())
     }
 
+    fn key(&mut self, realm: Option<u32>) -> wasmtime::Result<Option<String>> {
+        let found = self.read_in(realm)?;
+        Ok(found.and_then(|(world, _)| world.realm_key()))
+    }
+
+    fn find(&mut self, realm: String, key: Option<String>) -> wasmtime::Result<Option<u32>> {
+        let found = self.read()?.find_realm(&realm, key.as_deref());
+        Ok(found.filter(|_| self.realms))
+    }
+
     fn players(&mut self, realm: Option<u32>) -> wasmtime::Result<Vec<u32>> {
         let found = self.read_in(realm)?;
         let found = found.map(|(world, _)| {
@@ -922,6 +955,12 @@ impl<W: ScriptWorld> realms::Host for State<W> {
             world.players().into_iter().filter(here).collect()
         });
         Ok(found.unwrap_or_default())
+    }
+}
+
+impl<W: ScriptWorld> held::Host for State<W> {
+    fn list(&mut self, player: u32) -> wasmtime::Result<Vec<WaitingStack>> {
+        Ok(self.read()?.waiting(player))
     }
 }
 
@@ -1557,11 +1596,19 @@ impl<W: ScriptWorld> Script<W> {
             Event::GroundThrowing(event) => exports.call_ground_throwing(store, event),
             Event::GroundPickedUp(event) => exports.call_ground_picked_up(store, event),
             Event::GroundThrown(event) => exports.call_ground_thrown(store, event),
+            Event::PlayersGoing(event) => exports.call_players_going(store, event),
             Event::PlayersJoined(event) => exports.call_players_joined(store, *event),
             Event::StorageUpgrade(event) => exports.call_storage_upgrade(store, *event),
             Event::PlayersLeft(event) => exports.call_players_left(store, *event),
             Event::PlayersRealmChanged(event) => exports.call_players_realm_changed(store, *event),
             Event::PlayersRealmRefused(event) => exports.call_players_realm_refused(store, event),
+            Event::RealmsOpened(event) => exports.call_realms_opened(store, event),
+            Event::RealmsRefused(event) => exports.call_realms_refused(store, event),
+            Event::RealmsEmptied(event) => exports.call_realms_emptied(store, event),
+            Event::RealmsEnded(event) => exports.call_realms_ended(store, event),
+            Event::HeldAdded(event) => exports.call_held_added(store, event),
+            Event::HeldTaken(event) => exports.call_held_taken(store, event),
+            Event::HeldExpired(event) => exports.call_held_expired(store, event),
             Event::ScreensPressed(event) => exports.call_screens_pressed(store, event),
             Event::ModsMessage(event) => exports.call_mods_message(store, event),
             Event::TransactionsEnded(event) => exports.call_transactions_ended(store, event),

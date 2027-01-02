@@ -26,6 +26,7 @@ mod system;
 mod takes;
 #[cfg(test)]
 mod tests;
+mod waiting;
 mod works;
 mod worn;
 

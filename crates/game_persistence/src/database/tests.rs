@@ -14,7 +14,7 @@ async fn int_pragma(db: &Database, pragma: &'static str) -> i64 {
 }
 
 /// The tables [`world_tables`] looks for, in name order.
-const WORLD_TABLES: [&str; 25] = [
+const WORLD_TABLES: [&str; 29] = [
     "block_fluid",
     "block_names",
     "block_work",
@@ -35,10 +35,14 @@ const WORLD_TABLES: [&str; 25] = [
     "owed",
     "player_way",
     "realm",
+    "realm_bearer",
     "realm_land",
+    "realm_member",
     "realm_meta",
+    "realm_share",
     "timed_cell",
     "timed_chunk",
+    "waiting",
     "world_meta",
 ];
 
@@ -48,7 +52,7 @@ async fn world_tables(db: &Database) -> Vec<String> {
     sqlx::query_scalar::<_, String>(
         "SELECT name FROM sqlite_master WHERE type = 'table' \
          AND name IN ('block_fluid', 'block_names', 'block_work', 'cell_data', 'chunk_sky', 'column_surface', \
-         'creature', 'creature_gauge', 'creature_lack', 'creature_land', 'creature_status', 'creature_trait', 'id_blocks', 'item', 'item_events', 'lying', 'mod_data', 'owed', 'player_way', 'realm', 'realm_land', 'realm_meta', 'timed_cell', 'timed_chunk', 'world_meta') \
+         'creature', 'creature_gauge', 'creature_lack', 'creature_land', 'creature_status', 'creature_trait', 'id_blocks', 'item', 'item_events', 'lying', 'mod_data', 'owed', 'player_way', 'realm', 'realm_bearer', 'realm_land', 'realm_member', 'realm_meta', 'realm_share', 'timed_cell', 'timed_chunk', 'waiting', 'world_meta') \
          ORDER BY name",
     )
     .fetch_all(db.writer())

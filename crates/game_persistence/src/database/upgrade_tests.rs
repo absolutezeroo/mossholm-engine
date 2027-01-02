@@ -61,11 +61,12 @@ const CREATURE_LACK: i64 = 20_261_231_210_000;
 const LYING_GATHERED: i64 = 20_270_101_120_000;
 const REALMS: i64 = 20_270_102_120_000;
 const REALM_META: i64 = 20_270_102_190_000;
+const REALM_ENDS: i64 = 20_270_103_120_000;
 
 /// Each committed migration and the SHA-384 of its text, which every world it was applied to
 /// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
 /// line here never changes.
-const MIGRATIONS: [(i64, &str); 36] = [
+const MIGRATIONS: [(i64, &str); 37] = [
     (
         WORLD,
         "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
@@ -210,11 +211,15 @@ const MIGRATIONS: [(i64, &str); 36] = [
         REALM_META,
         "c28bde57dd14d0662c9c4220450b027ebac313b54faa1cf29a58c7b138f6478ef533327fce4eeeef1806ee03d750b658",
     ),
+    (
+        REALM_ENDS,
+        "8d0d81bd64a1fccc0923d96461b7900fc2405a01c8202fd0668a64b3fe26d30bf3b4da86d87af31a7d5cd8737d6509d2",
+    ),
 ];
 
 /// What each migration's tables were first given, by the columns they had then: chunk `key(1)`
 /// (blocks 1 below y 16, air above; two edits), one player with a role and a grant.
-const ROWS: [(i64, &[&str]); 29] = [
+const ROWS: [(i64, &[&str]); 30] = [
     (
         WORLD,
         &[
@@ -405,6 +410,14 @@ const ROWS: [(i64, &[&str]); 29] = [
     (
         REALM_META,
         &["INSERT INTO realm_meta (realm, key, value) VALUES (1, 'danger', 'ns:grim')"],
+    ),
+    (
+        REALM_ENDS,
+        &[
+            "UPDATE realm SET lasts = 6000, brought = 1, held_for = 9000, ends_at = 700 WHERE id = 1",
+            "INSERT INTO realm_member (realm, player) VALUES (1, 1)",
+            "INSERT INTO realm_share (realm, type_name, player, brought) VALUES (1, 'ns:stone', 1, 12)",
+        ],
     ),
 ];
 
@@ -794,6 +807,7 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
     );
     probe.close().unwrap();
     check_realms(path, (has(REALMS), has(REALM_META)), what);
+    check_ends(path, (has(REALMS), has(REALM_ENDS)), what);
 }
 
 /// The realms of the closed world at `path`: those that [`old_world`] made if it knew of them, and nobody in any.
@@ -842,6 +856,34 @@ fn check_realms(path: &Path, (made, changed): (bool, bool), what: &str) {
             );
         }
         assert_eq!(away, 0, "{what}");
+    });
+}
+
+/// How the realms of the closed world at `path` end: none that was made before they could does.
+fn check_ends(path: &Path, (made, ends): (bool, bool), what: &str) {
+    type Ends = (Option<i64>, i64, i64, Option<i64>);
+    block_on(async {
+        let options = writer_options(path, &DbSettings::default());
+        let mut connection = SqliteConnection::connect_with(&options).await.unwrap();
+        let realms: Vec<Ends> =
+            sqlx::query_as("SELECT lasts, brought, held_for, ends_at FROM realm")
+                .fetch_all(&mut connection)
+                .await
+                .unwrap();
+        let shares: Vec<(i64, String, i64, i64, Option<i64>)> =
+            sqlx::query_as("SELECT realm, type_name, player, brought, due FROM realm_share")
+                .fetch_all(&mut connection)
+                .await
+                .unwrap();
+        connection.close().await.unwrap();
+        let row = if ends {
+            (Some(6000), 1, 9000, Some(700))
+        } else {
+            (None, 0, 0, None)
+        };
+        assert_eq!(realms, Vec::from_iter(made.then_some(row)), "{what}");
+        let share = (1, "ns:stone".to_owned(), 1, 12, None);
+        assert_eq!(shares, Vec::from_iter(ends.then_some(share)), "{what}");
     });
 }
 

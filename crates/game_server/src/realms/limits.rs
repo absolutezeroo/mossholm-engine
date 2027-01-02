@@ -27,6 +27,10 @@ pub(crate) const REALM_MEMORY_MIB_RANGE: RangeInclusive<u32> = 16..=65_536;
 /// would have the land shown again at each tick.
 pub(crate) const DEFAULT_REALM_PASSAGE_COOLDOWN_MS: u32 = 1000;
 pub(crate) const REALM_PASSAGE_COOLDOWN_MS_RANGE: RangeInclusive<u32> = 100..=60_000;
+/// Default realms made on demand in an hour, by all the packs and by one: each is a land to make and rows to take out again.
+pub(crate) const DEFAULT_REALMS_MADE_PER_HOUR: u32 = 600;
+pub(crate) const DEFAULT_PACK_REALMS_MADE_PER_HOUR: u32 = 300;
+pub(crate) const REALMS_MADE_PER_HOUR_RANGE: RangeInclusive<u32> = 0..=100_000;
 /// What a loaded chunk weighs on the server, in KiB: the most that was measured (`perf/budgets.json`).
 const CHUNK_KIB: u32 = 15;
 /// How long before one that the database did not answer for is tried again: a few seconds, as its chunks are.
@@ -45,6 +49,12 @@ pub struct RealmLimits {
     pub modes_never: RuleSet,
     /// How long after the scripts sent a player to another realm they may again.
     pub passage_cooldown_ticks: u32,
+    /// How many realms may be made on demand within an hour, by all the packs and by each. One that is there already opens whatever
+    /// these say.
+    pub made_per_hour: usize,
+    pub made_per_hour_by_pack: usize,
+    /// Whether a realm may destroy what players brought there as it ends: one that would never opens where it may not.
+    pub may_destroy: bool,
 }
 
 /// The setting `realm_modes_never`: rules, by the names a mode's file has for them.
@@ -99,6 +109,22 @@ impl RealmLimits {
             chunks_most: size(memory_mib.saturating_mul(1024) / CHUNK_KIB),
             modes_never: RuleSet::NONE,
             passage_cooldown_ticks: ticks_of_ms(DEFAULT_REALM_PASSAGE_COOLDOWN_MS),
+            made_per_hour: size(DEFAULT_REALMS_MADE_PER_HOUR),
+            made_per_hour_by_pack: size(DEFAULT_PACK_REALMS_MADE_PER_HOUR),
+            may_destroy: true,
+        }
+    }
+
+    /// These, `all` and `by_pack` being the settings `realms_made_per_hour` and `pack_realms_made_per_hour`, and `may_destroy`
+    /// `realm_may_destroy_items`.
+    #[must_use]
+    pub(crate) fn making(self, (all, by_pack): (u32, u32), may_destroy: bool) -> Self {
+        let size = |count: u32| usize::try_from(count).unwrap_or(usize::MAX);
+        Self {
+            made_per_hour: size(all),
+            made_per_hour_by_pack: size(by_pack),
+            may_destroy,
+            ..self
         }
     }
 

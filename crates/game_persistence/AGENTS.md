@@ -85,7 +85,8 @@ chunk_loads` and `--bench chunk_commits`.
 ## Items (ADR 0024, INV-08, INV-23 to INV-27)
 
 - Every item operation is an `ItemOp` journaled by the single item system and committed with the
-  tick's chunk edits in one `BEGIN IMMEDIATE` transaction by this writer. Each statement
+  tick's chunk edits in one `BEGIN IMMEDIATE` transaction by this writer. Those of a realm that
+  ends are this writer's own (`database/endings.rs`), once the server has it closed. Each statement
   re-checks its expected state (`rows_affected == 1`) and appends to `item_events`; a failed
   expectation stops item operations (divergence), never a silent repair. Items are stored by type
   name, never in chunk blobs.
@@ -110,6 +111,7 @@ chunk_loads` and `--bench chunk_commits`.
 | Migrations, requests, `world_meta`, errors | `migrations/`, `src/request.rs`, `src/error.rs`, `src/peek.rs` | Schema, requests and errors |
 | Chunk rows, sky, surface, timed cells, tick commit, kill points | `src/chunk.rs`, `src/chunk/`, `src/database/chunks.rs`, `src/database/tick.rs`, `src/batch.rs`, `src/failpoints.rs`, `tests/kill.rs`, `tests/kill/` | Chunks |
 | Chunk and player loads | `src/writer/load.rs`, `src/writer/load/` | Chunks; Players and permissions |
+| Realms: their rows, how they end, what was brought there (ADR 0109) | `src/realm.rs`, `src/realm/ends.rs`, `src/database/realms.rs`, `endings.rs`, `shares.rs` | Chunks, "Realms" |
 | Items: operations, ledger, id blocks | `src/item.rs`, `src/item/`, `src/database/items.rs` | Items |
 | Players, identities, roles, grants | `src/player.rs`, `src/permission.rs`, `src/database/players.rs`, `src/database/permissions.rs` | Players and permissions |
 | Probe, backups, content-removal rewrites, renames | `src/probe.rs`, `src/probe/backup.rs`, `src/database/rewrite.rs`, `src/database/rename.rs` | Probe, backups and rewrites |

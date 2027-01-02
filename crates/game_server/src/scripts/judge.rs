@@ -1,11 +1,11 @@
 //! The scripts as judges of what players do (ADR 0050): their edits (`blocks.on_breaking`, `on_placing`,
 //! `on_using`), what they move, wear, make, draw, throw and pick up, what they do to creatures (`creatures.on_using`,
-//! `on_harming`) and whom what they threw strikes (`projectiles.on_striking`); and as those who change what blocks and
+//! `on_harming`) and whom what they threw strikes (`projectiles.on_striking`) and where they go (`players.on_going`); and as those who change what blocks and
 //! creatures give (`items.on_block_gives`, `on_creature_gives`). Asked before it is made. What a script reads of the
 //! players then is what [`look`] copied before the frame's requests were applied; of one that walks over a stack, lets go
 //! of what it drew, threw what strikes or killed a creature, which no request has looked at, what it is as it does.
 
-use crate::realm::{InRealm, RealmFile, Realms};
+use crate::realm::{InRealm, RealmFile, RealmKey, Realms};
 use crate::realms::WorldRealms;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -21,8 +21,8 @@ use game_script::{
     ContainersPuttingEvent, ContainersTakingEvent, CreaturesHarmingEvent, CreaturesUsingEvent,
     Event, GroundPickingUpEvent, GroundThrowingEvent, Hook, ItemsBlockGivesEvent,
     ItemsCraftingEvent, ItemsCreatureGivesEvent, ItemsDrawingEvent, ItemsGiveMoreCommand,
-    ItemsReleasingEvent, ItemsTakingOffEvent, ItemsWearingEvent, PlayersTellCommand,
-    ProjectilesStrikingEvent, ScriptHost, Stack,
+    ItemsReleasingEvent, ItemsTakingOffEvent, ItemsWearingEvent, PlayersGoingEvent,
+    PlayersTellCommand, ProjectilesStrikingEvent, ScriptHost, Stack,
 };
 use game_sim::{
     Blocks, GaugeNames, Gauges, Items, PlayModes, PlayerInput, PlayerMode, Recipes, SimPos, Skies,
@@ -36,8 +36,8 @@ use super::lone::{self, MainAlone};
 use super::run::{feet_told, place_of};
 use super::screens::Shown;
 use super::sky::{SkyView, rules};
-use super::world::{Land, Lands, Lent, Looked, RecipeIndex, Seen, Vitals};
-use super::{ScriptSettings, Scripts};
+use super::world::{Land, Lands, Lent, Looked, RecipeIndex, Seen, Vitals, Waits};
+use super::{ScriptSettings, Scripts, key_told};
 use crate::creatures::{
     ChangesLeft, Creatures, Kinds, Leaving, LetsTouch, TouchesCreature, Touching,
 };
@@ -54,6 +54,7 @@ use crate::item_use::UsingItem;
 use crate::loot::Drawn;
 use crate::mechanisms::networks::Networks;
 use crate::mechanisms::{BlockScripts, BlockUpdates};
+use crate::passage::{LetsPass, Passes};
 use crate::screens::{Lists, PackScreens, ScreenSession};
 use crate::session::SessionPlayer;
 use crate::skies::{RealmSky, WorldDay, WorldWeather};
@@ -73,13 +74,14 @@ const WEARS: [Hook; 2] = [Hook::ItemsWearing, Hook::ItemsTakingOff];
 const HANDLES: [Hook; 2] = [Hook::ItemsCrafting, Hook::GroundThrowing];
 /// The hooks asked of what no request of the frame said: the players are read as they are by then, the rest as it was
 /// looked at in the frame.
-const BY_THEMSELVES: [Hook; 6] = [
+const BY_THEMSELVES: [Hook; 7] = [
     Hook::GroundPickingUp,
     Hook::GroundThrowing,
     Hook::ItemsDrawing,
     Hook::ItemsReleasing,
     Hook::ProjectilesStriking,
     Hook::CreaturesHarming,
+    Hook::PlayersGoing,
 ];
 
 /// What scripts see of the world beside its cells while an edit is decided.
@@ -126,6 +128,7 @@ struct LandView {
     networks: Networks,
     generator: Option<ChunkGenerator>,
     file: Option<Arc<str>>,
+    key: Option<Arc<str>>,
     day: WorldDay,
     weather: WorldWeather,
     /// Whose rules its sky goes by.
@@ -350,6 +353,28 @@ impl LetsDraw for ScriptJudge {
     }
 }
 
+impl LetsPass for ScriptJudge {
+    fn lets_pass(&mut self, world: &mut VoxelWorld, passes: &Passes<'_>) -> Answer {
+        let mut host = self.host.lock().unwrap_or_else(PoisonError::into_inner);
+        if !host.decides(Hook::PlayersGoing) {
+            return Answer::Lets;
+        }
+        let mut view = self.view.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let player = passes.who.player.get();
+        let event = Event::PlayersGoing(PlayersGoingEvent {
+            player,
+            to: passes.to.name.clone(),
+            key: key_told(&passes.to.key),
+        });
+        // No request of this frame had the players looked at for it.
+        let others = view.only(world, &[passes.who]);
+        let beside = Beside::of(world);
+        let answer = answer_of(&mut host, &mut view, beside, (player, true), &event);
+        view.players = others;
+        answer
+    }
+}
+
 impl LetsStrike for ScriptJudge {
     fn decides_strikes(&self) -> bool {
         let host = self.host.lock().unwrap_or_else(PoisonError::into_inner);
@@ -559,6 +584,7 @@ impl View {
             inventory: Some(who.inventory.clone()),
             vitals: Vitals::of(who.gauges, who.statuses, Some(&self.gauge_rules), at_tick),
             mode: who.mode,
+            waiting: Waits::default(),
         }
     }
 }
@@ -775,6 +801,7 @@ fn lend(view: &mut View, beside: &mut Beside<'_>) -> Option<Looked> {
             generator: seen.generator.clone(),
             sky: seen.sky(&view.skies, now),
             file: seen.file.clone(),
+            key: seen.key.clone(),
         },
         None => Land {
             lent,
@@ -887,7 +914,7 @@ type SeenLand = (
     Option<&'static BlockData>,
     Option<&'static BlockUpdates>,
     Option<&'static ChunkGenerator>,
-    Option<&'static RealmFile>,
+    (Option<&'static RealmFile>, Option<&'static RealmKey>),
 );
 
 /// Has `seen` be what is there of the realms something may be decided in: the main one, and the others when `all`. What is
@@ -899,7 +926,7 @@ fn look_at_lands(
 ) {
     lands.forget_closed(seen);
     for &realm in &*lands.numbers() {
-        let Some((of, (day, weather, under), data, updates, generator, file)) =
+        let Some((of, (day, weather, under), data, updates, generator, (file, key))) =
             (lands.get(realm)).filter(|_| all || realm.is_main())
         else {
             continue;
@@ -913,6 +940,7 @@ fn look_at_lands(
             networks: updates.map_or_else(Networks::default, |updates| updates.networks.clone()),
             generator: generator.cloned(),
             file: file.and_then(|file| file.0.clone()),
+            key: key.map(|key| Arc::clone(&key.0)),
             day: day.clone(),
             weather: weather.clone(),
             under: under.copied().unwrap_or_default(),
@@ -1068,6 +1096,7 @@ pub(super) fn look(
                     inventory: inventory.cloned(),
                     vitals: Vitals::of(gauges, statuses, rules, at_tick),
                     mode: mode.map(|mode| mode.0),
+                    waiting: Waits::default(),
                 };
                 (session.player.get(), seen)
             },
