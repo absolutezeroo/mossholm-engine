@@ -510,6 +510,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
   "Put the oak, the turf and three coats in the pack". The same of the bears, the boar, the moose and its female, the reindeer, the ibex, the roebuck, the doe, the arctic fox (in its three
   coats: does its shoulder still flicker?), the marmot and the badger: revert "Give twelve more animals the new hair"; and of the roe, the female of the
   ibex, the wolf pup and the cubs of the two bears: revert "Give two females and three young the new hair".
+- **The four ores of stone drawn again** (2027-01-02): in a cave, by a torch, from 3 and from 20 blocks: is each told by its form, the gold in its quartz, the iron in its leaves? Does the light still go
+  over the metal now and then, and never over the quartz? Where two blocks of copper touch, does the vein go on? To go back: revert "Put the four ores of stone in the pack".
 
 ## The player (10 minutes)
 

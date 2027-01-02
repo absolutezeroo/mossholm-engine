@@ -11,7 +11,7 @@ import variants
 import views
 from art import boulders, lodes
 from art.forge import HEADS
-from drawing.face import Face, merged, patches, seamed, shaded, strokes
+from drawing.face import Face, merged, patches, shaded, strokes
 from palette import to_oklch
 
 
@@ -92,13 +92,6 @@ class Faces(unittest.TestCase):
         self.assertGreater(len(marks), 3)
         self.assertLessEqual(max(map(len, marks)), 3)
 
-    def test_a_vein_is_met_again_in_the_next_block(self):
-        for seed in range(1, 6):
-            mask, _ = seamed(seed, ways=((1, 0),), wide=1.8, uneven=0.0)
-            self.assertTrue(mask.any(0).all(), seed)
-            left, right = np.flatnonzero(mask[:, 0]), np.flatnonzero(mask[:, -1])
-            self.assertLessEqual(min(min(abs(a - b), 32 - abs(a - b)) for a in left for b in right), 1, seed)
-
     def test_shade_falls_outside_what_throws_it(self):
         mask = np.zeros((32, 32), bool)
         mask[10:14, 10:14] = True
@@ -170,10 +163,10 @@ class Views(unittest.TestCase):
         self.assertEqual(2, views.faulty(grey(field), "block")[1]["a patch of two"])
 
     def test_every_view_of_an_item_a_block_and_a_strip(self):
-        for name, asked in (("iron_sword", "held"), ("study_copper_ore", "eight")):
+        for name, asked in (("iron_sword", "held"), ("copper_ore", "eight")):
             picture = studio.chosen(name)
             image = picture.draw()
-            tiles = views.every(image, picture.kind, studio.block_sheet.faces(name, {name: image})[0] if picture.kind == "block" else None)
+            tiles = views.every(image, picture.kind, studio.block_sheet.faces(name, {name: views.frame(image)})[0] if picture.kind == "block" else None)
             self.assertTrue(any(title.startswith(asked) for title, _ in tiles), name)
             self.assertEqual(1560, views.board(tiles).width)
         still, strip = grey(np.full((32, 32), 90)), Image.new("RGBA", (32, 64), (90, 90, 90, 255))

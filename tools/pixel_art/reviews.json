@@ -407,10 +407,11 @@
       "rules": 3
     },
     "coal_ore": {
-      "notes": "Stone and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "00369e23e3cfe94af451f51ee02f56502f970629ab1215ca8b576835c8abea1c",
-      "rounds": 0,
-      "rules": 3
+      "notes": "composed by hand after veins left to chance made stripes; iron thickened so that it is seen from afar. inconsistent_density: the marks are larger than Faithful's as those before were, for a heap, a leaf and a vein are large things. insufficient_contrast and lost_at_distance: the copper is told from the rock by its hue, and has more of both than the one before",
+      "once": "chosen by the owner among studies drawn in four rounds",
+      "picture": "97051c3be9eae0f41a2ab3016ffdb9cef1a8b109a75580f496f70975619b25b5",
+      "rounds": 1,
+      "rules": 5
     },
     "coarse_dirt": {
       "notes": "Seen large, on a wall and beside earth, podzol, grass and stone. Mended: it was earth again with level lines under its clods: real hollows now, darker ground round them, larger stones; the hollows were black holes. excessive_contrast, meant: 0.11 where Faithful's has 0.10, its hollows are what tells it from earth. Two of its stones lie near one another and are seen again from block to block on a wall; the top turns at random.",
@@ -560,10 +561,11 @@
       "rules": 5
     },
     "copper_ore": {
-      "notes": "Stone and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "2288204b64050dbbd0e7c348f0d6bb70da15bce50dba76e5003fb042bceb0eb9",
+      "notes": "composed by hand after veins left to chance made stripes; iron thickened so that it is seen from afar. inconsistent_density: the marks are larger than Faithful's as those before were, for a heap, a leaf and a vein are large things. insufficient_contrast and lost_at_distance: the copper is told from the rock by its hue, and has more of both than the one before",
+      "once": "chosen by the owner among studies drawn in four rounds",
+      "picture": "9cbf7737cedbcee5fa8994c09fcf072806085c74b8fe87ed056accbed958b0b6",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "copper_pickaxe": {
       "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
@@ -831,10 +833,11 @@
       "rules": 5
     },
     "gold_ore": {
-      "notes": "Stone and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "3782d772076e3066169e537d24ff93bf466244dad6da62f9db3ca5b95b040463",
+      "notes": "composed by hand after veins left to chance made stripes; iron thickened so that it is seen from afar. inconsistent_density: the marks are larger than Faithful's as those before were, for a heap, a leaf and a vein are large things. insufficient_contrast and lost_at_distance: the copper is told from the rock by its hue, and has more of both than the one before",
+      "once": "chosen by the owner among studies drawn in four rounds",
+      "picture": "e3b2f425cc1b78d14ca4324f755b316c74df5fc35aa3a571d14f6c822fa965e3",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "golden_apple": {
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
@@ -1014,10 +1017,11 @@
       "rules": 5
     },
     "iron_ore": {
-      "notes": "Stone and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "5b87dfe15ea9e62c5d37ecc4f4d830f77f01874e4c9871a9ce7fe3894b4aa881",
+      "notes": "composed by hand after veins left to chance made stripes; iron thickened so that it is seen from afar. inconsistent_density: the marks are larger than Faithful's as those before were, for a heap, a leaf and a vein are large things. insufficient_contrast and lost_at_distance: the copper is told from the rock by its hue, and has more of both than the one before",
+      "once": "chosen by the owner among studies drawn in four rounds",
+      "picture": "e1aa2e984592834022f40e3c6281fbd3176619bdacd4aa6c2cd9c3bc7371a7ed",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "iron_pickaxe": {
       "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",

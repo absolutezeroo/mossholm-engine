@@ -190,7 +190,8 @@ class Alike(unittest.TestCase):
 
     def test_a_gleam_touches_the_metal_alone_and_leaves_it_as_it_was(self):
         import film
-        from art.rocks import GLEAMS, PICTURES, ROCKS
+        from art.lodes import PICTURES
+        from art.rocks import GLEAMS, ROCKS
         for mineral, gleam in GLEAMS.items():
             picture = PICTURES[f"{mineral}_ore"]
             strip, rock = np.asarray(picture.draw()).reshape(-1, 32, 32, 4).astype(int), np.asarray(ROCKS["stone"]().image())

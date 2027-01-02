@@ -3,7 +3,7 @@ import numpy as np
 
 import materials as M
 import relief as R
-from drawing.face import Face, cut, faceted, merged, over, picture, seamed, shaded, small, strokes
+from drawing.face import Face, cut, faceted, merged, over, picture, shaded, small, strokes
 from picture import Picture, among
 
 MANNERS = {
@@ -32,23 +32,6 @@ def rock(manner, seed=1, matter=M.STONE, shares=(6, 18, 34, 29, 13), step=None, 
 
 def stone(manner="ledges", seed=1, **said):
     return picture(*rock(manner, seed, **said))
-
-
-def copper_ore(richness=0.5, seed=1, manner="ledges", ways=((1, 0), (0, 1)), ground=None):
-    """Copper came up the cracks of the rock and filled them: veins that go on in the next block, thick here and pinched there, and green where water
-    stood on them."""
-    at, tones = rock(manner, ground or SEEDS[manner])
-    metal, inside = seamed(seed, ways, 1.3 + 1.1 * richness, 1.3, gone=0.34 - 0.3 * richness)
-    metal = merged(metal.astype(int), 4).astype(bool)
-    light = faceted(metal, seed)
-    image = picture(shaded(at, metal, 2), tones)
-    over(image, merged(cut(light, metal, (14, 26, 30, 20, 10)), 2, ~metal), M.COPPER.tones[1:6], metal)
-    # Not all round, or it would be an outline: in two or three places, where water stood.
-    wet = small(R.rough(seed + 61, 2.4))
-    green = merged((metal & (wet > np.percentile(wet[metal], 84))).astype(int), 3).astype(bool) & metal
-    if not green.any():
-        return image
-    return over(image, cut(light, green, (35, 40, 25)), M.VERDIGRIS.tones[1:4], green)
 
 
 def earth(seed=1, pebbles=4, roots=3, shares=(8, 22, 34, 26, 10)):
@@ -88,16 +71,12 @@ def mossy_brick(seed=1, moss=0.3, rows=4, shares=(10, 16, 30, 30, 14)):
 # The quietest of 24 to 120 of each (`variants.quietest`, `craft.counted`), then looked at.
 SEEDS = {"ledges": 90, "frost": 25, "worn": 66, "slabs": 112}
 TRY = {f"stone_{manner}": (lambda manner=manner: stone(manner, SEEDS[manner])) for manner in MANNERS} | {
-    "copper_ore": lambda: copper_ore(0.5, 14, ways=((2, 1),)),
-    "copper_ore_poor": lambda: copper_ore(0.35, 12, ways=((1, 1),)),
-    "copper_ore_rich": lambda: copper_ore(0.5, 4, ways=((1, 0), (1, 2))),
     "earth": lambda: earth(22, 3, 2),
     "mossy_brick": lambda: mossy_brick(21),
     "mossy_brick_bare": lambda: mossy_brick(14, 0.18),
     "mossy_brick_large": lambda: mossy_brick(13, 0.3, 2),
 }
 VARIES = {
-    "copper_ore": (copper_ore, dict(richness=(0.3, 0.5, 0.8), ways=(((1, 0), (0, 1)), ((2, 1),), ((1, 1),), ((1, 0), (1, 2))), manner=tuple(MANNERS))),
     "earth": (earth, dict(pebbles=(0, 2, 4, 6), roots=(0, 2, 4))),
     "mossy_brick": (mossy_brick, dict(moss=(0.1, 0.2, 0.3, 0.45), rows=(2, 4))),
 } | {f"stone_{manner}": (stone, dict(manner=(manner,), marks=(0, 6, 12), step=(0.026, 0.034, 0.042))) for manner in MANNERS}

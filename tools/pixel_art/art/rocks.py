@@ -6,7 +6,7 @@ slanting swellings; tuff is ash pressed into slanting lenses.
 The first ones were flat patches of tone laid side by side. The owner saw at once that Faithful's were better: they had relief.
 
 And the minerals: coal lies in flat angular seams; iron is slipped bands of rust; copper runs in crooked veins from block to block, green
-where air got in; gold is torn leaves and wires. In each rock they lie otherwise."""
+where air got in; gold is torn leaves and wires. In each rock they lie otherwise. Those of stone are in `lodes.py`."""
 import numpy as np
 
 import ore
@@ -194,10 +194,6 @@ PALE_COAL = ("#1d1e22", "#292b31", "#383a43", "#4c4f5a", "#6d727f")
 TONES_IN = {("diorite", "coal"): PALE_COAL, ("calcite", "coal"): PALE_COAL, ("granite", "iron"): ("#4a2c20", "#7d5232", "#bd8a55", "#e0b57e", "#f7dcb0"), ("granite", "copper"): ("#4a2218", "#94452a", "#dc7444", "#f79a6c", "#ffcfa8")}
 # Where each lies, in each rock: along the beds of stone, calcite and tuff, anyhow between the crystals of the others.
 PLACES = {
-    "stone": {"coal": (("seam", 2, 2), ("slab", 20, 9), ("wedge", 4, 14), ("seam", 16, 19), ("chip", 29, 15), ("slab", 3, 26)),
-              "iron": (("streak", 2, 2), ("smear", 21, 4), ("patch", 14, 11), ("stain", 27, 11), ("smear", 1, 15), ("streak", 17, 20), ("patch", 3, 23)),
-              "copper": (("pocket", 20, 3), ("knot", 3, 24), ("green", 25, 24)),
-              "gold": (("fern", 3, 2), ("~leaf", 21, 4), ("thread", 13, 11), ("~spray", 24, 14), ("leaf", 3, 15), ("~fern", 15, 20), ("dust", 29, 26), ("~spray", 5, 25))},
     "andesite": {"coal": (("wedge", 20, 1), ("seam", 2, 7), ("slab", 20, 13), ("chip", 12, 2), ("seam", 6, 19), ("wedge", 23, 24)),
                  "iron": (("patch", 2, 3), ("streak", 16, 2), ("smear", 8, 12), ("patch", 21, 13), ("streak", 2, 19), ("smear", 18, 25), ("stain", 12, 28)),
                  "copper": (("knot", 22, 4), ("pocket", 3, 14), ("knot", 20, 25)),
@@ -221,8 +217,6 @@ PLACES = {
 }
 # The veins of copper: each goes from a side of the block to the same place of the other, so that it runs on through the next.
 VEINS = {
-    "stone": (((0, 12, "m"), (5, 10, "t"), (9, 13, "m"), (16, 16, "g"), (20, 15, "m"), (27, 18, "t"), (30, 13, "m"), (32, 12, "m")),
-              ((9, 13, "t"), (12, 8, "m"), (14, 4, "t"), (16, 2, "n")), ((20, 15, "t"), (18, 20, "m"), (14, 24, "g"), (12, 27, "n"))),
     "andesite": (((8, 0, "m"), (10, 5, "t"), (14, 9, "m"), (15, 15, "g"), (18, 18, "m"), (14, 24, "t"), (9, 28, "m"), (8, 32, "m")),
                  ((14, 9, "m"), (20, 12, "t"), (26, 11, "g"), (29, 13, "n")), ((14, 24, "t"), (7, 23, "m"), (3, 25, "n"))),
     "diorite": (((0, 20, "m"), (6, 18, "g"), (10, 14, "m"), (18, 9, "t"), (22, 5, "m"), (26, 3, "n")),
@@ -248,15 +242,11 @@ def _ore(rock, mineral):
     return draw
 
 
-def _name(rock, mineral):
-    return f"{mineral}_ore" if rock == "stone" else f"{rock}_{mineral}_ore"
-
-
 def _at(*names):
     return tuple(f"{BLOCKS}{name}.png" for name in names)
 
 
-PICTURES = {rock: Picture(f"{BLOCKS}{rock}.png", lambda draw=draw: draw().image(), kind="block", beside=_at("dirt", _name(rock, "coal"))) for rock, draw in ROCKS.items()} | {
-    _name(rock, mineral): Picture(f"{BLOCKS}{_name(rock, mineral)}.png", _ore(rock, mineral), kind="block", beside=_at(rock, "dirt"),
-                                   meta=GLEAMS[mineral].meta(_name(rock, mineral)) if mineral in GLEAMS else None,
-                                   waits="no block is an ore of this rock yet" if mineral in GLEAMS and rock != "stone" else None) for rock in ROCKS for mineral in MINERALS}
+PICTURES = {rock: Picture(f"{BLOCKS}{rock}.png", lambda draw=draw: draw().image(), kind="block", beside=_at("dirt", f"{rock}_coal_ore" if rock != "stone" else "coal_ore")) for rock, draw in ROCKS.items()} | {
+    f"{rock}_{mineral}_ore": Picture(f"{BLOCKS}{rock}_{mineral}_ore.png", _ore(rock, mineral), kind="block", beside=_at(rock, "dirt"),
+                                     meta=GLEAMS[mineral].meta(f"{rock}_{mineral}_ore") if mineral in GLEAMS else None,
+                                     waits="no block is an ore of this rock yet" if mineral in GLEAMS else None) for rock in ROCKS if rock != "stone" for mineral in MINERALS}

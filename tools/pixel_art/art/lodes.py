@@ -1,4 +1,4 @@
-"""The minerals as they lie in the earth, each in a way of its own, so that one is told from another by its form before its colour. Studies, beside the ores the pack has.
+"""The minerals as they lie in the earth, each in a way of its own, so that one is told from another by its form before its colour.
 
 Coal is heaps of black blocks with corners. Iron is lenses of rust laid level, in leaves that slipped one on the other. Copper came up a crack: a vein that forks, swells
 and is pinched, and goes on in the next block, green where water stood. Gold came with quartz: a pale vein that begins and ends, and the metal torn in it.
@@ -8,7 +8,7 @@ import numpy as np
 
 import ore
 import relief as R
-from art.rocks import GLEAMS, GREEN, MINERALS, ROCKS, TONES_IN
+from art.rocks import BLOCKS, GLEAMS, GREEN, MINERALS, ROCKS, TONES_IN
 from drawing.face import merged, small
 from picture import Picture
 
@@ -55,7 +55,7 @@ def heaps(places, seed=1, blocks=(6, 8)):
     return mask, light
 
 
-def leaves(places, seed=1, thick=1.25):
+def leaves(places, seed=1, thick=1.5):
     """Lenses in leaves: (x, y, half as long, how many leaves) each; the next lies under the last, slipped aside, with a thread of rock between here and there."""
     out = np.zeros((R.N, R.N), bool)
     for n, (x, y, long, many) in enumerate(places):
@@ -99,7 +99,7 @@ def nuggets(places, inside, seed):
 
 
 # Of several of each, the one that was kept after looking.
-SEEDS = {"coal": 5, "iron": 6, "copper": 2, "gold": 1}
+SEEDS = {"coal": 5, "iron": 4, "copper": 2, "gold": 1}
 
 
 def moved(places, rock):
@@ -129,4 +129,10 @@ def lode(mineral, rock="stone", seed=None):
     return ore.set_in(ROCKS[rock](), held, TONES_IN.get((rock, mineral), tones), shares, facets, seed, GREEN, GLEAMS.get(mineral), host, light)
 
 
-PICTURES = {f"study_lode_{mineral}_ore": Picture(None, lambda mineral=mineral: lode(mineral), "block", beside=("stone", "dirt")) for mineral in MINERALS}
+def _beside(*names):
+    return tuple(f"{BLOCKS}{name}.png" for name in names)
+
+
+PICTURES = {f"{mineral}_ore": Picture(f"{BLOCKS}{mineral}_ore.png", lambda mineral=mineral: lode(mineral), "block", beside=_beside("stone", "dirt"),
+                                      meta=GLEAMS[mineral].meta(f"{mineral}_ore") if mineral in GLEAMS else None) for mineral in MINERALS} | {
+    f"study_{rock}_{mineral}_ore": Picture(None, lambda rock=rock, mineral=mineral: lode(mineral, rock), "block", beside=(rock, "stone")) for rock in ROCKS if rock != "stone" for mineral in MINERALS}
