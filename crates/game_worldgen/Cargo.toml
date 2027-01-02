@@ -34,6 +34,11 @@ proptest.workspace = true
 name = "worldmap"
 test = true
 
+# The worker of `tools/atlas/`. Its tests run with the other tests too.
+[[example]]
+name = "atlas"
+test = true
+
 [[bench]]
 name = "generate"
 harness = false

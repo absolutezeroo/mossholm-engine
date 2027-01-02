@@ -4,7 +4,7 @@
 use game_protocol::ActName;
 use game_sim::TICK_HZ;
 
-use super::{Ask, Mind};
+use super::{Ask, Mind, ticks_between};
 use crate::creatures::KindId;
 use crate::creatures::rules::{Heeds, Moves, Test};
 use crate::creatures::senses::Met;
@@ -94,7 +94,7 @@ impl Mind {
         let voices = &ask.rules.voice;
         // Not all of a herd at once as they come.
         while let Some(voice) = voices.get(self.says.voices.len()) {
-            let first = self.draws.ticks((0.0, voice.every.most));
+            let first = ticks_between(&mut self.draws, (0.0, voice.every.most));
             self.says.voices.push(ask.now + first);
         }
         if self.is_asleep(ask.rules) {
@@ -106,7 +106,8 @@ impl Mind {
             if !due || !voice.when.as_ref().is_none_or(holds) || !self.say(voice.call, ask) {
                 continue;
             }
-            let next = ask.now + self.draws.ticks((voice.every.least, voice.every.most));
+            let next =
+                ask.now + ticks_between(&mut self.draws, (voice.every.least, voice.every.most));
             if let Some(at) = self.says.voices.get_mut(index) {
                 *at = next;
             }

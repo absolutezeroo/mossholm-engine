@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from . import breathing, foot_ik, foot_lock, gaits
+from . import breathing, curves, foot_ik, foot_lock, gaits, leaps
 from .body_motion import Style
 from .skeleton import turn
 
@@ -22,71 +22,170 @@ class Manner:
     rushed: float = 1.0       # the same as it runs
     does: tuple = ()          # of `FIDGETS`, beside those that all do
     tail: float = -6.0        # how it carries its tail as it runs
+    leap: leaps.Leap = None   # how it goes up the steps of the land; `None`: as it stands
+    flows: bool = False       # what was written as a few poses goes through them by a curve, not by straight lines
 
 
-_heavy = Style(bounce=0.55, sway=0.75, roll=2.6, yaw=4.0, nod=5.5)
-_lumber = Style(bounce=1.0, sway=0.3, roll=1.6, flex=4.0, nod=7.0, leap=0.3)
-_light = Style(bounce=0.45, sway=0.2, roll=0.9, yaw=2.6, nod=3.0, head=3.0)
-_bounds = Style(bounce=1.3, sway=0.05, roll=0.4, flex=8.0, nod=5.0, head=9.0, leap=2.6)
-_supple = Style(bounce=1.0, sway=0.05, roll=0.6, flex=12.0, nod=4.0, head=-3.0, leap=0.7, sink=0.03)
-_trots = Style(bounce=0.55, sway=0.1, roll=0.8, yaw=3.0, nod=1.8)
-_low = Style(bounce=0.45, sway=0.45, roll=2.0, yaw=4.5, nod=3.0, sink=0.02)
-_hops = Style(bounce=1.4, sway=0.0, roll=0.0, flex=15.0, nod=4.0, leap=2.4, sink=0.05)
 _struts = Style(bounce=0.35, sway=0.35, roll=2.4, nod=0.0)
+_level = Style(bounce=0.55, sway=0.12, roll=1.0, yaw=4.0, twist=3.0, arch=0.01, nod=1.0, head=-5.0, steady=0.95, gaze=0.7, gives=0.9, waves=4)
+_courses = Style(bounce=0.8, sway=0.05, roll=0.7, flex=15.0, arch=0.4, nod=2.5, head=-7.0, leap=1.2, sink=0.02, steady=0.9, gaze=0.6, gives=0.9, thrown=1.0, waves=3)
+_plods = Style(bounce=0.55, sway=0.9, roll=3.0, yaw=4.5, twist=3.0, arch=0.01, nod=5.5, steady=0.5, gives=0.75, waves=3)
+_heaves = Style(bounce=1.0, sway=0.2, roll=1.4, flex=6.0, arch=0.35, nod=6.0, leap=0.45, steady=0.5, gives=0.75, thrown=1.0, waves=2)
+_picks = Style(bounce=0.45, sway=0.18, roll=0.8, yaw=3.0, twist=2.0, arch=0.01, nod=3.5, head=3.0, steady=0.9, gaze=0.45, waves=4)
+_springs = Style(bounce=0.55, sway=0.05, roll=0.4, flex=10.0, arch=0.35, nod=2.0, head=5.0, leap=2.8, steady=1.0, gaze=0.5, thrown=1.0, waves=2)
+_strides = Style(bounce=0.5, sway=0.3, roll=1.4, yaw=3.5, twist=2.5, arch=0.01, nod=6.0, steady=0.6, gives=0.9, waves=4)
+_gallops = Style(bounce=0.8, sway=0.05, roll=0.7, flex=7.0, arch=0.35, nod=7.0, head=3.0, leap=1.1, steady=0.55, gives=0.9, thrown=1.0, waves=3)
+_trips = Style(bounce=0.5, sway=0.2, roll=1.5, yaw=3.0, twist=2.0, arch=0.01, nod=2.5, head=2.0, steady=0.8, gaze=0.3, waves=4)
+_scurries = Style(bounce=0.45, sway=0.35, roll=2.0, yaw=5.0, twist=3.0, arch=0.01, nod=1.5, sink=0.02, steady=0.8, gaze=0.4, waves=4)
+_arches = Style(bounce=1.1, sway=0.0, roll=0.3, flex=13.0, arch=0.35, nod=3.0, leap=1.6, sink=0.03, steady=0.8, thrown=1.0, waves=3)
+_waddles = Style(bounce=0.5, sway=1.1, roll=4.2, yaw=6.5, twist=4.5, arch=0.01, nod=2.5, sink=0.02, steady=0.6, gives=0.8, waves=3)
+_steps = replace(_struts, bounce=0.45, sway=0.5, roll=3.2, waves=3)
+_dashes = replace(_struts, bounce=0.7, sway=0.6, roll=4.5, leap=0.5, head=-8.0, waves=3, thrown=1.0)
 
-HERD = Manner(walks=_heavy, run=gaits.CANTER, runs=_lumber, does=("swish", "shake", "sniff", "shift"), tail=-22)
-DOG = Manner(walk=gaits.TROT, run=gaits.ROTARY, walks=_trots, runs=_supple, does=("sniff", "look", "stretch"), tail=-10)
-CAT = Manner(walk=gaits.WALK, run=gaits.ROTARY, walks=replace(_light, sink=0.03, yaw=4.5, head=-3.0), runs=replace(_supple, flex=14.0), does=("look", "stretch", "sniff"))
-DEER = Manner(walks=_light, run=gaits.GALLOP, runs=_bounds, does=("alert", "sniff", "shake", "paw"), tail=-34)
-HORSE = Manner(walks=replace(_heavy, sway=0.35, roll=1.6, nod=6.5), runs=Style(bounce=0.9, sway=0.05, roll=0.8, flex=5.0, nod=7.0, head=6.0, leap=0.9),
-               does=("swish", "shake", "paw", "shift", "sniff"), tail=-30)
-FLOCK = Manner(walk=gaits.AMBLE, walks=replace(_light, bounce=0.5, roll=1.4), run=gaits.GALLOP, runs=replace(_bounds, leap=1.1, flex=5.0), hurried=1.3, rushed=1.12,
-               does=("shake", "sniff", "look"), tail=-10)
-BEAR = Manner(walks=replace(_heavy, sway=1.0, roll=3.2, yaw=5.5, head=-4.0), run=gaits.ROTARY, runs=replace(_lumber, flex=8.0), does=("sniff", "look", "shake"))
-BOAR = Manner(walk=gaits.TROT, walks=replace(_trots, sink=0.03, head=-5.0, bounce=0.4), run=gaits.GALLOP, runs=replace(_lumber, bounce=0.7, head=-10.0, sink=0.05, nod=5.0),
-              hurried=0.95, rushed=1.1, does=("sniff", "shake", "swish"), tail=-26)
-SMALL = Manner(walk=gaits.AMBLE, walks=_low, run=gaits.BOUND, runs=replace(_hops, flex=10.0, leap=1.2), does=("sniff", "look"))
-WADDLE = Manner(walk=gaits.WALK, walks=replace(_low, sway=1.0, roll=4.0, yaw=6.0), run=gaits.TROT, runs=replace(_trots, roll=3.0, bounce=0.6), does=("sniff", "look", "shake"))
-HOPPER = Manner(walk=replace(gaits.BOUND, name="hop", duty=0.34, swings=36), walks=replace(_hops, leap=1.1, flex=10.0), run=gaits.BOUND, runs=_hops, does=("sniff", "alert"))
-BIRD = Manner(walk=gaits.STRIDE, walks=_struts, run=gaits.DASH, runs=replace(_struts, bounce=0.6, leap=0.6, head=-8.0), does=("look", "preen", "scratch"))
-LITTLE_BIRD = Manner(walk=gaits.HOP, walks=Style(bounce=0.9, nod=0.0, leap=1.6), run=gaits.LEAP, runs=Style(bounce=1.1, nod=0.0, leap=2.4), does=("look", "preen"))
+_amble = replace(gaits.AMBLE, throws=2.0, softly=0.5)
+_heavy_walk = replace(gaits.WALK, lift=0.12, throws=1.9, softly=0.4)
+_gallop = replace(gaits.GALLOP, throws=2.8, softly=0.5)
+_bound = replace(gaits.BOUND, throws=3.0, softly=0.4)
+_foot = replace(gaits.STRIDE, lift=0.23, throws=1.6, softly=0.5)
+_dash = replace(gaits.DASH, throws=1.6, softly=0.2)
+
+_hop = replace(gaits.BOUND, name="hop", duty=0.34, swings=36)
+
+DOG = Manner(walk=gaits.TROTS, walks=_level, run=gaits.COURSE, runs=_courses, does=("sniff", "look", "stretch"), tail=-10,
+             leap=leaps.Leap(rears=20, dives=8, tucks=0.5, trails=0.5, gives=0.18), flows=True)
+HERD = Manner(walk=_heavy_walk, walks=_plods, run=replace(gaits.CANTER, throws=2.2, softly=0.5), runs=_heaves, does=("swish", "shake", "sniff", "shift"), tail=-22,
+              leap=leaps.Leap(rears=11, dives=5, tucks=0.36, trails=0.3, gives=0.26, bends=3, rolls=0.6), flows=True)
+DEER = Manner(walk=gaits.STEPS, walks=_picks, run=gaits.SPRINGS, runs=_springs, does=("alert", "sniff", "shake", "paw"), tail=-34,
+              leap=leaps.Leap(rears=23, dives=9, tucks=0.62, trails=0.55, gives=0.16, bends=4), flows=True)
+HORSE = Manner(walk=replace(gaits.WALK, lift=0.13, throws=2.0, softly=0.5), walks=_strides, run=_gallop, runs=_gallops, does=("swish", "shake", "paw", "shift", "sniff"), tail=-30,
+               leap=leaps.Leap(rears=20, dives=8, tucks=0.6, trails=0.5, gives=0.18, bends=3), flows=True)
+FLOCK = Manner(walk=_amble, walks=_trips, run=_gallop, runs=replace(_springs, flex=7.0, leap=1.4, bounce=0.7, steady=0.8), hurried=1.3, rushed=1.12, does=("shake", "sniff", "look"), tail=-10,
+               leap=leaps.Leap(rears=18, dives=8, tucks=0.5, trails=0.42, gives=0.2, bends=4), flows=True)
+# At home where nothing is level: thrown higher, feet gathered under them.
+CRAGS = replace(FLOCK, run=gaits.SPRINGS, runs=replace(_springs, flex=8.0, leap=1.9), leap=leaps.Leap(rears=24, dives=9, tucks=0.62, trails=0.5, gives=0.18, bends=5))
+BOAR = Manner(walk=gaits.TROTS, walks=replace(_trips, head=-5.0, sink=0.02, gaze=0.5), run=_gallop, runs=replace(_heaves, flex=8.0, head=-8.0, leap=0.6, waves=3),
+              hurried=0.95, rushed=1.1, does=("sniff", "shake", "swish"), tail=-26,
+              leap=leaps.Leap(rears=12, dives=6, tucks=0.35, trails=0.32, gives=0.24, bends=4, rolls=0.6), flows=True)
+# All its weight is on one side, then on the other, its head low and swung after it; slow to come down, slow to rise.
+BEAR = Manner(walk=gaits.SIDES, walks=Style(bounce=0.8, sway=1.5, roll=4.5, yaw=7.0, twist=6.0, arch=0.01, nod=5.0, head=-12.0, steady=0.6, gives=0.7, waves=3),
+              run=gaits.LUMBERS, runs=Style(bounce=1.3, sway=0.25, roll=2.0, flex=12.0, arch=0.4, nod=8.0, head=-6.0, leap=0.5, sink=0.02, steady=0.6, gives=0.7, thrown=1.0, waves=2),
+              hurried=0.78, rushed=0.78, does=("sniff", "look", "shake"), leap=leaps.Leap(rears=12, dives=5, tucks=0.34, trails=0.32, gives=0.3, bends=5, rolls=0.6), flows=True)
+SMALL = Manner(walk=_amble, walks=_scurries, run=_bound, runs=_arches, does=("sniff", "look"), leap=leaps.Leap(rears=15, dives=6, tucks=0.34, trails=0.28, gives=0.16, bends=7, rolls=0.4), flows=True)
+WADDLE = Manner(walk=replace(gaits.WALK, throws=1.8, softly=0.4), walks=_waddles, run=replace(gaits.TROT, throws=2.0, softly=0.4), runs=replace(_waddles, roll=2.6, yaw=5.0, sway=0.3, bounce=0.6),
+                does=("sniff", "look", "shake"), leap=leaps.Leap(rears=9, dives=4, tucks=0.28, trails=0.22, gives=0.24, bends=4, rolls=0.4), flows=True)
+HOPPER = Manner(walk=replace(_hop, throws=2.2, softly=0.5), walks=replace(_arches, leap=1.0, flex=10.0), run=_bound, runs=replace(_arches, flex=16.0, leap=2.6, bounce=1.3), does=("sniff", "alert"),
+                leap=leaps.Leap(rears=24, dives=12, tucks=0.45, trails=0.6, gives=0.16, bends=9, rolls=0.5), flows=True)
+BIRD = Manner(walk=_foot, walks=_steps, run=_dash, runs=_dashes, does=("look", "preen", "scratch"), flows=True)
+LITTLE_BIRD = Manner(walk=gaits.HOP, walks=Style(bounce=0.9, nod=0.0, leap=1.6, thrown=1.0, waves=3), run=gaits.LEAP, runs=Style(bounce=1.1, nod=0.0, leap=2.4, thrown=1.0, waves=3),
+                     does=("look", "preen"), flows=True)
 
 MANNERS = {
-    "wolf": DOG, "fox": replace(DOG, hurried=1.05), "arctic_fox": DOG, "bramblehound": replace(DOG, runs=replace(_supple, flex=8.0, bounce=1.2)),
-    "lynx": CAT, "cow": HERD, "bull": replace(HERD, walks=replace(_heavy, sway=0.95, roll=3.2, head=-4.0), does=("swish", "shake", "paw", "shift")),
-    "moose": replace(DEER, run=gaits.TROT, runs=replace(_trots, bounce=1.1, leap=0.8, nod=3.0, head=4.0), walks=replace(_light, bounce=0.6), does=("shake", "sniff", "shift")),
-    "stag": DEER, "doe": DEER, "roe": DEER, "roebuck": DEER, "reindeer": replace(DEER, run=gaits.TROT, runs=replace(_trots, bounce=1.0, leap=1.0)),
-    "elder": replace(DEER, walks=replace(_heavy, sway=0.6, roll=1.6), run=gaits.CANTER, runs=replace(_lumber, leap=0.6), does=("shake", "shift")),
-    "horse": HORSE, "donkey": replace(HORSE, hurried=1.08), "pack_donkey": replace(HORSE, hurried=1.08, runs=replace(HORSE.runs, leap=0.4)),
+    # At a trot its back is a level line, its head no higher, and nothing of it is lost up and down; it runs with all its back.
+    "wolf": replace(DOG, walk=gaits.TROTS, walks=Style(bounce=0.6, sway=0.15, roll=1.4, yaw=4.5, twist=3.5, arch=0.01, nod=1.2, head=-7.0, steady=0.95, gaze=0.7, gives=0.85, waves=4),
+                    run=gaits.COURSE, runs=Style(bounce=0.8, sway=0.05, roll=0.8, flex=15.0, arch=0.4, nod=3.0, head=-8.0, leap=1.1, sink=0.02, steady=0.9, gaze=0.6, gives=0.85, thrown=1.0, waves=3),
+                    hurried=0.95, rushed=1.0, tail=-16, leap=leaps.Leap(rears=18, trails=0.5), flows=True),
+    # It picks up its feet and sets them down; as it runs it is thrown, and its antlers hardly know.
+    "stag": replace(DEER, walk=gaits.STEPS, walks=Style(bounce=0.45, sway=0.2, roll=0.9, yaw=3.0, twist=2.0, arch=0.01, nod=3.5, head=2.0, steady=0.95, gaze=0.3, waves=4),
+                    run=gaits.SPRINGS, runs=Style(bounce=0.55, sway=0.05, roll=0.4, flex=10.0, arch=0.35, nod=2.0, head=2.0, leap=2.8, steady=1.0, gaze=0.5, thrown=1.0, waves=2),
+                    hurried=0.85, rushed=0.9, leap=leaps.Leap(rears=22, dives=9, tucks=0.62, trails=0.55, gives=0.16, bends=4), flows=True),
+    # A fox is light on its feet, and springs; a hound of brambles has more weight before than behind.
+    "fox": replace(DOG, hurried=1.05), "arctic_fox": DOG,
+    "bramblehound": replace(DOG, walks=replace(_level, roll=2.0, sway=0.3, head=-9.0, gives=0.8), runs=replace(_courses, flex=10.0, bounce=1.0, head=-9.0, waves=2)),
+    # Its feet are set down without a sound, its shoulders go up and down under a back that stays, and it lands deep.
+    "lynx": Manner(walk=replace(gaits.WALK, lift=0.13, throws=2.1, softly=0.9), walks=replace(_level, bounce=0.4, yaw=5.5, twist=4.5, roll=1.4, sink=0.03, head=-6.0, gaze=0.8),
+                   run=gaits.COURSE, runs=replace(_courses, flex=17.0, leap=1.4), does=("look", "stretch", "sniff"),
+                   leap=leaps.Leap(rears=23, dives=10, tucks=0.5, trails=0.6, gives=0.28, bends=9), flows=True),
+    "cow": HERD, "bull": replace(HERD, walks=replace(_plods, sway=1.1, roll=3.8, twist=4.0, head=-4.0, gives=0.7), does=("swish", "shake", "paw", "shift")),
+    "doe": DEER, "roe": replace(DEER, runs=replace(_springs, leap=3.2)), "roebuck": replace(DEER, runs=replace(_springs, leap=3.2)),
+    # It lifts its feet as out of snow, and goes off at a trot that hardly touches the ground.
+    "moose": replace(DEER, walk=replace(gaits.STEPS, lift=0.2), walks=replace(_picks, bounce=0.55, sway=0.4, roll=1.6, nod=4.5, head=0.0, gives=0.85), run=replace(gaits.TROTS, lift=0.24, duty=0.38),
+                     runs=replace(_level, bounce=0.9, leap=1.2, roll=0.8, head=3.0, thrown=1.0), does=("shake", "sniff", "shift"), leap=leaps.Leap(rears=15, dives=6, tucks=0.5, trails=0.42, gives=0.2, bends=3)),
+    "reindeer": replace(DEER, run=replace(gaits.TROTS, duty=0.38), runs=replace(_level, bounce=0.75, leap=0.7, roll=0.7, head=2.0, thrown=1.0)),
+    "elder": replace(DEER, walks=replace(_picks, bounce=0.6, sway=0.6, roll=1.8, nod=4.0, head=0.0, steady=0.8, gives=0.75, waves=3), run=replace(gaits.CANTER, throws=2.4, softly=0.5),
+                     runs=replace(_heaves, flex=7.0, leap=0.8, steady=0.8), does=("shake", "shift"), leap=leaps.Leap(rears=14, dives=6, tucks=0.5, trails=0.42, gives=0.24, bends=3)),
+    "horse": HORSE, "donkey": replace(HORSE, runs=replace(_gallops, flex=6.0, leap=0.8, nod=5.0), hurried=1.08),
+    "pack_donkey": replace(HORSE, runs=replace(_gallops, flex=4.0, leap=0.4, nod=5.0, bounce=0.7), hurried=1.08),
     "sheep": FLOCK, "ram": replace(FLOCK, does=("shake", "paw", "sniff")), "sheep_shorn": FLOCK, "ram_shorn": replace(FLOCK, does=("shake", "paw", "sniff")),
-    "goat": FLOCK, "ibex": FLOCK, "ibex_doe": FLOCK, "pig": replace(BOAR, walk=gaits.AMBLE, walks=replace(_low, sway=0.6)), "boar": BOAR,
-    "bear": BEAR, "polar_bear": BEAR, "stonehide": replace(BEAR, run=gaits.TROT, runs=replace(_lumber, flex=0.0, leap=0.0), does=("sniff", "shake")),
-    "thornback": replace(WADDLE, run=gaits.TROT), "badger": WADDLE, "hedgehog": WADDLE, "beaver": replace(WADDLE, run=gaits.BOUND, runs=replace(_hops, flex=6.0, leap=0.5)),
-    "raccoon": replace(SMALL, run=gaits.BOUND), "marmot": SMALL, "rat": SMALL, "mouse": SMALL, "otter": replace(SMALL, runs=replace(_hops, flex=16.0)),
-    "squirrel": HOPPER, "rabbit": HOPPER, "salamander": Manner(walk=replace(gaits.TROT, lift=0.3, swings=34), walks=replace(_low, yaw=14.0, nod=0.0), run=gaits.TROT,
-                                                                  runs=replace(_trots, yaw=16.0), does=("look",)),
-    "songbird": LITTLE_BIRD, "woodpecker": LITTLE_BIRD, "crow": BIRD, "gull": BIRD, "hen": BIRD, "rooster": replace(BIRD, does=("look", "scratch", "preen")),
-    "duck": replace(BIRD, walks=replace(_struts, sway=0.9, roll=6.0), does=("look", "preen")), "heron": replace(BIRD, hurried=0.8, does=("look", "preen")),
-    "eagle": replace(BIRD, walks=replace(_struts, sway=0.7, roll=5.0), does=("look", "preen")), "owl": replace(BIRD, does=("look", "preen")),
+    "goat": CRAGS, "ibex": CRAGS, "ibex_doe": CRAGS, "pig": replace(BOAR, walk=_amble, walks=replace(_trips, sway=0.5, roll=2.4, yaw=4.5, gaze=0.3)), "boar": BOAR,
+    # As a bear goes, on longer legs and with a longer neck that swings.
+    "bear": BEAR, "polar_bear": replace(BEAR, walks=replace(BEAR.walks, twist=7.0, head=-14.0, sway=1.3), runs=replace(BEAR.runs, flex=9.0, sink=0.0), hurried=0.95, rushed=0.9),
+    "stonehide": Manner(walk=_heavy_walk, walks=replace(_plods, sway=0.9, roll=3.0, bounce=0.7, gives=0.65), run=replace(gaits.TROT, throws=1.7, softly=0.3),
+                        runs=replace(_waddles, sway=0.5, roll=3.0, bounce=1.0, gives=0.65, waves=2), does=("sniff", "shake"),
+                        leap=leaps.Leap(rears=8, dives=4, tucks=0.28, trails=0.22, gives=0.3, bends=0, rolls=0.5), flows=True),
+    "badger": WADDLE, "hedgehog": WADDLE, "thornback": replace(WADDLE, run=gaits.TROT, walks=replace(_waddles, sway=0.8, roll=3.4, yaw=5.0)),
+    "beaver": replace(WADDLE, run=_bound, runs=replace(_arches, flex=7.0, leap=0.6)),
+    "raccoon": SMALL, "marmot": SMALL, "rat": SMALL,
+    # Its feet go no farther than it is long.
+    "mouse": replace(SMALL, run=gaits.BOUND, runs=replace(_arches, flex=8.0, leap=1.2, sink=0.0, waves=4)),
+    # All back.
+    "otter": replace(SMALL, runs=replace(_arches, flex=18.0, leap=1.3, sink=0.04)),
+    "squirrel": HOPPER, "rabbit": HOPPER,
+    "frog": replace(HOPPER, walk=replace(_hop, lift=0.1), run=replace(_hop, lift=0.1), walks=Style(bounce=1.4, sway=0.0, roll=0.0, nod=4.0, leap=2.6, thrown=1.0, waves=3),
+                    runs=Style(bounce=1.4, sway=0.0, roll=0.0, nod=4.0, leap=3.6, thrown=1.0, waves=3), hurried=0.62, rushed=0.95, does=(),
+                    leap=leaps.Leap(rears=18, dives=7, tucks=0.3, trails=0.55, gives=0.04, bends=0, rolls=0.0)),
+    "salamander": Manner(walk=replace(gaits.TROT, lift=0.3, swings=34), walks=Style(bounce=0.45, sway=0.45, roll=2.0, yaw=14.0, nod=0.0, sink=0.02, waves=3),
+                         run=gaits.TROT, runs=Style(bounce=0.55, sway=0.1, roll=0.8, yaw=16.0, nod=1.8, waves=3), does=("look",),
+                         leap=leaps.Leap(rears=6, dives=3, tucks=0.25, trails=0.25, gives=0.1, bends=0, rolls=0.4), flows=True),
+    "songbird": LITTLE_BIRD, "woodpecker": LITTLE_BIRD,
+    # Its feet are picked up and folded, and set down without a sound; its head stays behind and then is thrown forward.
+    "hen": replace(BIRD, walks=replace(_steps, sway=0.55, roll=3.6), run=replace(_dash, lift=0.34), runs=replace(_dashes, sway=0.7, roll=5.0)),
+    # Every step of his is shown.
+    "rooster": replace(BIRD, walk=replace(_foot, lift=0.3, softly=0.7), walks=replace(_steps, bounce=0.55, roll=3.0, head=3.0), does=("look", "scratch", "preen")),
+    "crow": replace(BIRD, walks=replace(_steps, sway=0.8, roll=4.5)), "gull": BIRD, "owl": replace(BIRD, does=("look", "preen")),
+    "duck": replace(BIRD, walks=replace(_steps, sway=1.0, roll=7.0), runs=replace(_dashes, sway=0.9, roll=7.0), does=("look", "preen")),
+    "heron": replace(BIRD, walk=replace(_foot, lift=0.32, throws=2.0, softly=0.8), walks=replace(_steps, bounce=0.35, sway=0.35, roll=1.8), hurried=0.8, does=("look", "preen")),
+    "eagle": replace(BIRD, walks=replace(_steps, sway=0.8, roll=5.5), does=("look", "preen")),
 }
+# What stands on pillars: its legs swing from the shoulder and the hip and hardly fold, its back is a beam, and all its weight goes over the feet of one
+# side, then of the other. It never leaves the ground: in haste it walks, in quicker and longer steps, its brow lower, and its ears flap.
+MANNERS["elephant"] = Manner(walk=gaits.PILLARS, walks=Style(bounce=0.12, sway=1.1, roll=3.0, yaw=4.0, twist=3.0, arch=0.01, nod=3.6, steady=0.35, gives=0.8, waves=4, straight=0.996),
+                             run=gaits.HASTENS, runs=Style(bounce=0.16, sway=0.7, roll=2.4, yaw=5.0, twist=3.5, arch=0.01, nod=4.0, head=-3.0, steady=0.45, gives=0.8, waves=4, straight=0.994),
+                             hurried=0.84, rushed=0.74, does=("swish", "shake", "sniff", "shift"), tail=-10, flows=True)
+# When the walk of each begins, and how much later than in step with it its run does, in shares of a stride: where its feet slide the least as it sets off, as
+# it goes from one to the other and as it stops (measured over eight or sixteen moments of each, `feel.passage`).
+BEGINS = {"wolf": (0.06, 0.125), "bear": (0.25, 0), "cow": (0, 0.875), "bull": (0, 0.875), "fox": (0.625, 0.125), "arctic_fox": (0, 0.5),
+          "lynx": (0.875, 0.125), "doe": (0, 0.625), "roebuck": (0.5, 0.875), "moose": (0.25, 0.875), "elder": (0.5, 0.875), "horse": (0.25, 0),
+          "donkey": (0, 0.875), "pack_donkey": (0, 0.875), "sheep": (0.125, 0), "ram": (0.125, 0), "sheep_shorn": (0.125, 0), "ram_shorn": (0.125, 0),
+          "goat": (0.875, 0.25), "ibex": (0.625, 0), "ibex_doe": (0.875, 0.25), "pig": (0, 0.875), "boar": (0.625, 0.75), "polar_bear": (0.375, 0),
+          "stonehide": (0.5, 0), "thornback": (0.375, 0.875), "badger": (0.75, 0.875), "hedgehog": (0.25, 0), "beaver": (0.5, 0.625),
+          "raccoon": (0.875, 0.75), "rat": (0.625, 0.75), "mouse": (0.5, 0.625), "otter": (0.625, 0.25), "rabbit": (0, 0.875), "salamander": (0.375, 0),
+          "frog": (0.125, 0.875), "crow": (0.125, 0), "gull": (0.125, 0), "rooster": (0.875, 0.875), "duck": (0.125, 0), "heron": (0.75, 0),
+          "eagle": (0.125, 0), "owl": (0.5, 0), "songbird": (0.375, 0), "woodpecker": (0.375, 0.375)}
+for _name, _how in MANNERS.items():
+    _first, _later = BEGINS.get(_name, (0.0, 0.0))
+    _walk = gaits.begun(_how.walk, _first)
+    MANNERS[_name] = replace(_how, walk=_walk, run=gaits.begun(gaits.in_step(_how.run, _walk), _later))
+# The motions on trial, by the animals' own names, and for the young of those: `tools/creature_models/studio.py` shows them beside those of the pack, and
+# nothing installs them. One that is approved goes into `MANNERS`, and out of here.
+TRIED = {}
+
 YOUNG = {"wolf_pup": "wolf", "fox_cub": "fox", "arctic_fox_cub": "arctic_fox", "calf": "cow", "fawn": "doe", "roe_fawn": "roe", "foal": "horse", "donkey_foal": "donkey",
          "lamb": "sheep", "kid": "goat", "ibex_kid": "ibex", "piglet": "pig", "boarlet": "boar", "bear_cub": "bear", "polar_cub": "polar_bear", "lynx_kitten": "lynx",
          "raccoon_kit": "raccoon", "badger_cub": "badger", "marmot_pup": "marmot", "moose_calf": "moose", "moose_cow": "moose", "reindeer_calf": "reindeer", "kit": "rabbit",
-         "snowy_owl": "owl"}
-MANNERS["frog"] = replace(HOPPER, walk=replace(HOPPER.walk, lift=0.1), run=replace(HOPPER.walk, lift=0.1), walks=replace(_hops, leap=2.6, flex=0.0, sink=0.0, head=0.0), runs=replace(_hops, leap=3.6, flex=0.0, sink=0.0), hurried=0.62, rushed=0.95, does=())
-YOUNG["chick"] = "hen"
+         "snowy_owl": "owl", "chick": "hen"}
 GROWN = {"moose_cow", "snowy_owl"}
+# Young ones on legs too short to be thrown as far as their elders are, and folded as high.
+STUBBY = {"wolf_pup", "bear_cub", "polar_cub", "fox_cub", "arctic_fox_cub", "lynx_kitten", "piglet", "boarlet", "raccoon_kit", "badger_cub", "marmot_pup", "kit"}
 
 
-def manner(name):
+def manner(name, kinds=MANNERS):
     """How the kind `name` goes; the young go as their elders, more lightly and with their heads higher. `None`: one whose legs are not of these."""
-    if name in MANNERS:
-        return MANNERS[name]
-    elder = MANNERS.get(YOUNG.get(name))
+    if name in kinds:
+        return kinds[name]
+    elder = kinds.get(YOUNG.get(name))
     if elder is None or name in GROWN:
         return elder
     gay = lambda s: replace(s, bounce=1.35 * s.bounce, leap=1.3 * s.leap + 0.2, head=s.head + 4.0, sway=0.6 * s.sway)
-    return replace(elder, walks=gay(elder.walks), runs=gay(elder.runs), hurried=1.1 * elder.hurried)
+    # They play what their elders play, by the same look: they have to have the clips of a leap.
+    leap, short = elder.leap, name in STUBBY
+    leap = leap and replace(leap, trails=(0.45 if short else 0.8) * leap.trails, tucks=(0.7 if short else 0.9) * leap.tucks, rolls=0.4 if short else min(0.7, leap.rolls))
+    return replace(elder, walks=gay(elder.walks), runs=gay(elder.runs), hurried=1.1 * elder.hurried, leap=leap)
+
+
+def of(beast):
+    """How this animal goes: as its kind does, or, when it is `tried`, as is on trial for it."""
+    name = getattr(beast, "goes", None) or beast.name
+    return manner(name, {**MANNERS, **TRIED}) if getattr(beast, "tried", False) else manner(name)
 
 
 # ------------------------------------------------------------------ standing
@@ -349,4 +448,7 @@ def fidgets(rig, how, down):
     """{name: `Fidget`} of all this animal does by itself."""
     made = {"blink": blink(rig), "ear_right": ear(rig, "r"), "ear_left": ear(rig, "l")}
     made.update({name: FIDGETS[name](rig, how, down) for name in (how.does if how else ())})
+    if how and how.flows:
+        # But an eye, which is open or shut.
+        made = {name: one if name == "blink" or not one else replace(one, tracks=curves.flowing(one.tracks, one.length)) for name, one in made.items()}
     return {name: one for name, one in made.items() if one}

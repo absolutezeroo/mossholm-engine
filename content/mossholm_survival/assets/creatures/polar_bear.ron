@@ -4,8 +4,12 @@
     model: "assets/models/creatures/polar_bear.glb",
     plays: {
         idle: (clip: "idle"),
-        walk: (clip: "walk", stride: 1.36),
-        run: (clip: "run", stride: 2.23),
+        walk: (clip: "walk", stride: 1.43),
+        run: (clip: "run", stride: 2.48),
+        // Up each step of the land, and where it stops there.
+        jump_start: (clip: "jump_start"),
+        fall: (clip: "fall"),
+        land: (clip: "land"),
     },
     // What its deeds play while it rests, by the names its file in `creatures/` gives them.
     acts: {

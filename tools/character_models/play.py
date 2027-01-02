@@ -102,7 +102,7 @@ class Model:
 
     def drawn(self, places):
         """The model as `render.render` draws it, in texels."""
-        P, UV = [], []
+        P, UV, N = [], [], []
         view = self.js["bufferViews"][self.js["images"][0]["bufferView"]]
         tex = Image.open(io.BytesIO(self.bin[view["byteOffset"]:view["byteOffset"] + view["byteLength"]])).convert("RGBA")
         for i, n in enumerate(self.nodes):
@@ -115,13 +115,18 @@ class Model:
                     skin = self.js["skins"][n["skin"]]
                     back = self.read(skin["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
                     holds = np.array([places[j] @ b for j, b in zip(skin["joints"], back)])
-                    pos = np.einsum("nij,nj->ni", holds[self.read(at["JOINTS_0"])[:, 0].astype(int)], pos)
+                    # Each corner goes with the bones that hold it, as much as each does.
+                    goes = np.einsum("nk,nkij->nij", self.read(at["WEIGHTS_0"]), holds[self.read(at["JOINTS_0"]).astype(int)])
+                    pos = np.einsum("nij,nj->ni", goes, pos)
                 else:
+                    goes = np.broadcast_to(places[i], (len(pos), 4, 4))
                     pos = pos @ places[i].T
+                nrm = np.einsum("nij,nj->ni", goes[:, :3, :3], self.read(at["NORMAL"]))
                 index = self.read(prim["indices"])[:, 0].astype(int).reshape(-1, 3)
                 P.append(pos[:, :3][index] * 16)
                 UV.append((self.read(at["TEXCOORD_0"]) * (tex.width, tex.height))[index])
-        return {"P": np.concatenate(P), "UV": np.concatenate(UV), "tex": np.asarray(tex)}
+                N.append(nrm[index[:, 0]] / np.maximum(np.linalg.norm(nrm[index[:, 0]], axis=1, keepdims=True), 1e-9))
+        return {"P": np.concatenate(P), "UV": np.concatenate(UV), "N": np.concatenate(N), "tex": np.asarray(tex)}
 
 
 def frame(job):
