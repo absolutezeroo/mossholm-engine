@@ -6,32 +6,22 @@ use std::error::Error;
 use game_voxel::{BlockId, CHUNK_VOLUME, ChunkPos, ChunkStorage, LocalPos};
 use game_worldgen::WorldGenerator;
 
-/// Per chunk layer over the chunk columns within `radius` of `center` (in chunks): how many
-/// chunks are uniform, and the compressed sizes of the others (the bytes a chunk costs on the
-/// wire and on disk). The caves' C0 baseline (`docs/specs/caves.md`).
-/// The cave entrances around block `center`: per chunk column holding breached columns, the
-/// middle of its mouth (their mean, rounded) and the terrain top there, then a count.
-pub(super) fn entrances(generator: &WorldGenerator, center: (i32, i32), radius: i32) -> String {
-    let (cx0, cz0) = (center.0.div_euclid(32), center.1.div_euclid(32));
-    let mut lines = Vec::new();
-    for cz in cz0 - radius..=cz0 + radius {
-        for cx in cx0 - radius..=cx0 + radius {
-            let breached: Vec<(i32, i32)> = (0..32 * 32)
-                .map(|i| (cx * 32 + i % 32, cz * 32 + i / 32))
-                .filter(|&(x, z)| generator.breached(x, z))
-                .collect();
-            if breached.is_empty() {
-                continue;
-            }
-            let n = breached.len() as i32;
-            let x = breached.iter().map(|p| p.0).sum::<i32>() / n;
-            let z = breached.iter().map(|p| p.1).sum::<i32>() / n;
+use super::mouths::Mouth;
+
+/// The cave entrances of the `(2 radius + 1)²` chunk columns looked at, one line a mouth: its cell nearest
+/// its middle and the terrain top there; then a count.
+pub(super) fn entrances(generator: &WorldGenerator, mouths: &[Mouth], radius: i32) -> String {
+    let mut lines: Vec<String> = mouths
+        .iter()
+        .map(|mouth| {
+            let (x, z) = mouth.at;
             let y = generator.column(x, z).height;
-            lines.push(format!(
-                "entrance at x {x}, z {z} (top {y}), {n} columns open"
-            ));
-        }
-    }
+            format!(
+                "entrance at x {x}, z {z} (top {y}), {} columns open",
+                mouth.cells
+            )
+        })
+        .collect();
     let side = 2 * radius + 1;
     lines.push(format!(
         "{} entrances over {side} x {side} chunk columns",
@@ -40,6 +30,9 @@ pub(super) fn entrances(generator: &WorldGenerator, center: (i32, i32), radius: 
     lines.join("\n") + "\n"
 }
 
+/// Per chunk layer over the chunk columns within `radius` of `center` (in chunks): how many
+/// chunks are uniform, and the compressed sizes of the others (the bytes a chunk costs on the
+/// wire and on disk). The caves' C0 baseline (`docs/specs/caves.md`).
 pub(super) fn census(
     generator: &WorldGenerator,
     center: (i32, i32),

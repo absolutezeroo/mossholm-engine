@@ -1,0 +1,11 @@
+// The water of a hot spring simmers over its magma.
+(
+    sound: "bubbles",
+    every_s: (0.8, 4),
+    around: (2, 12),
+    biomes: ["mossholm_survival:hot_springs"],
+    near: [
+        (of: ["mossholm_survival:magma_block"], whole: 6),
+        (of: ["mossholm_survival:water"], least: 10, whole: 60),
+    ],
+)
