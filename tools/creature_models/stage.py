@@ -22,8 +22,8 @@ import creature_preview  # noqa: E402
 import gallery  # noqa: E402
 import play  # noqa: E402
 import render as R  # noqa: E402
-from rules import Excuse  # noqa: E402
-from animation import preview, skeleton  # noqa: E402
+from rules import Excuse, Fault  # noqa: E402
+from animation import preview, skeleton, validation  # noqa: E402
 
 # A foot that scrapes the ground slides on it, and it is right.
 SCRAPES = {"paw": ("front_r",), "maul": ("front_r", "front_l"), "stomp": ("front_r", "front_l"), "rear": ("front_r", "front_l"), "scratch": ("leg_r", "leg_l")}
@@ -35,9 +35,11 @@ EXCUSED["otter"] = (Excuse("half_turn", "it lies on its back in the water, turne
 FLOATS = {"bat", "bee", "salmon", "trout", "sardine", "cave_fish", "jellyfish"}
 
 
-def built(name):
-    """(the animal, its model as the game reads it, what was measured, what is wrong, the digest of its clips)."""
+def built(name, tried=False):
+    """(the animal, its model as the game reads it, what was measured, what is wrong, the digest of its clips). `tried`: in the motion on trial for it
+    (`TRIED`, `behaviors.py`), which goes into no pack."""
     beast = gallery.named()[name]
+    beast.tried = tried
     glbs, *_ = C.build(beast)
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, f"{name}.glb")
@@ -52,21 +54,26 @@ def built(name):
             model.clips[clip] = long, {**rest, **tracks}
     legs = skeleton.Rig(beast).legs
     numbers, wrong = preview.measured(model, beast.moves.strides, beast.moves.gaits, legs[0].long if legs else 10.0, SCRAPES)
+    if tried:
+        # Asked of the gaits of those on trial; some of the pack still go past it.
+        wrong += [Fault("half_turn", f"{clip}: `{m['turns']}` is {m['turned']:.0f} degrees from how it stands", m["turned"], m["turns"])
+                  for clip, (m, _) in numbers.items() if clip in beast.moves.gaits and m["turned"] > validation.HALF_TURN]
     wrong = [f for f in wrong if not (name in FLOATS and f.rule in ("into_the_ground", "foot_slides", "hangs_in_the_air"))]
     return beast, model, numbers, gallery.told(wrong, EXCUSED.get(name, ())), seen
 
 
 def shown(job):
-    name, whole = job
-    beast, model, numbers, wrong, seen = built(name)
+    name, whole, *tried = job
+    beast, model, numbers, wrong, seen = built(name, *tried)
     stage = preview.Stage(model, R)
     draw = preview.whole if whole else preview.short
     return name, wrong, draw(stage, numbers, beast.moves.strides, beast.moves.gaits), seen
 
 
-def sheet(names):
+def sheet(names, tried=False):
+    """`tried`: of the motions on trial; their code is no one's, for `seen` is of what the pack would get."""
     with ProcessPoolExecutor(gallery.WORKERS) as pool:
-        all_ = list(pool.map(shown, [(name, len(names) == 1) for name in names]))
+        all_ = list(pool.map(shown, [(name, len(names) == 1, tried) for name in names]))
     lines = []
     for name, wrong, pictures, _ in all_:
         text = R.Image.new("RGB", (1860, 18 + 14 * max(len(wrong), 1)), (40, 42, 46))
@@ -75,7 +82,7 @@ def sheet(names):
     code = creature_preview.code([a[3] for a in all_])
     lines.append(R.label(R.Image.new("RGB", (1860, 24), (40, 42, 46)), f"does its weight go from foot to foot? do its feet hold? is it its kind?      code {code}"))
     os.makedirs(C.SHEETS, exist_ok=True)
-    path = os.path.join(C.SHEETS, f"motion_{names[0]}{'_and_more' if len(names) > 1 else ''}.png")
+    path = os.path.join(C.SHEETS, f"{'trial_' if tried else ''}motion_{names[0]}{'_and_more' if len(names) > 1 else ''}.png")
     R.column(lines, 4).save(path)
     print(path)
     for name, wrong, *_ in all_:

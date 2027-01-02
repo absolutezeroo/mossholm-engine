@@ -278,6 +278,8 @@ Files of the pack alone: if one needs engine work, that is a hole of the mechani
   rest tuff.
 - [ ] **Step 2**: steam over it (the pack's particles), its sound; the biome in the lists that name wet places. The water stays ordinary water: one that
   heals is a block of its own, and waits for a reason in the game.
+  **As written**: no basin in steps. The shape of a bed and of its banks is one for all the courses (`courses.bed`, `banks`), and a pool has none of
+  its own: that is the hole this task found.
 - [ ] **Step 3: Write the tests**: `hot_springs_lie_in_the_ash_lands`, `a_hot_spring_is_still`.
 - [ ] **Step 4: Commit**: "Let hot springs rise in the ash lands".
 
@@ -299,7 +301,8 @@ Files of the pack alone: if one needs engine work, that is a hole of the mechani
   and the bounds above, which protect the server.
 - **Other packs**: add, replace and disable a province by name, and add to what a rock says of veins; a new province takes the land nearest to it from the others;
   replace
-  the axes or the fold by writing their fields over; aim at any rock by the word `"rock"` or the tag `#mossholm_survival:rock`.
+  the axes or the fold by writing their fields over; the ground takes any
+  rock by the word `"rock"`; a vein takes them all when `into` is left out, and some by a tag not yet (`MS-44`).
 - **Scripts**: none decides the land (ADR 0015). Which province a place is in is not told to them yet: a line `MS-` in the roadmap.
 - **Shown**: five rocks and twelve ores, drawn; names in two languages; the ambience of the springs.
 - **Kept**: a world made before keeps its land and its one rock; the new blocks can be placed in it.

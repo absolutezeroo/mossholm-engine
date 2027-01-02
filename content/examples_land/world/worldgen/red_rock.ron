@@ -1,0 +1,67 @@
+// What lies under the land, by a second pack: a country of red rock with its coal, its caves and its geodes. Format:
+// `docs/pack-reference/worldgen-fragments.md`. To see the countries on a map: `cargo run -p game_worldgen --release --example worldmap -- --help`.
+(
+    fields: {
+        // Above 0 in our country, for all that is there alone.
+        "examples_land:in_red_rock": province("examples_land:red_rock"),
+    },
+    geology: Some((
+        // What the game's veins are in this rock: coal lies in it as it is. Iron, copper and gold go round it, since nothing
+        // is said of them.
+        rocks: [
+            (block: "mossholm_survival:red_sandstone", veins: {
+                "mossholm_survival:coal_ore": "mossholm_survival:coal_ore",
+            }),
+        ],
+        provinces: [
+            (
+                // On the game's two fields, where a thick crust is old: this box takes its land from the countries around it.
+                name: "examples_land:red_rock",
+                at: (0.6, 0.55),
+                spread: (0.15, 0.15),
+                layers: [
+                    (block: "mossholm_survival:red_sandstone", from: Some(-40)),
+                    (block: "mossholm_survival:stone"),
+                ],
+            ),
+        ],
+    )),
+    caves: Some((
+        terms: [
+            // Halls of our own, and no one else's. The regions without caves (`region`) hold for them too.
+            chambers(
+                noise: (salt: "examples_land:red_halls", period: 128, octaves: 1, gain: 0.5, lacunarity: 2),
+                y_scale: 2,
+                threshold: 0.35,
+                taper: 32,
+                where: Some("examples_land:in_red_rock"),
+            ),
+        ],
+        biomes: [
+            (
+                name: "examples_land:red_caves",
+                climate: (temperature: 0.5, humidity: -0.5),
+                depth: (min: 1, max: 80),
+                // Before every cave biome that does not say where it is.
+                provinces: ["examples_land:red_rock"],
+                floor: Some((block: "mossholm_survival:red_sandstone")),
+            ),
+        ],
+    )),
+    veins: [
+        (
+            // Geodes: a crust, a wall, air, and what stands on the floor inside.
+            salt: "examples_land:red_geodes",
+            block: "mossholm_survival:glow_crystal",
+            into: ["mossholm_survival:red_sandstone"],
+            cell: 64,
+            chance: 0.3,
+            heights: depth([(at: 20, share: 0), (at: 40, share: 1)]),
+            length: (min: 0, max: 4),
+            radius: (min: 3.5, max: 5),
+            shells: [(block: "mossholm_survival:calcite", thick: 1)],
+            hollow: Some((lining: 1, floor: Some((block: "mossholm_survival:crystal_bud[stage=3]", chance: 0.2)))),
+            where: Some("examples_land:in_red_rock"),
+        ),
+    ],
+)

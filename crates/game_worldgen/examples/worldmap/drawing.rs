@@ -5,10 +5,11 @@ use std::collections::BTreeMap;
 use std::error::Error;
 
 use game_content::worldgen::WorldgenSettings;
-use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos};
+use game_voxel::{BlockPos, BlockRegistry, ChunkPos};
 use game_worldgen::{Column, FieldSampler, Generated, Overview, WorldGenerator, shade};
 use image::{Rgb, RgbImage};
 
+use super::cells::{MISSING, WATER, color, seen};
 use super::oblique::oblique;
 use super::{Layer, View, world_report};
 
@@ -209,28 +210,12 @@ fn section(
         // Pixel rows go down, y goes up: row size/2 is y = 0.
         let y = -view.world(0, py);
         let pos = BlockPos::new(view.world(cx, px), y, cz);
-        let (chunk, local) = pos.split();
+        let (chunk, _) = pos.split();
         let generated = chunks
             .entry(chunk)
             .or_insert_with(|| generator.generate(chunk));
-        let block = generated.blocks.get(local);
-        let fluid = generated.fluids.as_ref().map(|fluids| fluids.get(local));
-        let color = if !pos.is_in_world() {
-            OUTSIDE
-        } else if let Some(fluid) = fluid.filter(|&fluid| fluid != BlockId::AIR) {
-            registry.color(fluid).unwrap_or(MISSING)
-        } else if block == BlockId::AIR {
-            if y < generator.column(pos.x, pos.z).height {
-                CAVE
-            } else if y <= sea_level {
-                WATER
-            } else {
-                SKY
-            }
-        } else {
-            registry.color(block).unwrap_or(MISSING)
-        };
-        Rgb(color)
+        let top = || generator.column(pos.x, pos.z).height;
+        Rgb(color(seen(generated, pos, top, sea_level), registry))
     })
 }
 
@@ -247,41 +232,17 @@ fn slice(
     RgbImage::from_fn(view.size, view.size, |px, py| {
         let (x, z) = (view.world(cx, px), view.world(cz, py));
         let pos = BlockPos::new(x, view.y, z);
-        let (chunk, local) = pos.split();
+        let (chunk, _) = pos.split();
         let generated = chunks
             .entry(chunk)
             .or_insert_with(|| generator.generate(chunk));
-        let block = generated.blocks.get(local);
-        let fluid = generated.fluids.as_ref().map(|fluids| fluids.get(local));
-        let color = if !pos.is_in_world() {
-            OUTSIDE
-        } else if let Some(fluid) = fluid.filter(|&fluid| fluid != BlockId::AIR) {
-            registry.color(fluid).unwrap_or(MISSING)
-        } else if block == BlockId::AIR {
-            if view.y < generator.column(x, z).height {
-                CAVE
-            } else if view.y <= sea_level {
-                WATER
-            } else {
-                SKY
-            }
-        } else {
-            registry.color(block).unwrap_or(MISSING)
-        };
-        Rgb(color)
+        let top = || generator.column(pos.x, pos.z).height;
+        Rgb(color(seen(generated, pos, top, sea_level), registry))
     })
 }
 
-pub(super) const WATER: [u8; 3] = [52, 110, 190];
-/// Air below its column's top: a cave (the slice layer).
-const CAVE: [u8; 3] = [24, 20, 30];
 /// A column a tree covers (the trees layer).
 const TREE: [u8; 3] = [24, 72, 28];
-pub(super) const SKY: [u8; 3] = [200, 225, 250];
-/// Above or below the world's height.
-const OUTSIDE: [u8; 3] = [40, 40, 40];
-/// A block without a colour.
-pub(super) const MISSING: [u8; 3] = [255, 0, 255];
 
 /// The biome layer's colour of each biome, indexed like the settings' table (`Biome(i)` is
 /// entry `i`): the map colour of its top block, so the map follows the content (a mod's

@@ -2,6 +2,7 @@
 
 Walks are in lateral sequence, a hind foot then the fore foot of its side, a quarter of a stride apart; a trot is by diagonals; gallops have a
 moment with no foot on the ground. Shares of the stride after Hildebrand, and after measures of horses and dogs."""
+import cmath
 import math
 import re
 from dataclasses import dataclass, replace
@@ -18,6 +19,8 @@ class Gait:
     springs: bool          # lowest as its feet hold it, as a ball; else highest, as an upturned pendulum
     lift: float = 0.14     # how high a foot is taken, of the length of its leg
     swings: float = 27.0   # how far a leg goes each way, at most, in degrees
+    throws: float = 1.5    # how far past where it lands and where it leaves a foot goes through the air, in halves of its way on the ground
+    softly: float = 0.0    # how much slower a foot comes down than it goes up, 0 to 1
 
 
 def _by(hr, hl, fr, fl):
@@ -36,6 +39,40 @@ STRIDE = Gait("stride", {(False, "r"): 0.0, (False, "l"): 0.5}, 0.60, False, 0.2
 DASH = replace(STRIDE, name="dash", duty=0.40, springs=True, lift=0.34, swings=34)
 HOP = Gait("hop", {(False, "r"): 0.0, (False, "l"): 0.0}, 0.34, True, 0.36, 32)
 LEAP = replace(HOP, name="leap", duty=0.28, lift=0.42, swings=36)
+
+
+# Those of the wolf, the stag and the bear: their feet go on past where they leave, and come back to where they land.
+# A bear goes nearly by sides, both feet of one and then both of the other.
+SIDES = Gait("sides", _by(0.0, 0.5, 0.17, 0.67), 0.64, False, 0.13, 29, 2.2, 0.7)
+STEPS = replace(WALK, name="walk", lift=0.17, throws=2.2, softly=0.8)
+TROTS = replace(TROT, name="trot", duty=0.42, lift=0.17, throws=2.4, softly=0.5)
+# Gathered in the air, then stretched in the air.
+COURSE = Gait("course", _by(0.0, 0.09, 0.56, 0.46), 0.27, True, 0.26, 38, 3.4, 0.5)
+# A deer leaves the ground off both hind feet, and is long in the air.
+SPRINGS = Gait("springs", _by(0.0, 0.07, 0.52, 0.43), 0.25, True, 0.34, 37, 3.2, 0.6)
+LUMBERS = Gait("lumbers", _by(0.0, 0.13, 0.57, 0.45), 0.32, True, 0.20, 36, 2.6, 0.5)
+
+
+def _later(gait, by):
+    return replace(gait, lands={leg: (at + by) % 1.0 for leg, at in gait.lands.items()})
+
+
+def _middles(gait):
+    """When each foot is right under what it carries, as a turn."""
+    return {leg: cmath.exp(2j * math.pi * (at + gait.duty / 2)) for leg, at in gait.lands.items()}
+
+
+def begun(gait, by):
+    """`gait`, whose first moment is `by` of a stride later: the game begins at the first one as it sets off, while how it stood still fades, and what
+    a foot does then is seen to slide. `feel.passage` measures which moment slides the least."""
+    return _later(gait, -by)
+
+
+def in_step(gait, other):
+    """`gait`, begun so that each of its feet holds the ground when that of `other` does, as nearly as may be: the game goes from one to the other in
+    the middle of a step."""
+    own, its = _middles(gait), _middles(other)
+    return _later(gait, cmath.phase(sum(its[leg] / own[leg] for leg in own)) / (2 * math.pi))
 
 
 def speeds(name):

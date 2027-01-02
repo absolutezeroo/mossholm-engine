@@ -5,11 +5,13 @@ from dataclasses import replace
 
 import numpy as np
 
-from . import behaviors, body_motion, clearance, foot_ik, foot_lock, gaits, secondary_motion
+from . import behaviors, body_motion, clearance, curves, foot_ik, foot_lock, gaits, leaps, secondary_motion
 from .skeleton import Rig, quaternion, turn
 
 KEYS = 32   # of a stride
 FOLDS = 158.0    # degrees a joint folds from how it stands, at most: well under a half turn, where the shortest way there changes side as the animal breathes
+MOST_FOOT = 150.0   # and a foot in the air
+MOST_GAZE = 11.0   # degrees a neck turns by, at most, to hold its head still
 SEESAW = 0.11   # how much higher one end of a back goes than the other, of its length
 
 
@@ -41,6 +43,11 @@ def _eased(need, blurs=3):
     return out
 
 
+def _round(need, waves):
+    """`_eased`, without a corner: as far as the legs ask for it, by a few harmonics."""
+    return curves.over(np.maximum(need, 0.0), waves)
+
+
 def going(rig, how, speed, runs):
     """(seconds, tracks, blocks in a stride, the gait) of a walk or of a run."""
     legs = foot_ik.prepared(rig)
@@ -60,13 +67,16 @@ def going(rig, how, speed, runs):
     even, lowered = np.arange(64) / 64, {False: np.zeros(64), True: np.zeros(64)}
 
     def pose(t):
-        said = body_motion.trunk(t, gait, style, size, apart)
+        said = weight(t)
         low, rear = (float(np.interp(t, even, lowered[back], period=1.0)) for back in (False, True))
         rear = rear if hind else low
         pitch = said["pitch"] + math.degrees(math.atan2(rear - low, max(apart, 4.0)))
-        out = {"body": ((pitch, 0.0, said["roll"]), (said["x"], said["y"] - (low + rear) / 2, 0.0))}
+        out = {"body": ((pitch, said.get("yaw", 0.0), said["roll"]), (said["x"], said["y"] - (low + rear) / 2, 0.0))}
         if rig.has("pelvis"):
             out["pelvis"] = ((said.get("hips_pitch", 0.0), said.get("hips_yaw", 0.0), said.get("hips_roll", 0.0)), (0, 0, 0))
+            if style.arch:
+                # A back of two boxes opens like a book as it bends: its rear goes into its front by as much, and none is seen.
+                out["pelvis"] = (out["pelvis"][0], (0, 0, -_opens(*out["pelvis"][0][:2])))
         elif hind:
             # A trunk of one piece turns as a whole, and less.
             (p, _, r), at = out["body"]
@@ -78,12 +88,22 @@ def going(rig, how, speed, runs):
 
     def foot(leg, t):
         return foot_lock.step(leg, t, gait.lands[leg.back, leg.side], gait.duty, stride, lift, rolls=36 if runs else 26,
-                              wide=0.8 if runs else 0.9, shift=0.05 * stride * gait.duty, tuck=40 if runs else 10)
+                              wide=0.8 if runs else 0.9, shift=0.05 * stride * gait.duty, tuck=40 if runs else 10, throws=gait.throws, softly=gait.softly)
     # Evenly, and at the moments a foot lands or leaves: between two keys the game goes straight.
     times = sorted({round(k / KEYS, 5) for k in range(KEYS)}
                    | {round((c + d) % 1.0, 5) for c in gait.lands.values() for d in (0.0, 0.009, 0.022, 0.04, gait.duty * (1 - foot_lock.ROLLS), gait.duty, gait.duty + 0.012, -0.012)} - {1.0})
+    if style.waves:
+        # Two keys in one place would ask a joint to turn in no time.
+        times = [t for k, t in enumerate(times) if k == 0 or t - times[k - 1] > 0.004]
     trunk = clearance.body_of(rig)
+    behind = [box.b for box in rig.beast.boxes if box.bone == "pelvis"]
+    high, wide = ((max(b[2 * k + 1] for b in behind) - min(b[2 * k] for b in behind)) / 2 for k in (1, 0)) if behind else (0.0, 0.0)
+
+    def _opens(pitch, yaw):
+        """How far apart the two halves of its back are where they are the farthest, its rear turned by so much."""
+        return math.hypot(high * math.sin(math.radians(pitch)), wide * math.sin(math.radians(yaw)))
     for _ in range(14):
+        weight = body_motion.rounds(gait, style, size, apart)
         # Each end of the body is carried by its legs: as high as they reach at each moment, so that they are all but straight under it.
         for back in lowered:
             lowered[back] = np.zeros(64)
@@ -98,7 +118,7 @@ def going(rig, how, speed, runs):
             if max(float(v.max()) for v in need.values()) < 0.01:
                 break
             for back in lowered:
-                lowered[back] = _eased(lowered[back] + need[back])
+                lowered[back] = _round(lowered[back] + need[back], style.waves) if style.waves else _eased(lowered[back] + need[back])
             if hind:
                 # One end takes some of the other with it: a back is not a seesaw.
                 fore_, rear_ = lowered[False], lowered[True]
@@ -120,15 +140,21 @@ def going(rig, how, speed, runs):
             tracks[b]["position"].append((t * length, tuple(float(v) for v in p)))
         places = rig.places({b: (turn(*r), p) for b, (r, p) in said.items()})
         for leg in legs:
-            ankle, sole, _ = foot(leg, t)
+            ankle, sole, down = foot(leg, t)
+            if gait.throws > 1.5 and not down:
+                ankle = foot_ik.above(leg, foot_ik.within(leg, places[leg.parent], ankle), sole, 0.0)
             turned, _, slid = foot_ik.folded(leg, places[leg.parent], ankle, sole)
             if leg.meat:
                 turned[leg.meat] = foot_ik.carried(turned, leg, 1.0)
             for b, m in turned.items():
                 tracks.setdefault(b, {}).setdefault("matrix", []).append((t * length, m))
             tracks[leg.bones()[0]].setdefault("position", []).append((t * length, tuple(map(float, slid))))
-    if rig.has("pelvis"):
+    if rig.has("pelvis") and not style.arch:
         del tracks["pelvis"]["position"]
+    if getattr(rig.beast, "tried", False):
+        for leg in legs:
+            foot_ = tracks[leg.bones()[3]]
+            foot_["matrix"] = _short_of_a_half_turn(foot_["matrix"])
     pitch = np.array([p["body"][0][0] for p in poses])
     if rig.beast.gait.get("biped"):
         tracks.update(_steady_head(rig, gait, style, stride, times, length, heights * size, pitch, runs))
@@ -136,8 +162,12 @@ def going(rig, how, speed, runs):
         beats = 1 if runs else 2
         waves = np.array([math.cos(2 * math.pi * beats * (t - first - 0.5 * gait.duty + 0.06)) for t in times])
         carried = style.head - 0.7 * (pitch - pitch.mean()) - style.nod * waves
+        if style.gaze:
+            carried += _gaze(rig, nod, poses, carried, style.gaze)
         tracks[nod] = {"rotation": [(t * length, (float(v), 0.0, 0.0)) for t, v in zip(times, carried)]}
-        if nod == "neck":
+        if nod == "neck" and style.steady:
+            tracks["head"] = {"rotation": [(t * length, (float(-style.steady * (v + p)), -said["body"][0][1] * style.steady, 0.0)) for t, v, p, said in zip(times, carried, pitch, poses)]}
+        elif nod == "neck":
             # Its face stays level under it.
             tracks["head"] = {"rotation": [(t * length, (float(-0.75 * v), 0.0, 0.0)) for t, v in zip(times, np.interp(np.array(times) - 0.03, times, carried, period=1.0))]}
     # What follows is worked out at even moments.
@@ -154,6 +184,31 @@ def going(rig, how, speed, runs):
     if any(rig.has(b) for b in clearance.TAILS):
         tracks = clearance.tails(rig, tracks, length)
     return length, finished(tracks), round(stride / 16, 3), gait
+
+
+def _short_of_a_half_turn(keys):
+    """The turns of a foot over a stride, folded under its leg by `MOST_FOOT` degrees at most: nearer to a half turn from how it stands, the game would
+    bring it back by one side, then by the other, as its gait gives way to another."""
+    pitch = np.degrees(np.unwrap([math.atan2(m[2, 1], m[2, 2]) for _, m in keys]))
+    # By the way it went there, from where it is the flattest.
+    pitch -= 360 * round(pitch[np.argmin(np.abs((pitch + 180) % 360 - 180))] / 360)
+    return [(t, m @ turn(float(np.clip(p, -MOST_FOOT, MOST_FOOT) - p))) for (t, m), p in zip(keys, pitch)]
+
+
+def _gaze(rig, nod, poses, carried, share):
+    """What its neck turns by, more than `carried`, for its face to stay at its height while its body goes up and down under it."""
+    arm = rig.joint["head"] - rig.joint["neck"] if nod == "neck" else np.array((0.0, 0.0, -4.0))
+    far = max(float(np.hypot(arm[1], arm[2])), 2.0)
+    more = np.zeros(len(poses))
+    for _ in range(6):
+        highs = []
+        for said, v in zip(poses, carried + more):
+            places = rig.places({**{b: (turn(*r), p) for b, (r, p) in said.items()}, nod: (turn(float(v)), None)})
+            highs.append((places[nod] @ np.append(arm, 1.0))[1])
+        # A neck that rises gains little by turning: no more than it can, and it is seen to move.
+        more = more - 0.6 * share * np.degrees(np.asarray(highs) - np.mean(highs)) / far
+        more = MOST_GAZE * np.tanh(more / MOST_GAZE)
+    return more - more.mean()
 
 
 def _steady_head(rig, gait, style, stride, times, length, heights, pitch, runs):
@@ -258,23 +313,33 @@ def settled(rig, tracks, length, asleep=False, stands=None):
     return out
 
 
+def written(beast, tracks):
+    """The tracks of a clip as they go into its model: those of an animal whose clips are curves, by the fewest keys."""
+    how = behaviors.of(beast)
+    return curves.lighter(tracks) if how and how.flows else tracks
+
+
 def lively(beast, down, before):
     """All the clips of an animal: [(name, seconds, loops, tracks)], the blocks of a stride of each gait, its fidgets, and its gaits. `before`: those
     it has from elsewhere; `down`: how its head comes to the ground."""
-    how = behaviors.manner(beast.name)
+    how = behaviors.of(beast)
     rig = Rig(beast)
     if how is None or not rig.legs:
         # What goes otherwise blinks all the same.
         small = behaviors.fidgets(rig, None, down)
         return [*before, *[(name, one.length, False, one.tracks) for name, one in small.items()]], {}, small, {}
-    walk, run = gaits.speeds(beast.name)
+    walk, run = getattr(beast, "speeds", None) or gaits.speeds(beast.name)
     made, strides, used = [], {}, {}
     length, tracks = behaviors.idle(rig, how)
     made.append(("idle", length, True, finished(tracks)))
     for name, speed, runs in (("walk", walk, False), ("run", run, True)):
         length, tracks, strides[name], used[name] = going(rig, how, speed, runs)
         made.append((name, length, True, tracks))
+    if how.leap and rig.has("body"):
+        made += [(name, length, loops, finished(tracks)) for name, length, loops, tracks in leaps.clips(behaviors.standing, rig, how.leap)]
     small = behaviors.fidgets(rig, how, down)
     made += [(name, one.length, False, finished(one.tracks)) for name, one in small.items()]
+    if how.flows:
+        before = [(name, length, loops, curves.flowing(tracks, length)) for name, length, loops, tracks in before]
     there = {name for name, *_ in made}
     return made + [clip for clip in before if clip[0] not in there], strides, small, used
