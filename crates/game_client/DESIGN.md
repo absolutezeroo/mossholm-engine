@@ -847,7 +847,11 @@ draws come from the creature's number on the wire, and its `idle` starts at a po
 are in step. They are laid over the movement and under the acts. One that is not `moving` comes only while it stands, is told to do nothing and looks at no
 one, one at a time; its clock stops meanwhile, so that none bursts out as it stops. What is cut short fades in `CUT` seconds.
 
-A gait goes on by what was travelled over the clip's `stride` and the size it is drawn at: a foot that is down stays where it is, on a large one as on a small one.
+A gait goes on by what was travelled over the clip's `stride` and the size it is drawn at: a foot that is down stays where it is, on a large one as on a small one. While one gait gives
+way to another, the cycle they share goes on by the strides of both, each by as much as it shows (`Fades::stride`, for players and parts too).
+
+Its head goes first in a turn: the body is turned to its heading at `turn_rate`, and until it is there a head that looks at no one looks that way (`leads`, in `character/creatures.rs`),
+within what the look's `head` allows. `tools/animation/runtime.py` does as this section says, to show a motion before the game: its constants are compared to those of the code by its tests.
 
 **Coats and sizes** (`character/creatures/coats.rs`). The kit of a kind waits for the pictures of its coats too; one that never loads is told
 once and the model keeps its own. `LitMaterials::light_model_as` lights, for each material of the model, the coated one, made once for the

@@ -8,7 +8,7 @@
 use game_protocol::CreatureId;
 use game_sim::overlaps_solid;
 
-use super::mind::Draws;
+use super::mind::{Draws, ticks_between};
 use super::{Came, Comes, CreatureDeed, CreatureNews, Creatures, KindId, Kinds, Land, Over};
 
 impl Creatures {
@@ -29,7 +29,7 @@ impl Creatures {
         };
         // Each at an age of its own, the same after a restart.
         let mut draws = Draws::new(row.key.get().cast_unsigned());
-        let after = draws.ticks(grows.after_s).saturating_sub(row.sooner);
+        let after = ticks_between(&mut draws, grows.after_s).saturating_sub(row.sooner);
         let became = row.became.saturating_add(after);
         let is_ripe = self.clock >= became && !self.dying.contains_key(&id);
         if is_ripe && self.has_room_as(id, grows.into, kinds, land) {

@@ -1,9 +1,8 @@
-// Appearance of `examples:rollers`: a plate painted in the colour it has on maps, with a rail along each side
+// Appearance of `examples:rollers`: rollers that lie across the way they carry, with a rail along each side
 // by which nothing is carried into it. `linked` asks what is around: rollers, or the belt of a game that carries
 // from that side, take the rail away as they are laid.
 (
-    textures: all("painted_plate"),
-    tint: (faces: [up, down, north, south, east, west], color: "#786e5a"),
+    textures: top_bottom_side(top: "rollers_top", bottom: "rollers_side", side: "rollers_side"),
     model: elements([
         (linked: [{ left: none }], from: (0, 2, 0), to: (1, 3, 16)),
         (linked: [{ right: none }], from: (15, 2, 0), to: (16, 3, 16)),

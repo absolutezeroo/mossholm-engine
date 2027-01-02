@@ -8,14 +8,14 @@ use game_content::{blocks::FluidRule, worldgen::WorldgenSettings};
 use game_voxel::{BlockRegistry, WORLD_MIN_Y, far::is_seen_from_afar, light::is_sky_blocker};
 
 use crate::caches::{ColumnCache, SharedColumns};
-use crate::caves::{Caves, Tube};
+use crate::caves::{Caves, Land, Tube};
 use crate::column::{ColumnData, ColumnSampler, Held};
 use crate::courses::Spread;
 use crate::features::{Anchor, FeatureView, Features};
 use crate::ground::Cover;
 use crate::rocks::{RockColumn, Rocks};
 use crate::sea::{Beside, Fluid, Sea, Seal};
-use crate::veins::Veins;
+use crate::veins::{SIGHT, Veins};
 use crate::{Blocks, Floor, WorldGenError, WorldGenerator, biome, block_id, hash, work};
 
 /// The column caches of several generators ([`WorldGenerator::sharing_columns`]): as much memory for all of them as one
@@ -174,6 +174,19 @@ impl WorldGenerator {
             &settings.biomes,
             registry,
         )?;
+        let land = Land {
+            graph: &graph,
+            biomes: &settings.biomes,
+            geology: settings.geology.as_ref(),
+        };
+        let caves = settings.caves.as_ref();
+        let caves = caves.map(|caves| Caves::new(seed, caves, land, registry));
+        let mut caves = caves.transpose()?;
+        if let Some(caves) = &mut caves
+            && veins.as_ref().is_some_and(Veins::may_open)
+        {
+            caves.see(SIGHT);
+        }
         Ok(Self {
             seed,
             sampler,
@@ -189,11 +202,7 @@ impl WorldGenerator {
             rocks,
             rock_columns: ColumnCache::default(),
             veins,
-            caves: settings
-                .caves
-                .as_ref()
-                .map(|caves| Caves::new(seed, caves, registry))
-                .transpose()?,
+            caves,
             course_fluid: course_fluid
                 .map(|(_, fluid)| fluid)
                 .filter(|_| held.is_some_and(|held| held.sea.is_none())),

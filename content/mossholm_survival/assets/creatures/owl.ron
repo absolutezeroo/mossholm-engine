@@ -5,7 +5,7 @@
     plays: {
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.37),
-        run: (clip: "run", stride: 0.69),
+        run: (clip: "run", stride: 0.33),
         fly: (clip: "fly"),
         glide: (clip: "glide"),
         // It beats its wings as it leaps and comes down.

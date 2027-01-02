@@ -5,7 +5,7 @@
     model: "assets/models/creatures/reindeer_calf.glb",
     plays: {
         walk: (clip: "walk", stride: 1.03),
-        run: (clip: "run", stride: 2.01),
+        run: (clip: "run", stride: 2.1),
     },
     calls: {
         "here": [(sound: "mossholm_survival:young_grunts", from: "head")],

@@ -1,6 +1,8 @@
 //! Veins against the same land without any, on the frozen settings of the goldens.
 
-use game_content::worldgen::{NoiseSettings, Span, VeinRadius, VeinRegion};
+use game_content::worldgen::{
+    NoiseSettings, Span, VeinFloor, VeinHollow, VeinRadius, VeinRegion, VeinShell,
+};
 use game_voxel::registry::BlockDef;
 use game_voxel::{BlockFlags, ChunkStorage};
 
@@ -10,7 +12,7 @@ use crate::tests::settings;
 
 const ORE: &str = "test:ore";
 
-/// The blocks the frozen settings name, and an ore after them (id 6).
+/// The blocks the frozen settings name, an ore after them (id 6), then what a hollow vein is made of.
 fn registry() -> BlockRegistry {
     let names = [
         "mossholm:air",
@@ -20,6 +22,8 @@ fn registry() -> BlockRegistry {
         "mossholm_survival:sand",
         "mossholm_survival:bedrock",
         ORE,
+        "test:crust",
+        "test:bud",
     ];
     let defs = names.iter().enumerate().map(|(i, name)| BlockDef {
         name: (*name).to_owned(),
@@ -48,6 +52,8 @@ fn plenty() -> VeinSettings {
         rise: 1.0,
         y_scale: 1.5,
         fill: 0.8,
+        shells: Vec::new(),
+        hollow: None,
         region: None,
         mask: None,
         biomes: vec![],
@@ -144,8 +150,8 @@ fn a_chunk_asks_every_cube_that_reaches_it() {
             let pos = ChunkPos::new(x, y, z);
             let lay = |wider| {
                 let mut blocks = vec![generator.blocks.default_block; game_voxel::CHUNK_VOLUME];
-                if let Some(near) = veins.within(42, pos, &generator.sampler, wider) {
-                    near.lay(None, &mut blocks);
+                if let Some(near) = veins.within(42, pos, &generator.sampler, None, wider) {
+                    near.lay(&Over::default(), &mut blocks);
                 }
                 blocks
             };
@@ -163,7 +169,7 @@ fn a_chunk_asks_every_cube_that_reaches_it() {
 fn early_exits_agree_with_the_full_fill() {
     let mut rare = plenty();
     rare.chance = 0.05;
-    for vein in [plenty(), rare] {
+    for vein in [plenty(), rare, hollow()] {
         let generator = generator(vec![vein]);
         let mut exits = 0;
         for (cx, cz) in [(0, 0), (3, -9), (-4, 1)] {
@@ -425,4 +431,142 @@ fn a_share_of_a_vein_is_there() {
         .filter(|&i| kind.is_filled(42, BlockPos::new(i % 100, i / 100, -i)))
         .count();
     assert!((7_700..8_300).contains(&there), "{there} of 10,000");
+}
+
+/// Large ones with a crust, air inside and something on their floor.
+fn hollow() -> VeinSettings {
+    VeinSettings {
+        length: Span { min: 0, max: 10 },
+        radius: VeinRadius { min: 4.0, max: 7.0 },
+        y_scale: 1.0,
+        fill: 1.0,
+        shells: vec![VeinShell {
+            block: "test:crust".into(),
+            thick: 1.0,
+        }],
+        hollow: Some(VeinHollow {
+            lining: 1.2,
+            floor: Some(VeinFloor {
+                block: "test:bud".into(),
+                chance: 0.3,
+            }),
+        }),
+        ..plenty()
+    }
+}
+
+#[test]
+fn shells_lie_one_in_the_other() {
+    let crust = registry().id_of("test:crust").unwrap();
+    let mut lump = hollow();
+    lump.length = Span { min: 0, max: 0 };
+    lump.radius = VeinRadius { min: 6.0, max: 6.0 };
+    let generator = generator(vec![lump]);
+    for vein in drawn(&generator, 1) {
+        for face in Face::ALL {
+            let mut at = vein.middle;
+            let mut met = Vec::new();
+            while let Some(part) = vein.part(at) {
+                met.push(part);
+                at = face.neighbor(at);
+            }
+            // 0 to 6 blocks from the middle: the wall is from 3.8 to 5, the crust to 6.
+            let mut expected = vec![Part::Air; 4];
+            expected.extend([Part::Own, Part::Own, Part::Shell(crust)]);
+            assert_eq!(met, expected, "{face:?}");
+        }
+    }
+}
+
+/// Whatever its shape, no cell beside one of air is out of the wall.
+#[test]
+fn a_hollow_is_closed() {
+    let mut flat = hollow();
+    (flat.y_scale, flat.taper, flat.rise) = (3.0, 1.0, 4.0);
+    flat.hollow.as_mut().unwrap().lining = 0.5;
+    let mut tall = hollow();
+    (tall.y_scale, tall.taper) = (0.5, 0.0);
+    for settings in [hollow(), flat, tall] {
+        let generator = generator(vec![settings]);
+        let (mut air, mut shut) = (0, 0);
+        for vein in drawn(&generator, 1).iter().take(20) {
+            let [x, y, z] = vein.far;
+            let cells = (-y..=y).flat_map(|y| (-z..=z).map(move |z| (y, z)));
+            let cells = cells.flat_map(|(y, z)| (-x..=x).map(move |x| (x, y, z)));
+            for (x, y, z) in cells {
+                let BlockPos {
+                    x: mx,
+                    y: my,
+                    z: mz,
+                } = vein.middle;
+                let at = BlockPos::new(mx + x, my + y, mz + z);
+                if vein.part(at) != Some(Part::Air) {
+                    continue;
+                }
+                air += 1;
+                for face in Face::ALL {
+                    let beside = vein.part(face.neighbor(at));
+                    assert!(
+                        matches!(beside, Some(Part::Air | Part::Own)),
+                        "{at:?} {face:?}"
+                    );
+                    shut += usize::from(beside == Some(Part::Own));
+                }
+            }
+        }
+        assert!(air > 200 && shut > 200, "{air} of air, {shut} sides shut");
+    }
+}
+
+/// In the chunks: no rock nor crust beside the air, across their borders too; no top moves and none comes near one;
+/// what stands on a floor stands on the wall.
+#[test]
+fn a_hollow_opens_nothing() {
+    let (with, without) = (generator(vec![hollow()]), generator(vec![]));
+    let [wall, crust, bud] =
+        [ORE, "test:crust", "test:bud"].map(|name| registry().id_of(name).unwrap());
+    let mut chunks = BTreeMap::new();
+    let mut new = |pos: BlockPos| {
+        let (chunk, local) = pos.split();
+        let made = chunks.entry(chunk);
+        made.or_insert_with(|| with.generate_chunk(chunk))
+            .get(local)
+    };
+    let (mut opened, mut stood) = (0, 0);
+    for (cx, cz) in [(0, 0), (1, 0), (3, -9), (-31, 7)] {
+        let columns = with.column_data(ChunkPos::new(cx, 0, cz));
+        for cy in -5..4 {
+            let pos = ChunkPos::new(cx, cy, cz);
+            let old = without.generate_chunk(pos);
+            for local in LocalPos::all().filter(|&at| old.get(at) != BlockId::AIR) {
+                let at = pos.block(local);
+                let block = new(at);
+                if block != BlockId::AIR && block != bud {
+                    continue;
+                }
+                opened += 1;
+                let top = columns.columns[local.index() % COLUMNS].height;
+                // The frozen ground is 4 blocks deep.
+                assert!(at.y < top - 4, "{at:?} under {top}");
+                for face in Face::ALL {
+                    let beside = new(face.neighbor(at));
+                    assert!(
+                        [wall, crust, bud, BlockId::AIR].contains(&beside),
+                        "{at:?} {face:?}: {beside:?}"
+                    );
+                }
+                if block == bud {
+                    stood += 1;
+                    // The crust of another that was there first.
+                    let under = new(Face::NegY.neighbor(at));
+                    assert!(under == wall || under == crust, "{at:?} on {under:?}");
+                }
+            }
+        }
+        assert_eq!(with.column_tops(cx, cz), without.column_tops(cx, cz));
+    }
+    assert!(
+        opened > 1_000 && stood > 50,
+        "{opened} opened, {stood} stand"
+    );
 }
