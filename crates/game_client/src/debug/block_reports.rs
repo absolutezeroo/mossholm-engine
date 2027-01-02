@@ -1,9 +1,9 @@
 //! Why the block under the crosshair did what it did, as the integrated server says it (single
 //! player): the signals it hears, the rules that answered, what stops a push. The block inspector
-//! shows it ([`super::inspector`]).
+//! shows it ([`super::inspector`]), and the panel of the light what creatures go by there ([`super::lighting`]).
 //!
 //! Two mailboxes of one place each, made with each session by the `game` binary
-//! ([`block_reports_feed`]): the client names the block aimed at while the inspector's lines are seen, the
+//! ([`block_reports_feed`]): the client names the block aimed at while one of the two is seen, the
 //! server's thread answers a few times a second and keeps nothing once none is named. Neither ever
 //! waits for the other (`try_lock`): what finds the place taken is written at the next turn. Against a
 //! remote server there are none, and nothing is asked: `/why` answers whoever has the right.
@@ -25,6 +25,9 @@ pub struct BlockReport {
     /// The cell it was asked about.
     pub pos: BlockPos,
     pub lines: Vec<String>,
+    /// The light that creatures go by on it, which the server works out by itself, and the cell where they would
+    /// stand.
+    pub light: Option<(BlockPos, u8)>,
 }
 
 type Place<T> = Arc<Mutex<Option<T>>>;
@@ -117,6 +120,11 @@ impl BlockReports {
         let report = self.latest.as_ref().filter(|report| report.pos == pos);
         report.map_or(&[], |report| &report.lines)
     }
+
+    /// The light for creatures on the block asked about, and its cell.
+    pub fn light(&self) -> Option<(BlockPos, u8)> {
+        self.latest.as_ref().and_then(|report| report.light)
+    }
 }
 
 /// Runs while a session has the mailboxes, which end with it: the `game` binary makes others for the next.
@@ -134,13 +142,13 @@ pub fn plugin(app: &mut App) {
     );
 }
 
-/// Asks about the block aimed at while the inspector shows it.
+/// Asks about the block aimed at while the inspector or the panel of the light shows it.
 pub fn ask_about_the_target(
     mut reports: ResMut<'_, BlockReports>,
     targeted: Option<Res<'_, TargetedBlock>>,
     seen: Seen<'_>,
 ) {
-    let is_shown = seen.has(Entry::Inspector);
+    let is_shown = seen.has(Entry::Inspector) || seen.has(Entry::Light);
     let target = targeted.filter(|_| is_shown).and_then(|target| target.0);
     reports.exchange(target.map(|hit| hit.block));
 }
@@ -156,6 +164,7 @@ mod tests {
         BlockReport {
             pos,
             lines: vec![line.to_owned()],
+            light: Some((pos, 7)),
         }
     }
 
@@ -169,12 +178,14 @@ mod tests {
         publisher.publish(report(HERE, "new"));
         reports.exchange(Some(HERE));
         assert_eq!(reports.lines(HERE), ["new"]);
+        assert_eq!(reports.light(), Some((HERE, 7)));
         assert!(reports.lines(THERE).is_empty());
         // Kept until the next one comes, gone with the aim.
         reports.exchange(Some(HERE));
         assert_eq!(reports.lines(HERE), ["new"]);
         reports.exchange(Some(THERE));
         assert!(reports.lines(HERE).is_empty());
+        assert_eq!(reports.light(), None);
         publisher.publish(report(HERE, "late"));
         reports.exchange(Some(THERE));
         assert!(reports.lines(HERE).is_empty() && reports.lines(THERE).is_empty());

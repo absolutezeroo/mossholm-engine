@@ -1,4 +1,4 @@
-"""Pictures of items: shapes placed by hand in grids of letters, never computed.
+"""Pictures of items: shapes placed by hand in grids of letters. What has a structure or grows is rather drawn by parts (`drawing/`).
 
 A grid is a text of rows; a letter names a tone in a legend, `.` and a space are empty. Grids are laid over one
 another to build an item of its parts. Light comes from the upper left: the outline there is tinted and lighter

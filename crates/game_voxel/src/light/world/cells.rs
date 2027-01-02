@@ -73,14 +73,14 @@ pub trait ChunkSource {
 
 /// Reads cells from a [`ChunkSource`], keeping each chunk it looked up (an event reads at most
 /// the 27 chunks around its own), what light needs of each cell from `registry`.
-pub(super) struct Reader<'a> {
+pub(in crate::light) struct Reader<'a> {
     chunks: &'a dyn ChunkSource,
     registry: &'a BlockRegistry,
     cache: Vec<(ChunkPos, Option<ChunkCells<'a>>)>,
 }
 
 impl<'a> Reader<'a> {
-    pub(super) fn new(chunks: &'a dyn ChunkSource, registry: &'a BlockRegistry) -> Self {
+    pub(in crate::light) fn new(chunks: &'a dyn ChunkSource, registry: &'a BlockRegistry) -> Self {
         Self {
             chunks,
             registry,

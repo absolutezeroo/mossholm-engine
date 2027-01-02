@@ -5,6 +5,7 @@
 mod hood;
 mod region;
 mod sky;
+mod why;
 mod world;
 
 pub use crate::emission::{Dampening, Emission, MAX_LIGHT_LEVEL};
@@ -13,6 +14,7 @@ pub use region::{
     Light, LightCell, LightRegion, MAX_REGION_CELLS, SKY, flood_light, reference_light,
 };
 pub use sky::{blocker_columns, is_sky_blocker};
+pub use why::{Begins, Hidden, LightCheck, LightStep, LightWay, LitCells, SideLight, WrongLight};
 pub use world::{
     CellSource, ChunkCells, ChunkLight, ChunkLightCells, ChunkSource, LightWorld, light_cell,
 };

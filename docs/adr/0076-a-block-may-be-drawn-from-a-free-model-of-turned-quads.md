@@ -48,6 +48,13 @@ Chosen option: **1**. Option 2 doubles the vertex and adds a pipeline to keep in
 - Bad: from afar, a hill covered with plants is bare; thin branches without a collision box go too.
 - For later, each an addition: a converter from Blockbench's block format, a choice among models by position, models that hide their neighbours, the collision of a slope (its own decision).
 
+### Amendment of 2027-01-02: what a block that carries is drawn by
+
+An element's `linked` (ADR 0075: where a wire goes) also serves a block that `carries` (ADR 0051): there it says from which of its four sides another block carries into it, `level` or `none`. The pack's
+belt lays a bend, or a top open to a side, over its box that way. It is read from the cells around when a chunk is meshed (`BlockRegistry::drawn_links`), as hidden faces are: no state, no message, no work of
+the server. States written by the server (as the corners of stairs, `shape`) were the other way: they would change the collision, which a bend does not, and cost a block update for each belt laid.
+A bend is a look alone: a body on it is still carried the way its block says.
+
 ### Confirmation
 
 - Both meshers list the same cells (test), the vertex goes to and from its three words, and the shader's constants and layout are compared with the code's (tests).

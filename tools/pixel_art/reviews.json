@@ -29,6 +29,20 @@
       "rounds": 2,
       "rules": 3
     },
+    "amber_block": {
+      "notes": "no fault measured; worn hide with one laced seam a block, in the place of plaited weed and its chevrons; the seam turns with the bend and stays thin on its inner side",
+      "once": "the owner wants the belt in leather, as the one it had; one image for the six faces of the lamp",
+      "picture": "6ae87eb2aa4243232befca67746d6684dc4113502bf85f0835f98bb7de998e86",
+      "rounds": 1,
+      "rules": 3
+    },
+    "amber_block_glow": {
+      "notes": "no fault measured; worn hide with one laced seam a block, in the place of plaited weed and its chevrons; the seam turns with the bend and stays thin on its inner side",
+      "once": "the owner wants the belt in leather, as the one it had; one image for the six faces of the lamp",
+      "picture": "d932f54c78728449e2d686c8ca079c2a6a610d885318ef43ccb3f0614569dec3",
+      "rounds": 1,
+      "rules": 3
+    },
     "amethyst_block": {
       "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
       "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
@@ -67,8 +81,11 @@
       "rules": 3
     },
     "antler": {
-      "notes": "Five tines with worn pale points, a rose at the root, light along the beam; the old one was thin and flat.",
-      "picture": "e532a7d9cbeb4fed75941140ff309e234cbbcc546417e733f842cfb56e707970"
+      "notes": "Drawn by parts: a beam that bends, four tines ending on one pixel, a burr at the foot. Reads as an antler in the slot; the lone pixel under the foot is gone.",
+      "once": "the owner chose it among five",
+      "picture": "6fd89c8e9631ac1c063fa501496414bb44577cd8654a361f2f44f767a42e99bd",
+      "rounds": 2,
+      "rules": 4
     },
     "antler_bow": {
       "notes": "The bow of wood in horn. The grip had turned white, two tones sharing one letter: leather again, and worn pale ends.",
@@ -403,6 +420,27 @@
       "rounds": 2,
       "rules": 3
     },
+    "conveyor_belt_side": {
+      "notes": "no fault measured; rails of riveted iron gave way to two pixels of old wood without a nail, the hide as wide as the block; the corner is the same wood",
+      "once": "the owner found the metal on its sides horrible",
+      "picture": "ff144090f28a6afc8ff5fec1b5832be9569cf94928823ef65892909223ca0ce6",
+      "rounds": 1,
+      "rules": 3
+    },
+    "conveyor_belt_top": {
+      "notes": "no fault measured; rails of riveted iron gave way to two pixels of old wood without a nail, the hide as wide as the block; the corner is the same wood",
+      "once": "the owner found the metal on its sides horrible",
+      "picture": "704cea96d5656c27747277fe6639cab69a6dd0455d772a79d1d4b8f73292e124",
+      "rounds": 1,
+      "rules": 3
+    },
+    "conveyor_belt_top_bend": {
+      "notes": "no fault measured; rails of riveted iron gave way to two pixels of old wood without a nail, the hide as wide as the block; the corner is the same wood",
+      "once": "the owner found the metal on its sides horrible",
+      "picture": "219fe1b2e04a8162b3903041641c0c0e3cb58a423e6e94f216343e25bf7ba4cc",
+      "rounds": 1,
+      "rules": 3
+    },
     "cooked_beef": {
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
       "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
@@ -651,6 +689,20 @@
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
       "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
       "picture": "5566653e7993608f0b532a730e0583301397a983ab4af6a11d0ce7e98232a305",
+      "rounds": 1,
+      "rules": 3
+    },
+    "fan_front": {
+      "notes": "no fault measured; the bend keeps its chevrons as thick and as aslant as on the straight; shown to the owner in a scene, straight, bent both ways and joined",
+      "once": "the last pictures that were Faithful's, and the bends of the belt",
+      "picture": "72f5a3c6d58743baad6e5c4e09c736d0615fe3a3c20af8906e417a62c59fdc83",
+      "rounds": 1,
+      "rules": 3
+    },
+    "fan_side": {
+      "notes": "no fault measured; the bend keeps its chevrons as thick and as aslant as on the straight; shown to the owner in a scene, straight, bent both ways and joined",
+      "once": "the last pictures that were Faithful's, and the bends of the belt",
+      "picture": "8739348e57f5b4ec88111cfbc0becaac4ebaa6903cfa41dbbd40104555dc2f7a",
       "rounds": 1,
       "rules": 3
     },
