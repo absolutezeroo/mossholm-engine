@@ -24,7 +24,7 @@ crouched like a lizard: only the sheet showed it. So the loop is that of `pixel-
    a column each, the pack above and yours below.
 5. `stage.py seen NAME... --seen CODE --notes "..."`: the code is on the sheet alone, and changes with any key of any clip.
 6. `gallery.py sheet` and `install` (skill `pixel-art`): they write the model, and refuse one whose motion was not seen. They
-   write the strides and the `fidgets` of its look too; the rest of that file is by hand.
+   write the strides, the clips of its leap and the `fidgets` of its look too; the rest of that file is by hand.
 7. `stage.py check`, `gallery.py check`, `python -m unittest discover tools/animation`.
 
 ## What to ask of the sheet

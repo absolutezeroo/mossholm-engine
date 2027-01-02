@@ -208,15 +208,9 @@ def spider_ways(a, wave):
         for k in range(4):
             for s, sign in (("r", 1), ("l", -1)):
                 late = math.pi * ((k + (s == "l")) % 2) + 0.25 * k
-                up = lambda u, l=late: max(0.0, -math.sin(u + l))
-                if getattr(a, "tried", False):
-                    # A foot on the ground goes back as fast as the body goes on.
-                    up = lambda u, l=late: treads(u + l)[1]
-                    t[f"leg{k}_{s}"] = {"rotation": wave(length, lambda u, l=late, g=sign: (0, g * swing * treads(u + l)[0], g * lift * treads(u + l)[1]), 30)}
-                    t[f"shin{k}_{s}"] = {"rotation": wave(length, lambda u, g=sign, h=up: (0, 0, g * 0.7 * lift * h(u)), 30)}
-                    continue
-                t[f"leg{k}_{s}"] = {"rotation": wave(length, lambda u, l=late, g=sign, h=up: (0, g * swing * math.cos(u + l), g * lift * h(u)))}
-                t[f"shin{k}_{s}"] = {"rotation": wave(length, lambda u, g=sign, h=up: (0, 0, g * 0.7 * lift * h(u)))}
+                # A foot on the ground goes back as fast as the body goes on.
+                t[f"leg{k}_{s}"] = {"rotation": wave(length, lambda u, l=late, g=sign: (0, g * swing * treads(u + l)[0], g * lift * treads(u + l)[1]), 30)}
+                t[f"shin{k}_{s}"] = {"rotation": wave(length, lambda u, l=late, g=sign: (0, 0, g * 0.7 * lift * treads(u + l)[1]), 30)}
         for s, sign in (("r", 1), ("l", -1)):
             t[f"palp_{s}"] = {"rotation": wave(length, lambda u, g=sign: (8 * math.sin(2 * u + g), 6 * g, 0))}
         return t

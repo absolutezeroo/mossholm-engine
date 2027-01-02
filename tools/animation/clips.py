@@ -151,10 +151,9 @@ def going(rig, how, speed, runs):
             tracks[leg.bones()[0]].setdefault("position", []).append((t * length, tuple(map(float, slid))))
     if rig.has("pelvis") and not style.arch:
         del tracks["pelvis"]["position"]
-    if getattr(rig.beast, "tried", False):
-        for leg in legs:
-            foot_ = tracks[leg.bones()[3]]
-            foot_["matrix"] = _short_of_a_half_turn(foot_["matrix"])
+    for leg in legs:
+        foot_ = tracks[leg.bones()[3]]
+        foot_["matrix"] = _short_of_a_half_turn(foot_["matrix"])
     pitch = np.array([p["body"][0][0] for p in poses])
     if rig.beast.gait.get("biped"):
         tracks.update(_steady_head(rig, gait, style, stride, times, length, heights * size, pitch, runs))

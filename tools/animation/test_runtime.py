@@ -144,11 +144,10 @@ class Ways(unittest.TestCase):
             beast.tried = True
             self.assertIs(behaviors.of(beast), behaviors.DOG)
 
-    def test_the_young_of_one_on_trial_go_as_it_does(self):
+    def test_the_young_go_as_their_elder_does(self):
         beasts = {b.name: b for b in C.every_beast()}
         for name in ("calf", "fawn", "fox_cub"):
-            beasts[name].tried = True
-            elder, own = behaviors.TRIED[behaviors.YOUNG[name]], behaviors.of(beasts[name])
+            elder, own = behaviors.MANNERS[behaviors.YOUNG[name]], behaviors.of(beasts[name])
             self.assertEqual(own.walk, elder.walk)
             # It plays its elder's look: it has to have the clips of its leap, lower.
             self.assertTrue(0 < own.leap.tucks < elder.leap.tucks)
