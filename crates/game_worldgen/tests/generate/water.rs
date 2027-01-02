@@ -1,30 +1,37 @@
 //! What generated water looks like, pinned: the sea, the courses with all they
 //! are made of, the cave entrances and the cave pools, blocks and fluids, with the fourth frozen
-//! file. The other frozen files have none of them.
+//! file. What the courses make of the land is beside this, with the fifth (`rivers.rs`); the other
+//! frozen files have none of them.
 //!
 //! No coordinates are written by hand: each place is asked of the generator (`Water::places`) and
 //! kept only if its chunk holds what it stands for. A place that is found nowhere fails.
 
 use std::collections::BTreeMap;
 
-use game_content::blocks::{FluidContact, FluidRenewal, FluidRule, FluidSpreadRule};
+use game_content::{
+    blocks::{FluidContact, FluidRenewal, FluidRule, FluidSpreadRule},
+    worldgen::WorldgenSettings,
+};
 use game_voxel::{
     BlockFlags, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, LocalPos,
     fluid::{FLUID_FALLING, FLUID_LEVEL, FluidMotion, FluidState, MAX_FLUID_LEVEL},
     registry::{BlockDef, BlockTypeDef, PropertyDef},
 };
 use game_worldgen::{
-    Column, ColumnEstimate, Courses, Generated, LEVEL_PARTS, Reach, WorldGenerator,
+    Column, ColumnEstimate, Courses, Generated, LEVEL_PARTS, Pool, Reach, WorldGenerator,
 };
 
-use super::{SEED, fingerprint, fnv::fnv1a_64};
+use super::{SEED, fingerprint, fnv::fnv1a_64, rivers};
 
-const WATER: &str = "mossholm_survival:water";
+pub(super) const WATER: &str = "mossholm_survival:water";
 const LAVA: &str = "mossholm_survival:lava";
 /// Chunks pinned for each kind of place.
 const EACH: usize = 2;
 /// Chunks generated at most while looking for them.
 const TRIES: usize = 512;
+
+/// What a place is, its chunk and its hash.
+pub(super) type Pinned = (&'static str, (i32, i32, i32), u64);
 
 /// GOLDEN: what a place is, its chunk, the FNV-1a 64 of its position, its blocks and its fluids.
 /// Same rules as [`super::GOLDEN`]: update only on an intentional change of generation or chunk
@@ -33,7 +40,7 @@ const TRIES: usize = 512;
 ///
 /// `cargo nextest run -p game_worldgen --test generate water` fails with the lines to write here and
 /// the fingerprint to write there.
-pub(super) const GOLDEN: &[(&str, (i32, i32, i32), u64)] = &[
+pub(super) const GOLDEN: &[Pinned] = &[
     (
         "every course of the world",
         (0, 0, 0),
@@ -200,20 +207,25 @@ fn fluids() -> BTreeMap<String, FluidRule> {
 }
 
 /// A generated chunk and where it is.
-struct Place {
+pub(super) struct Place {
     at: ChunkPos,
     chunk: Generated,
 }
 
-struct Water {
+pub(super) struct Water {
     registry: BlockRegistry,
-    generator: WorldGenerator,
-    courses: Courses,
+    pub(super) generator: WorldGenerator,
+    pub(super) courses: Courses,
 }
 
 /// The whole block fluid at `level` fills to.
-fn whole(level: i32) -> i32 {
+pub(super) fn whole(level: i32) -> i32 {
     level.div_euclid(LEVEL_PARTS)
+}
+
+/// East of a place in the fluid, the last column of it.
+pub(super) fn shore((x, z): (i32, i32), wet: impl Fn(i32, i32) -> bool) -> Option<i32> {
+    (x..x + 512).find(|&x| wet(x, z) && !wet(x + 1, z))
 }
 
 /// The block columns from the beginning of `reach` to its end.
@@ -230,18 +242,21 @@ impl Water {
         clippy::expect_used,
         reason = "test fixture: a panic fails the test"
     )]
-    fn new() -> Self {
+    pub(super) fn of(settings: &WorldgenSettings) -> Self {
         let registry = registry();
-        let settings =
-            game_content::worldgen::parse_worldgen(include_str!("../data/worldgen_water.ron"))
-                .unwrap();
-        let generator = WorldGenerator::with_fluids(SEED, &settings, &registry, &fluids()).unwrap();
+        let generator = WorldGenerator::with_fluids(SEED, settings, &registry, &fluids()).unwrap();
         let courses = generator.courses().expect("the frozen file has courses");
         Self {
             registry,
             generator,
             courses,
         }
+    }
+
+    #[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
+    fn new() -> Self {
+        let settings = include_str!("../data/worldgen_water.ron");
+        Self::of(&game_content::worldgen::parse_worldgen(settings).unwrap())
     }
 
     /// The fluid of the cell `local` and its state.
@@ -259,7 +274,7 @@ impl Water {
     }
 
     /// Whether a source of `fluid` lies in the cell `local`.
-    fn source(&self, place: &Place, local: LocalPos, fluid: &str) -> bool {
+    pub(super) fn source(&self, place: &Place, local: LocalPos, fluid: &str) -> bool {
         self.fluid(place, local)
             .is_some_and(|(name, state)| name == fluid && state.is_source())
     }
@@ -268,23 +283,30 @@ impl Water {
         LocalPos::all().any(|local| self.source(place, local, fluid))
     }
 
-    fn holds(&self, place: &Place, block: &str) -> bool {
+    pub(super) fn holds(&self, place: &Place, block: &str) -> bool {
         let id = self.registry.id_of(block);
         LocalPos::all().any(|local| Some(place.chunk.blocks.get(local)) == id)
     }
 
-    fn column(&self, place: &Place, local: LocalPos) -> Column {
+    pub(super) fn column(&self, place: &Place, local: LocalPos) -> Column {
         let at = place.at.block(local);
         self.generator.column(at.x, at.z)
     }
 
-    fn estimate(&self, (x, z): (i32, i32)) -> ColumnEstimate {
+    pub(super) fn estimate(&self, (x, z): (i32, i32)) -> ColumnEstimate {
         self.generator.estimate(x, z)
+    }
+
+    /// Whether the still fluid of the cell `local` has land beside it in its chunk.
+    pub(super) fn is_edge(&self, place: &Place, local: LocalPos) -> bool {
+        let mut layer = LocalPos::all().filter(|other| other.y() == local.y());
+        self.source(place, local, WATER)
+            && layer.any(|other| place.chunk.blocks.get(other) != BlockId::AIR)
     }
 
     /// The first [`EACH`] chunks of `cells` that hold what `what` stands for.
     #[expect(clippy::panic, reason = "test helper: a panic fails the test")]
-    fn first(
+    pub(super) fn first(
         &self,
         what: &'static str,
         cells: impl Iterator<Item = BlockPos>,
@@ -458,18 +480,10 @@ impl Water {
 
     /// The hollows the land closes, and what the courses spring from.
     fn still_fluid(&self) -> Vec<(&'static str, Place)> {
-        // East of a place in the fluid, the last column of it.
-        let shore = |(x, z): (i32, i32), wet: &dyn Fn(i32, i32) -> bool| {
-            (x..x + 512).find(|&x| wet(x, z) && !wet(x + 1, z))
-        };
-        let edge = |place: &Place, local: LocalPos| {
-            let mut layer = LocalPos::all().filter(|other| other.y() == local.y());
-            self.source(place, local, WATER)
-                && layer.any(|other| place.chunk.blocks.get(other) != BlockId::AIR)
-        };
+        let edge = |place: &Place, local: LocalPos| self.is_edge(place, local);
         let hollows = self.courses.hollows().iter().filter_map(|hollow| {
             let floods = |x, z| self.courses.floods(x, z);
-            let x = shore((hollow.x, hollow.z), &floods)?;
+            let x = shore((hollow.x, hollow.z), floods)?;
             Some(BlockPos::new(x, whole(hollow.level), hollow.z))
         });
         let mut places = self.first("the shore of a flooded hollow", hollows, edge);
@@ -481,7 +495,7 @@ impl Water {
         };
         let lakes = pools(0).filter_map(|pool| {
             let course = |x, z| self.estimate((x, z)).course;
-            let x = shore((pool.x, pool.z), &course)?;
+            let x = shore((pool.x, pool.z), course)?;
             Some(BlockPos::new(x, whole(pool.level), pool.z))
         });
         places.extend(self.first("the shore of a lake", lakes, edge));
@@ -528,7 +542,7 @@ impl Water {
     }
 
     /// The whole pass over the world: a course far from every place above moves it too.
-    fn pass(&self) -> u64 {
+    pub(super) fn pass(&self) -> u64 {
         let mut bytes = Vec::new();
         for stop in self.courses.reaches().iter().flat_map(|r| [r.from, r.to]) {
             for value in [stop.x, stop.z, stop.level, stop.ground] {
@@ -542,13 +556,53 @@ impl Water {
                 bytes.extend(value.to_le_bytes());
             }
         }
-        for pool in self.courses.pools() {
-            for value in [pool.x, pool.z, pool.level, pool.kind as i32] {
-                bytes.extend(value.to_le_bytes());
-            }
-            bytes.extend(pool.radius.to_bits().to_le_bytes());
-        }
+        bytes.extend(pools(self.courses.pools()));
         fnv1a_64(&bytes)
+    }
+}
+
+/// What the pass says of some pools.
+pub(super) fn pools(pools: &[Pool]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for pool in pools {
+        for value in [pool.x, pool.z, pool.level, pool.kind as i32] {
+            bytes.extend(value.to_le_bytes());
+        }
+        bytes.extend(pool.radius.to_bits().to_le_bytes());
+    }
+    bytes
+}
+
+/// The lines of a golden: the whole pass, then each place.
+pub(super) fn pinned(pass: u64, places: &[(&'static str, Place)]) -> Vec<Pinned> {
+    let places = places
+        .iter()
+        .map(|(what, place)| (*what, (place.at.x, place.at.y, place.at.z), hash(place)));
+    std::iter::once(("every course of the world", (0, 0, 0), pass))
+        .chain(places)
+        .collect()
+}
+
+/// What a golden that moved has to say: its new lines, for `GOLDEN` of `file`.
+pub(super) fn moved(actual: &[Pinned], golden: &[Pinned], file: &str, fingerprint: u64) -> String {
+    let lines: String = actual
+        .iter()
+        .map(|(what, at, hash)| format!("    ({what:?}, {at:?}, {hash:#018X}),\n"))
+        .collect();
+    format!(
+        "the generated water is not the recorded one ({} lines recorded). If that is intended, \
+         after a human looked at it, write these lines in `GOLDEN` of tests/generate/{file}:\n\
+         {lines}and {fingerprint:#018X} in `moved_goldens_ask_for_a_new_generator_version` \
+         (tests/generate.rs), with a new GENERATOR_VERSION unless nothing was recorded before",
+        golden.len()
+    )
+}
+
+/// The same chunks from a generator that made others first: what a place holds does not depend on
+/// the order the world is explored in.
+pub(super) fn same_in_any_order(places: &[(&'static str, Place)], other: &WorldGenerator) {
+    for (what, place) in places.iter().rev() {
+        assert_eq!(other.generate(place.at), place.chunk, "{what}");
     }
 }
 
@@ -570,36 +624,17 @@ fn hash(place: &Place) -> u64 {
 #[test]
 fn water_golden_chunk_hashes() {
     let water = Water::new();
-    let mut actual = vec![("every course of the world", (0, 0, 0), water.pass())];
-    actual.extend(
-        water
-            .places()
-            .iter()
-            .map(|(what, place)| (*what, (place.at.x, place.at.y, place.at.z), hash(place))),
-    );
-    let lines: String = actual
-        .iter()
-        .map(|(what, at, hash)| format!("    ({what:?}, {at:?}, {hash:#018X}),\n"))
-        .collect();
-    let pinned = fingerprint(actual.iter().map(|&(.., hash)| hash));
+    let actual = pinned(water.pass(), &water.places());
+    let hashes = actual.iter().map(|&(.., hash)| hash);
+    let fingerprint = fingerprint(hashes, rivers::GOLDEN.iter().map(|&(.., hash)| hash));
     assert!(
         actual == GOLDEN,
-        "the generated water is not the recorded one ({} lines recorded). If that is intended, \
-         after a human looked at it, write these lines in `GOLDEN` of tests/generate/water.rs:\n\
-         {lines}and {pinned:#018X} in `moved_goldens_ask_for_a_new_generator_version` \
-         (tests/generate.rs), with a new GENERATOR_VERSION unless nothing was recorded before",
-        GOLDEN.len()
+        "{}",
+        moved(&actual, GOLDEN, "water.rs", fingerprint)
     );
 }
 
-/// The same chunks from a generator that made others first: what a place holds does not depend on
-/// the order the world is explored in.
 #[test]
 fn water_does_not_depend_on_the_order_of_the_chunks() {
-    let water = Water::new();
-    let places = water.places();
-    let other = Water::new();
-    for (what, place) in places.iter().rev() {
-        assert_eq!(other.generator.generate(place.at), place.chunk, "{what}");
-    }
+    same_in_any_order(&Water::new().places(), &Water::new().generator);
 }
