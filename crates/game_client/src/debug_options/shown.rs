@@ -127,6 +127,7 @@ entries! {
     "mossholm.options.debug.panels" {
         triangles: Triangles = Never;
         merging: Merging = Never;
+        light: Light = Never;
         sounds: Sounds = Never;
         particles: Particles = Never;
     }
@@ -135,6 +136,7 @@ entries! {
         collision_boxes: CollisionBoxes = Never;
         triangle_heat: TriangleHeat = Never;
         merged_faces: MergedFaces = Never;
+        light_levels: LightLevels = Never;
         particle_alone: ParticleAlone = Never;
     }
 }
@@ -162,12 +164,14 @@ impl Entry {
                 | Self::MeshGraph
                 | Self::Triangles
                 | Self::Merging
+                | Self::Light
                 | Self::Sounds
                 | Self::Particles
                 | Self::ChunkBorders
                 | Self::CollisionBoxes
                 | Self::TriangleHeat
                 | Self::MergedFaces
+                | Self::LightLevels
                 | Self::ParticleAlone
         )
     }

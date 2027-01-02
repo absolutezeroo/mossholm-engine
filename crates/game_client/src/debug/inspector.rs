@@ -222,7 +222,7 @@ pub fn overlay_lines(status: &InspectorStatus) -> Vec<String> {
 }
 
 /// A cell's block, or its two parts: `ns:block`, `a + b`.
-fn cell_text(registry: &BlockRegistry, cell: Cell) -> String {
+pub(super) fn cell_text(registry: &BlockRegistry, cell: Cell) -> String {
     let key = |id: BlockId| {
         registry
             .state_key(id)
@@ -236,7 +236,7 @@ fn cell_text(registry: &BlockRegistry, cell: Cell) -> String {
     }
 }
 
-fn pos_text(pos: BlockPos) -> String {
+pub(super) fn pos_text(pos: BlockPos) -> String {
     format!("{} {} {}", pos.x, pos.y, pos.z)
 }
 

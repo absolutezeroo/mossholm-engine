@@ -27,6 +27,7 @@ use bevy::tasks::{Task, futures::check_ready};
 use game_sim::Blocks;
 use game_voxel::{CHUNK_SIZE, ChunkPos};
 
+use super::panel::panel;
 use super::seen::{Seen, visibility};
 use crate::coords::chunk_origin;
 use crate::debug_options::DebugSettings;
@@ -132,25 +133,12 @@ pub fn plugin(app: &mut App) {
 }
 
 fn spawn_panel(mut commands: Commands<'_, '_>, settings: Res<'_, DebugSettings>) {
-    commands.spawn((
-        Panel,
-        // The default font (`ui::font`) is monospace.
-        Text::new(""),
-        TextFont {
-            font_size: FontSize::Px(settings.graph_font_size),
-            ..default()
-        },
-        TextColor(Color::WHITE),
-        BackgroundColor(settings.overlay_background),
-        Node {
-            position_type: PositionType::Absolute,
-            bottom: px(4),
-            right: px(4),
-            padding: UiRect::all(px(6)),
-            ..default()
-        },
-        Visibility::Hidden,
-    ));
+    let place = Node {
+        bottom: px(4),
+        right: px(4),
+        ..default()
+    };
+    commands.spawn((Panel, panel(&settings, place)));
 }
 
 /// What the player wants of them, again after a session is left, which forgets it all.

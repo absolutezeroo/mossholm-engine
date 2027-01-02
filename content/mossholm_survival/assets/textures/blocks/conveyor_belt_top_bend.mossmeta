@@ -1,0 +1,12 @@
+// How `conveyor_belt_top_bend.png` moves (`TextureMeta` in crates/game_content/src/texture_meta.rs): 16 frames.
+// Each shows the belt 2 pixels (1/16 of a block) further: at 25 ms a frame it moves at the 2.5 blocks per
+// second it `carries` at (blocks/conveyor_belt.ron). Change both together, and in both
+// `conveyor_belt_top*`, which play as one.
+(
+    animation: (
+        frame_ms: 25,
+        order: forward,
+        interpolate: false,
+        start: together,
+    ),
+)
