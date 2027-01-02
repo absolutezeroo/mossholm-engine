@@ -680,7 +680,9 @@
     // What no realm may change of what a player may do, by the mode or the statuses its file
     // gives whoever is there: one that does never opens. [] lets them all. Any of free_blocks,
     // free_items, breaks_at_once, drops, harmed, drained, sensed, noclip, builds, interacts,
-    // picks_up, throws, strikes, catalogue, fly, max_fly_speed, more_reach and glide.
+    // picks_up, throws, strikes, catalogue, fly, max_fly_speed, more_reach and glide. Of a
+    // status: what it allows, hands that reach further (more_reach), and a harm it takes
+    // away whole (harmed); not what it does by degrees, to gauges or to a body.
     realm_modes_never: [],
     // Milliseconds a stop request (Ctrl+C, closing the window) gives the final save:
     // it waits for the world database at most this long minus

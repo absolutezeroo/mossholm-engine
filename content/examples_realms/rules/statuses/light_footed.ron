@@ -1,0 +1,2 @@
+// Jumps higher and comes down slower. The arena gives it to whoever is in it, so it has no `lasts_s`: it goes as they leave.
+(body: (jump: 50, gravity: -40))

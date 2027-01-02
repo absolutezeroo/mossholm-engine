@@ -9,6 +9,10 @@ use game_protocol::{DayTime, EnterRealm};
 use crate::net::command_answers::{CommandNamesArrived, CommandReplied};
 use crate::session::{ModNotices, SavesStopped};
 use crate::terrain::fall::StructureFell;
+use crate::texts::Texts;
+
+/// How long a player is told that it stays in its realm, in seconds: a line to read, as a mod's would be.
+const STAYS_SECONDS: u8 = 8;
 
 #[derive(SystemParam)]
 pub(crate) struct News<'w, 's> {
@@ -50,6 +54,20 @@ impl News<'_, '_> {
             let now = world.get_resource::<Time>().map(Time::elapsed);
             if let Some(mut said) = world.get_resource_mut::<ModNotices>() {
                 said.add(&text, seconds, now.unwrap_or_default());
+            }
+        });
+    }
+
+    /// The player goes to no other realm: said in its language, as a line of a mod.
+    pub(super) fn stays_in_realm(&mut self) {
+        self.commands.queue(move |world: &mut World| {
+            let now = world.get_resource::<Time>().map(Time::elapsed);
+            let Some(text) = world.get_resource::<Texts>() else {
+                return;
+            };
+            let text = text.get("mossholm.notice.stays_in_realm");
+            if let Some(mut said) = world.get_resource_mut::<ModNotices>() {
+                said.add(&text, STAYS_SECONDS, now.unwrap_or_default());
             }
         });
     }

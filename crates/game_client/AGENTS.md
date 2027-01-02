@@ -87,7 +87,9 @@ cargo nextest run -p game_client --features debug_remote --locked
   event is dropped nor a send blocked.
 - No per-frame diagnostic may walk every loaded chunk or chunk entity. Never use a chunk
   entity's `ViewVisibility` as "on screen".
-- A new resource a session fills must be reset in `SessionReset` (`session::reset_on_leave`).
+- A new resource a session fills must be reset in `SessionReset` (`session::reset_on_leave`); one that holds something of
+  the land shown, with the land (`session::land::reset_with_land`), and its entities carry `OfLand`: the player may go
+  to another realm in the session (ADR 0109).
 
 ## Rendering and shading (ADR 0022, ADR 0042, ADR 0044)
 

@@ -855,6 +855,10 @@ lie down and get up: no leg jumps to the other side half way. A crow, a gull, a 
 15p. **Light levels**. F3+F6, "Light" and "Light levels on the ground" on "Always": are the numbers readable from where you stand, the right way up, and is 12 blocks far enough? Place a
     lamp in a cave: they change around it. Aim under a tree, in water, behind a wall: does the panel name what took the light, and where it comes from? It ends with the light for
     creatures: wait for the night, that one falls and the drawn one's numbers do not. It should always say "right"; "WRONG" that stays for more than a moment is a defect to report.
+15q. **Going to another realm** (ADR 0109), its tests not run yet. A new world with cheats and the pack `examples_realms`: `/realm arena`. Is the loading screen right, and short
+    enough? The arena: night, a flat floor, your slots empty, higher jumps, a wall at 64 blocks: is it clear that the land ends there, or should it be shown? Die there: you
+    come back on its floor. `/realm back`: where you stood, with all you held. `/realm quarry`: goats and agaves. Leave the world from there and come back: you are still there. No
+    block, creature, sound or sky of the land left should show in the other, not even for a moment; look far away too, with the far view turned up.
 
 ## Stopping (5 minutes)
 

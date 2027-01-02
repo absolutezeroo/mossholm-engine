@@ -6,7 +6,7 @@ use game_persistence::RealmId;
 use game_protocol::{
     ClientIntent, CommandFailure, CommandLine, CommandOutcome, Edit, EditResult, WorldToClient,
 };
-use game_server::{InRealm, Placing};
+use game_server::{InRealm, Placing, RealmLimits};
 use game_sim::{EDIT_COOLDOWN_TICKS, PlayModes, PlayerMode, SimPos};
 use game_voxel::{BlockId, BlockPos};
 
@@ -208,6 +208,31 @@ fn the_dead_do_not_pass() {
     assert!(realm_of(&net, player).is_main());
     assert!(received(&net).realms().is_empty());
     assert_eq!(refused(&mut net, "realm arena"), "mossholm.realm.dead");
+    close(net, writer, host);
+}
+
+/// Who asked for a realm that does not open is told that it goes nowhere, and nothing else of it changes.
+#[test]
+fn who_cannot_enter_a_realm_is_told() {
+    let temp = TempDir::new("passage-refused");
+    let (mut net, writer, host) = open(&temp.path().join("world.sqlite"));
+    describe_arena(&mut net, GROUND.y);
+    let limits = RealmLimits {
+        open_most: 0,
+        ..RealmLimits::default()
+    };
+    net.server.insert_resource(limits);
+    let player = net.server_players()[0].0;
+    let told = |net: &Net| {
+        let notice = |message: &&WorldToClient| matches!(message, WorldToClient::StaysInRealm);
+        received(net).messages.iter().filter(notice).count()
+    };
+    done(&mut net, "realm arena");
+    net.step_until(|net| told(net) == 1);
+    net.steps(20);
+    assert_eq!(told(&net), 1, "once");
+    assert!(realm_of(&net, player).is_main());
+    assert!(received(&net).realms().is_empty());
     close(net, writer, host);
 }
 

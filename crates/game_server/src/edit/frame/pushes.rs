@@ -60,7 +60,7 @@ impl FrameEdits {
         let mover = world.block(pos);
         let judged = settling.pushes.judge(
             registry,
-            pos,
+            (pos, world.edge()),
             waited,
             |at| world.cell(at),
             |writes| writes_obstruct(world, registry, writes, settling.bodies.boxes()),

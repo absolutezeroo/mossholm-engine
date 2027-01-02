@@ -197,6 +197,7 @@ the value as an argument, or move what is needed to the lower one.
 | The reader of client intents, interest cylinder, send order, acks, view distance | `src/intents.rs`, `src/streaming/`, `src/sending.rs` | Client input bounds and chunk streaming |
 | Generation, load, unload, sky, chunk saves, the world's clock | `src/world/` | The world in memory |
 | The realms beside the main one: opened, closed (ADR 0109) | `src/realms.rs`, `src/realms/` | The world in memory, "Realms that open and close" |
+| A player goes to another realm, `/realm`, its way back (ADR 0109): only `Going` sends one, and what links are told of a land waits for `LandShown` | `src/passage.rs`, `src/realm/shown.rs`, `src/session/way.rs`, `src/commands/realm.rs` | The world in memory, "From one realm to another" |
 | Opening a world: its database, missing content, new land, spawn repair, `world-check` | `src/opening.rs`, `src/opening/` | Worlds on disk |
 | Edit rules, a frame of edits, the changes blocks make in it | `src/edit.rs`, `src/edit/`, `src/edit/frame/` | Edits |
 | What blocks do on their own: rules, state, bounds; how to add a mechanism | `src/mechanisms.rs`, `src/mechanisms/` | Edits, "Adding a block mechanism" |
@@ -224,7 +225,7 @@ the value as an argument, or move what is needed to the lower one.
 | How dangerous the world is, `/danger` (ADR 0108) | `src/danger.rs`, `src/commands/danger.rs` | Creatures, "How dangerous the world is" |
 | Items drawn and let go, what is thrown and flies (ADR 0106); a script's launch and what creatures throw go through `Flights::launch` too | `src/drawing.rs`, `src/drawing/`, `src/flights.rs`, `src/flights/`, `src/inventory/lying/shot.rs`, `src/scripts/flights.rs` | Sessions and players, "What is drawn, thrown and flies" |
 | What a player waits for before it uses items again (ADR 0023) | `src/session/cooldowns.rs` | Sessions and players, "Cooldowns" |
-| The mode of each player, the sets of stacks exchanged with it, `/mode` (ADR 0099): only `ModeSwitch::change` changes one, and no code reads a mode's name, only its rules | `src/joining/modes.rs`, `src/mode_switch.rs`, `src/commands/mode.rs` | Sessions and players, "Modes" |
+| The mode of each player, the sets of stacks exchanged with it, `/mode` (ADR 0099): only `ModeSwitch` changes one (`change`, and `lend` for what a realm lends), and no code reads a mode's name, only its rules | `src/joining/modes.rs`, `src/mode_switch.rs`, `src/commands/mode.rs` | Sessions and players, "Modes" |
 | What a player wears: put on, put back in its slot, worn by harms (ADR 0100). `Inventory::iter` is what is carried, `all` everything | `src/inventory/worn.rs` | "What is worn" |
 | Items taken from the catalogue, stacks discarded (ADR 0099) | `src/inventory/actions/catalogue.rs` | Sessions and players, "Modes" |
 | What harms a player, death and coming back, `/harm` (ADR 0086) | `src/gauges/`, `src/mechanisms/touch.rs`, `src/commands/harm.rs` | Sessions and players, "Harm and death" |

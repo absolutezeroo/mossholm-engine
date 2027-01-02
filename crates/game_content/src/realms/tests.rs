@@ -17,6 +17,10 @@ fn statuses() -> PackStatuses {
     let all = [
         ("mymod:heavy", status("()")),
         ("mymod:winged", status("(allows: [fly])")),
+        ("mymod:far", status("(hands: (reach: 2))")),
+        ("mymod:near", status("(hands: (reach: -2))")),
+        ("mymod:firm", status(r#"(resists: {"mymod:fall": 60})"#)),
+        ("mymod:sturdy", status(r#"(resists: {"mymod:fall": 40})"#)),
     ];
     PackStatuses(all.map(|(name, rules)| (name.to_owned(), rules)).into())
 }
@@ -414,6 +418,24 @@ fn a_mode_that_gives_for_nothing_needs_a_set_of_slots() {
     );
     assert!(wrong("mymod:free", Some("mymod:own")).is_empty());
     assert!(wrong("mymod:kept", None).is_empty());
+}
+
+/// What statuses do as a mode would counts as that, had together: a server that lets no realm do it is not gone around.
+#[test]
+fn a_status_changes_the_rules_a_mode_would() {
+    let changes = |given: &str| {
+        let text = format!("(generation: empty, arrival: (0, 0, 0), statuses: [{given}])");
+        let all = load(&[("x.ron", text.as_str())], &[]).unwrap();
+        let changes = all.get("mymod:x").unwrap().changes;
+        let rules = ["fly", "more_reach", "harmed"];
+        rules.map(|rule| (changes.first_shared(RuleSet::NONE.and(rule).unwrap())).is_some())
+    };
+    assert_eq!(changes(r#""mymod:winged""#), [true, false, false]);
+    assert_eq!(changes(r#""mymod:far""#), [false, true, false]);
+    assert_eq!(changes(r#""mymod:far", "mymod:near""#), [false; 3]);
+    assert_eq!(changes(r#""mymod:firm""#), [false; 3]);
+    let both = changes(r#""mymod:firm", "mymod:sturdy""#);
+    assert_eq!(both, [false, false, true]);
 }
 
 /// A land ends where its file says, at a whole number of chunks, and nobody comes past it.

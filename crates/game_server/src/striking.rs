@@ -184,6 +184,14 @@ impl Striking {
         }
     }
 
+    /// The blow under way lands nowhere, and what was asked is not answered. The pace stays: nobody strikes sooner for it.
+    pub(crate) fn cut_short(&mut self) {
+        self.asked = None;
+        if let Some(last) = &mut self.last {
+            last.lands = None;
+        }
+    }
+
     /// Whether a blow may land at `now`: one begun lands then, or one asked may begin then.
     pub(crate) fn has_blow(&self, now: Tick) -> bool {
         let over = (self.last).is_none_or(|last| last.age(now) >= last.every);
@@ -336,11 +344,7 @@ fn strike(
         if dead {
             // The pace stays: one that comes back at once strikes no sooner for it, nor with the blow it died in.
             if striking.asked.is_some() || striking.last.is_some_and(|last| last.lands.is_some()) {
-                striking.asked = None;
-                striking.last = striking.last.map(|last| Begun {
-                    lands: None,
-                    ..last
-                });
+                striking.cut_short();
             }
             continue;
         }

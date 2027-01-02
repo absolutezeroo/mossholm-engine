@@ -240,6 +240,9 @@ pub enum WorldToClient {
     /// The player is in another realm (protocol v86, ADR 0109): before the first chunk of it, and before anything else
     /// that is told of it on this channel.
     EnterRealm(crate::EnterRealm),
+    /// The player waited to go to another realm, and stays in its own (protocol v86, ADR 0109): that one does not open, or
+    /// does not take it. Why is not said. The client shows it in its player's words; it may ignore it.
+    StaysInRealm,
 }
 
 /// Longest key of a [`WorldToClient::Died`], in bytes: the longest a language file may have.

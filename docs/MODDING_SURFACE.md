@@ -370,19 +370,27 @@ What is written here was read in the two references and in the code on 2026-12-3
 ### Realms, the lands beside the main one
 
 - **Files**: `realms`
-- **Data**: what makes the land (one as the game's own, flat layers, nothing), the cell one comes in, the sky and a fixed hour, the
-  danger, whether players harm one another, what death takes. What a file does not say is the world's.
+- **Data**: what makes the land (one as the game's own, flat layers, nothing), how far it goes (`extent`, a wall), the cell one comes in, the
+  sky and a fixed hour, the danger, whether players harm one another, what death takes and where the dead come back (`comes_back`). What
+  a file does not say is the world's, then and later.
+- **What it lends** to whoever is in it, and takes back as they leave: a `mode`, which they may not change there, a set of slots
+  (`inventory`), and `statuses`, by which it gives a flight, another weight, another speed. Never a command nor a role.
 - **Other packs**: each may add realms, with the blocks, skies and dangers of the packs it depends on, and have creatures come in those
   of another (`realms` of `world/spawns/`; without it, in the main land alone), or change what its land is made of (`realms` of
   `world/worldgen/`, for the worlds where it was never opened). None takes one away: people may be in it. Nor does one change the sky, the
-  hour, the danger, the rules or the arrival of a realm of another pack: there is no file of changes for them yet (`MS-42`).
-- **Scripts**: none, for now: they know the main realm alone, and what happens elsewhere is not told to them.
-- **Shown**: the sky of packs. Nobody can go to one yet.
-- **Kept**: a realm keeps the land it was made with, as the world does; without its pack it is kept, and does not open. A renamed
-  file is followed (`former_names`).
-- **Server**: `realms_open_most`, `realms_opening_at_once`, `realm_memory_mib`, `realm_idle_secs`; `/realms` (`mossholm.realms`) says which
-  are open and why one does not open. Nothing in the game opens one yet.
-- **Example**: `content/examples_realms`: a quarry with a land of its own, what grows and lives in it, and a flat arena at night
+  hour, the danger, the rules, what it lends or the arrival of a realm of another pack: there is no file of changes for them yet (`MS-42`).
+- **Scripts**: none, for now: they know the main realm alone, send nobody to another, and what happens elsewhere is not told to them. Nor
+  does a block lead to one.
+- **Shown**: the sky of packs; the loading screen, with the name of the realm in the player's language: the key `<pack>.realm.<name>` of any pack's
+  language file. Who asked for a realm that does not take them is told so, in words of the engine's language file.
+- **Kept**: a realm keeps the land it was made with and how far it goes, as the world does; without its pack it is kept, and does not open:
+  who was there is found where they came from. A renamed file is followed (`former_names`). What `/time`, `/weather`, `/danger` and `/pvp`
+  change in a realm is that realm's alone and stays, whatever its file says since. What a player held in a realm waits there for them.
+- **Server**: `realms_open_most`, `realms_opening_at_once`, `realm_memory_mib`, `realm_idle_secs`, and `realm_modes_never`, the rules that no realm
+  may lend (`fly`, `free_items`...): one that does never opens. What a status does by degrees is not one of them. `/realm <name>` (`mossholm.realm`, a cheat) goes to one, `/realm main` and
+  `/realm back` lead out, whatever packs do; `/realms` (`mossholm.realms`) says which are open and why one does not open.
+- **Example**: `content/examples_realms`: a quarry with a land of its own, what grows and lives in it, and a flat arena at night, with a wall
+  around it, slots of its own and a status
 - **Holes**: `MS-42`
 
 ### Screens and menus

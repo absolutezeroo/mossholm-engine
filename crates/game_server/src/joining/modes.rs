@@ -33,6 +33,11 @@ pub(crate) struct Lent {
 }
 
 impl Lent {
+    /// Whether there is anything.
+    pub(crate) fn is_some(&self) -> bool {
+        self.mode.is_some() || self.set.is_some()
+    }
+
     /// The name of the set of slots of who is in the mode `mode` of `modes`, empty for the one without a name.
     pub(crate) fn set_in<'a>(&'a self, modes: &'a ModeTable, mode: Option<u8>) -> &'a str {
         let of_mode = || modes.get(mode?)?.1.inventory.as_deref();
@@ -92,7 +97,8 @@ impl KeptMode {
         let mut changed = kept.is_none() && now.is_some();
         if this.holds != set {
             let sets = (this.holds.as_str(), set.as_str());
-            match this.aside.exchange(saves, whose.player, held, sets) {
+            let is_lent = this.lent.is_some();
+            match (this.aside).exchange(saves, whose.player, held, sets, is_lent) {
                 Ok(()) => {
                     this.holds = set;
                     changed = true;

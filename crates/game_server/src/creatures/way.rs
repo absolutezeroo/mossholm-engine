@@ -356,7 +356,7 @@ impl Around<'_> {
             };
             // One under another is no floor.
             let over = self.world.cell(feet)?;
-            if solid(over.first) || solid(over.second) || !feet.is_in_world() {
+            if solid(over.first) || solid(over.second) || !self.world.holds(feet) {
                 return None;
             }
             let corner = SubBlockPos::from_block(feet);

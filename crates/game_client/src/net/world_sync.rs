@@ -497,6 +497,7 @@ pub(crate) fn apply_world_messages(
                 });
             }
             WorldToClient::SavesStopped => news.saves_stopped(),
+            WorldToClient::StaysInRealm => news.stays_in_realm(),
             // Shown by the console, matched to its request by id (`crate::console`).
             WorldToClient::CommandReply {
                 request_id,

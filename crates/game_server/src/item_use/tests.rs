@@ -12,6 +12,7 @@ use game_voxel::{BlockPos, SubBlockPos};
 use lightyear::prelude::Lifetime;
 
 use super::*;
+use crate::interrupted::Interrupts;
 use crate::inventory::{InventoryLimits, ItemIds};
 use crate::world::ChunkSaves;
 
@@ -318,6 +319,28 @@ fn who_dies_or_leaves_before_the_end_of_the_frame_pays() {
         assert_eq!(ops.len(), 1, "{ops:?}");
         assert!(matches!(&ops[0], ItemOp::Wear { by, .. } if by.get() == 3));
     }
+}
+
+/// Put in another realm or given another set of slots, it pays first, and what it asked there is not done here.
+#[test]
+fn who_is_interrupted_pays_and_uses_nothing_more() {
+    use bevy::ecs::system::RunSystemOnce;
+
+    let mut game = Game::new();
+    game.ask();
+    game.late(1);
+    assert_eq!((game.told().len(), game.wear()), (1, 0));
+    game.ask();
+    let player = game.player;
+    let interrupt = move |mut at: Interrupts<'_, '_>, mut items: ItemSystem<'_, '_>| {
+        at.pay(player, &mut items);
+        at.interrupt(player, None);
+    };
+    game.app.world_mut().run_system_once(interrupt).unwrap();
+    assert_eq!(game.wear(), 3);
+    game.ticks(2 * BETWEEN_USES);
+    assert_eq!((game.told().len(), game.wear()), (1, 3));
+    assert_eq!(game.refused(), 0);
 }
 
 /// Never for free: what cannot be saved is not done.

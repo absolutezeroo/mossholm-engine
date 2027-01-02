@@ -127,6 +127,7 @@ fn memory_of(message: &WorldToClient) -> usize {
         | WorldToClient::SkyChanged { .. }
         | WorldToClient::StructureCollapsed { .. }
         | WorldToClient::SavesStopped
+        | WorldToClient::StaysInRealm
         | WorldToClient::DayTime(_)
         | WorldToClient::ItemBroke(_)
         | WorldToClient::PlayersHarmPlayers(_)

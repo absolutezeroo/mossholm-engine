@@ -129,7 +129,8 @@ impl ModeSwitch<'_, '_> {
     }
 
     /// As [`Self::change`], for a `player` that goes to a realm which lends it `lent`: what it chose stays its own, and it is
-    /// in that again where nothing is lent. `world` is the land it leaves.
+    /// in that again where nothing is lent. `world` is the land it leaves. Refused to one who has so many sets aside that what
+    /// it held there would have no place as it leaves; one who leaves for where nothing is lent always may.
     pub(crate) fn lend(
         &mut self,
         player: Entity,
@@ -185,6 +186,10 @@ impl ModeSwitch<'_, '_> {
         }
         let from = kept.now;
         let set = lent.set_in(modes, now).to_owned();
+        let is_lent = lent.is_some();
+        if set == kept.holds && !kept.aside.fits(is_lent) {
+            return Err(NotChanged::TooManySets);
+        }
         // One that came in with the stacks of another set, which could not go aside then, gets its own now.
         if from == now && set == kept.holds {
             kept.lent = lent;
@@ -196,13 +201,14 @@ impl ModeSwitch<'_, '_> {
             return Ok(None);
         }
         if set != kept.holds {
+            self.interrupts.pay(player, items);
             // What lies in a grid is given back in the mode it was laid there. What has no room and may not be
             // thrown stays there, and goes aside with the rest.
             self.grids.give_back(player, items, world);
             let kept = &mut *kept;
             let sets = (kept.holds.as_str(), set.as_str());
             items
-                .exchange_sets(player, &mut kept.aside, sets)
+                .exchange_sets(player, &mut kept.aside, sets, is_lent)
                 .map_err(|why| match why {
                     NotExchanged::NotSaving => NotChanged::NotSaving,
                     NotExchanged::NoInventory => NotChanged::NoPlayer,

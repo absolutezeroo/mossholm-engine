@@ -18,12 +18,17 @@ say is as the world has it, then and later.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `generation` | [GenerationFile](#generationfile) | refused | What makes its land. |
+| `extent` | whole number | allowed | How many blocks it goes from its origin, north, south, east and west: a multiple of 32, up to 32,736. There is nothing beyond, and nobody goes there: a wall, as at the edge of the world. Kept with its land. Without it, as far as the world. |
 | `arrival` | `(…)` of whole number, whole number, whole number | allowed | The cell where players come in it, `(x, y, z)`: they stand there, or above what was built in it since. Without it, on the ground nearest the middle of the land. An `empty` one has no ground, and must say it. |
 | `sky` | text | allowed | The sky over it, `pack:name`: a file of `world/skies/` of this pack or of one it depends on. Without it, the sky of the world. The hours of a day are those of the world's sky, whatever this one says of them. |
 | `hour` | number | allowed | The hour it is there, always: 0 to 24, 12 being noon. Without it, that of the world as it goes by. |
 | `danger` | text | allowed | How dangerous it is, `pack:name`: a file of `rules/dangers/`. Without it, as dangerous as the world. |
 | `players_harm` | `true` or `false` | allowed | Whether players may harm one another there. Without it, as in the world. |
 | `on_death` | [OnDeath](pack.md#ondeath) | allowed | What becomes of the stacks of a player who dies there, `Keep` or `Drop`. Without it, as in the world. |
+| `comes_back` | [ComesBack](#comesback) | allowed | Where a player who died there comes back: `main`, where one comes in the main realm; `arrival`, where one comes in this one; `way_back`, where they were before they came. Without it, `main`. |
+| `mode` | text | allowed | The mode players are in there, `pack:name`: a file of `rules/modes/` of this pack or of one it depends on. Their own stays theirs, and they are in it again once they leave. Without it, they keep their own. `realm_modes_never` of `server.ron` may refuse what it lets them do. |
+| `inventory` | text | allowed | The set of slots they hold there, `pack:name`, whatever their mode: what they held is put aside until they leave, and what they held there waits for them. Realms and modes that write the same one share it. Without it, that of their mode. A `mode` that gives things for nothing (`free_blocks`, `free_items`, `catalogue`) needs one, here or its own. |
+| `statuses` | list of text | allowed | The statuses they have there, `pack:name`, up to 8, each a file of `rules/statuses/` without `lasts_s`, moving no gauge at `once`. They go as soon as the player leaves. Realms and items alone give such a status: nothing else does. |
 
 ## GenerationFile
 
@@ -56,3 +61,13 @@ A layer of a flat land.
 |---|---|---|---|
 | `block` | text | refused | The block it is made of (`pack:name`, its state between brackets for another than the one it is placed in). No fluid, which would flow, nor a block that needs a support or takes several cells. |
 | `thick` | whole number, 0 to 65535 | refused | How many blocks thick it is. |
+
+## ComesBack
+
+Where a player who died in a realm comes back.
+
+| Written | What it is |
+|---|---|
+| `main` | The default.  |
+| `arrival` |  |
+| `way_back` |  |

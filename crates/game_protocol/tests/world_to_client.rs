@@ -343,6 +343,7 @@ fn message() -> impl Strategy<Value = WorldToClient> {
         }),
         any::<bool>().prop_map(WorldToClient::PlayersHarmPlayers),
         enter_realm().prop_map(WorldToClient::EnterRealm),
+        Just(WorldToClient::StaysInRealm),
         proptest::collection::vec(flight(), 0..=MAX_FLIGHT_EVENTS).prop_map(|events| {
             WorldToClient::Flights {
                 events: BoundedList::new(events).expect("at most the bound"),
@@ -659,7 +660,7 @@ fn truncated_message_is_an_error_not_a_panic() {
 
 #[test]
 fn unknown_variants_are_rejected() {
-    // WorldToClient variant 27 does not exist (2, 3, 4 and 7, `CellChanged`:
+    // WorldToClient variant 29 does not exist (2, 3, 4 and 7, `CellChanged`:
     // `tests/edit_messages.rs`; 5 is `CommandReply`, protocol v12, and 6 `CommandNames`,
     // v13: `tests/command_messages.rs`; 8 `SkyChanged`, ADR 0042; 9
     // `StructureCollapsed` and 10 `BlocksChanged`, ADR 0045; 11 `FluidsChanged`, ADR 0047;
@@ -668,8 +669,8 @@ fn unknown_variants_are_rejected() {
     // 17 `Particles`, ADR 0083; 18 `Sound`, ADR 0084; 19 `Notice`,
     // ADR 0050; 20 `EmotesOffered`, ADR 0050; 21 `Gauges` and 22 `Died`, ADR 0086; 23 `Lying`,
     // ADR 0091; 24 `ItemBroke`, protocol v60; 25 `PlayersHarmPlayers`, ADR 0101; 26 `Flights`,
-    // ADR 0106; 27 `EnterRealm`, ADR 0109).
-    assert!(postcard::from_bytes::<WorldToClient>(&[28, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // ADR 0106; 27 `EnterRealm` and 28 `StaysInRealm`, ADR 0109).
+    assert!(postcard::from_bytes::<WorldToClient>(&[29, 0, 0, 0, 0, 0, 0, 0]).is_err());
     assert!(postcard::from_bytes::<WorldToClient>(&[27, 1, 0, 0, 0, 0, 0, 0, 0]).is_ok());
     // A realm whose name is none, one cut short.
     assert!(postcard::from_bytes::<WorldToClient>(&[27, 1, 1, 1, 97, 0, 0, 0, 0, 0, 0]).is_err());
@@ -1139,6 +1140,7 @@ fn golden_wire_format() {
                 arrival: ChunkPos::new(-1, 2, 3),
             }),
         ),
+        ("the player stays in its realm", WorldToClient::StaysInRealm),
     ];
     let dump: String = cases
         .iter()

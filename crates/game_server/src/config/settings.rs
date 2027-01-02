@@ -1782,7 +1782,9 @@ server_settings! {
             "What no realm may change of what a player may do, by the mode or the statuses its file\n\
              gives whoever is there: one that does never opens. [] lets them all. Any of free_blocks,\n\
              free_items, breaks_at_once, drops, harmed, drained, sensed, noclip, builds, interacts,\n\
-             picks_up, throws, strikes, catalogue, fly, max_fly_speed, more_reach and glide.";
+             picks_up, throws, strikes, catalogue, fly, max_fly_speed, more_reach and glide. Of a\n\
+             status: what it allows, hands that reach further (more_reach), and a harm it takes\n\
+             away whole (harmed); not what it does by degrees, to gauges or to a body.";
         /// From a stop request to the world closed, in ms (`shutdown::run`'s final save).
         shutdown_save_timeout_ms: u32 = DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,
             range(SHUTDOWN_SAVE_TIMEOUT_MS_RANGE),

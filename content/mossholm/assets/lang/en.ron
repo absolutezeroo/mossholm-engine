@@ -205,6 +205,7 @@
         "mossholm.message.menus_read": "The menus are read again.",
         "mossholm.message.menus_not_read": "The menus stay as they were. Problems in their files: {0}. The log names each.",
         // What the player is told in a world.
+        "mossholm.notice.stays_in_realm": "You stay where you are: the realm you were going to cannot be entered now.",
         "mossholm.notice.unsaved_local": "This world can no longer be saved: blocks cannot be changed, and what you do from now on will be lost. Check the free space on your disk, then leave and open the world again.",
         "mossholm.notice.unsaved_server": "The server can no longer save this world: blocks cannot be changed, and what you do from now on will be lost. The server has to be restarted.",
         "mossholm.notice.silent_local": "This world is not answering: what you do now may be undone.",
@@ -1017,8 +1018,8 @@
         "mossholm.danger.now": "This world is {0}. It may be: {1}.",
         "mossholm.danger.unknown": "Not a danger of this world: {0}. There are: {1}.",
         "mossholm.danger.none": "No pack of this world says how dangerous it may be.",
-        "mossholm.realm.going": "On the way to {0}. If nothing comes of it, /realms {0} says why.",
-        "mossholm.realm.going_other": "Player {0} is on the way to {1}. If nothing comes of it, /realms {1} says why.",
+        "mossholm.realm.going": "On the way to {0}.",
+        "mossholm.realm.going_other": "Player {0} is on the way to {1}. If it stays, /realms {1} says why.",
         "mossholm.realm.there": "That is the realm this player is in.",
         "mossholm.realm.dead": "The dead do not go from one realm to another.",
         "mossholm.realm.no_player": "Going to a realm needs a player: you have none. Name one by number.",

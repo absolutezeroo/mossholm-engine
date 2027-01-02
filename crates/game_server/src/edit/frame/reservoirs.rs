@@ -138,7 +138,7 @@ impl FrameEdits {
         let mut refused = false;
         for &side in &does.sides {
             let cell = side.neighbor(pos);
-            if !cell.is_in_world() {
+            if !ctx.world.holds(cell) {
                 continue;
             }
             let other = alone(ctx.world, cell).and_then(|id| Some((id, rules.reservoir(id)?)));

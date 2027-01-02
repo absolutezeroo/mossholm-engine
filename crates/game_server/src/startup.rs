@@ -1175,7 +1175,7 @@ mod tests {
     /// land to walk on, and nothing of it is in the land of the world.
     #[test]
     fn the_example_pack_has_two_realms() {
-        use game_content::realms::Generation;
+        use game_content::realms::{ComesBack, Generation};
         use game_voxel::ChunkPos;
 
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
@@ -1190,6 +1190,10 @@ mod tests {
         assert_eq!(names, ["examples_realms:arena", "examples_realms:quarry"]);
         let arena = realms.get("examples_realms:arena").unwrap();
         assert!(matches!(arena.generation, Generation::Flat { top: 0, .. }));
+        assert_eq!(arena.edge.chunks(), Some(2));
+        assert_eq!(arena.inventory.as_deref(), Some("examples_realms:arena"));
+        assert_eq!(arena.comes_back, ComesBack::Arrival);
+        assert_eq!(arena.statuses.len(), 1);
         let quarry = realms.get("examples_realms:quarry").unwrap();
         let Generation::Land(land) = &quarry.generation else {
             panic!("{:?}", quarry.generation);

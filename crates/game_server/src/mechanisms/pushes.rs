@@ -19,8 +19,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_content::blocks::{PushReaction, Pushed, PusherRule, Pushes, Sticks};
 use game_sim::TICK_HZ;
 use game_voxel::{
-    BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, Face, LocalPos,
-    chunk::SupportScan, registry::BlockType,
+    BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, Face, LandEdge,
+    LocalPos, chunk::SupportScan, registry::BlockType,
 };
 
 use super::scheduled::ticks;
@@ -390,14 +390,14 @@ impl PushRules {
             && stuck(to).is_none_or(|stuck| stuck.takes(registry.block_type(from.first)))
     }
 
-    /// What becomes of the block at `pos` (module doc). `waited`: its delay is over. `read`: a
+    /// What becomes of the block at `pos` (module doc), in a land that ends at `edge`. `waited`: its delay is over. `read`: a
     /// cell, `None` when not loaded; `obstruct`: whether a player would be in what those cells are
     /// to hold. Cells read: for each unit of its strength at most those around one block and
     /// its other parts, and a few of its own.
     pub(crate) fn judge(
         &self,
         registry: &BlockRegistry,
-        pos: BlockPos,
+        (pos, edge): (BlockPos, LandEdge),
         waited: bool,
         read: impl Fn(BlockPos) -> Option<Cell>,
         obstruct: impl Fn(&[(BlockPos, Cell)]) -> bool,
@@ -417,6 +417,7 @@ impl PushRules {
             rules: self,
             registry,
             pos,
+            edge,
             mover,
             pusher,
             next,
@@ -509,6 +510,8 @@ struct Step<'a> {
     rules: &'a PushRules,
     registry: &'a BlockRegistry,
     pos: BlockPos,
+    /// Where its land ends: nothing is pushed past it.
+    edge: LandEdge,
     mover: Mover,
     pusher: Pusher,
     /// The mover once it is made.
@@ -586,7 +589,7 @@ impl Step<'_> {
         let before = self.at(self.mover.extended.saturating_sub(1));
         // What it holds out is known before it comes back: it would be left there else.
         for at in [end, before] {
-            if at.is_in_world() && read(at).is_none() {
+            if self.edge.holds(at) && read(at).is_none() {
                 return Judged::Unknown(at.chunk(), 1);
             }
         }
@@ -596,7 +599,7 @@ impl Step<'_> {
         let mut without = None;
         if self.pusher.pulls {
             let beyond = self.at(self.mover.extended.saturating_add(1));
-            let comes = match beyond.is_in_world().then(|| read(beyond)) {
+            let comes = match self.edge.holds(beyond).then(|| read(beyond)) {
                 None => false,
                 Some(None) => return Judged::Unknown(beyond.chunk(), 1),
                 Some(Some(cell)) => self
@@ -712,7 +715,7 @@ impl Step<'_> {
                 cells.insert(at);
                 Stop::Cells(cells, Stopping { at, why })
             };
-            if at == self.pos || !at.is_in_world() {
+            if at == self.pos || !self.edge.holds(at) {
                 let why = if at == self.pos {
                     StoppedBy::Mover
                 } else {

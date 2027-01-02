@@ -93,7 +93,8 @@ pub struct SavesStopped;
 /// The lines of mods shown at once: more push the oldest out.
 const MAX_MOD_NOTICES: usize = 4;
 
-/// What the mods' scripts told this player (`WorldToClient::Notice`): each line and until when
+/// What the mods' scripts told this player (`WorldToClient::Notice`), or the server by itself of a realm that did not take
+/// it (`WorldToClient::StaysInRealm`): each line and until when
 /// it is shown, the oldest first.
 #[derive(Resource, Default)]
 pub struct ModNotices(Vec<(std::time::Duration, String)>);

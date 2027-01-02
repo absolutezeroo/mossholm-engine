@@ -127,7 +127,7 @@ impl<'a> Around<'a> {
         fluid: Option<&str>,
     ) -> Option<Beside> {
         let cell = side.neighbor(pos);
-        if !cell.is_in_world() {
+        if !self.world.holds(cell) {
             return None;
         }
         let gives = gives_by(own, side).is_some();

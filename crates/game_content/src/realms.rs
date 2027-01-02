@@ -23,7 +23,7 @@ use crate::modes::{MAX_MODE_NAME_BYTES, ModeTable, RuleSet, is_mode_name};
 use crate::named::one_named;
 use crate::pack::{OnDeath, PackManifest};
 use crate::skies::PackSkies;
-use crate::statuses::PackStatuses;
+use crate::statuses::{PackStatuses, StatusRules};
 use crate::worldgen::{
     FragmentSource, WorldgenSettings, fragment_file, load_worldgen, merge_worldgen,
 };
@@ -736,16 +736,14 @@ fn changes_of(
     if statuses.len() > MAX_GIVEN {
         wrong.push(format!("`statuses`: at most {MAX_GIVEN}"));
     }
-    let mut changes = rules.map_or_else(RuleSet::default, |(_, rules)| RuleSet::changed_by(rules));
+    let mut given = Vec::new();
     for (place, status) in statuses.iter().enumerate() {
         let found = names.statuses.0.get(status);
         let named = (may_name(pack, "status", status))
             .and_then(|()| found.ok_or_else(|| format!("no status `{status}`")));
         match named {
             Ok(rules) => {
-                for allowed in &rules.allows {
-                    changes = changes.and(allowed.name()).unwrap_or(changes);
-                }
+                given.push(rules);
             }
             Err(why) => wrong.push(format!("`statuses`: {why}")),
         }
@@ -754,10 +752,29 @@ fn changes_of(
         }
     }
     if wrong.is_empty() {
-        Ok(changes)
+        let of_mode = rules.map_or(RuleSet::NONE, |(_, rules)| RuleSet::changed_by(rules));
+        let all = rules_of(&given).fold(of_mode, |all, name| all.and(name).unwrap_or(all));
+        Ok(all)
     } else {
         Err(wrong)
     }
+}
+
+/// The rules of a mode that `statuses`, had together, change as well as one: what they allow, hands that reach further, and a
+/// harm that they take away whole. What they do by degrees, to gauges or to a body, no rule of a mode says.
+fn rules_of(statuses: &[&StatusRules]) -> impl Iterator<Item = &'static str> {
+    let mut resisted = BTreeMap::new();
+    for (harm, &part) in statuses.iter().flat_map(|status| &status.resists) {
+        *resisted.entry(harm).or_insert(0) += u32::from(part);
+    }
+    let unharmed = resisted.values().any(|&part| part >= 100);
+    let reach: i32 = statuses.iter().map(|status| status.hands.reach).sum();
+    let allowed = (statuses.iter()).flat_map(|status| &status.allows);
+    (allowed.map(|allowed| allowed.name()))
+        .chain((reach > 0).then_some("more_reach"))
+        .chain(unharmed.then_some("harmed"))
+        .collect::<Vec<_>>()
+        .into_iter()
 }
 
 /// Why a file of `pack` may not name `name`, a `what`, in the field of that name.

@@ -36,8 +36,7 @@ pub enum Marked {
     Far,
 }
 
-/// The realm the player was put in since it joined; nothing while it is still in the one it joined in, which the client
-/// is told nothing of.
+/// The realm the player is in, once the client was told of one; nothing while it is still in the main one since it joined.
 #[derive(Resource, Default, Debug)]
 pub struct ShownRealm {
     now: Option<Shown>,

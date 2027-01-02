@@ -70,6 +70,8 @@ One rule makes this cheap: **whoever reads such a value asks its realm, never th
 
 Three stages; only the second changes anything.
 
+As it was thought of first; "R5 in detail" says what was built, without a reservation: a realm is open while somebody asks for it.
+
 | Stage | What happens | If it stops here |
 |---|---|---|
 | **Asked** | Right to enter, room, guards. The destination opens and loads what is around the arrival; a reservation keeps it from ending. The player stays where they are, plays, can be harmed | Nothing happened. The reservation goes with the link, or after a delay |
@@ -319,7 +321,7 @@ today is told that there is no such entry, not left to believe that it works.
    The openings take a quarter of the generation threads at most; the first chunks of who arrives wait for R5, where somebody does.
 9. **Written**: an example pack with two realms (`content/examples_realms`), its test; `docs/MODDING_SURFACE.md`, the crates' `DESIGN.md`.
 
-**What R5 owes line 6.** The client takes everything from the sky of the world: as somebody enters a realm it is told that realm's sky
+**What R5 owed line 6** (**written 2027-01-02**, `EnterRealm`). The client takes everything from the sky of the world: as somebody enters a realm it is told that realm's sky
 (the biome numbers of its chunks are that sky's), the parts of the day its hour is counted in (`DayAnchor::still` has its own), and
 that there is no weather where the sky has none, or that of the realm left would go on.
 
@@ -340,11 +342,18 @@ by the next.
 |---|---|---|
 | Asked | `WorldRealms::ask` at each tick until the realm is open. The player plays, and may be harmed or die, which ends it | where they are |
 | Passed | In one tick, all in its batch or nothing (`ChunkSaves::accepts_edits` first): what they were at ends, the grid is given back in the realm they leave, the sets of slots are exchanged, what a realm lends goes and the other's comes, the way is written, the player's own row is written with its realm and its place | wholly in one or the other |
-| Shown | The link gets new streams, `EnterRealm` goes before their first chunk, and the player is held until the answer, for `realm_enter_hold_ms` at most | in the second |
+| Shown | The link gets new streams, and `EnterRealm` goes before their first chunk | in the second |
 
 The land around the arrival loads once the player is there, as for someone who joins: `Placing` holds them, nothing harms them, and the
 client shows its loading screen. ADR 0109 had it load before, for a player to go on playing meanwhile. That would need a second way
 for the generation to be asked for a land where nobody is, and a place to give back; it is left for the day the wait is measured too long.
+
+**No hold for the answer.** The first plan held the player until its client had answered, for a time at most. `Placing` holds them already until
+their land is loaded, and what a client that does not answer may do is nothing (below): a second hold would protect from nothing and
+be one more delay to set.
+
+**A player whose passage does not happen is told so** (`WorldToClient::StaysInRealm`), in its language: why is in the server's log, and in
+`/realms` when it is the realm that does not open, since it may be an error of the world's database. R6 tells scripts too.
 
 **What tells the two lands apart on the wire.** Every channel to the client is ordered, so a mark in each is enough, and no tile nor
 creature carries an epoch:
@@ -360,33 +369,107 @@ are of the land left, those after it of the new one.
 
 | Question (`add-network-message`, `server-authority-review`) | Answer |
 |---|---|
-| Intent or state | "I have forgotten the land I was shown": no place, no realm named. Another epoch than the one awaited is ignored and counted |
+| Intent or state | "I have forgotten the land I was shown": no place, no realm named. Another epoch than the one awaited is ignored |
 | How often | Once for each `EnterRealm`. A flood is bounded by `max_intents_per_frame`, each message constant work |
 | Until it comes | Dropped: edits, mining, uses, blows, what is consumed, drawn or let go, acks of chunks and of tiles. A command is answered as refused. Read as ever: looks, hands, emotes, view distances, and screens, whose session ended with the passage |
-| If it never comes | The player is in the realm like anyone after the hold: seen, harmed, saved. The client can do nothing there and is shown neither creatures nor the far land. Its chunks are bounded by what its packets confirm |
+| If it never comes | The player is in the realm like anyone once its land is loaded: seen, harmed, saved. All the client can do there is walk, look, handle what it carries, throw it included, and is shown neither creatures nor the far land. Its chunks are bounded by what its packets confirm |
 | Who may cause a passage | Whoever has `mossholm.realm`, for themselves or for who ranks below; a death; the join. Never a message that names a realm |
-| What it costs | One transaction's rows, one `EnterRealm`, new streams. `realm_passage_cooldown_ms` between two of one player, but for a death |
+| What it costs | One transaction's rows, one `EnterRealm`, new streams. No delay between two of one player: a command asks for a right, and a death has its own. What a player triggers alone (a portal, a script's area) needs one, and brings its setting, `realm_passage_cooldown_ms` (R6, R8) |
 
-**Order**, each line one commit or more:
+**Order**, each line one commit or more, all **written 2027-01-02**:
 
 1. The rows: `player_way` written and read with the player; `realm_meta`, what a command changes of one realm; the migration that makes
    it, by which older builds refuse the world.
 2. The messages, `PROTOCOL_VERSION` 86: `WorldToClient::EnterRealm`, its marks on `Creature` and `Far`, `ClientIntent::RealmEntered`; the client's
    and the bots' answer.
-3. The client forgets a land without leaving its session: `RealmReset` beside `SessionReset`; the sky of the realm; the loading screen.
-4. What is common to a change of mode and to a passage, in one place (`Passage`); what links keep of a realm let go of in one.
+3. The client forgets a land without leaving its session: `LeaveLand`, then `EnterLand` (`session/land.rs`), beside `SessionReset`; the sky of
+   the realm; the loading screen.
+4. What is common to a change of mode and to a passage, in one place (`ModeSwitch::leaves_off`, `Interrupts`); what links keep of a realm let
+   go of at one event (`LandLeft`).
 5. `Going`, the three stages, `/realm`.
-6. The way back, `comes_back`, and joining: a saved realm is asked for, and the way is gone down when it does not open.
-7. What a realm lends: `mode`, `inventory`, `statuses`; `realm_modes_never` in `server.ron`. None is saved as the player's.
-8. What a command changes in a realm (`/time`, `/weather`, `/danger`, `/pvp`) is that realm's, and kept with it.
-9. `extent`, a wall the client and the server have at the same place.
-10. The first chunks of who arrives take a quarter of the generation's places at most; the bots' `traveller`; documents.
+6. The way back, `comes_back`, and joining: a saved realm is asked for, and the way is gone down when it does not open. Who joins straight into a
+   realm is shown it as who passes there is: its client would take it for the main one.
+7. What a realm lends: `mode`, `inventory`, `statuses`. None is saved as the player's. `realm_modes_never` of `server.ron` names rules:
+   a realm whose mode or statuses differ by one of them from what a player without a mode may do does not open. Of a status: what it
+   allows, hands that reach further, a harm taken away whole; what it does by degrees has no rule of a mode to compare with.
+   A player with 31 sets of slots aside, of the 32 there may be, goes to no realm that lends something: what they will hold there needs a
+   place as they leave, and nobody is kept in a realm by what they carry.
+8. What a command changes in a realm (`/time`, `/weather`, `/danger`, `/pvp`) is that realm's, and kept with it. Nothing makes it follow the
+   world again yet (R7, with the other commands on realms).
+9. `extent`, a wall for who moves, edits and flows, which client and server have at the same place. The chunks past it are ordinary chunks, empty:
+   nothing else has a case for it. It is kept with the land, which was generated up to it.
+10. The chunks of who arrives take a quarter of the generation's places at most while others wait, and all that is left otherwise; the bots'
+   `traveller`; documents.
+
+**Accepted**, and to be seen again with realms made on demand (R7):
+- `Going` is not saved. Who dies in a realm and leaves before the one they come back to is open is found where they came back to life, at the
+  arrival of the realm they died in, and the next death or `/realm back` leads out.
+- After a restart, a player whose realm is still waiting for its turn to open after half of `load_timeout_ms` comes one place back on their way, as if
+  it did not open, and is saved there; what they held in it waits. Two open at once, so this takes some tens of realms with somebody in each.
 
 **Failure modes to test**: the realm refuses, or closes while asked for; asked twice; dead, or gone, while it opens; saves halted
 between the two; a grid that holds stacks with no room for them; 32 sets aside already; the same realm again; an edit sent before the
 answer; an old epoch, an epoch never given, an answer with none awaited; a client that never answers; the way longer than 8 and going
 round; a way all of whose realms are gone; a status a realm lends that the player had already, and the server killed there; the mode a
 realm lends when its pack goes; two passages in two ticks; a link cut between the passage and the answer.
+
+## R6 in detail
+
+Scripts hear of every realm, if their pack says it can. The rule that decides everything else: **nothing changes for a pack that does
+not say `realms: true`**, neither what it hears, nor what it is given, nor what it costs the tick.
+
+**A place.** `Pos` gets `realm: string?`, the full name of a realm (`pack:name`, and `pack:name[key]` for those made on demand in R7), absent in
+the main one. It is the same text as in `/realms`: a script keeps it, compares it and gives it back, and never takes it apart.
+
+| Question | Answer |
+|---|---|
+| A command without `realm` | In the main realm, always. Never guessed from the event heard: a handler that forgets it would act at the same numbers elsewhere, so the examples copy `at` rather than build a place |
+| A realm that is closed, or that no pack has | A read gives what it gives of a chunk that is not loaded. A command is refused with "that realm is not open" |
+| What has no place (`players.on_joined`, a purchase, a screen, a gauge) | Heard by all, as today |
+| A creature, a stack on the ground, by its number | A number is never given twice in a run whatever the realm, so it is enough. What is read of it says `at` with its realm |
+| `time`, `weather` | An optional last argument `realm`, the main one without; what changes there is kept there (R5, line 8) |
+
+**A pack without `realms: true`.** One place decides (`game_script::ScriptHost`, which knows whose script runs), by what an event holds and not by who sent it, so
+no new event can forget it: an event with a place elsewhere is not queued for it, a read that gives a place elsewhere gives nothing, and a command or a
+read that names a realm is refused. It is not asked before an action elsewhere either. A block whose `script` is of such a pack
+would be a lock that does not lock: nobody places one outside of the main realm, no script and no flat layer puts one there, and the player is told why.
+
+**Who is asked and lent what.** Today the host is lent the main world for the length of its calls. It is lent the lands of all open realms when a pack with
+`realms: true` runs, the main one alone else. What is lent is moved, never copied; the cost is that of some moves for each open realm,
+each time commands are made, to be measured with 100 realms in R8. If it is too much, only the realms named are moved.
+
+**Areas** become one thing for the server, as their names are a pack's whatever the realm: `release` names no place, and `script_areas` bounds the pack.
+An area has the number of its realm; its saved form gets a second format that holds it, the first being that of the main realm, which is still
+written for it. An area of a realm that closed stays; those of a realm that ended go with it (R7).
+
+**Going.** `players.teleport` to a place of another realm asks for a passage (`Going`, R5) to that very place. It is asked, not done: the script hears `players.on_realm_changed`
+(player, from, to) once it is, or `players.on_realm_refused` (player, to, why) if it is not, a word and not an error of the database.
+Both events are for every passage, whoever asked for it. `realm_passage_cooldown_ms` bounds the passages of one player that scripts ask for.
+To ask before a player goes, with a refusal, waits for R7.
+
+**Guards.** `guards: ["pack", ...]` in a realm's file, and `realm_guards` in `server.ron`, for all realms. A realm does not open unless each is loaded, says `realms: true`
+and has all its scripts running (`RealmRefused::Unguarded`). One that stops later refuses what it decides, as anywhere, and lets nobody else in; who is there stays.
+The main realm has none. A guard that the packs do not have, or that does not say `realms: true`, is an error as they load.
+
+**New module `realms`**: `realms.all()` (the names), `realms.is_open(realm)`, `realms.players(realm)`. Opening and closing them is R7's.
+
+**Order**, each line one commit or more:
+
+1. The contract: `Kind::Pos` and `Kind::Realm` in `game_content::script_api`, the files written from it, the guest (`mossholm.cpp`), `VERSION`.
+   It needs `cargo xtask script-api` and `cargo xtask script-guest`.
+2. `realms: true` in `pack.ron`, and the host's one rule for the packs that do not say it.
+3. Places with their realm in all that scripts are told (`Telling`, `hear`, `Deed`), and the end of `number_there`.
+4. What is lent and read, realm by realm; the judges.
+5. Commands, each in the realm of its place; `Main` and `MainMut` are taken by nothing any more and go, with the line of `AGENTS.md`.
+6. Areas; the blocks whose script hears of one realm alone.
+7. Passages asked for and told; the cooldown.
+8. Guards.
+9. The module `realms`; `mod-test` that plays two realms; an example with a lock that locks in both; documents.
+
+**Failure modes to test**: the same numbers in two realms, for a lock kept under its place, an area, a container, a stack, a creature; a pack without `realms: true` that
+is told nothing by any event of the API (a test that goes through them all); a script that keeps a place and uses it once its realm closed; a
+realm that closes between the event and its handler; a guard that fails while somebody is in, and while somebody is on the way; an area saved in
+the first format; a teleport asked twice, for one who leaves, who dies; two scripts that send one player to and fro.
 
 ## Load tests
 

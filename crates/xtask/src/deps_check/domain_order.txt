@@ -51,14 +51,14 @@ domain opening
 domain metrics
 domain consuming
 domain drawing
+domain item_use
+domain striking
 domain interrupted
 domain mode_switch
 domain passage
 domain commands
 domain lan
-domain item_use
 domain emotes
-domain striking
 domain flights
 domain intents
 domain scripts
@@ -219,6 +219,7 @@ domain appearance
 domain biomes
 domain lying
 domain names
+domain realm
 domain creatures
 domain player
 domain pre_game

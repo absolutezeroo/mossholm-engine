@@ -1,6 +1,7 @@
 // Two lands of a mod beside the one every world has (ADR 0109): a quarry, with a land of its own that is generated, and an arena,
-// flat, where it is always night and players fight. An add-on, loaded beside the game only when `packs` of server.ron, or of a
-// world, names it. A world keeps the land of a realm as it was the first time the realm opened.
+// flat, where it is always night and players fight without risking what they own. `/realm arena` goes to it. An add-on, loaded beside
+// the game only when `packs` of server.ron, or of a world, names it. A world keeps the land of a realm as it was the first time the
+// realm opened.
 (
     id: "examples_realms",
     version: "0.1.0",

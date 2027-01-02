@@ -129,7 +129,7 @@ impl FrameEdits {
         if self.not_saving {
             return Err(NotSet::NotSaving);
         }
-        if !pos.is_in_world() {
+        if !ctx.world.holds(pos) {
             return Err(NotSet::OutOfWorld);
         }
         let cell = ctx.world.cell(pos).ok_or(NotSet::NotLoaded)?;

@@ -1,7 +1,7 @@
-//! A player goes from one realm to another (ADR 0109), whoever asks: [`Going`] on the player is the one door.
+//! A player goes from one realm to another (ADR 0109), whoever asks: [`Going`] on the player is the one way to ask for it.
 //!
 //! - **Asked**: the realm is asked for at each tick until it is open. The player plays on meanwhile, and stays where it is if
-//!   the realm does not open, or if it dies.
+//!   the realm does not open, which it is told, or if it dies.
 //! - **Passed**, in one tick and in its transaction, or not at all: what it was at ends, what lay in a grid is given back in the
 //!   realm it leaves, what that one lent it goes and what the other lends comes (`joining::Lent`), and it is put, and saved,
 //!   where one comes in the other.
@@ -120,12 +120,12 @@ enum Stays {
 
 impl Passage<'_, '_> {
     /// `player` is in the realm `to` from the tick `now` on, at the place `at` or where one comes in, `left` being the
-    /// name of the realm it leaves; or nothing changes.
+    /// name of the realm it leaves, and the way back it has until then; or nothing changes, but for a grid given back.
     fn pass(
         &mut self,
         player: Entity,
         (to, at): (RealmId, Option<SubBlockPos>),
-        left: Option<RealmName>,
+        (left, left_of_way): (Option<RealmName>, Way),
         now: Tick,
     ) -> Result<(), Stays> {
         let (
@@ -162,11 +162,9 @@ impl Passage<'_, '_> {
             return Err(Stays::ForNow);
         }
         let lent = lent.cloned().unwrap_or_default();
-        // Still in the realm it leaves, and in the mode it has there: what has no room lies there.
+        // Still in the realm it leaves, and in the mode it has there until the next commands: what has no room lies there.
         let world = (self.lands.get(from)).and_then(|(_, blocks, ..)| blocks);
         let world = world.map(|blocks| &blocks.0);
-        let screen = self.screens.get_mut(player).ok();
-        (self.switch).leaves_off(player, screen, &mut self.items, world);
         let changed = (self.switch.lend(player, lent, None, &mut self.items, world)).map_err(
             |why| match why {
                 NotChanged::NotSaving => Stays::ForNow,
@@ -174,8 +172,11 @@ impl Passage<'_, '_> {
                 NotChanged::NoPlayer | NotChanged::NoMode | NotChanged::OfRealm => Stays::Nowhere,
             },
         )?;
+        let screen = self.screens.get_mut(player).ok();
+        (self.switch).leaves_off(player, screen, &mut self.items, world);
         if let Ok((.., mut last, mut way, _)) = self.players.get_mut(player) {
             save_if_changed(self.items.saves(), whose, &mut last, there);
+            *way = left_of_way;
             way.goes(left, to);
             way.save(self.items.saves(), whose);
         }
@@ -195,6 +196,17 @@ impl Passage<'_, '_> {
             "a player passes to another realm"
         );
         Ok(())
+    }
+
+    /// Tells `player` that it goes nowhere. Why is for who runs the server: it may be an error of the world's database.
+    fn tell_stays(&mut self, player: Entity) {
+        let owner = (self.players.get(player).ok()).and_then(|(.., owner)| owner);
+        let link = owner.and_then(|owner| self.links.get_mut(owner.owner).ok());
+        if let Some((stream, _, mut sender)) = link
+            && !stream.cut_off()
+        {
+            sender.send::<WorldChannel>(WorldToClient::StaysInRealm);
+        }
     }
 
     /// The client of `link` is shown the land of `to` around `feet`, of which it is told first.
@@ -337,10 +349,13 @@ fn pass_players(
             limits: &limits,
             now: *tick,
         };
-        let goes = match passage.players.get_mut(player) {
+        // Its own stays whole until it goes.
+        let kept = (passage.players.get(player)).map(|(.., way, _)| way.clone());
+        let mut way = kept.as_ref().cloned().unwrap_or_default();
+        let goes = match kept {
             // It comes back where the dead do.
             _ if dead => Goes::Not("it died".to_owned()),
-            Ok((.., mut way, _)) => ways.step(&going.to, &mut way, late),
+            Ok(_) => ways.step(&going.to, &mut way, late),
             Err(_) => Goes::Not("it cannot be moved".to_owned()),
         };
         let why = match goes {
@@ -348,7 +363,7 @@ fn pass_players(
             Goes::To(to, _) if to == from => "it is there already".to_owned(),
             Goes::To(to, at) => {
                 let left = realms.as_ref().and_then(|realms| realms.name_of(from));
-                match passage.pass(player, (to, at), left.cloned(), *tick) {
+                match passage.pass(player, (to, at), (left.cloned(), way), *tick) {
                     Ok(()) => continue,
                     Err(Stays::ForNow) if !late => continue,
                     Err(Stays::ForNow) => "the world cannot be saved now".to_owned(),
@@ -361,7 +376,11 @@ fn pass_players(
             Goes::Not(why) => why,
         };
         let player_id = whose.player.get();
-        debug!(player_id, going = ?going.to, why, "a player stays in its realm");
+        info!(player_id, going = ?going.to, why, "a player stays in its realm");
         passage.commands.entity(player).remove::<Going>();
+        // The dead have a screen of their own.
+        if !dead {
+            passage.tell_stays(player);
+        }
     }
 }

@@ -14,4 +14,12 @@
     players_harm: true,
     on_death: Keep,
     danger: "mossholm_survival:calm",
+    // A wall at 64 blocks from the middle, on each side, and nothing beyond.
+    extent: 64,
+    // What players hold is put aside as they come in, and given back as they leave; what they held here waits for them.
+    inventory: "examples_realms:arena",
+    // `rules/statuses/light_footed.ron`: as long as they are here.
+    statuses: ["examples_realms:light_footed"],
+    // Who dies comes back on the floor, for another round. `/realm main` and `/realm back` lead out.
+    comes_back: arrival,
 )

@@ -91,6 +91,14 @@ impl UsingItem {
         self.pending = Some((tick, item, at));
     }
 
+    /// What was asked is not answered. What is owed of what was answered stays.
+    pub(crate) fn cut_short(&mut self) {
+        // Read first: a mutable access marks it changed.
+        if self.pending.is_some() {
+            self.pending = None;
+        }
+    }
+
     /// Whether something it used is to be put on before the frame ends.
     pub(crate) fn puts_on(&self) -> bool {
         !self.puts_on.is_empty()
@@ -363,7 +371,9 @@ fn take_owed_by_who_leaves(
     }
 }
 
-fn pays(
+/// Takes what a player's uses of the frame cost, from the stacks that were used. What they were to put on or to open is
+/// not, if it was not yet.
+pub(crate) fn pays(
     (player, mut using, mut all): (Entity, Mut<'_, UsingItem>, Option<Mut<'_, OwedUses>>),
     items: &mut ItemSystem<'_, '_>,
 ) {

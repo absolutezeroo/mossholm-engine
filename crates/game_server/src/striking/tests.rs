@@ -516,6 +516,18 @@ fn one_that_dies_first_strikes_nobody() {
     assert_eq!((game.done(), game.took()), ((1, 0, 0), vec![0]));
 }
 
+/// Nor does the blow of one put in another realm, begun or only asked.
+#[test]
+fn one_cut_short_strikes_nobody() {
+    let mut game = Game::new(&[NEAR]);
+    game.press(0);
+    let now = game.now();
+    game.striking().ask(now, Behind::default());
+    game.striking().cut_short();
+    game.ticks(60);
+    assert_eq!((game.done(), game.took()), ((1, 0, 0), vec![0]));
+}
+
 /// What the mods' scripts refuse: the harm of one creature.
 struct Spares(CreatureId);
 

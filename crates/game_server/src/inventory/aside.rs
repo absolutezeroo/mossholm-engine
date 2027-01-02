@@ -24,8 +24,14 @@ pub(crate) enum NotExchanged {
     NotSaving,
     /// It holds no inventory: not a player, or gone (INV-27).
     NoInventory,
-    /// The player has as many aside as one may.
+    /// The player has as many aside as one may ([`most_aside`]).
     TooMany,
+}
+
+/// How many sets a player may have aside: one fewer where its realm lends it something, so that what it holds there has its
+/// place as it leaves. Nobody is kept in a realm by what they carry.
+fn most_aside(is_lent: bool) -> usize {
+    MAX_ASIDE_SETS - usize::from(is_lent)
 }
 
 impl AsideSets {
@@ -43,14 +49,20 @@ impl AsideSets {
             .collect()
     }
 
+    /// Whether there are as many as may be where something is lent, or not (`is_lent`).
+    pub(crate) fn fits(&self, is_lent: bool) -> bool {
+        self.0.len() <= most_aside(is_lent)
+    }
+
     /// What `player` holds, `held`, the set `out`, goes aside whole, and what the set `back` has comes in its
-    /// place, in the tick's batch; or nothing at all. Two different sets.
+    /// place, in the tick's batch; or nothing at all. Two different sets. `is_lent`: by a realm that lends something.
     pub(crate) fn exchange(
         &mut self,
         saves: &mut ChunkSaves,
         player: PlayerId,
         held: &mut Inventory,
         (out, back): (&str, &str),
+        is_lent: bool,
     ) -> Result<(), NotExchanged> {
         if !saves.accepts_edits() {
             return Err(NotExchanged::NotSaving);
@@ -62,12 +74,15 @@ impl AsideSets {
         let free = (1..=u8::MAX)
             .filter_map(NonZeroU8::new)
             .find(|number| !self.0.contains_key(number));
-        let going = if held.stacks.is_empty() {
-            None
+        let goes = !held.stacks.is_empty();
+        let then = self.0.len() - usize::from(coming.is_some()) + usize::from(goes);
+        if then > most_aside(is_lent) {
+            return Err(NotExchanged::TooMany);
+        }
+        let going = if goes {
+            Some(free.ok_or(NotExchanged::TooMany)?)
         } else {
-            let left = self.0.len() - usize::from(coming.is_some());
-            let number = free.filter(|_| left < MAX_ASIDE_SETS);
-            Some(number.ok_or(NotExchanged::TooMany)?)
+            None
         };
         let own = ItemOwner::Player(player);
         let come = coming.and_then(|number| Some((number, self.0.remove(&number)?.1)));
@@ -111,10 +126,11 @@ impl ItemSystem<'_, '_> {
         player: Entity,
         aside: &mut AsideSets,
         sets: (&str, &str),
+        is_lent: bool,
     ) -> Result<(), NotExchanged> {
         let (session, mut held) =
             (self.players.get_mut(player)).map_err(|_| NotExchanged::NoInventory)?;
-        aside.exchange(&mut self.saves, session.player, &mut held, sets)
+        aside.exchange(&mut self.saves, session.player, &mut held, sets, is_lent)
     }
 }
 
@@ -157,13 +173,13 @@ mod tests {
         let mut sets = AsideSets::default();
         let before = Inventory::from_stored(vec![stack(1, 0), stack(2, 5)]);
         let mut held = before.clone();
-        sets.exchange(&mut saves, player(), &mut held, ("", "ns:other"))
+        sets.exchange(&mut saves, player(), &mut held, ("", "ns:other"), false)
             .unwrap();
         assert_eq!((items(&held), held.revision()), (vec![], 1));
         assert_eq!(sets.names(), [(NonZeroU8::MIN, String::new())]);
 
         held = Inventory::from_stored(vec![stack(3, 0)]);
-        sets.exchange(&mut saves, player(), &mut held, ("ns:other", ""))
+        sets.exchange(&mut saves, player(), &mut held, ("ns:other", ""), false)
             .unwrap();
         assert_eq!(held.stacks, before.stacks);
         let second = NonZeroU8::new(2).unwrap();
@@ -198,25 +214,60 @@ mod tests {
         let mut saves = ChunkSaves::default();
         let mut sets = AsideSets::default();
         let mut held = Inventory::default();
-        sets.exchange(&mut saves, player(), &mut held, ("a:a", "a:b"))
+        sets.exchange(&mut saves, player(), &mut held, ("a:a", "a:b"), false)
             .unwrap();
         assert_eq!(sets, AsideSets::default());
         for number in 0..MAX_ASIDE_SETS {
             held = Inventory::from_stored(vec![stack(number as u64 + 1, 0)]);
             let out = format!("a:s{number}");
-            sets.exchange(&mut saves, player(), &mut held, (&out, "a:empty"))
+            sets.exchange(&mut saves, player(), &mut held, (&out, "a:empty"), false)
                 .unwrap();
         }
         held = Inventory::from_stored(vec![stack(99, 0)]);
         let recorded = saves.pending_item_ops().len();
         let before = (sets.clone(), held.clone());
-        let more = sets.exchange(&mut saves, player(), &mut held, ("a:more", "a:empty"));
+        let more = sets.exchange(
+            &mut saves,
+            player(),
+            &mut held,
+            ("a:more", "a:empty"),
+            false,
+        );
         assert_eq!(more, Err(NotExchanged::TooMany));
         assert_eq!((sets.clone(), held.clone()), before);
         assert_eq!(saves.pending_item_ops().len(), recorded);
         // In the place of one that comes back, it may.
-        sets.exchange(&mut saves, player(), &mut held, ("a:more", "a:s0"))
+        sets.exchange(&mut saves, player(), &mut held, ("a:more", "a:s0"), false)
             .unwrap();
         assert_eq!(items(&held), [(0, 1)]);
+    }
+
+    /// Whoever goes where something is lent keeps a place for what it will hold there: it always leaves.
+    #[test]
+    fn who_is_lent_a_set_has_room_to_leave_with_something() {
+        let mut saves = ChunkSaves::default();
+        let mut sets = AsideSets::default();
+        let mut held = Inventory::default();
+        for number in 0..MAX_ASIDE_SETS - 1 {
+            held = Inventory::from_stored(vec![stack(number as u64 + 1, 0)]);
+            let out = format!("a:s{number}");
+            sets.exchange(&mut saves, player(), &mut held, (&out, "a:own"), false)
+                .unwrap();
+        }
+        // With nothing in hand, and with something: one more aside would be one too many.
+        assert!(sets.fits(true));
+        let mut empty = held.clone();
+        (sets.clone())
+            .exchange(&mut saves, player(), &mut empty, ("a:own", "r:arena"), true)
+            .unwrap();
+        held = Inventory::from_stored(vec![stack(90, 0)]);
+        let own = ("a:own", "r:arena");
+        let refused = sets.exchange(&mut saves, player(), &mut held, own, true);
+        assert_eq!(refused, Err(NotExchanged::TooMany));
+
+        held = Inventory::from_stored(vec![stack(91, 0)]);
+        sets.exchange(&mut saves, player(), &mut held, ("r:arena", "a:own"), false)
+            .unwrap();
+        assert!(held.stacks.is_empty() && !sets.fits(true) && sets.fits(false));
     }
 }
