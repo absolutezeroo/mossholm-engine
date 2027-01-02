@@ -29,7 +29,7 @@ from animation import clips as motion  # noqa: E402
 from animation import clearance, skeleton  # noqa: E402
 from beasts import COATS, FINE, PLAIN, Box, all_beasts  # noqa: E402
 from blows import blows  # noqa: E402
-from climbers import all_climbers, spider_ways, squirrel_ways  # noqa: E402
+from climbers import all_climbers, spider_ways, squirrel_ways, treads  # noqa: E402
 from families import all_families  # noqa: E402
 from fliers import all_fliers  # noqa: E402
 from flight import flights, perched  # noqa: E402
@@ -391,6 +391,9 @@ def clips(beast):
         for k in range(3):
             for side, sign in (("r", 1), ("l", -1)):
                 phase = math.pi * ((k + (side == "l")) % 2)
+                if getattr(beast, "tried", False):
+                    tracks[f"step{k}_{side}"] = {"rotation": wave(length, lambda a, p=phase + 0.3 * k, s=sign: (0, swing * treads(a + p)[0], s * swing * 0.8 * treads(a + p)[1]), 30)}
+                    continue
                 tracks[f"step{k}_{side}"] = {"rotation": wave(length, lambda a, p=phase, s=sign:
                                                               (0, swing * math.cos(a + p), s * swing * 0.8 * max(0.0, -math.sin(a + p))))}
         for side, sign in (("r", 1), ("l", -1)):

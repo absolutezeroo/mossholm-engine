@@ -10,6 +10,7 @@ from .skeleton import Rig, quaternion, turn
 
 KEYS = 32   # of a stride
 FOLDS = 158.0    # degrees a joint folds from how it stands, at most: well under a half turn, where the shortest way there changes side as the animal breathes
+MOST_FOOT = 150.0   # and a foot in the air
 MOST_GAZE = 11.0   # degrees a neck turns by, at most, to hold its head still
 SEESAW = 0.11   # how much higher one end of a back goes than the other, of its length
 
@@ -150,6 +151,10 @@ def going(rig, how, speed, runs):
             tracks[leg.bones()[0]].setdefault("position", []).append((t * length, tuple(map(float, slid))))
     if rig.has("pelvis") and not style.arch:
         del tracks["pelvis"]["position"]
+    if getattr(rig.beast, "tried", False):
+        for leg in legs:
+            foot_ = tracks[leg.bones()[3]]
+            foot_["matrix"] = _short_of_a_half_turn(foot_["matrix"])
     pitch = np.array([p["body"][0][0] for p in poses])
     if rig.beast.gait.get("biped"):
         tracks.update(_steady_head(rig, gait, style, stride, times, length, heights * size, pitch, runs))
@@ -179,6 +184,15 @@ def going(rig, how, speed, runs):
     if any(rig.has(b) for b in clearance.TAILS):
         tracks = clearance.tails(rig, tracks, length)
     return length, finished(tracks), round(stride / 16, 3), gait
+
+
+def _short_of_a_half_turn(keys):
+    """The turns of a foot over a stride, folded under its leg by `MOST_FOOT` degrees at most: nearer to a half turn from how it stands, the game would
+    bring it back by one side, then by the other, as its gait gives way to another."""
+    pitch = np.degrees(np.unwrap([math.atan2(m[2, 1], m[2, 2]) for _, m in keys]))
+    # By the way it went there, from where it is the flattest.
+    pitch -= 360 * round(pitch[np.argmin(np.abs((pitch + 180) % 360 - 180))] / 360)
+    return [(t, m @ turn(float(np.clip(p, -MOST_FOOT, MOST_FOOT) - p))) for (t, m), p in zip(keys, pitch)]
 
 
 def _gaze(rig, nod, poses, carried, share):

@@ -461,6 +461,17 @@ def pulse(a, sharp=2.0):
     return max(0.0, math.sin(a)) ** (1 / sharp)
 
 
+def sooner(u, by=0.35, at=0.0):
+    """A turn that goes faster around `at` and slower across from it: a stroke, then what it gives."""
+    return u + by * (math.sin(u - at) + math.sin(at))
+
+
+# How a fish goes on: how many strokes before it does it again, how much is left of them as it glides, and how wide they are.
+STROKES = {"trout": (4, 0.14, 1.0)}
+# The same of those on trial (`beast.tried`): a salmon hardly rests, a sardine quivers, one that has no eyes feels its way.
+TRIED = {"salmon": (4, 0.34, 1.12), "sardine": (6, 0.25, 0.8), "cave_fish": (3, 0.45, 1.2)}
+
+
 def fish_ways(a, wave):
     beat = a.gait["swims"]["beat"]
 
@@ -475,14 +486,15 @@ def fish_ways(a, wave):
     flop = lambda length, k: bends(length, 12 * k, 20 * k, 26 * k, roll=84, turns=2, lift=down, steps=24)
     clips = [("idle", 4.0, bends(4.0, 2, 6, 10, turns=2, steps=32)), ("walk", 0.9, flop(0.9, 1.0)), ("run", 0.7, flop(0.7, 1.2)),
              ("swim", beat, bends(beat, -6, 13, 24)), ("tread", 2.0, bends(2.0, 2.5, 7, 12, steps=20))]
-    if a.name == "trout":
+    if how := {**STROKES, **(TRIED if getattr(a, "tried", False) else {})}.get(a.name):
         # A few strokes, then it goes on by what they gave it, straight, its fins held out.
-        long, strokes = 4 * beat, lambda u: 0.14 + 1.06 * (0.5 - 0.5 * math.cos(u - 0.2)) ** 1.5
-        way = lambda most, late, u: most * strokes(u - late / 4) * math.sin(4 * u - late)
-        spurts = {"body": {"rotation": wave(long, lambda u: (0, way(-6, 0.0, u), 1.5 * math.sin(u)), 64), "position": wave(long, lambda u: (0, 0.14 * math.sin(u), 0), 64)},
-                  "rear": {"rotation": wave(long, lambda u: (0, way(13, 1.0, u), 0), 64)}, "tail": {"rotation": wave(long, lambda u: (0, way(25, 2.1, u), 0), 64)}}
+        n, left, wide = how
+        long, strokes, steps = n * beat, lambda u: left + (1.2 - left) * (0.5 - 0.5 * math.cos(u - 0.2)) ** 1.5, 16 * n
+        way = lambda most, late, u: most * wide * strokes(u - late / n) * math.sin(n * u - late)
+        spurts = {"body": {"rotation": wave(long, lambda u: (0, way(-6, 0.0, u), 1.5 * math.sin(u)), steps), "position": wave(long, lambda u: (0, 0.14 * math.sin(u), 0), steps)},
+                  "rear": {"rotation": wave(long, lambda u: (0, way(13, 1.0, u), 0), steps)}, "tail": {"rotation": wave(long, lambda u: (0, way(25, 2.1, u), 0), steps)}}
         for s, sign in (("r", 1), ("l", -1)):
-            spurts[f"fin_{s}"] = {"rotation": wave(long, lambda u, k=sign: (0, -k * 14 * (strokes(u) - 0.14), k * (20 - 18 * strokes(u) + 4 * math.sin(4 * u + (k < 0)))), 64)}
+            spurts[f"fin_{s}"] = {"rotation": wave(long, lambda u, k=sign: (0, -k * 14 * (strokes(u) - left), k * (20 - 18 * strokes(u) + 4 * math.sin(n * u + (k < 0)))), steps)}
         clips[3] = ("swim", long, spurts)
     eats = bends(1.2, 3, 8, 14)
     eats["body"]["rotation"] = wave(1.2, lambda u: (-18 + 10 * math.sin(u), 3 * math.sin(u), 0))
@@ -491,6 +503,11 @@ def fish_ways(a, wave):
 
 
 def jelly_ways(a, wave):
+    if getattr(a, "tried", False):
+        plain = wave
+        # Its bell shuts in a third of the time and throws it up; then it opens, and sinks a little: all that hangs from it comes after.
+        wave = lambda length, fn, steps=24: plain(length, lambda u: fn(sooner(u, 0.55, 0.9)), steps)
+
     def pulses(length, wide, rises):
         t = {"body": {"position": wave(length, lambda u: (0, rises * math.sin(u - 1.2), 0))}}
         for k, (sx, sz) in enumerate(((0, -1), (1, 0), (0, 1), (-1, 0))):
@@ -510,8 +527,13 @@ def jelly_ways(a, wave):
 
 
 def turtle_ways(a, wave):
+    plain = wave
     def rows(length, sweep, lift, beats, nod, bob, both):
         """`both`: its two oars together, as in the water; else one after the other."""
+        wave = plain
+        if getattr(a, "tried", False):
+            # Down with all its strength, then slowly up again, going on by it; over the sand, a heave and a rest.
+            wave = lambda length, fn, steps=24: plain(length, lambda u: fn(sooner(u, 0.45, math.pi if both else 0.0)), steps)
         t = {"body": {"position": wave(length, lambda u: (0, bob * math.sin(u - 0.8), 0)), "rotation": wave(length, lambda u: (0, 0 if both else 3 * math.sin(u), 0))}, "head": {"rotation": wave(length, lambda u: (nod * math.sin(u), 0, 0))}}
         for s, sign in (("r", 1), ("l", -1)):
             late = 0 if both or s == "r" else math.pi
@@ -532,8 +554,14 @@ def turtle_ways(a, wave):
 
 
 def seal_ways(a, wave):
+    plain = wave
+
     def heaves(length, deep, bob):
         """Its chest forward and down, then its rear drawn after it."""
+        wave = plain
+        if getattr(a, "tried", False):
+            # Thrown forward at once; it lets itself down, and gathers.
+            wave = lambda length, fn, steps=24: plain(length, lambda u: fn(sooner(u, 0.45, 0.4)), steps)
         t = {"body": {"rotation": wave(length, lambda u: (deep * math.sin(u), 0, 0)), "position": wave(length, lambda u: (0, bob * (0.5 + 0.5 * math.sin(u)), 0))},
              "rear": {"rotation": wave(length, lambda u: (-1.7 * deep * math.sin(u - 0.9), 0, 0))}, "tail": {"rotation": wave(length, lambda u: (-deep * math.sin(u - 1.6), 0, 0))},
              "neck": {"rotation": wave(length, lambda u: (-0.7 * deep * math.sin(u) + 2, 0, 0))}}
@@ -543,6 +571,18 @@ def seal_ways(a, wave):
 
     def swims(length, wide):
         # Its body a line, its neck level, its rear from side to side.
+        if getattr(a, "tried", False) and wide > 10:
+            # Three strokes, and a long way on them.
+            deep, n = wide, 3
+            push = lambda u: 0.22 + 0.95 * (0.5 - 0.5 * math.cos(u - 0.2)) ** 1.4
+            way = lambda most, late, u: most * deep * push(u - late / n) * math.sin(n * u - late)
+            line = lambda fn: plain(n * length, fn, 48)
+            t = {"body": {"rotation": line(lambda u: (0, way(-0.25, 0.0, u), 5 * math.sin(u))), "position": line(lambda u: (0, 0.3 * math.sin(u), 0))}, "neck": {"rotation": line(lambda u: (-40, way(0.2, 0.0, u), 0))},
+                 "head": {"rotation": still((32, 0, 0), n * length)}, "rear": {"rotation": line(lambda u: (0, way(0.8, 0.9, u), 0))}, "tail": {"rotation": line(lambda u: (0, way(1.3, 1.8, u), 0))}}
+            for s, sign in (("r", 1), ("l", -1)):
+                t[f"oar_{s}"] = {"rotation": line(lambda u, k=sign: (0, -k * (22 + 12 * push(u)), k * (-6 + 5 * math.sin(u))))}
+                t[f"rudder_{s}"] = {"rotation": still((0, 0, sign * 58), n * length)}
+            return t
         t = {"body": {"rotation": wave(length, lambda u: (0, -0.25 * wide * math.sin(u), 0)), "position": wave(length, lambda u: (0, 0.3 * math.sin(u), 0))}, "neck": {"rotation": wave(length, lambda u: (-40, 0.2 * wide * math.sin(u), 0))},
              "head": {"rotation": still((32, 0, 0), length)}, "rear": {"rotation": wave(length, lambda u: (0, 0.8 * wide * math.sin(u - 0.9), 0))}, "tail": {"rotation": wave(length, lambda u: (0, 1.3 * wide * math.sin(u - 1.8), 0))}}
         for s, sign in (("r", 1), ("l", -1)):
@@ -551,7 +591,7 @@ def seal_ways(a, wave):
         return t
     rest = {"body": {"position": wave(4.0, lambda u: (0, 0.08 * math.sin(u), 0))}, "neck": {"rotation": [(0, (0, 0, 0)), (1.0, (0, 0, 0)), (1.5, (4, 18, 0)), (2.5, (4, 18, 0)), (3.1, (0, 0, 0)), (4.0, (0, 0, 0))]},
             "tail": {"rotation": wave(4.0, lambda u: (6 * max(0.0, math.sin(2 * u)), 0, 0))}}
-    clips = [("idle", 4.0, rest), ("walk", 1.0, heaves(1.0, 8, 0.7)), ("run", 0.7, heaves(0.7, 11, 1.1)), ("swim", 1.0, swims(1.0, 16)), ("tread", 2.6, swims(2.6, 7))]
+    clips = [("idle", 4.0, rest), ("walk", 1.0, heaves(1.0, 8, 0.7)), ("run", 0.7, heaves(0.7, 11, 1.1)), ("swim", 3.0 if getattr(a, "tried", False) else 1.0, swims(1.0, 16)), ("tread", 2.6, swims(2.6, 7))]
     # Like a banana: its head and its tail up.
     basks = {"body": {"position": wave(4.0, lambda u: (0, 0.06 * math.sin(u), 0))}, "neck": {"rotation": wave(4.0, lambda u: (10 + 2 * math.sin(u), 0, 0))}, "rear": {"rotation": still((-9, 0, 0))}, "tail": {"rotation": wave(4.0, lambda u: (-16 - 3 * math.sin(u), 0, 0))}}
     sleeps = {"body": {"position": wave(4.0, lambda u: (0, 0.1 * math.sin(u), 0))}, "neck": {"rotation": still((-26, 0, 0)), "position": still((0, -1.2, 0))}, "head": {"rotation": still((14, 12, 0))}}
@@ -565,6 +605,12 @@ WAYS = {"fish": fish_ways, "jelly": jelly_ways, "turtle": turtle_ways, "seal": s
 def own_ways(a, wave):
     """(clips, acts) of one without legs, or `None`."""
     return next((ways(a, wave) for kind, ways in WAYS.items() if a.gait.get(kind)), None)
+
+
+def kicked(s):
+    """How straight the legs of a frog are, 0 to 1, at `s` of its stroke."""
+    ease = lambda v: min(max(v, 0.0), 1.0) ** 2 * (3 - 2 * min(max(v, 0.0), 1.0))
+    return ease(s / 0.26) * (1 - ease((s - 0.52) / 0.48))
 
 
 def legged_swims(a, wave):
@@ -602,6 +648,9 @@ def legged_swims(a, wave):
             for s, sign in (("r", 1), ("l", -1)):
                 # 0 drawn up, 1 straight behind it.
                 far = lambda u: 0.5 + 0.5 * wide / 34 * math.sin(u)
+                if getattr(a, "tried", False):
+                    # Thrown at once, held straight as it goes on by it, then slowly drawn up.
+                    far = lambda u: 0.5 + 0.5 * wide / 34 * (2 * kicked(u / (2 * math.pi)) - 1)
                 t[f"hind_{s}"] = {"rotation": wave(length, lambda u, k=sign: (-30 - 58 * far(u), 0, k * (16 - 12 * far(u))))}
                 t[f"thigh_{s}"] = {"rotation": wave(length, lambda u: (-5 - 78 * far(u), 0, 0))}
                 t[f"foot_{s}"] = {"rotation": wave(length, lambda u: (-20 - 62 * far(u), 0, 0))}

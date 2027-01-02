@@ -64,7 +64,8 @@ def ram(beast, nod, names):
 
 def maul(beast, nod, names):
     """Its front up from the ground, one paw high, brought down across."""
-    n, deg = LONG["maul"], 17
+    # On the legs of a tortoise, a front that rises is a paw that snaps.
+    n, deg = LONG["maul"], 14 if beast.name == "stonehide" and getattr(beast, "tried", False) else 17
     lift = keys(n, (0.3, deg), (0.5, deg * 0.55), (0.7, deg * 0.25), (0.95, 0))
     hold = lambda k: keys(n, (0.3, k * deg), (0.5, k * deg * 0.55), (0.7, k * deg * 0.25), (0.95, 0))
     out = {"body": {"rotation": lift}, nod: {"rotation": hold(-0.7)}}

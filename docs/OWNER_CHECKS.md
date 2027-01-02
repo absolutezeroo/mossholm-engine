@@ -673,6 +673,9 @@ as it stands? To go back: revert "Share the step between the gaits that show, an
 11zzzzzzzzzz. **Bodies for every animal** (`docs/specs/model-studio.md`), seen in Python alone: `/creature wolf`, `cow`, `horse`, `stag`, `sheep`, `hen`, `salmon`, `bee`, then their young. Is the paint
     the one you had? Walk round each: does light show between a leg and the belly, does a part hang in the air? Watch one run, lie down, sleep: does a thigh fold well? From thirty blocks, does one
     know them? The tint of a coat (a black sheep, a blue butterfly) is right on them too. Then the cost, which nobody measured: `/creature cow 500` in a flat place, F3+P, beside the commit before.
+11zzzzzzzzzzz. **How all the other animals move, on trial** (`docs/specs/animation-studio.md`, "The eighty others"): nothing of it is in the game. Watch the films
+    `target/creature_models/family_*.mp4`, the pack above and the new motion below, each walking, running, going up a step, stopping. Which families go in, and which animal is not its kind?
+    Look at the leaps, at the trot of the moose and the reindeer, at the wings (the body now rises as they go down), at the pauses of the fish and the seal between their strokes.
 
 12. **Character.** Its look from every side, its face and hair, in the hand and in third person.
     Its back, arms and legs bend in one piece: waist, chest, elbows, wrists, knees, ankles.

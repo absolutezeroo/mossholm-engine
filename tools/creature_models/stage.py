@@ -22,8 +22,8 @@ import creature_preview  # noqa: E402
 import gallery  # noqa: E402
 import play  # noqa: E402
 import render as R  # noqa: E402
-from rules import Excuse  # noqa: E402
-from animation import preview, skeleton  # noqa: E402
+from rules import Excuse, Fault  # noqa: E402
+from animation import preview, skeleton, validation  # noqa: E402
 
 # A foot that scrapes the ground slides on it, and it is right.
 SCRAPES = {"paw": ("front_r",), "maul": ("front_r", "front_l"), "stomp": ("front_r", "front_l"), "rear": ("front_r", "front_l"), "scratch": ("leg_r", "leg_l")}
@@ -54,6 +54,10 @@ def built(name, tried=False):
             model.clips[clip] = long, {**rest, **tracks}
     legs = skeleton.Rig(beast).legs
     numbers, wrong = preview.measured(model, beast.moves.strides, beast.moves.gaits, legs[0].long if legs else 10.0, SCRAPES)
+    if tried:
+        # Asked of the gaits of those on trial; some of the pack still go past it.
+        wrong += [Fault("half_turn", f"{clip}: `{m['turns']}` is {m['turned']:.0f} degrees from how it stands", m["turned"], m["turns"])
+                  for clip, (m, _) in numbers.items() if clip in beast.moves.gaits and m["turned"] > validation.HALF_TURN]
     wrong = [f for f in wrong if not (name in FLOATS and f.rule in ("into_the_ground", "foot_slides", "hangs_in_the_air"))]
     return beast, model, numbers, gallery.told(wrong, EXCUSED.get(name, ())), seen
 
