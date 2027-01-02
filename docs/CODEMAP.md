@@ -894,7 +894,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::item`, `gauges`, `gauges::load`, `items::held`, `pack`
   - used by: `blocks::packs`, `blocks::packs::rules`, `creatures::load`, `items::held`, `items::load`, `snapshot::decode`, `game_client::player::control::consuming`, `game_server::drawing`, `game_server::flights::rules`, `game_server::mechanisms::rules`, `game_server::scripts::flights`
 - **`items::wear`** `crates/game_content/src/items/wear.rs`: The `durability` section of an item file (ADR 0023): how many uses the item takes, what each thing done with it costs, what mends it, and what becomes of it at the end.
-  - used by: `items::load`, `recipes`, `recipes::load`, `snapshot::decode`, `game_server::inventory::actions`, `game_server::inventory::system`, `game_server::pack_lab::items`
+  - used by: `items::load`, `recipes`, `recipes::load`, `snapshot::decode`, `game_server::inventory::actions`, `game_server::inventory::system`, `game_server::pack_lab`, `game_server::pack_lab::items`
 - **`items::worn`** `crates/game_content/src/items/worn.rs`: What an item does for whoever wears it, `worn`: the slot it goes in (`crate::worn`) and the statuses it gives for as long as it is there (ADR 0086).
   - uses: `gauges::load`, `items::held`, `pack`
   - used by: `items::held`, `items::load`
@@ -4024,7 +4024,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_content::listing`
   - used by: `pack_lab`, `scripts::reload`, `startup`
 - **`pack_lab`** `crates/game_server/src/pack_lab.rs`: What the files of a pack promise, played on the server's own rules (`docs/specs/playtesting.md`, "The pack lab"): behind `cargo xtask qa content`.
-  - uses: `game_voxel::registry`, `game_content::items`, `game_content::items::consumed`, `pack_files`, `pack_lab::bench`, `pack_lab::items`, `pack_lab::notes`, `world::folder`
+  - uses: `game_voxel::registry`, `game_content::items`, `game_content::items::consumed`, `game_content::items::wear`, `pack_files`, `pack_lab::bench`, `pack_lab::items`, `pack_lab::notes`, `world::folder`
 - **`pack_lab::bench`** `crates/game_server/src/pack_lab/bench.rs`: Where a check is played: the whole server on a small land, without a network nor a database, and one player on a flat floor.
   - uses: `game_voxel::block_id`, `game_voxel::item`, `game_voxel::motion`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::blocks::packs::rules`, `game_content::gauges`, `game_content::modes`, `game_protocol::edit`, `game_protocol::lying`, `game_protocol::player`, `game_persistence::item`, `game_persistence::player`, `game_sim`, `game_sim::edit`, `game_sim::modes`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::statuses`, `game_sim::world`, `game_worldgen`, `game_net::connection`, `game_net::protocol`, `game_net::seen`, `(crate root)`, `consuming`, `edit::held`, `edit::limiter`, `far::build`, `gauges`, `gauges::death`, `gauges::harm`, `gauges::status`, `gaze`, `inventory`, `inventory::ids`, `inventory::system`, `joining::pre_game`, `lying`, `mechanisms::rules`, `mechanisms::timed`, `realm`, `realm::blocks`, `rights`, `session::identity`, `session::sessions`, `skies::day`, `skies::weather`, `startup`, `world::clock`, `world::folder`, `world::spawn`
   - used by: `pack_lab`, `pack_lab::items`, `pack_lab::items::consumed`, `pack_lab::items::mined`

@@ -10,6 +10,9 @@ use super::ledger::Outcome;
 /// The most bytes one file may have.
 const MAX_BYTES: usize = 64 * 1024;
 
+/// A `check` of an item is a section of its file, and a part of it after a dot. Those of another kind of thing will begin
+/// with its name (`block.tags`): a block and the item that places it have one name.
+///
 /// ```ron
 /// // content/mymod/tests/lab/tools.ron
 /// (

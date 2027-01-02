@@ -2,7 +2,7 @@
 //! world: the packs are those of this repository, and one more beside them.
 
 use game_content::blocks::PackChoice;
-use game_content::items::ConsumedRules;
+use game_content::items::Mend;
 use game_content::modes::{ModeRules, ModeTable};
 use game_sim::PlayerMode;
 
@@ -307,6 +307,24 @@ fn a_pack_is_checked_and_its_holes_are_told() {
         run_pack_lab(&packs.blocks, &packs.content, &unknown),
         Err(PackLabError::NoPack("other".to_owned()))
     );
+}
+
+/// What mends a tool is promised by its file: until it is played, it is told.
+#[test]
+fn what_mends_an_item_is_a_hole() {
+    let mut item = ItemType::plain("m:saw");
+    let mut wears = Durability::of(9);
+    item.durability = Some(wears.clone());
+    assert_eq!(checks_of(&item, &["durability"], None), ["durability"]);
+    wears.mends = vec![Mend {
+        with: "m:blade".to_owned(),
+        percent: 25,
+        at: vec!["m:bench".to_owned()],
+    }];
+    item.durability = Some(wears);
+    let both = ["durability", "durability.mends"];
+    assert_eq!(checks_of(&item, &["durability"], None), both);
+    assert!(items::case_of("durability.mends").is_none());
 }
 
 /// A section written tomorrow is a check that nobody plays, not one nobody hears of.

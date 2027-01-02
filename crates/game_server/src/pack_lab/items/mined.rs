@@ -15,7 +15,7 @@ pub(super) const TOOL: &str = "tool.";
 
 /// A block that `tool` is for, and how many ticks it takes with it: its own time, divided by the speed, and no tick
 /// less.
-fn work_of(bench: &mut Bench, asked: &Asked<'_>, tool: &Tool) -> Result<(Target, u32), String> {
+fn work_of(bench: &Bench, asked: &Asked<'_>, tool: &Tool) -> Result<(Target, u32), String> {
     let changes = |status: &StatusRules| status.hands.mine != 0 || status.hands.reach != 0;
     if let Some((status, _)) = given_in_hand(asked).find(|(_, status)| changes(status)) {
         return Err(format!(

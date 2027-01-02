@@ -221,7 +221,7 @@ it applied the first; says whether the block went, and puts it back. An edit's c
   And `a_wrong_expectation_is_found`: the case played with an expected `max` of one more than the file's gives
   `Failed`; this is what shows that the lab can fail.
 - [x] **Step 2: Implement `target`**: the first block type, by name, of that class and of a tier the tool has, that is one cell, holds no
-  stacks (a database would have to say which), and stays where it is put for 5 ticks. None: `Err("no block asks for the class `..`")`.
+  stacks. None: `Err("no block asks for the class `..`")`.
 - [x] **Step 3: Implement the check `tool.<class>`**, for each class: `needed = ceil(block.ticks * 100 / speed)`, written here. Broken after
   `needed - 1` ticks it must be refused (left out when `needed` is 1), after `needed` it must go.
 - [x] **Step 4: Implement the check `durability.mine`**, for an item that is a tool and whose `costs.mine` is over 0. With `max` and `cost`: a new one after one block
@@ -298,6 +298,10 @@ Nothing blocking; mended, each with its test: a gauge that goes up by itself mad
 a tool that gives a status in hand which changes how its player mines is blocked; when an item may begin, what it ends and what it gives now and then are
 checks of their own, and so is the tier of a tool; the one status tried for `ends_all` is one that stays and that the item does not give; the
 next player finds a clean floor, of a block that does nothing.
+
+Then a reading for what it will cost later: what mends an item was told nowhere (`durability.mends`, missing); the fields of the sections read and the
+content of the packs are taken apart without `..`, so that a new one does not compile until it is named; the bench knows what realms give; a block
+to mine is no longer waited for, which proved nothing.
 
 ## Decided here, to correct if wrong
 

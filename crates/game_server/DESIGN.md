@@ -1287,6 +1287,10 @@ themselves. What cannot be told apart or set up is `Blocked`, with why, and what
 Two things are done here as nowhere else outside tests. `Bench::hold` writes an `Inventory` whole, as the load of a player does, where a
 stack is otherwise changed by `ItemSystem` alone (INV-23): nothing of the bench is ever saved. `someone_new` takes away what lies on the floor.
 
+`put` writes the block to mine straight in the land: no `EditRecord`, so nothing wakes, and what a block keeps (`BlockData`, `BlockWork`,
+`BlockFluids`, `Containers`) is not taken away with it. A case about a block that is placed or that works asks for it with `Edit::Place`, as
+a player does, and `someone_new` must then empty those four.
+
 To play one more section: a function in `items/`, its line in `case_of`, and two tests, one that passes and one where the expectation is wrong
 and must be found.
 

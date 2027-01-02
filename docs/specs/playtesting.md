@@ -148,7 +148,9 @@ shown, never taken for a pass.
 - Other packs' changes (`item_changes/`) are in what is checked: it is the final content.
 - **What a check does not look at is another check.** `tool.<class>` is about time alone: what a tier is for, which is what comes out of a block,
   is `tier.<class>`. Of what is consumed, when it may begin is `consumed.while_under`, the statuses it ends `consumed.ends`, and a status given now and
-  then `consumed.chance`. `tier` and `chance` have no case yet.
+  then `consumed.chance`. What mends an item is `durability.mends`. `tier`, `chance` and `mends` have no case yet.
+- **The checks of items have no prefix; those of other kinds will** (`block.tags`, `recipe.leaves`): a block and the item that places it share a name, and
+  the files of `tests/lab/` are the packs' own, not to be changed later.
 - **Not told**: a file that says `work: 1`, which is what every item costs without it, makes no check of that wear.
 - Uses are added up one by one by the same code, so wear is played at the first use and at the last two, not over a whole tool.
 

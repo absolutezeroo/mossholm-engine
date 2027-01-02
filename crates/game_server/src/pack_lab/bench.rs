@@ -42,7 +42,7 @@ use crate::rights::ServerRights;
 use crate::session::{LinkIdentity, SessionPlayer, Sessions};
 use crate::skies::{WorldDay, WorldWeather};
 use crate::startup::{insert_content_rules, insert_loot, start_netcode};
-use crate::world::{PackWorldgen, ServerWorld, SpawnPoint, WorldClock};
+use crate::world::{PackWorldgen, ServerWorld, SpawnPoint, WorldClock, WorldContent};
 
 /// The world's seed, and how far around the player there is land, in chunks.
 const SEED: u64 = 7;
@@ -53,8 +53,6 @@ const AIR: i32 = 4;
 /// How far from the player the block that it mines is, in blocks: within reach, and what comes out of it lies out of
 /// its way.
 const WORK: i32 = 3;
-/// How many ticks a block must stay where it is put to be one to mine.
-const SETTLED: u32 = 5;
 
 /// A stack that a player has.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -95,8 +93,27 @@ impl Bench {
     /// A server with the content of a world to be made of `blocks` and `content`, and its player. Why there is none, in
     /// words.
     pub(super) fn new(blocks: &BlockRegistry, content: &PackWorldgen) -> Result<Self, String> {
-        let parts = &content.content;
-        let mode = paying_mode(&parts.modes)?;
+        // Without `..`, as `startup::insert_world`: what a pack brings more goes in here too, or is said to be of no use.
+        let WorldContent {
+            items,
+            bodies,
+            loot,
+            recipes,
+            realms,
+            modes,
+            screens,
+            skies,
+            gauges,
+            // The player makes none.
+            emotes: _,
+            // None lives here.
+            creatures: _,
+            // None runs here.
+            scripts: _,
+            // No world was made before.
+            renames: _,
+        } = &content.content;
+        let mode = paying_mode(modes)?;
         let land = content.merged.as_ref().map_err(Clone::clone)?;
         let generator = || {
             WorldGenerator::with_fluids(SEED, land, blocks, &content.rules.fluids)
@@ -111,27 +128,31 @@ impl Bench {
             mining_tolerance_ticks: 0,
             ..EditLimits::default()
         });
-        let sky = parts.skies.world().map(|(_, rules)| rules);
+        let sky = skies.world().map(|(_, rules)| rules);
         app.insert_main(WorldDay::first(sky, 0))
             .insert_main(WorldWeather::first(sky, [0; 32]));
         insert_world_registry(
             &mut app,
             blocks.clone(),
-            parts.items.clone(),
-            &parts.bodies,
-            parts.screens.clone(),
-            parts.skies.clone(),
-            &parts.gauges,
-            parts.recipes.clone(),
-            parts.modes.clone(),
+            items.clone(),
+            bodies,
+            screens.clone(),
+            skies.clone(),
+            gauges,
+            recipes.clone(),
+            modes.clone(),
             &content.packs.ids,
         )
         .map_err(|error| format!("the content: {error}"))?;
+        // What they give whoever is in them, nothing else gives: so it is here, where nobody goes to them.
+        if let Some(mut rules) = app.world_mut().get_resource_mut::<BodyRules>() {
+            rules.give_realms(realms);
+        }
         // Nothing here is old enough for time to have changed it.
         let world = TimedWorld::default();
         let rules = ContentRules::new(&content.rules, blocks, world);
         insert_content_rules(&mut app, Arc::new(rules));
-        insert_loot(&mut app, &parts.loot, &content.biomes());
+        insert_loot(&mut app, loot, &content.biomes());
         app.insert_resource(ItemIds::default())
             .insert_main(TileGenerator::new(Arc::new(generator()?)));
         ServerWorld::new(generator()?, LAND)
@@ -288,7 +309,7 @@ impl Bench {
 
     /// The first block, by name, that asks for a tool of `class` and for which `tier` is enough.
     pub(super) fn target(
-        &mut self,
+        &self,
         class: &str,
         tier: u8,
         rules: &ServerRules,
@@ -307,7 +328,7 @@ impl Bench {
             else {
                 continue;
             };
-            // What a container holds is asked of the database, which would never answer.
+            // What a container holds comes out with it: a plainer block is as good.
             let plain = blocks.type_multi_cell(block).is_none()
                 && blocks.is(kind, BlockFlags::BREAKABLE)
                 && !rules.containers.contains_key(name);
@@ -319,24 +340,14 @@ impl Bench {
                 });
             }
         }
-        targets.sort_by(|a, b| a.block.cmp(&b.block));
-        if targets.is_empty() {
-            return Err(if asked {
+        let first = (targets.into_iter()).min_by(|a, b| a.block.cmp(&b.block));
+        first.ok_or_else(|| {
+            if asked {
                 format!("no block that a tier of {tier} is enough for asks for the class `{class}`")
             } else {
                 format!("no block asks for the class `{class}`")
-            });
-        }
-        for target in targets {
-            self.put(target.kind);
-            self.tick(SETTLED);
-            if self.is_there(&target) {
-                return Ok(target);
             }
-        }
-        Err(format!(
-            "no block that asks for the class `{class}` stays on a floor"
-        ))
+        })
     }
 
     /// The cell of the block that the player mines.
@@ -345,6 +356,8 @@ impl Bench {
         BlockPos::new(feet.x + WORK, feet.y, feet.z)
     }
 
+    /// Puts `block` in the cell to be mined. Behind the edits' back: no block hears of it, nor what it would do as it is
+    /// placed.
     fn put(&mut self, block: BlockId) {
         let cell = self.work_cell();
         if let Some(mut land) = self.app.world_mut().main_state_mut::<RealmBlocks>() {

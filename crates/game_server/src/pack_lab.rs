@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
-use game_content::items::{ConsumedRules, ItemType};
+use game_content::items::{ConsumedRules, Durability, ItemType, UseCosts};
 use game_voxel::BlockRegistry;
 
 use crate::pack_files::read_block_files;
@@ -123,14 +123,27 @@ fn checks_of(
                     checks.push(section.to_owned());
                 }
                 checks.extend((causes.into_iter()).map(|cause| format!("{section}.{cause}")));
+                if (item.durability.as_ref()).is_some_and(|wears| !wears.mends.is_empty()) {
+                    checks.push(format!("{section}.mends"));
+                }
             }
             "consumed" => {
                 checks.push(section.to_owned());
                 let parts = consumed.map_or([("", false); 3], |does| {
+                    // Without `..`: a field more is played by `consumed`, or is named here.
+                    let ConsumedRules {
+                        takes_s: _,
+                        while_under,
+                        gauges: _,
+                        gives,
+                        ends,
+                        ends_all,
+                        leaves: _,
+                    } = does;
                     [
-                        ("while_under", !does.while_under.is_empty()),
-                        ("ends", does.ends_all || !does.ends.is_empty()),
-                        ("chance", does.gives.iter().any(|given| given.chance < 100)),
+                        ("while_under", !while_under.is_empty()),
+                        ("ends", *ends_all || !ends.is_empty()),
+                        ("chance", gives.iter().any(|given| given.chance < 100)),
                     ]
                 });
                 let said = parts.into_iter().filter(|(_, said)| *said);
@@ -147,18 +160,35 @@ fn worn_by(item: &ItemType) -> Vec<&'static str> {
     let Some(durability) = &item.durability else {
         return Vec::new();
     };
-    let costs = &durability.costs;
+    // Without `..`: a field more has its check, here or in `checks_of`, or a reason to have none.
+    let Durability {
+        max: _,
+        costs,
+        // A check of its own.
+        mends: _,
+        // Seen by whatever takes the last use.
+        at_end: _,
+    } = durability;
+    let UseCosts {
+        mine,
+        told,
+        work,
+        strike,
+        throw,
+        guard,
+        harmed,
+    } = costs;
     let lets_go = item.drawn.is_some() || item.throws.is_some();
     let causes = [
-        ("mine", costs.mine > 0 && !item.tools.is_empty()),
+        ("mine", *mine > 0 && !item.tools.is_empty()),
         ("consumed", item.consumed.is_some()),
-        ("use", costs.told > 0),
+        ("use", *told > 0),
         // Every item has a cost of 1 for it, whether it works a block or not: the blocks say which do.
-        ("work", costs.work > 1),
-        ("strike", costs.strike > 0 && item.strikes.is_some()),
-        ("throw", costs.throw > 0 && lets_go),
-        ("guard", costs.guard > 0 && item.drawn.is_some()),
-        ("harmed", costs.harmed.values().any(|cost| *cost > 0)),
+        ("work", *work > 1),
+        ("strike", *strike > 0 && item.strikes.is_some()),
+        ("throw", *throw > 0 && lets_go),
+        ("guard", *guard > 0 && item.drawn.is_some()),
+        ("harmed", harmed.values().any(|cost| *cost > 0)),
     ];
     let does = causes.into_iter().filter(|(_, does)| *does);
     does.map(|(cause, _)| cause).collect()
