@@ -170,6 +170,44 @@ fn the_solo_adapter_lists_plays_twice_and_deletes_a_world() {
     assert!(!worlds.0.join(&id).exists());
 }
 
+/// A world that cannot be made is told why, and the list read again behind it, as the screen asks for when it comes back from the form,
+/// does not hide it; asked for later, it does.
+#[test]
+fn why_a_world_was_not_made_stays_to_be_read() {
+    let worlds = TempWorlds::new("not-made");
+    let mut client = solo_client(&worlds, false);
+    let request = |client: &mut App, request| {
+        client.world_mut().trigger(request);
+    };
+    let error = |client: &mut App| {
+        update_until(client, |app| {
+            let list = app.world().resource::<game_client::WorldList>();
+            list.loaded && !list.busy
+        });
+        let list = client.world().resource::<game_client::WorldList>();
+        (list.worlds.len(), list.error.clone())
+    };
+    request(
+        &mut client,
+        game_client::SoloRequest::Create {
+            name: "Modded".to_owned(),
+            seed: Some(3),
+            allow_cheats: false,
+            mode: None,
+            on_death: None,
+            game: None,
+            packs: vec!["not_installed".to_owned()],
+        },
+    );
+    request(&mut client, game_client::SoloRequest::Refresh);
+    let (made, why) = error(&mut client);
+    assert_eq!(made, 0);
+    assert!(why.unwrap().contains("not_installed"));
+
+    request(&mut client, game_client::SoloRequest::Refresh);
+    assert_eq!(error(&mut client), (0, None));
+}
+
 /// The picture the client leaves is in the world's folder once the title is back, listed, and read when
 /// it is wanted; the next world played has none of it.
 #[test]

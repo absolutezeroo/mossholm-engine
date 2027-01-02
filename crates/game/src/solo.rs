@@ -98,6 +98,9 @@ pub fn plugin(app: &mut App) {
 /// Queues a request; a Refresh already waiting is not queued twice. The list is busy at
 /// once (an observer runs before the frame's systems): the screen never offers an action on
 /// a list a waiting request is about to change.
+///
+/// Asking for the list again forgets the last failure, here and not once the list is read: the screen asks for it as it comes
+/// back from the form of a new world, whose failure may be told in between.
 fn queue_request(
     request: On<'_, '_, SoloRequest>,
     mut queue: ResMut<'_, StoreQueue>,
@@ -108,8 +111,13 @@ fn queue_request(
     if matches!(request, SoloRequest::ShowFolder(_)) {
         return;
     }
-    if request == SoloRequest::Refresh && queue.pending.contains(&request) {
-        return;
+    if request == SoloRequest::Refresh {
+        if list.error.is_some() {
+            list.error = None;
+        }
+        if queue.pending.contains(&request) {
+            return;
+        }
     }
     queue.pending.push_back(request);
     if !list.busy {
@@ -143,7 +151,10 @@ fn run_store(world: &mut World) {
                     world.trigger(Tell(message));
                 }
             }
-            Err(error) => list.error = Some(error),
+            Err(error) => {
+                warn!("a request about the worlds failed: {error}");
+                list.error = Some(error);
+            }
         }
     }
     let idle = world.resource::<StoreQueue>().task.is_none();
@@ -172,7 +183,6 @@ fn run_store(world: &mut World) {
                 play(world, id, consent);
             }
             SoloRequest::Refresh => {
-                world.resource_mut::<WorldList>().error = None;
                 spawn_task(world, move || {
                     world_store::remove_stale_copies(&worlds_dir);
                     let done = Ok(Done::default());
