@@ -286,8 +286,8 @@ fn bad_texture_file_names_are_reported() {
 
 #[test]
 fn more_textures_than_array_layers_are_refused() {
-    // 255 used textures + the missing one = 256 layers: accepted; one more is not.
-    let names: Vec<String> = (0..256).map(|i| format!("t{i}")).collect();
+    // As many as there are layers, less the missing one's: accepted; one more is not.
+    let names: Vec<String> = (0..MAX_TEXTURE_LAYERS).map(|i| format!("t{i}")).collect();
     let pngs: Vec<String> = names.iter().map(|n| format!("{n}.png")).collect();
     let faces = |n: &[String]| {
         format!(
@@ -303,8 +303,8 @@ fn more_textures_than_array_layers_are_refused() {
     for (i, chunk) in names.chunks(6).enumerate() {
         let mut six = chunk.to_vec();
         six.resize(6, chunk[0].clone());
-        blocks.push((format!("b{i:02}.ron"), "(color: (1, 2, 3))".to_owned()));
-        appearances.push((format!("b{i:02}.ron"), faces(&six)));
+        blocks.push((format!("b{i:03}.ron"), "(color: (1, 2, 3))".to_owned()));
+        appearances.push((format!("b{i:03}.ron"), faces(&six)));
     }
     let registry = crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &blocks).unwrap();
     let too_many = load_engine_appearances(ENGINE_DIR, &registry, &appearances, &pngs);
@@ -312,13 +312,13 @@ fn more_textures_than_array_layers_are_refused() {
         matches!(&too_many, Err(LoadError::Invalid(e)) if matches!(e[..], [ContentError::OutOfRange { .. }])),
         "{too_many:?}"
     );
-    // Drop `t255` (the last block's only texture) for a `t0` face: 255 textures fit.
-    if let Some(last) = appearances.last_mut() {
-        last.1 = last.1.replace("t255", "t0");
+    // Drop the last texture for a `t0` face: the others fit.
+    if let (Some(block), Some(texture)) = (appearances.last_mut(), names.last()) {
+        block.1 = block.1.replace(texture, "t0");
     }
     let fits = load_engine_appearances(ENGINE_DIR, &registry, &appearances, &pngs).unwrap();
     assert_eq!(fits.textures.len() + 1, MAX_TEXTURE_LAYERS);
-    // An overlaid layer is a layer too: the same 255 textures plus one overlay do not fit.
+    // An overlaid layer is a layer too: the same textures plus one overlay do not fit.
     if let Some(last) = appearances.last_mut() {
         last.1 = last
             .1

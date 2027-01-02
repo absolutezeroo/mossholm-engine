@@ -1,5 +1,5 @@
 // What the item `mossholm_survival:antler_bow` looks like in the hand (ADR 0023). Its pictures are ours
-// (tools/pixel_art/art/antler.py): it is held by its middle, upright, and pulled as it gathers its power.
+// (tools/pixel_art/art/archery.py): it is held by its middle, upright, and pulled as it gathers its power.
 (
     picture: "assets/textures/items/antler_bow.png",
     drawn: [

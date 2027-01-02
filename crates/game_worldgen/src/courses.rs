@@ -22,11 +22,11 @@ mod flood;
 mod heads;
 mod mouths;
 mod near;
+mod segment;
 mod settle;
 mod strewn;
 mod taken;
 
-use std::ops::Range;
 use std::sync::OnceLock;
 
 use game_content::worldgen::{
@@ -35,7 +35,7 @@ use game_content::worldgen::{
 };
 use game_voxel::WORLD_HALF_EXTENT;
 
-use crate::fields::Program;
+use crate::fields::{Mask, Program};
 use crate::hash;
 use crate::noise::Noise2d;
 use crate::spline::Spline;
@@ -56,8 +56,6 @@ pub(crate) use settle::{DRY, MARGIN, Settled, Spread, Wet, settle};
 pub const LEVEL_PARTS: i32 = 16;
 /// Parts of a node's own supply, the unit of what is gathered.
 const SUPPLY_PARTS: f32 = 16.0;
-/// Nodes evaluated in one go.
-const BATCH: usize = 32;
 
 /// One point of a course.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -275,7 +273,7 @@ pub(crate) struct CoursePlan {
     /// In the order they are tried.
     heads: Box<[CourseHead]>,
     /// Of each, the field that says where it may be.
-    head_masks: Box<[Option<Program<1>>]>,
+    head_masks: Box<[Mask]>,
     /// The kinds of mouths, in the order they are tried.
     mouths: Box<[mouths::Kind]>,
     /// The pools that stand alone, in the order they are laid.
@@ -332,10 +330,7 @@ impl CoursePlan {
         let farthest = (courses.grid / 4).saturating_sub(1);
 
         let heads = course_heads(&courses.heads);
-        let mask = |head: &&CourseHead| {
-            let field = graph.field(head.mask.as_ref()?)?;
-            Some(Program::new(seed, graph, [field]))
-        };
+        let mask = |head: &&CourseHead| Mask::new(seed, graph, head.mask.as_deref());
         let slots = graph.slots();
 
         Some(Self {
@@ -362,11 +357,11 @@ impl CoursePlan {
             heads: heads.into_iter().cloned().collect(),
             mouths: course_mouths(&courses.mouths)
                 .into_iter()
-                .filter_map(|mouth| mouths::Kind::new(seed, graph, mouth))
+                .map(|mouth| mouths::Kind::new(seed, graph, mouth))
                 .collect(),
             strewn: course_pools(&courses.pools)
                 .into_iter()
-                .filter_map(|pool| strewn::Kind::new(seed, graph, pool))
+                .map(|pool| strewn::Kind::new(seed, graph, pool))
                 .collect(),
             heights: Program::new(seed, graph, [slots.height, slots.land_height]),
             shore: courses.shore.clone(),
@@ -399,15 +394,8 @@ impl CoursePlan {
 
     /// The field `level` at each place.
     fn heights(&self, places: &[(i32, i32)]) -> Vec<f32> {
-        let mut heights = Vec::with_capacity(places.len());
-        for batch in places.chunks(BATCH) {
-            let at = |i: usize| batch.get(i).copied().unwrap_or_default();
-            let xs: [i32; BATCH] = std::array::from_fn(|i| at(i).0);
-            let zs: [i32; BATCH] = std::array::from_fn(|i| at(i).1);
-            let [levels] = self.level.run(&xs, &zs);
-            heights.extend(levels.iter().take(batch.len()));
-        }
-        heights
+        let heights = self.level.over(places);
+        heights.into_iter().map(|[height]| height).collect()
     }
 
     /// Runs the pass.
@@ -545,28 +533,16 @@ impl CoursePlan {
     /// The height of the land at each place, before the courses change it and after, where what fluid is near
     /// is `near`.
     fn shaped(&self, near: Option<&Near>, places: &[(i32, i32)]) -> Vec<[f32; 2]> {
-        let mut heights = Vec::with_capacity(places.len());
-        for batch in places.chunks(BATCH) {
-            let at = |i: usize| batch.get(i).copied().unwrap_or_default();
-            let xs: [i32; BATCH] = std::array::from_fn(|i| at(i).0);
-            let zs: [i32; BATCH] = std::array::from_fn(|i| at(i).1);
-            let [before, after] = self.heights.run_near(&xs, &zs, &|| {
-                let fluid: [[f32; 4]; BATCH] = std::array::from_fn(|i| match near {
-                    Some(near) => near.at(xs[i], zs[i]),
-                    None => far_from_all(self.near, self.sea_level),
-                });
-                std::array::from_fn(|value| fluid.map(|near| near[value]))
-            });
-            let both = before.into_iter().zip(after).take(batch.len());
-            heights.extend(both.map(|(before, after)| [before, after]));
-        }
-        heights
+        self.heights.over_near(places, |x, z| match near {
+            Some(near) => near.at(x, z),
+            None => far_from_all(self.near, self.sea_level),
+        })
     }
 
     /// Every node of the grid, row by row from the north-west.
     fn nodes(&self, side: usize) -> Nodes {
         let count = side * side;
-        let (mut x, mut z) = (Vec::with_capacity(count), Vec::with_capacity(count));
+        let mut places = Vec::with_capacity(count);
         let mut wander = Vec::with_capacity(count);
         for i in 0..count {
             let (column, row) = ((i % side) as i32, (i / side) as i32);
@@ -575,32 +551,32 @@ impl CoursePlan {
                 let middle = cell * self.grid as i32 + self.grid as i32 / 2 - WORLD_HALF_EXTENT;
                 middle + self.shift(draw)
             };
-            x.push(place(column, draw & 0xFFFF));
-            z.push(place(row, draw >> 16 & 0xFFFF));
+            places.push((
+                place(column, draw & 0xFFFF),
+                place(row, draw >> 16 & 0xFFFF),
+            ));
             wander.push(((draw >> 32) % (self.wander + 1)) as i32);
         }
         let mut wet = Vec::with_capacity(count);
         let mut order = Vec::with_capacity(count);
         let mut ground = Vec::with_capacity(count);
         let mut supply = Vec::with_capacity(count);
-        for batch in batches(count) {
-            let (xs, zs) = (at(&x, &batch), at(&z, &batch));
-            let [heights, orders, levels] = self.land.run(&xs, &zs);
-            let supplies = match &self.supply {
-                Some(program) => program.run(&xs, &zs)[0],
-                None => [1.0; BATCH],
-            };
-            for (i, node) in batch.enumerate() {
-                // A column's top block is its height's whole part (`density::Shape::surface`).
-                wet.push(heights[i].floor() < self.sea_level as f32);
-                order.push(parts(orders[i]) + wander[node]);
-                ground.push(parts(levels[i]));
-                supply.push((supplies[i].clamp(0.0, 4.0) * SUPPLY_PARTS) as u32);
-            }
+        let land = self.land.over(&places);
+        let supplies = match &self.supply {
+            Some(program) => program.over(&places),
+            None => vec![[1.0]; count],
+        };
+        for (([height, rank, level], [given]), wander) in land.into_iter().zip(supplies).zip(wander)
+        {
+            // A column's top block is its height's whole part (`density::Shape::surface`).
+            wet.push(height.floor() < self.sea_level as f32);
+            order.push(parts(rank) + wander);
+            ground.push(parts(level));
+            supply.push((given.clamp(0.0, 4.0) * SUPPLY_PARTS) as u32);
         }
         Nodes {
-            x: x.into(),
-            z: z.into(),
+            x: places.iter().map(|&(x, _)| x).collect(),
+            z: places.iter().map(|&(_, z)| z).collect(),
             wet: wet.into(),
             order: order.into(),
             ground: ground.into(),
@@ -612,15 +588,6 @@ impl CoursePlan {
     fn shift(&self, draw: u64) -> i32 {
         (draw % (2 * self.scatter as u64 + 1)) as i32 - self.scatter
     }
-}
-
-/// `0..count` in batches; the world's side is a multiple of [`BATCH`] nodes on every grid.
-fn batches(count: usize) -> impl Iterator<Item = Range<usize>> {
-    (0..count / BATCH).map(|batch| batch * BATCH..(batch + 1) * BATCH)
-}
-
-fn at(values: &[i32], batch: &Range<usize>) -> [i32; BATCH] {
-    std::array::from_fn(|i| values.get(batch.start + i).copied().unwrap_or_default())
 }
 
 #[cfg(test)]

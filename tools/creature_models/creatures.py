@@ -526,7 +526,8 @@ def check(beast, boxes, joint):
     assert not problems, f"{beast.name}: " + "; ".join(problems)
 
 
-def build(beast):
+def build(beast, drawn_on=None):
+    """(its models, its pictures, by coat; how far its gaits go; its surface). `drawn_on(surface, picture)`: what to mark on its pictures, to look at."""
     limbs = [l[0] for l in beast.limbs]
     boxes = beast.boxes + limbs
     order = sorted(boxes, key=lambda b: (-(b.d + b.h), -2 * (b.w + b.d), b.name))
@@ -553,6 +554,8 @@ def build(beast):
     skins = {coat: covering.colours(surface, {**beast.ramps, **ramps}, Image.new("RGBA", size, (0, 0, 0, 0)))
              for coat, ramps in {"": {}, **COATS.get(beast.name, {})}.items()}
     lidded(beast, place, skins)
+    for skin in skins.values() if drawn_on else ():
+        drawn_on(surface, skin)
     made, strides = beast.moves.clips, beast.moves.strides
     return {coat: glb_bytes(beast.bones, meshes, skinned, skin, made, set()) for coat, skin in skins.items()}, skins, strides, surface
 

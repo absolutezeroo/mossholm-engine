@@ -390,6 +390,34 @@ fn kinds_are_tried_by_priority_then_as_listed() {
 }
 
 /// Those that stand alone are laid by priority, then by name: in which order packs come changes nothing.
+/// Every kind of fluid counts in the heights, each alone: one forgotten leaves the world or is cut off.
+#[test]
+fn every_kind_counts_in_the_heights() {
+    let heights = |change: &dyn Fn(&mut CourseSettings)| {
+        let settings = parse_worldgen(SHIPPED_WORLDGEN).unwrap();
+        let mut courses = settings.courses.unwrap();
+        (courses.heads, courses.pools, courses.mouths) = (vec![], vec![], vec![]);
+        courses.depth = vec![SplinePoint { x: 0.0, y: 2.0 }];
+        (courses.bank, courses.max_cut, courses.shore.uneven) = (1.0, 0.0, 0.0);
+        change(&mut courses);
+        let own = courses.heights();
+        (own.deepest, own.raised, own.strays, own.cut, own.is_on_land)
+    };
+    assert_eq!(heights(&|_| ()), (2.0, 1.0, 0.0, 1.0, false));
+    let (mut head, mut pool, mut mouth) = (HEAD, alone("t:pool"), fan("t:fan"));
+    (head.depth, pool.depth, mouth.depth, mouth.rise) = (9.0, 8.0, 7.0, 3.0);
+    let heads = |c: &mut CourseSettings| c.heads = vec![head.clone()];
+    assert_eq!(heights(&heads), (9.0, 1.0, 0.0, 1.0, false));
+    let pools = |c: &mut CourseSettings| c.pools = vec![pool.clone()];
+    assert_eq!(heights(&pools), (8.0, 1.0, 0.0, 1.0, true));
+    let mouths = |c: &mut CourseSettings| c.mouths = vec![mouth.clone()];
+    assert_eq!(heights(&mouths), (7.0, 3.0, 0.0, 1.0, false));
+    let land = |c: &mut CourseSettings| {
+        (c.bank, c.max_cut, c.shore.uneven) = (4.0, 6.0, 5.0);
+    };
+    assert_eq!(heights(&land), (2.0, 4.0, 5.0, 6.0, false));
+}
+
 #[test]
 fn lone_pools_are_laid_by_priority_then_by_name() {
     let pools = [("t:c", 0), ("t:a", 0), ("t:b", 7)].map(|(name, priority)| CoursePool {

@@ -1,0 +1,7 @@
+// Block `mossholm_survival:mossy_cobbled_granite`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// `cobbled_granite` where moss took hold.
+// `color` is only the map colour; the in-game look is in assets/blocks/mossy_cobbled_granite.ron.
+(
+    color: (133, 113, 82), tags: ["mossholm_survival:rock"],
+    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
+)
