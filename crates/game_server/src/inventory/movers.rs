@@ -5,12 +5,12 @@
 //! What a block brings to a slot in a tick is taken from there by no other block in that tick: a row of them
 //! carries a thing one block at a time, whatever the order they are gone through.
 
-use crate::realm::{Main, MainMut, RealmBlocks};
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 use std::ops::{Range, RangeInclusive};
 use std::sync::Arc;
 
+use bevy::ecs::query::QueryData;
 use bevy::prelude::*;
 use game_content::items::ItemRegistry;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, RealmId, Stack as SavedStack};
@@ -27,6 +27,7 @@ use super::{HeldStack, Inventory};
 use crate::mechanisms::movers::{Moving, Way, Went};
 use crate::mechanisms::{BlockUpdates, BlockWorks, MoverRules};
 use crate::protected::Areas;
+use crate::realm::{RealmBlocks, Realms, Turns};
 use crate::world::WorldClock;
 
 /// Default and range of `moves_per_tick`.
@@ -58,6 +59,7 @@ pub(super) struct NotYet;
 
 /// A container that something goes into, and the slots it may go to.
 pub(super) struct Filled<'a> {
+    pub(super) realm: RealmId,
     pub(super) cell: BlockPos,
     inventory: &'a Inventory,
     /// Of the first of them that takes the thing at all, whether it has room or not.
@@ -97,7 +99,7 @@ impl Filled<'_> {
             let count = NonZeroU16::new(room.min(count.get()))?;
             held.stacks_with(other).then_some(ItemOp::Merge {
                 from,
-                into: saved(self.cell, slot, other),
+                into: saved((self.realm, self.cell), slot, other),
                 count,
             })
         });
@@ -112,7 +114,7 @@ impl Filled<'_> {
             return Ok(None);
         };
         let to = ItemSlot {
-            owner: ItemOwner::Block(RealmId::MAIN, self.cell),
+            owner: ItemOwner::Block(self.realm, self.cell),
             slot,
         };
         parted(from, count, to, new_id).map(Some)
@@ -154,12 +156,12 @@ pub(super) fn brought(op: &ItemOp) -> Option<(ItemSlot, NonZeroU16)> {
     }
 }
 
-/// `held`, in the slot `slot` of the container of `cell`, as it is saved.
-fn saved(cell: BlockPos, slot: u16, held: &HeldStack) -> SavedStack {
+/// `held`, in the slot `slot` of the container of `cell` of `realm`, as it is saved.
+fn saved((realm, cell): (RealmId, BlockPos), slot: u16, held: &HeldStack) -> SavedStack {
     SavedStack {
         item: held.item,
         at: ItemSlot {
-            owner: ItemOwner::Block(RealmId::MAIN, cell),
+            owner: ItemOwner::Block(realm, cell),
             slot,
         },
         quantity: held.quantity,
@@ -193,9 +195,10 @@ enum Beside {
     },
 }
 
-/// What the moves of a tick go by.
+/// What the moves of a tick in a realm go by.
 struct Turn<'a> {
     now: u64,
+    realm: RealmId,
     world: &'a VoxelWorld,
     kept: &'a ContainerBlocks,
     works: Option<&'a BlockWorks>,
@@ -206,20 +209,52 @@ struct Turn<'a> {
     came: BTreeMap<(BlockPos, u16), u16>,
 }
 
+/// What blocks move stacks in.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct MovedLand {
+    world: Option<&'static RealmBlocks>,
+    areas: Option<&'static Areas>,
+    updates: Option<&'static mut BlockUpdates>,
+    containers: &'static mut Containers,
+}
+
+/// What their moves go by, the same in every realm.
+type MovesBy<'w> = (
+    Option<Res<'w, Blocks>>,
+    Res<'w, ContainerBlocks>,
+    Option<Res<'w, BlockWorks>>,
+);
+
 /// One tick of the blocks that gather and throw: those something woke are given their time, then those whose
-/// time has come make a move each, as many as the tick has room for.
+/// time has come make a move each, as many as the tick has room for, all realms together.
 pub(super) fn run_movers(
     (clock, limits): (Res<'_, WorldClock>, Res<'_, MoversLimits>),
-    (world, blocks): (Option<Main<'_, '_, RealmBlocks>>, Option<Res<'_, Blocks>>),
-    kept: Res<'_, ContainerBlocks>,
-    (works, areas): (Option<Res<'_, BlockWorks>>, Option<Main<'_, '_, Areas>>),
-    updates: Option<MainMut<'_, '_, BlockUpdates>>,
-    mut containers: MainMut<'_, '_, Containers>,
+    mut realms: Realms<'_, '_, MovedLand>,
+    by: MovesBy<'_>,
     mut system: ItemSystem<'_, '_>,
+    mut turns: Local<'_, Turns>,
 ) {
+    let mut room = limits.moves_per_tick;
+    for realm in turns.of(&realms) {
+        if let Some(land) = realms.get_mut(realm) {
+            move_in((land, realm), &by, clock.ticks(), &mut system, &mut room);
+        }
+    }
+}
+
+/// [`run_movers`] in one realm, `room` being how many moves the tick may still make.
+fn move_in(
+    (land, realm): (MovedLandItem<'_, '_>, RealmId),
+    (blocks, kept, works): &MovesBy<'_>,
+    now: u64,
+    system: &mut ItemSystem<'_, '_>,
+    room: &mut usize,
+) {
+    let mut containers = land.containers;
     // Taken whether anything follows it or not, so that it never grows.
     let stirred = containers.take_stirred();
-    let (Some(world), Some(blocks), Some(mut updates)) = (world, blocks, updates) else {
+    let (Some(world), Some(blocks), Some(mut updates)) = (land.world, blocks, land.updates) else {
         return;
     };
     // Told here for both, those stirred being taken once.
@@ -232,7 +267,7 @@ pub(super) fn run_movers(
         movers.changed(cell);
     }
     let gathers = movers.has_boxes();
-    if let Some((cells, chunks)) = system.stirred(gathers) {
+    if let Some((cells, chunks)) = system.stirred(realm, gathers) {
         movers.stirred(cells);
         for chunk in chunks {
             movers.known(chunk);
@@ -242,26 +277,26 @@ pub(super) fn run_movers(
     if !system.saves.accepts_edits() {
         return;
     }
-    let now = clock.ticks();
     movers.plan(now);
     let rules = Arc::clone(&movers.rules);
     let mut turn = Turn {
         now,
-        world: &world,
-        kept: &kept,
+        realm,
+        world,
+        kept,
         works: works.as_deref(),
-        areas: areas.as_deref(),
+        areas: land.areas,
         rules: &rules,
         containers: &mut containers,
         came: BTreeMap::new(),
     };
-    for _ in 0..limits.moves_per_tick {
-        let Some((pos, way)) = movers.due(now) else {
-            break;
-        };
+    while *room > 0
+        && let Some((pos, way)) = movers.due(now)
+    {
+        *room -= 1;
         let state = movers.state(pos);
         let went = state.map_or(Went::Nothing, |block| {
-            system.move_at(&mut turn, &blocks, (pos, block), way)
+            system.move_at(&mut turn, blocks, (pos, block), way)
         });
         movers.went((pos, way), went, now);
     }
@@ -377,6 +412,7 @@ impl ItemSystem<'_, '_> {
         let takes = Takes::of(turn.works, Some(screen));
         let inner_stacks = self.limits.inner_stacks;
         let filled = turn.containers.get(pos).map(|inventory| Filled {
+            realm: turn.realm,
             cell: pos,
             inventory,
             groups: &own,
@@ -394,7 +430,7 @@ impl ItemSystem<'_, '_> {
         let Some(inventory) = turn.containers.get_mut(pos) else {
             return Ok(Went::Nothing);
         };
-        if !self.lift(id, &op, (pos, inventory)) {
+        if !self.lift(id, &op, (turn.realm, pos, inventory)) {
             return Ok(Went::Nothing);
         }
         turn.came(&op);
@@ -446,7 +482,7 @@ impl ItemSystem<'_, '_> {
                     let Some(inventory) = turn.containers.get_mut(pos) else {
                         return Ok(Went::Nothing);
                     };
-                    self.cast((pos, slot, count), inventory, body)?;
+                    self.cast((turn.realm, pos), (slot, count), inventory, body)?;
                     return Ok(Went::Moved);
                 }
             }
@@ -471,6 +507,7 @@ impl ItemSystem<'_, '_> {
         };
         let takes = Takes::of(turn.works, Some(screen));
         let filled = Filled {
+            realm: turn.realm,
             cell: other,
             inventory: to,
             groups: into,
@@ -485,7 +522,7 @@ impl ItemSystem<'_, '_> {
             let Some(count) = turn.may_go((one, slot), held, moving.count) else {
                 continue;
             };
-            let from = saved(one, slot, held);
+            let from = saved((turn.realm, one), slot, held);
             found = filled.takes((held, from), count, items, || ids.allocate())?;
             if found.is_some() {
                 break;
@@ -502,8 +539,8 @@ impl ItemSystem<'_, '_> {
             return Ok(false);
         }
         let mut sides = Sides {
-            own: (ItemOwner::Block(RealmId::MAIN, one), from),
-            other: Some((ItemOwner::Block(RealmId::MAIN, other), to)),
+            own: (ItemOwner::Block(turn.realm, one), from),
+            other: Some((ItemOwner::Block(turn.realm, other), to)),
             ground: None,
         };
         apply_across(&mut sides, &op);

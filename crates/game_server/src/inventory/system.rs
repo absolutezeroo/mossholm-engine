@@ -2,7 +2,6 @@
 //! inventory as the server holds it, applied to it, and recorded as the `ItemOp` of the tick's
 //! batch.
 
-use crate::realm::MainMut;
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 
@@ -22,7 +21,7 @@ use super::broken::ItemsBroken;
 use super::chances::{Chances, Drawn};
 use super::improved::{improved, kept, why_not, without};
 use super::inside::{self, Of};
-use super::lying::{Ground, Handled, LyingChange};
+use super::lying::{Grounds, Handled, LyingChange};
 use super::moves::{self, Holder, SlotChange};
 use super::opened;
 use super::worn::{WornChange, worn_changes};
@@ -36,6 +35,7 @@ use crate::edit::{
 };
 use crate::loot::WHOLE;
 use crate::mechanisms::BlocksKeeping;
+use crate::realm::{InRealm, Realms};
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
 
@@ -251,6 +251,8 @@ impl Slots<'_> {
 /// asked before it.
 #[derive(Default)]
 pub(crate) struct Changes {
+    /// The realm whose containers and ground they change: the main one unless told.
+    pub(super) realm: RealmId,
     pub(super) ops: Vec<ItemOp>,
     pub(super) players: BTreeMap<Entity, Inventory>,
     containers: BTreeMap<BlockPos, Inventory>,
@@ -264,6 +266,14 @@ pub(crate) struct Changes {
 }
 
 impl Changes {
+    /// As the default, of `realm`.
+    pub(super) fn of(realm: RealmId) -> Self {
+        Self {
+            realm,
+            ..Self::default()
+        }
+    }
+
     /// Whether what is asked from now on is told to no script: it follows from what one was told.
     pub(crate) fn quietly(&mut self, quiet: bool) {
         self.quiet = quiet;
@@ -313,6 +323,7 @@ impl Changes {
 #[derive(SystemParam)]
 pub(crate) struct ItemSystem<'w, 's> {
     pub(super) players: Query<'w, 's, (&'static SessionPlayer, &'static mut Inventory)>,
+    at: Query<'w, 's, &'static InRealm>,
     pub(super) items: Option<Res<'w, Items>>,
     pub(super) recipes: Option<Res<'w, Recipes>>,
     pub(super) ids: Option<ResMut<'w, ItemIds>>,
@@ -321,7 +332,7 @@ pub(crate) struct ItemSystem<'w, 's> {
     pub(super) holders: Option<Res<'w, Holders>>,
     pub(super) saves: ResMut<'w, ChunkSaves>,
     /// What lies in the world.
-    pub(super) ground: Ground<'w, 's>,
+    pub(super) ground: Grounds<'w, 's>,
     /// The items whose last use is taken.
     broken: Option<ResMut<'w, ItemsBroken>>,
     /// The stacks improved and mended; none where no script runs.
@@ -332,6 +343,11 @@ pub(crate) struct ItemSystem<'w, 's> {
 }
 
 impl ItemSystem<'_, '_> {
+    /// The realm `player` is in: what it throws lies there, and the blocks it opens are there.
+    pub(crate) fn realm_of(&self, player: Entity) -> RealmId {
+        self.at.get(player).copied().unwrap_or_default().0
+    }
+
     /// Does what `action` asks of the inventory of `player` and of the `container` it has
     /// open, on the `screen` it has open: journaled, then applied, or nothing at all. What it throws flies as `thrown` says, and
     /// stays where it is without it.
@@ -346,6 +362,7 @@ impl ItemSystem<'_, '_> {
         if !self.saves.accepts_edits() {
             return Err(Rejected::NotSaving);
         }
+        let realm = self.realm_of(player);
         let Ok((session, mut inventory)) = self.players.get_mut(player) else {
             return Err(Rejected::NoInventory);
         };
@@ -381,7 +398,7 @@ impl ItemSystem<'_, '_> {
                     return Err(why);
                 }
                 let chunk = body.cell().chunk();
-                let mut floor = self.ground.open();
+                let mut floor = self.ground.open(realm);
                 let at =
                     (floor.as_mut()).and_then(|floor| floor.slot(chunk, items, &mut self.saves));
                 at.map(|at| (chunk, at, body))
@@ -395,7 +412,7 @@ impl ItemSystem<'_, '_> {
             Planned::Ops(ops) => (ops, Acted::Moved),
             Planned::Made(ops, made) => (ops, Acted::Made(made)),
         };
-        let mut floor = place.and_then(|place| Some((place, self.ground.open()?)));
+        let mut floor = place.and_then(|place| Some((place, self.ground.open(realm)?)));
         if let Some(open) = &container {
             let most = self.limits.inner_stacks;
             let sides = [(owner, &*inventory), (open.owner, &*open.inventory)];
@@ -482,7 +499,7 @@ impl ItemSystem<'_, '_> {
     ) -> Option<WouldMove> {
         let (session, inventory) = self.players.get(player).ok()?;
         let owner = ItemOwner::Player(session.player);
-        let ground = ItemOwner::Lying(RealmId::MAIN, ChunkPos::new(0, 0, 0));
+        let ground = ItemOwner::Lying(self.realm_of(player), ChunkPos::new(0, 0, 0));
         let rules = Rules {
             items: self.items.as_deref()?,
             slots: self.limits.slots,
@@ -852,7 +869,7 @@ impl ItemSystem<'_, '_> {
                 inventory.take_on(copy);
             }
         }
-        if let (Some(items), Some(mut floor)) = (&self.items, self.ground.open()) {
+        if let (Some(items), Some(mut floor)) = (&self.items, self.ground.open(changes.realm)) {
             floor.apply_changes(changes, items, &mut self.saves);
         }
         // Once all of it is made: what is refused betters nothing.
@@ -890,6 +907,7 @@ impl ItemSystem<'_, '_> {
         changes: &'c mut Changes,
         whose: Whose<'c>,
     ) -> Result<Slots<'c>, &'static str> {
+        let realm = changes.realm;
         Ok(match whose {
             Whose::Player(player) => {
                 let (owner, inventory) = self.copy(changes, player)?;
@@ -903,7 +921,7 @@ impl ItemSystem<'_, '_> {
                 }
             }
             Whose::Container(of) => Slots {
-                owner: ItemOwner::Block(RealmId::MAIN, of.cell),
+                owner: ItemOwner::Block(realm, of.cell),
                 inventory: of.inventory,
                 there: of.slots,
                 merge_below: of.slots,
@@ -1075,7 +1093,7 @@ impl ItemSystem<'_, '_> {
             return Err("no room for them");
         }
         let room = Room {
-            owner: ItemOwner::Block(RealmId::MAIN, into.cell),
+            owner: ItemOwner::Block(changes.realm, into.cell),
             merge_below: into.slots,
             free_below: into.slots,
             takes: &takes,
@@ -1109,6 +1127,7 @@ impl ItemSystem<'_, '_> {
         count: u32,
         withdraw: bool,
     ) -> Result<(), &'static str> {
+        let realm = changes.realm;
         let (owner, inventory) = self.copy(changes, player)?;
         let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
             return Err("the server has no items");
@@ -1130,7 +1149,7 @@ impl ItemSystem<'_, '_> {
             takes: &all,
         };
         let theirs = Holder {
-            owner: ItemOwner::Block(RealmId::MAIN, container.cell),
+            owner: ItemOwner::Block(realm, container.cell),
             inventory: container.inventory,
             slots: container.slots,
             takes: &accepted,
@@ -1712,50 +1731,61 @@ fn destroy(
 
 /// Wears the tools the frame's breaks used, in the tick's batch after their blocks.
 pub(crate) fn wear_tools(
-    mut frame: MainMut<'_, '_, FrameEdits>,
+    mut frames: Realms<'_, '_, &'static mut FrameEdits>,
     selected: Query<'_, '_, &SelectedSlot>,
     mut owed: Query<'_, '_, &mut OwedUses>,
     mut items: ItemSystem<'_, '_>,
 ) {
-    let used = frame.take_tools_used();
-    for &(player, kind) in &used {
-        let wears = (items.items.as_ref()).and_then(|items| items.get(kind)?.durability.as_ref());
-        if let Some((wears, mut owed)) = wears.zip(owed.get_mut(player).ok()) {
-            owed.settled(kind, wears.costs.mine);
+    for &realm in &*frames.numbers() {
+        let Some(mut frame) = frames.get_mut(realm) else {
+            continue;
+        };
+        let used = frame.take_tools_used();
+        for &(player, kind) in &used {
+            let wears =
+                (items.items.as_ref()).and_then(|items| items.get(kind)?.durability.as_ref());
+            if let Some((wears, mut owed)) = wears.zip(owed.get_mut(player).ok()) {
+                owed.settled(kind, wears.costs.mine);
+            }
         }
-    }
-    // A frame that never reached the journal stops the saves: nothing more joins them.
-    if frame.is_unjournaled() {
-        return;
-    }
-    for (player, kind) in used {
-        let slot = selected.get(player).map_or(0, |selected| selected.0);
-        items.wear(player, kind, slot);
+        // A frame that never reached the journal stops the saves: nothing more joins them.
+        if frame.is_unjournaled() {
+            continue;
+        }
+        for (player, kind) in used {
+            let slot = selected.get(player).map_or(0, |selected| selected.0);
+            items.wear(player, kind, slot);
+        }
     }
 }
 
 /// Takes the item of each block the frame placed out of an inventory, and what each block it worked costs, in
 /// the tick's batch with the block (INV-24).
 pub(crate) fn take_placed(
-    mut frame: MainMut<'_, '_, FrameEdits>,
+    mut frames: Realms<'_, '_, &'static mut FrameEdits>,
     selected: Query<'_, '_, &SelectedSlot>,
     blocks: Option<Res<'_, Blocks>>,
     mut items: ItemSystem<'_, '_>,
 ) {
-    let placed = frame.take_placed();
-    let Some(blocks) = blocks else {
-        return;
-    };
-    // First what one stack alone pays: a placement is paid by any that places its block, and would take that one.
-    for worked in frame.take_worked() {
-        let (at, block) = worked.block;
-        for gives in items.pay_work(&worked) {
-            frame.turned(at, block, gives);
+    for &realm in &*frames.numbers() {
+        let Some(mut frame) = frames.get_mut(realm) else {
+            continue;
+        };
+        let placed = frame.take_placed();
+        let Some(blocks) = &blocks else {
+            continue;
+        };
+        // First what one stack alone pays: a placement is paid by any that places its block, and would take that one.
+        for worked in frame.take_worked() {
+            let (at, block) = worked.block;
+            for gives in items.pay_work(&worked) {
+                frame.turned(at, block, gives);
+            }
         }
-    }
-    for (player, block, held) in placed {
-        let slot = selected.get(player).map_or(0, |selected| selected.0);
-        items.take_placed(&blocks, player, block, (slot, held));
+        for (player, block, held) in placed {
+            let slot = selected.get(player).map_or(0, |selected| selected.0);
+            items.take_placed(blocks, player, block, (slot, held));
+        }
     }
 }
 

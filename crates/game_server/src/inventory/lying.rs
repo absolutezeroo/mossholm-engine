@@ -14,7 +14,6 @@ mod owed;
 mod scripted;
 mod shot;
 
-use crate::realm::{Main, MainMut, RealmBlocks};
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU8, NonZeroU16};
 
@@ -45,6 +44,7 @@ use crate::gauges::Dead;
 use crate::lying::{
     Gathered, Lies, Lying, LyingLimits, LyingRules, LyingSource, Stuck, Taking, step,
 };
+use crate::realm::{InRealm, RealmBlocks, Realms, Turns};
 use crate::session::{Placing, SessionPlayer};
 use crate::streaming::ChunkHolders;
 use crate::world::{ChunkSaves, WorldClock, WorldLoads};
@@ -109,55 +109,72 @@ impl RestedStacks {
     }
 }
 
+/// What of a realm the stacks that lie in it are.
+type Ground = (
+    Option<&'static mut Lying>,
+    Option<&'static mut LyingStacks>,
+    Option<&'static mut RestedStacks>,
+);
+
 /// What the item system needs of the stacks that lie somewhere; none of it where no stack can (tests).
 #[derive(SystemParam)]
-pub(super) struct Ground<'w, 's> {
-    lying: Option<MainMut<'w, 's, Lying>>,
-    stacks: Option<MainMut<'w, 's, LyingStacks>>,
+pub(super) struct Grounds<'w, 's> {
+    realms: Option<Realms<'w, 's, Ground>>,
     limits: Option<Res<'w, LyingLimits>>,
     rules: Option<Res<'w, LyingRules>>,
     clock: Option<Res<'w, WorldClock>>,
-    rested: Option<MainMut<'w, 's, RestedStacks>>,
 }
 
-impl Ground<'_, '_> {
-    pub(super) fn open(&mut self) -> Option<Floor<'_>> {
+impl Grounds<'_, '_> {
+    /// The ground of `realm`.
+    pub(super) fn open(&mut self, realm: RealmId) -> Option<Floor<'_>> {
+        let (lying, stacks, rested) = self.realms.as_mut()?.get_mut(realm)?;
         Some(Floor {
-            lying: self.lying.as_deref_mut()?,
-            stacks: &mut self.stacks.as_deref_mut()?.0,
+            realm,
+            lying: lying?.into_inner(),
+            stacks: &mut stacks?.into_inner().0,
             limits: **self.limits.as_ref()?,
             rules: self.rules.as_deref(),
             now: self.clock.as_ref()?.ticks(),
-            rested: self.rested.as_deref_mut(),
+            // Nobody takes those of another realm: the scripts hear of the main one alone.
+            rested: (rested.filter(|_| realm == RealmId::MAIN)).map(Mut::into_inner),
         })
     }
 
-    /// Takes the stacks that lie, to be given back: scripts read them in between.
-    fn lend(&mut self) -> (Lying, LyingStacks) {
-        let lying = self.lying.as_mut().map_or_else(Lying::default, |lying| {
-            std::mem::take(lying.bypass_change_detection())
-        });
-        let stacks = self
-            .stacks
-            .as_mut()
-            .map_or_else(LyingStacks::default, |stacks| {
-                std::mem::take(stacks.bypass_change_detection())
-            });
-        (lying, stacks)
+    /// Takes the stacks that lie in `realm`, to be given back: scripts read them in between.
+    fn lend(&mut self, realm: RealmId) -> (Lying, LyingStacks) {
+        let ground = (self.realms.as_mut()).and_then(|realms| realms.get_mut(realm));
+        let Some((lying, stacks, _)) = ground else {
+            return Default::default();
+        };
+        (taken(lying), taken(stacks))
     }
 
-    fn give_back(&mut self, lent: Lying, lent_stacks: LyingStacks) {
-        if let Some(lying) = self.lying.as_mut() {
+    fn give_back(&mut self, realm: RealmId, lent: Lying, lent_stacks: LyingStacks) {
+        let ground = (self.realms.as_mut()).and_then(|realms| realms.get_mut(realm));
+        let Some((lying, stacks, _)) = ground else {
+            return;
+        };
+        if let Some(mut lying) = lying {
             *lying.bypass_change_detection() = lent;
         }
-        if let Some(stacks) = self.stacks.as_mut() {
+        if let Some(mut stacks) = stacks {
             *stacks.bypass_change_detection() = lent_stacks;
         }
     }
 }
 
+/// What `state` is, lent: it does not say that it changed.
+fn taken<T: Default>(state: Option<Mut<'_, T>>) -> T {
+    state.map_or_else(T::default, |mut state| {
+        std::mem::take(state.bypass_change_detection())
+    })
+}
+
 /// Where stacks lie and what they are, at one moment.
 pub(super) struct Floor<'a> {
+    /// The realm it is of.
+    pub(super) realm: RealmId,
     lying: &'a mut Lying,
     stacks: &'a mut BTreeMap<ChunkPos, Inventory>,
     limits: LyingLimits,
@@ -191,7 +208,7 @@ impl Floor<'_> {
             self.gather(chunk, items, saves);
             slot = self.lying.free_slot(chunk, most);
         }
-        Some(place_of(chunk, slot?))
+        Some(place_of(self.realm, chunk, slot?))
     }
 
     /// The stacks of `inventory`, which is `owner`'s, lie in `chunk` from now on, each moving and staying as
@@ -322,7 +339,7 @@ impl Floor<'_> {
             },
         };
         let id = self.lying.put(lies, true);
-        record_place(saves, &lies, now);
+        record_place((saves, self.realm), &lies, now);
         id
     }
 
@@ -412,8 +429,8 @@ impl Floor<'_> {
         };
         let (chunk, until, source) = (gone.at.0, gone.until, gone.source);
         let op = ItemOp::Merge {
-            from: saved(gone, one),
-            into: saved(stays, other),
+            from: saved(self.realm, gone, one),
+            into: saved(self.realm, stays, other),
             count: one.quantity,
         };
         if !saves.record_item_op(op.clone()) {
@@ -423,7 +440,7 @@ impl Floor<'_> {
         self.lying.remove(from, LyingEnd::Joined);
         self.lying.join(into, sum, (until, waits, source));
         if let Some(lies) = self.lying.get(into) {
-            record_place(saves, lies, self.now);
+            record_place((saves, self.realm), lies, self.now);
         }
         true
     }
@@ -440,7 +457,7 @@ impl Floor<'_> {
             let Some(&lies) = self.lying.get(id) else {
                 continue;
             };
-            record_place(saves, &lies, self.now);
+            record_place((saves, self.realm), &lies, self.now);
             // One that is stuck stays by itself.
             let within = (self.held(id).filter(|_| lies.stuck.is_none()))
                 .and_then(|(_, held)| self.joins_within(&held.name));
@@ -499,7 +516,7 @@ impl Floor<'_> {
                 let (chunk, op) = (
                     lies.at.0,
                     ItemOp::Move {
-                        from: saved(lies, held),
+                        from: saved(self.realm, lies, held),
                         to: at,
                     },
                 );
@@ -508,7 +525,7 @@ impl Floor<'_> {
                 }
                 let mut from = self.stacks.remove(&chunk)?;
                 let mut sides = Sides {
-                    own: (ItemOwner::Lying(RealmId::MAIN, chunk), &mut from),
+                    own: (ItemOwner::Lying(self.realm, chunk), &mut from),
                     other: Some((at.owner, self.inventory(to))),
                     ground: None,
                 };
@@ -521,7 +538,7 @@ impl Floor<'_> {
                 Some(slot) => {
                     self.lying.cross(crossing, slot);
                     if let Some(lies) = self.lying.get(crossing.id) {
-                        record_place(saves, lies, self.now);
+                        record_place((saves, self.realm), lies, self.now);
                     }
                 }
                 None => {
@@ -529,16 +546,17 @@ impl Floor<'_> {
                     if let Some(lies) = self.lying.get(crossing.id)
                         && self.lying.is_still(crossing.id)
                     {
-                        record_place(saves, lies, self.now);
+                        record_place((saves, self.realm), lies, self.now);
                     }
                 }
             }
         }
     }
 
-    /// Those whose time is over go.
-    fn end(&mut self, saves: &mut ChunkSaves) {
-        for id in self.lying.ended(self.now, ENDED_PER_TICK) {
+    /// Those whose time is over go, as many as there is `room` for in the tick.
+    fn end(&mut self, room: &mut usize, saves: &mut ChunkSaves) {
+        for id in self.lying.ended(self.now, *room) {
+            *room = room.saturating_sub(1);
             self.destroy(id, LyingEnd::Late, saves);
         }
     }
@@ -569,7 +587,7 @@ impl Floor<'_> {
         }
         let chunk = lies.at.0;
         let op = ItemOp::Destroy {
-            from: saved(lies, held),
+            from: saved(self.realm, lies, held),
             count: held.quantity,
         };
         if !saves.record_item_op(op.clone()) {
@@ -643,25 +661,26 @@ struct Changing<'a> {
     saves: &'a mut ChunkSaves,
 }
 
-fn place_of(chunk: ChunkPos, slot: u16) -> ItemSlot {
+fn place_of(realm: RealmId, chunk: ChunkPos, slot: u16) -> ItemSlot {
     ItemSlot {
-        owner: ItemOwner::Lying(RealmId::MAIN, chunk),
+        owner: ItemOwner::Lying(realm, chunk),
         slot,
     }
 }
 
-fn saved(lies: &Lies, held: &HeldStack) -> SavedStack {
+/// `held`, which lies in `realm`, as it is saved.
+fn saved(realm: RealmId, lies: &Lies, held: &HeldStack) -> SavedStack {
     let (chunk, slot) = lies.at;
     SavedStack {
         item: held.item,
-        at: place_of(chunk, slot),
+        at: place_of(realm, chunk, slot),
         quantity: held.quantity,
     }
 }
 
-fn record_place(saves: &mut ChunkSaves, lies: &Lies, now: u64) {
+fn record_place((saves, realm): (&mut ChunkSaves, RealmId), lies: &Lies, now: u64) {
     saves
-        .of_mut(RealmId::MAIN)
+        .of_mut(realm)
         .record_lying(lies.at.0, lies.item, lies.place(now));
 }
 
@@ -747,8 +766,9 @@ impl ItemSystem<'_, '_> {
         id: LyingId,
         (selected, to): (u16, SubBlockPos),
     ) -> Option<Handled> {
+        let realm = self.realm_of(player);
         let (session, mut inventory) = self.players.get_mut(player).ok()?;
-        let (Some(items), Some(mut floor)) = (&self.items, self.ground.open()) else {
+        let (Some(items), Some(mut floor)) = (&self.items, self.ground.open(realm)) else {
             return None;
         };
         let owner = ItemOwner::Player(session.player);
@@ -767,7 +787,7 @@ impl ItemSystem<'_, '_> {
                 ids,
                 &inventory,
                 (&*holders.0, self.limits.inner_stacks),
-                (held, saved(lies, held)),
+                (held, saved(realm, lies, held)),
             ),
             _ => Vec::new(),
         };
@@ -784,7 +804,7 @@ impl ItemSystem<'_, '_> {
         let ops = floor.held(id).map_or_else(Vec::new, |(lies, held)| {
             picked_up(
                 &inventory,
-                (held, saved(lies, held)),
+                (held, saved(realm, lies, held)),
                 max_stack(items, &held.name),
                 (owner, self.limits.slots, selected),
             )
@@ -794,10 +814,7 @@ impl ItemSystem<'_, '_> {
         }
         let mut sides = Sides {
             own: (owner, &mut inventory),
-            other: Some((
-                ItemOwner::Lying(RealmId::MAIN, chunk),
-                floor.inventory(chunk),
-            )),
+            other: Some((ItemOwner::Lying(realm, chunk), floor.inventory(chunk))),
             ground: None,
         };
         for op in ops {
@@ -863,7 +880,7 @@ impl Reads {
                     }
                     Ok(Err(_)) => Some(again),
                 },
-                None | Some(Reading::Again(_)) => match (loads, ChunkKey::main(chunk)) {
+                None | Some(Reading::Again(_)) => match (loads, ChunkKey::of(floor.realm, chunk)) {
                     (Some(loads), Some(key)) => {
                         Some(loads.0.try_load_lying(key).map_or(again, Reading::Waits))
                     }
@@ -910,11 +927,16 @@ type Picker = (
     &'static MoveState,
     Option<&'static SelectedSlot>,
     Option<&'static PlayerMode>,
+    &'static InRealm,
 );
+
+/// A stack that lies in a realm: its number is that realm's.
+type LyingAt = (RealmId, LyingId);
 
 /// A stack a player walks over: the nearest player first, then the first that ever came.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 struct Reached {
+    realm: RealmId,
     id: LyingId,
     distance: i64,
     player: PlayerId,
@@ -933,66 +955,84 @@ struct Picks {
 
 /// The stacks that something hid from a player who would pick them up, each with when the way is looked at again. Only
 /// those they are still near.
-pub(crate) type Hidden = BTreeMap<(Entity, LyingId), u64>;
+pub(crate) type Hidden = BTreeMap<(Entity, LyingAt), u64>;
+
+/// What a stack that lies does in the land of its realm.
+type Land = (
+    Option<&'static mut RealmBlocks>,
+    Option<&'static ChunkHolders>,
+);
+
+impl Floor<'_> {
+    /// One tick of the stacks of a realm, in the chunks that somebody holds: they fall, cross into other chunks, burn, rest and
+    /// go. `moved` and `ended`: how many more may move, and be gone for their time, in the tick.
+    fn go_on(
+        &mut self,
+        (world, blocks, held): (&VoxelWorld, &Blocks, impl Fn(ChunkPos) -> bool),
+        (items, saves): (&ItemRegistry, &mut ChunkSaves),
+        (moved, ended): (&mut usize, &mut usize),
+    ) {
+        let stepped = step(self.lying, (world, blocks, items), held, moved);
+        let with = Changing {
+            items,
+            saves: &mut *saves,
+        };
+        self.cross(stepped.crossings, world, with);
+        self.burn(&stepped.stepped, (world, blocks), saves);
+        let with = Changing {
+            items,
+            saves: &mut *saves,
+        };
+        self.settle(&stepped.rested, (world, blocks), with);
+        self.end(ended, saves);
+    }
+}
 
 /// What did not fit in the inventory of each player, as it was at that revision, and what they still walk
 /// over: not tried again until one of the two changes.
-pub(crate) type NotTaken = BTreeMap<Entity, (u32, BTreeSet<LyingId>)>;
+pub(crate) type NotTaken = BTreeMap<Entity, (u32, BTreeSet<LyingAt>)>;
 
-/// One tick of the stacks that lie in the world (module doc). Nothing moves while the saves refuse. The world is
+/// One tick of the stacks that lie in the realms (module doc). Nothing moves while the saves refuse. The blocks are
 /// taken to be written because whoever is asked of what is picked up is lent it, and gives it back as it was.
 pub(crate) fn lie(
     mut system: ItemSystem<'_, '_>,
-    (world, blocks): (
-        Option<MainMut<'_, '_, RealmBlocks>>,
-        Option<Res<'_, Blocks>>,
-    ),
-    (bodies, holders): (Option<Res<'_, Bodies>>, Option<Main<'_, '_, ChunkHolders>>),
+    mut lands: Realms<'_, '_, Land>,
+    (blocks, bodies): (Option<Res<'_, Blocks>>, Option<Res<'_, Bodies>>),
     (loads, modes): (Option<Res<'_, WorldLoads>>, PlayModes<'_>),
     players: Query<'_, '_, Picker, (Without<Placing>, Without<Dead>)>,
     (judge, asked_about): (Option<ResMut<'_, StackJudge>>, Query<'_, '_, PlayerParts>),
-    mut reads: Local<'_, Reads>,
+    (mut reads, mut turns): (Local<'_, BTreeMap<RealmId, Reads>>, Local<'_, Turns>),
     (mut not_taken, mut refusals): (Local<'_, NotTaken>, Local<'_, Refusals>),
     mut hidden: Local<'_, Hidden>,
     mut commands: Commands<'_, '_>,
 ) {
-    let (Some(mut world), Some(blocks), Some(bodies)) = (world, blocks, bodies) else {
+    let (Some(blocks), Some(bodies)) = (blocks, bodies) else {
         return;
     };
-    let world = world.bypass_change_detection();
-    let now = {
-        let system = &mut system;
-        let (Some(items), Some(mut floor)) = (&system.items, system.ground.open()) else {
-            return;
+    // Of a tick, for all the realms.
+    let mut ended = ENDED_PER_TICK;
+    let mut moved = None;
+    let mut now = None;
+    for realm in turns.of(&lands) {
+        let Some((Some(world), holders)) = lands.get(realm) else {
+            continue;
         };
-        let saves = &mut *system.saves;
+        let system = &mut system;
+        let (Some(items), Some(mut floor)) = (&system.items, system.ground.open(realm)) else {
+            continue;
+        };
+        let reads = reads.entry(realm).or_default();
         reads.go_on(&mut floor, loads.as_deref(), items);
-        if !saves.accepts_edits() {
-            return;
+        if !system.saves.accepts_edits() {
+            continue;
         }
-        let held = |chunk| (holders.as_ref()).is_some_and(|holders| holders.is_held(chunk));
-        let most = floor.limits.moved_per_tick;
-        let land = &*world;
-        let stepped = step(floor.lying, (land, &blocks, items), held, most);
-        floor.cross(
-            stepped.crossings,
-            land,
-            Changing {
-                items,
-                saves: &mut *saves,
-            },
-        );
-        floor.burn(&stepped.stepped, (land, &blocks), saves);
-        floor.settle(
-            &stepped.rested,
-            (land, &blocks),
-            Changing {
-                items,
-                saves: &mut *saves,
-            },
-        );
-        floor.end(saves);
-        floor.now
+        let held = |chunk| holders.is_some_and(|holders| holders.is_held(chunk));
+        let room = (moved.get_or_insert(floor.limits.moved_per_tick), &mut ended);
+        floor.go_on((world, &blocks, held), (items, &mut system.saves), room);
+        now = Some(floor.now);
+    }
+    let Some(now) = now else {
+        return;
     };
     let reached = reached(&mut system, (&bodies, &modes), &players);
     let before = std::mem::take(&mut *not_taken);
@@ -1000,31 +1040,39 @@ pub(crate) fn lie(
     let judge = judge.as_mut().and_then(|judge| judge.0.as_mut());
     let mut asking = Asking::of(judge, &mut refusals, now);
     let looked = std::mem::take(&mut *hidden);
-    for (Reached { id, .. }, picks) in reached {
+    for (Reached { realm, id, .. }, picks) in reached {
         let player = picks.player;
+        let Some((Some(mut world), _)) = lands.get_mut(realm) else {
+            continue;
+        };
+        let world = world.bypass_change_detection();
         let Some(revision) = system.revision(player) else {
             continue;
         };
         let known = (before.get(&player))
-            .is_some_and(|(at, refused)| *at == revision && refused.contains(&id));
+            .is_some_and(|(at, refused)| *at == revision && refused.contains(&(realm, id)));
+        // The scripts are asked of the stacks of the main realm alone.
+        let asks = !known && realm == RealmId::MAIN;
         // Refused lately, it lies there for whoever else walks over it.
-        if !known && asking.is_refused(player, id) {
+        if asks && asking.is_refused(player, id) {
             continue;
         }
         if !known && let Some(stack) = picks.far {
-            let waits = looked.get(&(player, id)).filter(|again| now < **again);
+            let waits = looked
+                .get(&(player, (realm, id)))
+                .filter(|again| now < **again);
             let again = waits.copied().or_else(|| {
                 let open = is_way_open((world, &blocks), picks.middle, stack);
                 (!open).then(|| now.saturating_add(LOOKED_AGAIN))
             });
             if let Some(again) = again {
-                hidden.insert((player, id), again);
+                hidden.insert((player, (realm, id)), again);
                 continue;
             }
         }
         // Once nothing else is in the way.
         let asked = (player, id, picks.selected);
-        if !known && asking.lets(&mut system, world, &asked_about, asked) != Answer::Lets {
+        if asks && asking.lets(&mut system, world, &asked_about, asked) != Answer::Lets {
             continue;
         }
         let picked = if known {
@@ -1047,7 +1095,7 @@ pub(crate) fn lie(
                 refused.clear();
                 *at = revision;
             }
-            refused.insert(id);
+            refused.insert((realm, id));
         }
     }
 }
@@ -1077,14 +1125,14 @@ fn reached(
     players: &Query<'_, '_, Picker, (Without<Placing>, Without<Dead>)>,
 ) -> Vec<(Reached, Picks)> {
     let mut found = Vec::new();
-    let Some(floor) = system.ground.open() else {
-        return found;
-    };
-    let furthest = (floor.rules).map_or_else(|| Taking::default().within, LyingRules::furthest);
-    for (entity, session, at, body, movement, selected, mode) in players {
+    for (entity, session, at, body, movement, selected, mode, &InRealm(realm)) in players {
         if movement.noclipping() || !modes.rules(mode).picks_up {
             continue;
         }
+        let Some(floor) = system.ground.open(realm) else {
+            continue;
+        };
+        let furthest = (floor.rules).map_or_else(|| Taking::default().within, LyingRules::furthest);
         let body: BodyMotion = bodies.of(body);
         let own = Aabb::from_feet(at.0, body.half_width, body.height);
         let near = |within: i32| grown(own, within, within / 2);
@@ -1097,6 +1145,7 @@ fn reached(
             });
             if let Some(lies) = taken {
                 let reached = Reached {
+                    realm,
                     id,
                     distance: distance(at.0, lies.body.at),
                     player: session.player,
@@ -1130,14 +1179,23 @@ fn distance(one: SubBlockPos, other: SubBlockPos) -> i64 {
 
 /// Those that rest beside a cell the frame changed, or where it changed what draws them, move again.
 pub(crate) fn wake(
-    frame: Main<'_, '_, FrameEdits>,
-    world: Option<Main<'_, '_, RealmBlocks>>,
-    lying: Option<MainMut<'_, '_, Lying>>,
+    mut realms: Realms<
+        '_,
+        '_,
+        (
+            &'static FrameEdits,
+            Option<&'static RealmBlocks>,
+            Option<&'static mut Lying>,
+        ),
+    >,
 ) {
-    if let Some(mut lying) = lying {
+    for &realm in &*realms.numbers() {
+        let Some((frame, world, Some(mut lying))) = realms.get_mut(realm) else {
+            continue;
+        };
         lying.wake_around(frame.changed_cells());
         if let Some(world) = world {
-            lying.wake_drawn(&world, frame.changed_cells());
+            lying.wake_drawn(world, frame.changed_cells());
         }
     }
 }

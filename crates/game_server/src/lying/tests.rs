@@ -54,7 +54,7 @@ fn run(lying: &mut Lying, land: &(VoxelWorld, BlockRegistry), ticks: usize) -> S
             lying,
             (&land.0, &land.1, &ItemRegistry::default()),
             |_| true,
-            100,
+            &mut 100,
         );
         all.crossings.extend(done.crossings);
         all.rested.extend(done.rested);
@@ -209,7 +209,7 @@ fn a_tick_moves_so_many_and_each_in_turn() {
             &mut lying,
             (&land.0, &land.1, &ItemRegistry::default()),
             |_| true,
-            4,
+            &mut 4,
         );
     }
     // Twenty steps over ten stacks: two each.
@@ -224,7 +224,7 @@ fn a_tick_moves_so_many_and_each_in_turn() {
         &mut lying,
         (&land.0, &land.1, &ItemRegistry::default()),
         |_| false,
-        100,
+        &mut 100,
     );
     assert_eq!(height(&lying, ids[0]), before);
     agrees(&lying);
@@ -237,7 +237,7 @@ fn a_tick_moves_so_many_and_each_in_turn() {
             &mut lying,
             (&land.0, &land.1, &ItemRegistry::default()),
             held,
-            1,
+            &mut 1,
         );
     }
     assert!(height(&lying, beside) < 20 * U);
@@ -250,7 +250,7 @@ fn a_tick_moves_so_many_and_each_in_turn() {
         &mut lying,
         (&land.0, &land.1, &ItemRegistry::default()),
         |_| true,
-        100,
+        &mut 100,
     );
     agrees(&lying);
     assert!(lying.parked.is_empty());

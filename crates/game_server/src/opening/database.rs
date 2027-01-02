@@ -28,7 +28,7 @@ use game_content::{
     pack::OnDeath,
     worldgen::WorldgenSettings,
 };
-use game_persistence::{DbError, MetaKey, OpenError, Reply, WorldDb, WriterThread};
+use game_persistence::{DbError, MetaKey, OpenError, RealmId, Reply, WorldDb, WriterThread};
 use game_protocol::PlayerId;
 use game_voxel::BlockRegistry;
 use game_worldgen::{WorldGenError, WorldGenerator};
@@ -399,7 +399,8 @@ pub fn open_world_database(
     weathers_gone.dedup();
     let item_ids = ItemIds::reserve(&mut client).map_err(request)?;
     let lying = crate::lying::Lying::saved(&mut client).map_err(request)?;
-    let owed = crate::inventory::OwedGives::saved(&mut client, &carried.items).map_err(request)?;
+    let owed = crate::inventory::OwedGives::saved(&mut client, RealmId::MAIN, &carried.items)
+        .map_err(request)?;
     let creatures_there =
         crate::creatures::Creatures::saved(&mut client, clock).map_err(request)?;
     let mod_data = client.mod_data_blocking().map_err(request)?;

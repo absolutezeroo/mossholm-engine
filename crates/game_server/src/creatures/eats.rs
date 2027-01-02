@@ -11,6 +11,7 @@ use game_voxel::SubBlockPos;
 use super::Creatures;
 use crate::edit::Work;
 use crate::inventory::ItemSystem;
+use game_persistence::RealmId;
 
 /// How many ask at most between two frames: one past it waits for nothing, and gives up.
 const MOST_ASKING: usize = 1024;
@@ -83,7 +84,7 @@ pub(crate) fn eat_lying(
         return;
     };
     for (id, stack, to) in creatures.take_eaters() {
-        let ate = items.eat_lying(stack, to).is_ok();
+        let ate = items.eat_lying(RealmId::MAIN, stack, to).is_ok();
         creatures.is_answered(id, ate);
     }
 }

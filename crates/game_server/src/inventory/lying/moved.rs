@@ -43,13 +43,14 @@ pub(super) fn middle_of(cell: BlockPos) -> SubBlockPos {
 }
 
 impl ItemSystem<'_, '_> {
-    /// The cells where what lies in the world changed since the last call and the chunks where it was read, for
+    /// The cells where what lies in `realm` changed since the last call and the chunks where it was read, for
     /// the blocks that pick it up; `watched`: whether there are some. `None` where nothing can lie.
     pub(in crate::inventory) fn stirred(
         &mut self,
+        realm: RealmId,
         watched: bool,
     ) -> Option<(BTreeSet<BlockPos>, BTreeSet<ChunkPos>)> {
-        let floor = self.ground.open()?;
+        let floor = self.ground.open(realm)?;
         Some(floor.lying.take_stirred(Watcher::Gathering, watched))
     }
 
@@ -62,7 +63,7 @@ impl ItemSystem<'_, '_> {
         moving: &Moving,
     ) -> Result<Lifted, NotYet> {
         let (Some(items), Some(ids), Some(floor)) =
-            (&self.items, &mut self.ids, self.ground.open())
+            (&self.items, &mut self.ids, self.ground.open(filled.realm))
         else {
             return Ok(Lifted::Nothing);
         };
@@ -83,7 +84,7 @@ impl ItemSystem<'_, '_> {
                 later = Some(later.map_or(from, |date| date.min(from)));
                 continue;
             }
-            let from = saved(lies, held);
+            let from = saved(filled.realm, lies, held);
             let op = filled.takes((held, from), count, items, || ids.allocate())?;
             if let Some(op) = op {
                 return Ok(Lifted::One(id, op));
@@ -93,14 +94,14 @@ impl ItemSystem<'_, '_> {
     }
 
     /// Does `op`, found by [`Self::lying_for`] for what lies as `id`, to `inventory`, that of the block of
-    /// `cell`: whether it was.
+    /// `cell` of `realm`: whether it was.
     pub(in crate::inventory) fn lift(
         &mut self,
         id: LyingId,
         op: &ItemOp,
-        (cell, inventory): (BlockPos, &mut Inventory),
+        (realm, cell, inventory): (RealmId, BlockPos, &mut Inventory),
     ) -> bool {
-        let Some(mut floor) = self.ground.open() else {
+        let Some(mut floor) = self.ground.open(realm) else {
             return false;
         };
         let Some(chunk) = floor.held(id).map(|(lies, _)| lies.at.0) else {
@@ -111,11 +112,8 @@ impl ItemSystem<'_, '_> {
             return false;
         }
         let mut sides = Sides {
-            own: (ItemOwner::Block(RealmId::MAIN, cell), &mut *inventory),
-            other: Some((
-                ItemOwner::Lying(RealmId::MAIN, chunk),
-                floor.inventory(chunk),
-            )),
+            own: (ItemOwner::Block(realm, cell), &mut *inventory),
+            other: Some((ItemOwner::Lying(realm, chunk), floor.inventory(chunk))),
             ground: None,
         };
         apply_across(&mut sides, op);
@@ -126,16 +124,17 @@ impl ItemSystem<'_, '_> {
         true
     }
 
-    /// Throws `count` items of the slot `slot` of the block of `cell`, whose stacks are `inventory`, as `body`
+    /// Throws `count` items of the slot `slot` of the block of `cell` of `realm`, whose stacks are `inventory`, as `body`
     /// says.
     pub(in crate::inventory) fn cast(
         &mut self,
-        (cell, slot, count): (BlockPos, u16, NonZeroU16),
+        (realm, cell): (RealmId, BlockPos),
+        (slot, count): (u16, NonZeroU16),
         inventory: &mut Inventory,
         body: LyingBody,
     ) -> Result<(), NotYet> {
         let (Some(items), Some(ids), Some(mut floor)) =
-            (&self.items, &mut self.ids, self.ground.open())
+            (&self.items, &mut self.ids, self.ground.open(realm))
         else {
             return Err(NotYet);
         };
@@ -144,7 +143,7 @@ impl ItemSystem<'_, '_> {
         if !floor.takes_inside(chunk, held) {
             return Err(NotYet);
         }
-        let owner = ItemOwner::Block(RealmId::MAIN, cell);
+        let owner = ItemOwner::Block(realm, cell);
         let from = SavedStack {
             item: held.item,
             at: ItemSlot { owner, slot },

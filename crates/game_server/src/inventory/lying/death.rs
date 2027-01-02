@@ -1,10 +1,10 @@
 //! What a player who dies leaves (ADR 0091), in a world whose `on_death` says so: every stack they hold lies
 //! where they died, or where they last stood when that place would destroy it.
 
-use crate::realm::{Main, RealmBlocks};
+use crate::realm::{InRealm, RealmBlocks, Realms};
 use bevy::prelude::*;
 use game_persistence::ItemOwner;
-use game_sim::{Blocks, Bodies, BodyState, LyingBody, MoveState, SimPos};
+use game_sim::{Blocks, Bodies, BodyMotion, BodyState, LyingBody, MoveState, SimPos, VoxelWorld};
 use game_voxel::{Aabb, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::super::Inventory;
@@ -28,24 +28,37 @@ type Standing = (
     &'static MoveState,
     Option<&'static BodyState>,
     &'static mut Footing,
+    &'static InRealm,
 );
 
 /// Remembers where each player stands: looked at only where they moved to.
 pub(crate) fn remember_footing(
-    (world, blocks): (Main<'_, '_, RealmBlocks>, Res<'_, Blocks>),
+    (realms, blocks): (Realms<'_, '_, &'static RealmBlocks>, Res<'_, Blocks>),
     (rules, bodies): (Res<'_, LyingRules>, Res<'_, Bodies>),
     mut players: Query<'_, '_, Standing, (With<Inventory>, Without<Placing>, Without<Dead>)>,
 ) {
-    for (at, movement, body, mut footing) in &mut players {
+    for (at, movement, body, mut footing, realm) in &mut players {
         if !movement.on_ground || movement.noclipping() || footing.0 == Some(at.0) {
             continue;
         }
-        let body = bodies.of(body);
-        let box_ = Aabb::from_feet(at.0, body.half_width, body.height);
-        if !rules.destroys((&world, &blocks), (at.0, box_), None) {
+        let Some(world) = realms.get(realm.0) else {
+            continue;
+        };
+        if !destroys_at(&rules, (world, &blocks), at.0, bodies.of(body)) {
             footing.0 = Some(at.0);
         }
     }
+}
+
+/// Whether what lies anywhere in the body `body` whose feet are `at` is destroyed there.
+fn destroys_at(
+    rules: &LyingRules,
+    land: (&VoxelWorld, &Blocks),
+    at: SubBlockPos,
+    body: BodyMotion,
+) -> bool {
+    let box_ = Aabb::from_feet(at, body.half_width, body.height);
+    rules.destroys((land.0, land.1), (at, box_), None)
 }
 
 /// A dead player who may hold something still.
@@ -54,17 +67,18 @@ type Fallen = (
     &'static SimPos,
     Option<&'static BodyState>,
     &'static mut Footing,
+    &'static InRealm,
 );
 
 /// The stacks of each dead player are left on the ground. Asked again at every tick until the player comes
 /// back: a chunk whose stacks are being read takes none yet. What finds no place stays with the player.
 pub(crate) fn leave_stacks(
     mut system: ItemSystem<'_, '_>,
-    (world, blocks): (Main<'_, '_, RealmBlocks>, Res<'_, Blocks>),
+    (realms, blocks): (Realms<'_, '_, &'static RealmBlocks>, Res<'_, Blocks>),
     (rules, bodies): (Res<'_, LyingRules>, Res<'_, Bodies>),
     mut dead: Query<'_, '_, Fallen, (With<Dead>, Without<Placing>)>,
 ) {
-    for (player, at, body, mut footing) in &mut dead {
+    for (player, at, body, mut footing, realm) in &mut dead {
         if system.holds_nothing(player) {
             // It comes back elsewhere: where it stood says nothing of its next death.
             if footing.0.is_some() {
@@ -72,9 +86,10 @@ pub(crate) fn leave_stacks(
             }
             continue;
         }
-        let body = bodies.of(body);
-        let box_ = Aabb::from_feet(at.0, body.half_width, body.height);
-        let destroyed = rules.destroys((&world, &blocks), (at.0, box_), None);
+        let Some(world) = realms.get(realm.0) else {
+            continue;
+        };
+        let destroyed = destroys_at(&rules, (world, &blocks), at.0, bodies.of(body));
         // There it lies still: beside what destroys, nothing goes to a side.
         let place = if destroyed {
             footing.0.map(|at| (at, false))
@@ -98,10 +113,11 @@ impl ItemSystem<'_, '_> {
     /// Every stack of `player` lies at `at` from now on, each going a little to a side of its own when they
     /// `spread`.
     fn leave_all(&mut self, player: Entity, (at, spread): (SubBlockPos, bool)) {
+        let realm = self.realm_of(player);
         let Ok((session, mut inventory)) = self.players.get_mut(player) else {
             return;
         };
-        let (Some(items), Some(mut floor)) = (&self.items, self.ground.open()) else {
+        let (Some(items), Some(mut floor)) = (&self.items, self.ground.open(realm)) else {
             return;
         };
         let saves = &mut *self.saves;

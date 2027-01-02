@@ -1,7 +1,7 @@
 //! What each client is told of the stacks that lie near its player (ADR 0091): all those of a chunk once it
 //! holds the chunk and is near it, then what happens to each, until it is far from it.
 
-use crate::realm::MainMut;
+use crate::realm::{InRealm, Realms};
 use std::collections::BTreeSet;
 
 use bevy::prelude::*;
@@ -121,10 +121,10 @@ impl Lying {
     }
 }
 
-/// Tells every client what happened near its player since the last tick.
+/// Tells every client what happened near its player since the last tick, in the realm it is shown.
 pub(crate) fn tell_lying(
     limits: Res<'_, LyingLimits>,
-    mut lying: MainMut<'_, '_, Lying>,
+    mut grounds: Realms<'_, '_, &'static mut Lying>,
     mut links: Query<
         '_,
         '_,
@@ -132,35 +132,42 @@ pub(crate) fn tell_lying(
             &mut ChunkStream,
             &mut KnownLying,
             &mut MessageSender<WorldToClient>,
+            &InRealm,
         ),
     >,
 ) {
-    let touched: BTreeSet<ChunkPos> = (lying.happened.iter())
-        .map(|happened| match *happened {
-            Happened::In(chunk, _) | Happened::Crossed { to: chunk, .. } => chunk,
-        })
-        .collect();
-    for (mut stream, mut known, mut sender) in &mut links {
-        // Nothing lies anywhere, and nothing did: most ticks of most worlds.
-        if stream.cut_off() || (lying.is_quiet() && known.chunks.is_empty()) {
+    for &realm in &*grounds.numbers() {
+        let Some(mut lying) = grounds.get_mut(realm) else {
             continue;
-        }
-        let near = (stream.chunks().centre(), limits.told_radius);
-        let room = stream.budget_left() > 0;
-        let events = known.follow((&lying, &touched), near, |chunk| stream.holds(chunk), room);
-        for part in events.chunks(MAX_LYING_EVENTS) {
-            // `chunks` gives no more than the list takes.
-            let Some(events) = BoundedList::new(part.to_vec()) else {
+        };
+        let touched: BTreeSet<ChunkPos> = (lying.happened.iter())
+            .map(|happened| match *happened {
+                Happened::In(chunk, _) | Happened::Crossed { to: chunk, .. } => chunk,
+            })
+            .collect();
+        for (mut stream, mut known, mut sender, shown) in &mut links {
+            // Nothing lies anywhere, and nothing did: most ticks of most worlds.
+            let quiet = lying.is_quiet() && known.chunks.is_empty();
+            if shown.0 != realm || stream.cut_off() || quiet {
                 continue;
-            };
-            stream.spend(part.len() * EVENT_COST);
-            sender.send::<WorldChannel>(WorldToClient::Lying { events });
+            }
+            let near = (stream.chunks().centre(), limits.told_radius);
+            let room = stream.budget_left() > 0;
+            let events = known.follow((&lying, &touched), near, |chunk| stream.holds(chunk), room);
+            for part in events.chunks(MAX_LYING_EVENTS) {
+                // `chunks` gives no more than the list takes.
+                let Some(events) = BoundedList::new(part.to_vec()) else {
+                    continue;
+                };
+                stream.spend(part.len() * EVENT_COST);
+                sender.send::<WorldChannel>(WorldToClient::Lying { events });
+            }
         }
-    }
-    // Read first: a write would mark it changed at every tick.
-    if !lying.happened.is_empty() {
-        lying.happened.clear();
-        lying.came.clear();
+        // Read first: a write would mark it changed at every tick.
+        if !lying.happened.is_empty() {
+            lying.happened.clear();
+            lying.came.clear();
+        }
     }
 }
 

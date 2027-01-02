@@ -371,7 +371,7 @@ pub(super) fn run_scripts(
     let registry = registry.get_or_insert_with(|| Arc::new(blocks.0.clone()));
     heard.take_deeds(&mut frame);
     host.set_clock(clock.ticks(), game_sim::TICK_HZ);
-    let rested = inventories.take_rested();
+    let rested = inventories.take_rested(RealmId::MAIN);
     if let Some(scripted) = scripted.as_deref().filter(|_| !rested.is_empty()) {
         hear::rested(&mut heard, &blocks, &chunks.world, scripted, rested);
     }

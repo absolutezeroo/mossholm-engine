@@ -2,7 +2,6 @@
 //! it is made or refused whole, then whoever listens is told what the container has more or less of, what was thrown
 //! and what was made.
 
-use crate::realm::{MainMut, RealmBlocks};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::screens::SlotHolder;
@@ -22,21 +21,24 @@ use super::super::worn::WornJudge;
 use super::{ContainerUsed, ItemsCrafted, Standing, open_screen, thrown};
 use crate::edit::{EditJudge, Moving};
 use crate::mechanisms::BlockWorks;
+use crate::realm::{RealmBlocks, Realms};
 use crate::screens::{PackScreens, ScreenSession};
+
+/// What an action on slots reads and changes in a realm.
+type ActedLand = (&'static mut Containers, Option<&'static mut RealmBlocks>);
 
 /// What an action on slots reads and changes.
 #[derive(SystemParam)]
 pub(in crate::inventory) struct SlotActions<'w, 's> {
     items: ItemSystem<'w, 's>,
-    containers: MainMut<'w, 's, Containers>,
+    /// The containers of the realm of who acts, and its blocks, which whoever is asked reads.
+    lands: Realms<'w, 's, ActedLand>,
     /// Who else is asked before a container changes...
     edits: Option<ResMut<'w, EditJudge>>,
     /// ...and before something is worn or taken off.
     wears: Option<ResMut<'w, WornJudge>>,
     /// ...and before a recipe is made or something thrown.
     stacks: Option<ResMut<'w, StackJudge>>,
-    /// Which they read.
-    world: Option<MainMut<'w, 's, RealmBlocks>>,
     works: Option<Res<'w, BlockWorks>>,
     bodies: Option<Res<'w, Bodies>>,
 }
@@ -71,18 +73,24 @@ impl SlotActions<'_, '_> {
             let slots = shown?.slots_of(SlotHolder::Held);
             Some((number, self.items.opened(player, (slot, item), slots)?))
         });
-        let thrown = (self.bodies.as_ref().zip(self.world.as_ref()))
+        let realm = self.items.realm_of(player);
+        let world = self.lands.get(realm).and_then(|(_, world)| world);
+        let thrown = (self.bodies.as_ref().zip(world))
             .and_then(|(bodies, world)| thrown(bodies, world, modes, stands));
         // Asked of the mods before anything changes: one refusal keeps it all.
         let doing = (player, action, thrown.is_some());
-        let refused = self.is_refused(doing, &screen, open, holder.as_ref());
-        let before = open
-            .and_then(|((_, cell), slots)| Some(moves::totals(self.containers.get(cell)?, slots)));
+        let refused = self.is_refused(realm, doing, &screen, open, holder.as_ref());
+        let before = open.and_then(|((_, cell), slots)| {
+            let (containers, _) = self.lands.get(realm)?;
+            Some(moves::totals(containers.get(cell)?, slots))
+        });
+        let mut land = self.lands.get_mut(realm);
         let container = match open {
             Some(((number, cell), slots)) => {
-                (self.containers.get_mut(cell)).map(|inventory| OpenContainer {
+                let held = (land.as_mut()).and_then(|(containers, _)| containers.get_mut(cell));
+                held.map(|inventory| OpenContainer {
                     session: number,
-                    owner: ItemOwner::Block(RealmId::MAIN, cell),
+                    owner: ItemOwner::Block(realm, cell),
                     slots,
                     inventory,
                     takes: None,
@@ -97,7 +105,8 @@ impl SlotActions<'_, '_> {
             self.items.act(player, action, &screen, container, thrown)
         };
         if let Some(((_, cell), slots)) = open
-            && let Some((before, now)) = before.zip(self.containers.get(cell))
+            && let Some((before, (containers, _))) = before.zip(self.lands.get(realm))
+            && let Some(now) = containers.get(cell)
         {
             let after = moves::totals(now, slots);
             for (item, count, put) in moves::changes(&before, &after) {
@@ -140,6 +149,7 @@ impl SlotActions<'_, '_> {
     /// recipe, or throw something where it `may_throw`.
     fn is_refused(
         &mut self,
+        realm: RealmId,
         (player, action, may_throw): (Entity, &SlotAction, bool),
         screen: &OpenScreen,
         open: Option<OpenBlock>,
@@ -152,16 +162,16 @@ impl SlotActions<'_, '_> {
         if unasked || matches!(action, SlotAction::SelectHotbar { .. }) {
             return false;
         }
-        let Some(world) = self.world.as_mut() else {
+        let Some((containers, Some(mut world))) = self.lands.get_mut(realm) else {
             return false;
         };
         let world = world.bypass_change_detection();
         let block = open.and_then(|((number, cell), slots)| {
             Some(Shown {
                 session: number,
-                owner: ItemOwner::Block(RealmId::MAIN, cell),
+                owner: ItemOwner::Block(realm, cell),
                 slots,
-                inventory: self.containers.get(cell)?,
+                inventory: containers.get(cell)?,
                 takes: None,
                 per_slot: None,
             })
@@ -172,6 +182,8 @@ impl SlotActions<'_, '_> {
         let Some(would) = items.would_move(player, action, screen, container) else {
             return false;
         };
+        // The scripts are asked of the cells of the main realm alone.
+        let edits = edits.filter(|_| realm == RealmId::MAIN);
         if let (Some(judge), Some(cell)) = (edits, at) {
             for change in &would.slots {
                 let moving = Moving {

@@ -12,7 +12,7 @@ use game_protocol::ItemId;
 use game_voxel::{BlockId, Cell, ChunkStorage};
 
 use super::super::tests::{
-    BLOCK, BLOCKS, HERE, ITEMS, OTHER, U, game, join, lying, recorded, sources, ticks,
+    BLOCK, BLOCKS, HERE, ITEMS, OTHER, U, game, join, lying, other_realm, recorded, sources, ticks,
 };
 use super::*;
 use crate::inventory::lying::{LyingStacks, lie};
@@ -880,4 +880,62 @@ fn what_gives_nothing_by_the_rules_is_not_asked() {
     ticks(&mut app, 1);
     assert_eq!(lying(&app), [here(COBBLE, 1)]);
     assert_eq!(*asked.lock().unwrap(), []);
+}
+
+/// A second realm like that of [`giving`].
+fn giving_too(app: &mut App) -> Entity {
+    let (_, realm) = other_realm(app);
+    let holds = EditHolds {
+        blocks: [id(CHEST)].into(),
+        ..EditHolds::default()
+    };
+    app.world_mut().entity_mut(realm).insert(holds);
+    realm
+}
+
+/// The block `name` of [`AT`] goes in the next tick, in `realm`.
+fn goes_in(app: &mut App, realm: Entity, name: &str) {
+    let cells = [Cell::single(id(name)), Cell::single(BlockId::AIR)];
+    let mut frame = app.world_mut().get_mut::<FrameEdits>(realm).unwrap();
+    frame.went(&BLOCKS, AT, cells, Way::Unsupported, None);
+}
+
+/// The same cell of each goes in the same tick.
+#[test]
+fn a_block_gives_in_its_realm() {
+    let mut app = giving();
+    let realm = giving_too(&mut app);
+    goes(&mut app, AT, STONE, Way::Unsupported, None);
+    goes_in(&mut app, realm, BLOCK);
+    ticks(&mut app, 1);
+    assert_eq!(lying(&app), [here(COBBLE, 1)]);
+    let there = &app.world().get::<LyingStacks>(realm).unwrap().0;
+    let names: Vec<&str> = (there.values())
+        .flat_map(|stacks| stacks.iter().map(|(_, held)| held.name.as_str()))
+        .collect();
+    assert_eq!(names, [BLOCK]);
+}
+
+/// Each leaves more stacks than a tick makes: two realms have no more of them made than one.
+#[test]
+fn the_realms_share_the_stacks_made_in_a_tick() {
+    let mut app = giving();
+    app.insert_resource(LyingLimits {
+        per_chunk: 4096,
+        ..LyingLimits::default()
+    });
+    app.insert_resource(rules_giving(BLOCK, PICK, 600, None));
+    let realm = giving_too(&mut app);
+    goes(&mut app, AT, BLOCK, Way::Washed, None);
+    goes_in(&mut app, realm, BLOCK);
+    let mut made = 0;
+    while made < 1200 {
+        ticks(&mut app, 1);
+        let there = app.world().get::<Lying>(realm).unwrap().len_in(HERE);
+        let now = lying(&app).len() + there;
+        assert_eq!(now, (made + MADE_PER_TICK).min(1200));
+        // The other one begins: both have some from the second tick on.
+        assert!(made == 0 || there > 0 && there < now);
+        made = now;
+    }
 }

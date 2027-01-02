@@ -1,7 +1,7 @@
 //! Blocks that work alone: what they make and burn and when, and that one whose chunk was away ends as one
 //! that stayed.
 
-use crate::realm::{MainState as _, RealmBlocks};
+use crate::realm::{MainState as _, RealmBlocks, open_realm};
 use std::num::NonZeroU16;
 use std::sync::{Arc, LazyLock};
 
@@ -908,4 +908,43 @@ fn a_slot_is_given_only_what_it_takes() {
     assert_eq!(quick(0), Ok(vec![IN]));
     assert_eq!(quick(1), Ok(vec![FIRE]));
     assert!(quick(3).is_err());
+}
+
+/// The same cell of two realms, an oven at work in each: what one makes is its own, as is what is recorded of it.
+#[test]
+fn the_ovens_of_two_realms_work_side_by_side() {
+    let number = RealmId::new(3).unwrap();
+    let oven = cell(0);
+    let mut shop = Shop::new("m:oven", 1);
+    let mut alike = Shop::new("m:oven", 1);
+    shop.puts(oven, &[(IN, "ore", 1), (FIRE, "coal", 1)]);
+    alike.puts(oven, &[(IN, "ore", 5), (FIRE, "coal", 1)]);
+    let land = (
+        alike.app.take_main::<RealmBlocks>(),
+        alike.app.take_main::<Containers>(),
+    );
+    let realm = open_realm(shop.app.world_mut(), number);
+    shop.app.world_mut().entity_mut(realm).insert(land);
+    // One event a tick: that of each has its turn.
+    shop.app.insert_resource(WorksLimits {
+        changes_per_tick: 1,
+    });
+    shop.goes(BURNS + 8);
+    shop.check(oven, &[(OUT, "bar", 1)]);
+    let world = shop.app.world();
+    let containers = world.get::<Containers>(realm).unwrap();
+    let there: Vec<(u16, &str, u16)> = (containers.get(oven).unwrap().iter())
+        .map(|(slot, held)| (slot, held.name.as_str(), held.quantity.get()))
+        .collect();
+    assert_eq!(there, [(IN, "m:ore", 3), (OUT, "m:bar", 2)]);
+    let kept: Vec<RealmId> = (world.resource::<ChunkSaves>().pending_item_ops().iter())
+        .filter_map(|op| match op {
+            ItemOp::Create { stack, .. } => match stack.at.owner {
+                ItemOwner::Block(realm, _) => Some(realm),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert!(kept.contains(&RealmId::MAIN) && kept.contains(&number));
 }

@@ -1,7 +1,7 @@
 //! The items whose last use was taken, for those near their player to see and hear it ([`crate::effects`]): what
 //! that is, each client's packs say.
 
-use crate::realm::MainMut;
+use crate::realm::{InRealm, Realms};
 use bevy::prelude::*;
 use game_protocol::ItemBroke;
 use game_sim::{Bodies, BodyState, SimPos};
@@ -29,16 +29,20 @@ impl ItemsBroken {
 /// Nothing for a player who is gone.
 pub(super) fn tell_broken(
     mut broken: ResMut<'_, ItemsBroken>,
-    mut asked: MainMut<'_, '_, BreaksAsked>,
+    mut asked: Realms<'_, '_, &'static mut BreaksAsked>,
     bodies: Option<Res<'_, Bodies>>,
-    players: Query<'_, '_, (&SimPos, Option<&BodyState>)>,
+    players: Query<'_, '_, (&SimPos, Option<&BodyState>, Option<&InRealm>)>,
 ) {
     // Read first: a mutable access marks it changed.
     if broken.0.is_empty() {
         return;
     }
     for (player, item) in std::mem::take(&mut broken.0) {
-        let Some((bodies, (feet, body))) = bodies.as_ref().zip(players.get(player).ok()) else {
+        let Some((bodies, (feet, body, shown))) = bodies.as_ref().zip(players.get(player).ok())
+        else {
+            continue;
+        };
+        let Some(mut asked) = asked.get_mut(shown.copied().unwrap_or_default().0) else {
             continue;
         };
         let eyes = bodies.of(body).eyes;

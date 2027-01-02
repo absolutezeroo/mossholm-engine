@@ -3,11 +3,11 @@
 //! to whoever has its screen open. A tick works on the reads that wait and the screens open,
 //! never on the world nor on everything held.
 
-use crate::realm::{Main, MainMut, RealmBlocks};
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound;
 
+use bevy::ecs::query::QueryData;
 use bevy::prelude::*;
 use game_content::screens::SlotHolder;
 use game_net::UiChannel;
@@ -25,11 +25,12 @@ use super::opened::inside_of;
 use super::sync::{differences, labels, leave_out, messages, shown};
 use crate::edit::{EditHolds, reaches};
 use crate::mechanisms::{BlockContainers, BlockScreens};
+use crate::realm::{InRealm, RealmBlocks, Realms, Turns};
 use crate::screens::{PackScreens, ScreenSession};
 use crate::streaming::ChunkStream;
 use crate::world::WorldLoads;
 
-/// Cells held that are looked at in a tick, to forget those whose chunk left memory.
+/// Cells held that are looked at in a tick, all realms together, to forget those whose chunk left memory.
 const PRUNED_PER_TICK: usize = 64;
 
 /// The blocks whose use opens a screen, on the world's ids: the number of the screen of each.
@@ -42,6 +43,26 @@ pub(crate) struct ContainerBlocks {
 }
 
 impl ContainerBlocks {
+    fn of(
+        rules: &BlockContainers,
+        opens: Option<&BlockScreens>,
+        blocks: &Blocks,
+        screens: &PackScreens,
+    ) -> Self {
+        let of = |named: &BTreeMap<String, String>| -> BTreeMap<BlockId, u16> {
+            let screen_of = |id| {
+                let name = blocks.type_name(blocks.block_type(id)?)?;
+                let screen = named.get(name)?;
+                Some((id, screens.defs.number_of(screen)?))
+            };
+            blocks.ids().filter_map(screen_of).collect()
+        };
+        Self {
+            holding: of(&rules.0),
+            opening: opens.map_or_else(BTreeMap::new, |opens| of(&opens.0)),
+        }
+    }
+
     /// Each block that holds stacks, with the screen it opens.
     pub(crate) fn screens(&self) -> impl Iterator<Item = (BlockId, u16)> {
         (self.holding.iter()).map(|(&block, &screen)| (block, screen))
@@ -64,7 +85,7 @@ enum Stored {
     Unreadable,
 }
 
-/// The containers held, by cell.
+/// The containers of a realm that are held, by cell.
 #[derive(Component, Default)]
 pub(crate) struct Containers {
     held: BTreeMap<BlockPos, Stored>,
@@ -174,8 +195,8 @@ impl Containers {
         self.held.insert(cell, Stored::Ready(inventory));
     }
 
-    /// Moves each read that waits one step on.
-    fn read(&mut self, loads: Option<&WorldLoads>, holds: &mut EditHolds) {
+    /// Moves each read that waits one step on; `realm`: whose containers these are.
+    fn read(&mut self, realm: RealmId, loads: Option<&WorldLoads>, holds: &mut EditHolds) {
         for cell in std::mem::take(&mut self.pending) {
             let Some(stored) = self.held.remove(&cell) else {
                 continue;
@@ -186,7 +207,7 @@ impl Containers {
                     None => Stored::Ready(Inventory::default()),
                     Some(loads) => loads
                         .0
-                        .try_load_container(RealmId::MAIN, cell)
+                        .try_load_container(realm, cell)
                         .map_or(Stored::Ask, Stored::Reading),
                 },
                 Stored::Reading(pending) => match pending.try_answer() {
@@ -219,17 +240,22 @@ impl Containers {
         }
     }
 
-    /// Forgets the cells whose chunk left memory, a few of those held at each call.
-    fn prune(&mut self, world: &VoxelWorld, holds: &mut EditHolds) {
+    /// Forgets the cells whose chunk left memory, looking at `most` of those held at each call and taking them off.
+    fn prune(&mut self, world: &VoxelWorld, holds: &mut EditHolds, most: &mut usize) {
+        // All of them would do for having looked at none.
+        let Some(last) = most.checked_sub(1) else {
+            return;
+        };
         let after = self.pruned.map_or(Bound::Unbounded, Bound::Excluded);
         let looked: Vec<BlockPos> = self
             .held
             .range((after, Bound::Unbounded))
             .map(|(&cell, _)| cell)
-            .take(PRUNED_PER_TICK)
+            .take(*most)
             .collect();
         // Past the last one, the next call starts again.
-        self.pruned = looked.get(PRUNED_PER_TICK - 1).copied();
+        self.pruned = looked.get(last).copied();
+        *most -= looked.len();
         for cell in looked {
             if world.chunk(cell.chunk()).is_none() {
                 self.held.remove(&cell);
@@ -242,7 +268,8 @@ impl Containers {
     }
 }
 
-/// Finds the ids of the blocks whose use opens a screen, when the world's content arrives.
+/// Finds the ids of the blocks whose use opens a screen, when the world's content arrives; the edits of each realm are
+/// told them, those of one that opens later as it does.
 pub(crate) fn follow_content(
     (rules, opens): (
         Option<Res<'_, BlockContainers>>,
@@ -251,34 +278,39 @@ pub(crate) fn follow_content(
     blocks: Option<Res<'_, Blocks>>,
     screens: Res<'_, PackScreens>,
     mut kept: ResMut<'_, ContainerBlocks>,
-    mut holds: MainMut<'_, '_, EditHolds>,
+    mut holds: Realms<'_, '_, &'static mut EditHolds>,
 ) {
     let (Some(rules), Some(blocks)) = (rules, blocks) else {
         return;
     };
     let opens_changed = opens.as_ref().is_some_and(DetectChanges::is_changed);
-    if !(rules.is_changed() || opens_changed || blocks.is_changed() || screens.is_changed()) {
-        return;
+    let changed =
+        rules.is_changed() || opens_changed || blocks.is_changed() || screens.is_changed();
+    if changed {
+        *kept = ContainerBlocks::of(&rules, opens.as_deref(), &blocks, &screens);
     }
-    let of = |named: &BTreeMap<String, String>| -> BTreeMap<BlockId, u16> {
-        let screen_of = |id| {
-            let name = blocks.type_name(blocks.block_type(id)?)?;
-            let screen = named.get(name)?;
-            Some((id, screens.defs.number_of(screen)?))
-        };
-        blocks.ids().filter_map(screen_of).collect()
-    };
-    kept.holding = of(&rules.0);
-    kept.opening = opens.map_or_else(BTreeMap::new, |opens| of(&opens.0));
-    holds.blocks = kept.holding.keys().copied().collect();
-    holds.opening = kept.opening.keys().copied().collect();
+    for &realm in &*holds.numbers() {
+        let holds = holds.get_mut(realm);
+        if let Some(mut holds) = holds.filter(|holds| changed || holds.is_added()) {
+            holds.blocks = kept.holding.keys().copied().collect();
+            holds.opening = kept.opening.keys().copied().collect();
+        }
+    }
+}
+
+/// The containers of a realm, and what its edits know of them.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct KeptLand {
+    world: Option<&'static RealmBlocks>,
+    containers: &'static mut Containers,
+    holds: &'static mut EditHolds,
 }
 
 /// Takes what the frame's edits asked and used, moves each read on, forgets some cells whose
 /// chunk left, then opens the screens that waited and closes those that may not stay.
 pub(crate) fn serve_containers(
-    mut containers: MainMut<'_, '_, Containers>,
-    mut holds: MainMut<'_, '_, EditHolds>,
+    mut realms: Realms<'_, '_, KeptLand>,
     mut players: Query<
         '_,
         '_,
@@ -288,44 +320,61 @@ pub(crate) fn serve_containers(
             Option<&BodyState>,
             Option<&PlayerMode>,
             Option<&Statuses>,
+            &InRealm,
         ),
     >,
     kept: Res<'_, ContainerBlocks>,
-    world: Option<Main<'_, '_, RealmBlocks>>,
     (bodies, modes): (Option<Res<'_, Bodies>>, PlayModes<'_>),
     loads: Option<Res<'_, WorldLoads>>,
     tick: Option<Res<'_, Tick>>,
+    mut turns: Local<'_, Turns>,
 ) {
     let tick = tick.map(|tick| *tick);
-    let holds = &mut *holds;
-    for cell in holds.wanted.drain(..) {
-        containers.want(cell);
-    }
-    let used = std::mem::take(&mut holds.used);
-    let (Some(world), Some(bodies)) = (world, bodies) else {
-        return;
-    };
-    let block_at = |cell| world.cell(cell).map(|held| held.first);
-    for (player, cell) in used {
-        let Ok((mut session, ..)) = players.get_mut(player) else {
+    let mut pruned = PRUNED_PER_TICK;
+    for realm in turns.of(&realms) {
+        let Some(mut land) = realms.get_mut(realm) else {
             continue;
         };
-        // Reached and granted in this very frame.
-        if let Some(&screen) = block_at(cell).and_then(|block| kept.opening.get(&block)) {
-            session.open_at(screen, cell);
-        } else {
-            session.set_opening(Some(cell));
+        let (containers, holds) = (&mut *land.containers, &mut *land.holds);
+        for cell in holds.wanted.drain(..) {
             containers.want(cell);
         }
+        let used = std::mem::take(&mut holds.used);
+        let (Some(world), true) = (land.world, bodies.is_some()) else {
+            continue;
+        };
+        for (player, cell) in used {
+            let Ok((mut session, ..)) = players.get_mut(player) else {
+                continue;
+            };
+            // Reached and granted in this very frame.
+            let block = world.cell(cell).map(|held| held.first);
+            if let Some(&screen) = block.and_then(|block| kept.opening.get(&block)) {
+                session.open_at(screen, cell);
+            } else {
+                session.set_opening(Some(cell));
+                containers.want(cell);
+            }
+        }
+        containers.prune(world, holds, &mut pruned);
+        containers.read(realm, loads.as_deref(), holds);
     }
-    containers.prune(&world, holds);
-    containers.read(loads.as_deref(), holds);
-    for (mut session, at, body, mode, statuses) in &mut players {
+    let Some(bodies) = bodies else {
+        return;
+    };
+    for (mut session, at, body, mode, statuses, &InRealm(realm)) in &mut players {
         let (open, opening) = (session.container(), session.opening());
         let at_block = session.block();
         if open.is_none() && opening.is_none() && at_block.is_none() {
             continue;
         }
+        let Some(land) = realms.get(realm) else {
+            continue;
+        };
+        let (Some(world), containers) = (land.world, land.containers) else {
+            continue;
+        };
+        let block_at = |cell| world.cell(cell).map(|held| held.first);
         let hands = tick.map_or_else(HandsChange::default, |tick| hands_of(statuses, tick));
         let motion = hands.on(body_in(modes.rules(mode), bodies.of(body)));
         let screen_of = |cell| kept.holding.get(&block_at(cell)?).copied();
@@ -387,12 +436,13 @@ pub(super) fn send_containers(
             Entity,
             &ScreenSession,
             &ControlledBy,
+            &InRealm,
             Option<&Inventory>,
             Option<&mut ContainerTold>,
         ),
     >,
     mut links: Query<'_, '_, (&mut MessageSender<UiToClient>, Option<&ChunkStream>)>,
-    containers: Main<'_, '_, Containers>,
+    containers: Realms<'_, '_, &'static Containers>,
     screens: Res<'_, PackScreens>,
     items: Option<Res<'_, Items>>,
     mut commands: Commands<'_, '_>,
@@ -400,11 +450,12 @@ pub(super) fn send_containers(
     let Some(items) = items else {
         return;
     };
-    for (player, session, controlled, own, told) in &mut players {
+    for (player, session, controlled, &InRealm(realm), own, told) in &mut players {
         // What is inside a stack, worked out only when its player's inventory changed.
         let inside;
         let (number, inventory, holder) = if let Some((number, cell)) = session.container() {
-            (number, containers.get(cell), SlotHolder::Block)
+            let held = containers.get(realm).and_then(|held| held.get(cell));
+            (number, held, SlotHolder::Block)
         } else if let Some((number, slot, item)) = session.holder() {
             let known = (told.as_deref()).is_some_and(|told| {
                 told.session == number && told.revision == own.map(Inventory::revision)

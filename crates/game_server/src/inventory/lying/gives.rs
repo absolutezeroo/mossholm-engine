@@ -13,12 +13,13 @@
 
 mod asked;
 
-use crate::realm::{Main, MainMut, RealmBlocks};
 use std::cell::OnceCell;
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher as _;
 use std::num::NonZeroU16;
 
+use bevy::ecs::query::QueryData;
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_persistence::{ItemOp, ItemOwner, RealmId, Stack as SavedStack};
 use game_protocol::LyingEnd;
@@ -34,6 +35,7 @@ use super::{Changing, Floor, ItemSlot, tossing};
 use crate::edit::{Breaker, EditHolds, FrameEdits, Gives};
 use crate::loot::{Asked, Drawn, LootRules};
 use crate::lying::LyingSource;
+use crate::realm::{RealmBlocks, Realms, Turns};
 use crate::world::{BlockBiomes, ChunkGenerator, ChunkSaves, DataGone};
 
 pub(crate) use asked::{Carrying, ChangesGives, GivesJudge, Giving};
@@ -53,28 +55,90 @@ enum Made {
     NoPlace,
 }
 
+/// What blocks leave in a realm, and where.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct GivingLand {
+    frame: &'static mut FrameEdits,
+    world: Option<&'static mut RealmBlocks>,
+    generator: Option<&'static ChunkGenerator>,
+    containers: &'static mut Containers,
+    holds: &'static EditHolds,
+    owed: &'static mut OwedGives,
+}
+
+/// Who breaks a block: what is in its hand, and its mode.
+type Breakers<'w, 's> = Query<'w, 's, (Option<&'static SelectedSlot>, Option<&'static PlayerMode>)>;
+
+/// What says what blocks give, the same in every realm.
+#[derive(SystemParam)]
+pub(crate) struct GivesBy<'w, 's> {
+    tick: Res<'w, Tick>,
+    blocks: Option<Res<'w, Blocks>>,
+    rules: Option<Res<'w, LootRules>>,
+    modes: PlayModes<'w>,
+    breakers: Breakers<'w, 's>,
+}
+
 /// Once the frame is journaled: the stacks of the containers it took away come out of them, and each block gone
 /// gives what the packs say, but for those broken by a player whose mode has them give nothing (ADR 0099,
 /// `drops`).
 pub(crate) fn give_blocks(
-    mut frame: MainMut<'_, '_, FrameEdits>,
-    (tick, world, blocks): (
-        Res<'_, Tick>,
-        Option<MainMut<'_, '_, RealmBlocks>>,
-        Option<Res<'_, Blocks>>,
-    ),
-    (rules, generator, mut judge): (
-        Option<Res<'_, LootRules>>,
-        Option<Main<'_, '_, ChunkGenerator>>,
-        Option<ResMut<'_, GivesJudge>>,
-    ),
-    modes: PlayModes<'_>,
-    (mut containers, holds): (MainMut<'_, '_, Containers>, Main<'_, '_, EditHolds>),
-    breakers: Query<'_, '_, (Option<&SelectedSlot>, Option<&PlayerMode>)>,
+    mut realms: Realms<'_, '_, GivingLand>,
+    by: GivesBy<'_, '_>,
+    mut judge: Option<ResMut<'_, GivesJudge>>,
     mut system: ItemSystem<'_, '_>,
-    mut owed: MainMut<'_, '_, OwedGives>,
     chances: Local<'_, RandomState>,
+    mut turns: Local<'_, Turns>,
 ) {
+    let now = by.tick.0;
+    let mut calls = 0_u32;
+    // From a seed no client knows, a new one at each start.
+    let mut draw = |under: u32| {
+        calls = calls.wrapping_add(1);
+        let drawn = chances.hash_one((now, calls)) % u64::from(under.max(1));
+        u32::try_from(drawn).unwrap_or(0)
+    };
+    let mut room = MADE_PER_TICK;
+    for realm in turns.of(&realms) {
+        if let Some(land) = realms.get_mut(realm) {
+            // The scripts hear of the main realm alone.
+            let judge = judge.as_deref_mut().filter(|_| realm == RealmId::MAIN);
+            give_in(
+                (land, realm),
+                &by,
+                judge,
+                &mut system,
+                (&mut room, &mut draw),
+            );
+        }
+    }
+}
+
+/// [`give_blocks`] in one realm, `room` being how many stacks the tick may still make.
+fn give_in(
+    (land, realm): (GivingLandItem<'_, '_>, RealmId),
+    by: &GivesBy<'_, '_>,
+    mut judge: Option<&mut GivesJudge>,
+    system: &mut ItemSystem<'_, '_>,
+    (room, draw): (&mut usize, &mut impl FnMut(u32) -> u32),
+) {
+    let GivingLandItem {
+        mut frame,
+        world,
+        generator,
+        mut containers,
+        holds,
+        mut owed,
+    } = land;
+    let GivesBy {
+        tick,
+        blocks,
+        rules,
+        modes,
+        breakers,
+    } = by;
+    let now = tick.0;
     let gone = frame.take_gone();
     let mut kept = frame.take_data_gone();
     // A frame that never reached the journal stops the saves: nothing more joins them.
@@ -88,15 +152,6 @@ pub(crate) fn give_blocks(
     let (Some(mut world), Some(blocks)) = (world, blocks) else {
         return;
     };
-    let now = tick.0;
-    let mut calls = 0_u32;
-    // From a seed no client knows, a new one at each start.
-    let mut draw = |under: u32| {
-        calls = calls.wrapping_add(1);
-        let drawn = chances.hash_one((now, calls)) % u64::from(under.max(1));
-        u32::try_from(drawn).unwrap_or(0)
-    };
-
     for went in &gone {
         if holds.blocks.contains(&went.block) {
             owed.spills(went.pos, now);
@@ -136,13 +191,13 @@ pub(crate) fn give_blocks(
         }
         let place = OnceCell::new();
         let biomes = || {
-            *place.get_or_init(|| match &generator {
+            *place.get_or_init(|| match generator {
                 Some(generator) => generator.biomes_at(went.pos),
                 None => BlockBiomes::default(),
             })
         };
         let asked = Asked {
-            registry: &blocks,
+            registry: blocks,
             block: went.block,
             way: went.way,
             tool,
@@ -150,11 +205,11 @@ pub(crate) fn give_blocks(
             biomes: &biomes,
         };
         let mut drawn = Drawn::new();
-        rules.draw(&asked, table, &mut draw, &mut drawn);
+        rules.draw(&asked, table, draw, &mut drawn);
         let kind = blocks.block_type(went.block);
         let is_its = |kept: &DataGone| kept.pos == went.pos && Some(kept.kind) == kind;
         let mut carrying = Vec::new();
-        if let Some(judge) = judge.as_mut().and_then(|judge| judge.0.as_mut()) {
+        if let Some(judge) = judge.as_deref_mut().and_then(|judge| judge.0.as_mut()) {
             let breaker = went.by.and_then(|by| system.players.get(by.player).ok());
             let giving = Giving {
                 at: went.pos,
@@ -168,7 +223,7 @@ pub(crate) fn give_blocks(
         }
         // Taken only by an item of the block itself: a rule that turns a block and then has it
         // give says two goings, the first of which gives nothing.
-        if let Some(own) = rules.own_item(&blocks, went.block)
+        if let Some(own) = rules.own_item(blocks, went.block)
             && let Some(count) = drawn.get_mut(&own)
             && *count > 0
             && let Some(index) = kept.iter().position(is_its)
@@ -183,7 +238,6 @@ pub(crate) fn give_blocks(
     owed.look(&world, now);
     owed.settling = true;
     let OwedGives { chunks, told, .. } = owed;
-    let mut room = MADE_PER_TICK;
     for of in chunks.values_mut().filter(|of| of.here) {
         for (cell, at) in std::mem::take(&mut of.spilling) {
             if at > now {
@@ -200,7 +254,7 @@ pub(crate) fn give_blocks(
             let again = match containers.reading(cell) {
                 Some(true) => Some(now),
                 Some(false) => (containers.get_mut(cell))
-                    .is_some_and(|inventory| !system.spill(cell, inventory))
+                    .is_some_and(|inventory| !system.spill(realm, cell, inventory))
                     .then(|| now.saturating_add(SPILLED_AGAIN)),
                 // They cannot be read: they stay where they are kept, for another time.
                 None => Some(NEVER),
@@ -216,7 +270,7 @@ pub(crate) fn give_blocks(
             let before = pile.count;
             let what = (key.1, key.2.as_deref());
             let of_pile = (&mut pile, key.3);
-            let made = system.make(what, of_pile, &mut room, &mut told.full, &mut draw);
+            let made = system.make(realm, what, of_pile, room, &mut told.full, draw);
             let stays = match made {
                 Made::All => false,
                 Made::Waits => true,
@@ -232,15 +286,19 @@ pub(crate) fn give_blocks(
         }
     }
     if let Some(items) = &system.items {
-        owed.record(items, &mut system.saves);
+        owed.record(items, &mut system.saves.of_mut(realm));
     }
     owed.settling = false;
 }
 
 /// A panic in [`give_blocks`] is caught and this runs all the same: stacks may be recorded and the lists they
 /// were made of not. Both in the tick's batch, the next run would make them again: the saves stop instead.
-pub(crate) fn stop_if_cut_short(owed: Main<'_, '_, OwedGives>, mut saves: ResMut<'_, ChunkSaves>) {
-    if owed.settling {
+pub(crate) fn stop_if_cut_short(
+    realms: Realms<'_, '_, &'static OwedGives>,
+    mut saves: ResMut<'_, ChunkSaves>,
+) {
+    let owed = |&realm: &RealmId| realms.get(realm).is_some_and(|owed| owed.settling);
+    if realms.numbers().iter().any(owed) {
         saves.halt("what blocks leave was cut short");
     }
 }
@@ -275,16 +333,16 @@ impl ItemSystem<'_, '_> {
             .then(|| (kind, self.betters(held).given))
     }
 
-    /// The stacks of `inventory`, the container that was in `cell`, lie there from now on; whether all do.
-    fn spill(&mut self, cell: BlockPos, inventory: &mut Inventory) -> bool {
-        let (Some(items), Some(mut floor)) = (&self.items, self.ground.open()) else {
+    /// The stacks of `inventory`, the container that was in `cell` of `realm`, lie there from now on; whether all do.
+    fn spill(&mut self, realm: RealmId, cell: BlockPos, inventory: &mut Inventory) -> bool {
+        let (Some(items), Some(mut floor)) = (&self.items, self.ground.open(realm)) else {
             return false;
         };
         let saves = &mut *self.saves;
         if !saves.accepts_edits() {
             return false;
         }
-        let owner = ItemOwner::Block(RealmId::MAIN, cell);
+        let owner = ItemOwner::Block(realm, cell);
         let with = Changing { items, saves };
         floor.take_all(
             (owner, &mut *inventory),
@@ -298,10 +356,11 @@ impl ItemSystem<'_, '_> {
         inventory.iter().next().is_none()
     }
 
-    /// Makes the stacks of `pile`, which is of `item` and which `source` gave, as many as there is `room` for in
+    /// Makes in `realm` the stacks of `pile`, which is of `item` and which `source` gave, as many as there is `room` for in
     /// the tick.
     fn make(
         &mut self,
+        realm: RealmId,
         (item, data): (ItemTypeId, Option<&[u8]>),
         (pile, source): (&mut Pile, Option<LyingSource>),
         room: &mut usize,
@@ -309,7 +368,7 @@ impl ItemSystem<'_, '_> {
         draw: &mut impl FnMut(u32) -> u32,
     ) -> Made {
         let (Some(items), Some(ids), Some(mut floor)) =
-            (&self.items, &mut self.ids, self.ground.open())
+            (&self.items, &mut self.ids, self.ground.open(realm))
         else {
             return Made::NoPlace;
         };
@@ -391,7 +450,7 @@ impl Floor<'_> {
         let (_, first) = ends.min()?;
         self.destroy(first, LyingEnd::Late, saves);
         let slot = self.lying.free_slot(chunk, most)?;
-        Some(super::place_of(chunk, slot))
+        Some(super::place_of(self.realm, chunk, slot))
     }
 }
 

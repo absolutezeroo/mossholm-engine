@@ -1,7 +1,7 @@
 //! What blocks move by themselves, over whole ticks: what goes where, that no item appears or goes, and that
 //! nothing moves faster than it says.
 
-use crate::realm::{MainMut, MainState as _, RealmBlocks};
+use crate::realm::{MainMut, MainState as _, RealmBlocks, open_realm};
 use std::sync::LazyLock;
 
 use bevy::ecs::system::RunSystemOnce as _;
@@ -26,6 +26,7 @@ use crate::protected::{Area, AreaRules};
 use crate::screens::PackScreens;
 use crate::streaming::ChunkHolders;
 use crate::world::ChunkSaves;
+use game_persistence::RealmId;
 
 /// Slots 0 and 1 in, 2 fuel, 3 and 4 out.
 const SCREEN: &str = r#"(slots: [
@@ -268,14 +269,15 @@ impl Shop {
     /// `count` items of `name`, from the block at the height `y`, lie still on it.
     fn lay(&mut self, y: i32, name: &str, count: u16) {
         self.put(y, 0, name, count);
-        let from = (cell(y), 0, NonZeroU16::new(count).unwrap());
+        let (at, count) = (cell(y), NonZeroU16::new(count).unwrap());
         let half = SUB_BLOCK_UNITS / 2;
         let corner = SubBlockPos::from_block(cell(y + 1));
         let body = LyingBody::still(SubBlockPos::new(corner.x + half, corner.y, corner.z + half));
         let cast = move |mut system: ItemSystem<'_, '_>,
                          mut containers: MainMut<'_, '_, Containers>| {
-            let inventory = containers.get_mut(from.0).unwrap();
-            system.cast(from, inventory, body).is_ok()
+            let inventory = containers.get_mut(at).unwrap();
+            let cast = system.cast((RealmId::MAIN, at), (0, count), inventory, body);
+            cast.is_ok()
         };
         assert!(self.app.world_mut().run_system_once(cast).unwrap());
     }
@@ -578,4 +580,51 @@ proptest! {
         let ops = saves.pending_item_ops().len();
         prop_assert!(ops >= usize::try_from(made).unwrap());
     }
+}
+
+/// The same blocks in the same cells of two realms, each with its own things, and a tick that makes one move.
+#[test]
+fn the_blocks_of_each_realm_move_what_is_theirs_and_share_the_moves() {
+    const COLUMN: [&str; 3] = ["chest", "belt", "chest"];
+    let number = RealmId::new(3).unwrap();
+    let mut shop = Shop::new(&COLUMN);
+    let mut alike = Shop::new(&COLUMN);
+    shop.put(10, 0, "ore", 3);
+    alike.put(10, 0, "gem", 2);
+    let land = (
+        alike.app.take_main::<RealmBlocks>(),
+        alike.app.take_main::<Containers>(),
+        alike.app.take_main::<BlockUpdates>(),
+        alike.app.take_main::<ChunkHolders>(),
+    );
+    let realm = open_realm(shop.app.world_mut(), number);
+    shop.app.world_mut().entity_mut(realm).insert(land);
+    shop.app.insert_resource(MoversLimits { moves_per_tick: 1 });
+    let moves = |shop: &Shop| {
+        let saves = shop.app.world().resource::<ChunkSaves>();
+        saves.pending_item_ops()
+    };
+    let mut before = 0;
+    for _ in 0..EVERY * 12 {
+        shop.goes(1);
+        let now = moves(&shop).len();
+        assert!(now <= before + 1);
+        before = now;
+    }
+    assert_eq!(shop.holds(8), [(0, "ore", 3)]);
+    let containers = shop.app.world().get::<Containers>(realm).unwrap();
+    let there: Vec<(&str, u16)> = (containers.get(cell(8)).unwrap().iter())
+        .map(|(_, held)| (held.name.as_str(), held.quantity.get()))
+        .collect();
+    assert_eq!(there, [("mossholm:gem", 2)]);
+    // Two steps for each thing, each in the realm where it is.
+    let of = |realm: RealmId| {
+        let moves = moves(&shop);
+        let brought = moves.iter().filter_map(brought);
+        let owners = brought.map(|(at, _)| at.owner);
+        owners
+            .filter(|owner| matches!(owner, ItemOwner::Block(its, _) if *its == realm))
+            .count()
+    };
+    assert_eq!([of(RealmId::MAIN), of(number)], [6, 4]);
 }

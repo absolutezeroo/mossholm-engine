@@ -2,7 +2,7 @@
 //! these blocks have to count, and what they show for it, is `mechanisms::senses`'; here the stacks are gone
 //! through, the item system alone knowing them.
 
-use crate::realm::{Main, MainMut, RealmBlocks};
+use crate::realm::{RealmBlocks, Realms, Turns};
 use std::sync::Arc;
 
 use bevy::prelude::*;
@@ -21,35 +21,48 @@ use crate::screens::PackScreens;
 /// What a whole stack counts for in how full a container is.
 const WHOLE: u64 = 1 << 16;
 
-/// Counts what the containers around the blocks that ask for it hold, as many blocks in a tick as moves are made
+/// Counts what the containers around the blocks that ask for it hold, as many blocks in a tick, all realms together, as moves are made
 /// in one (`moves_per_tick`). They show it at the next tick.
 pub(super) fn count_held(
     limits: Res<'_, MoversLimits>,
-    world: Option<Main<'_, '_, RealmBlocks>>,
+    mut realms: Realms<
+        '_,
+        '_,
+        (
+            Option<&'static RealmBlocks>,
+            Option<&'static mut BlockUpdates>,
+            &'static mut Containers,
+        ),
+    >,
     (kept, screens): (Res<'_, ContainerBlocks>, Res<'_, PackScreens>),
     items: Option<Res<'_, Items>>,
-    updates: Option<MainMut<'_, '_, BlockUpdates>>,
-    mut containers: MainMut<'_, '_, Containers>,
+    mut turns: Local<'_, Turns>,
 ) {
-    let (Some(world), Some(items), Some(mut updates)) = (world, items, updates) else {
+    let Some(items) = items else {
         return;
     };
-    let senses = &mut updates.senses;
-    let rules = Arc::clone(&senses.rules);
-    for _ in 0..limits.moves_per_tick {
-        let Some(pos) = senses.ask() else {
-            break;
-        };
-        let Some(sensor) = senses.state(pos).and_then(|block| rules.sensor(block)) else {
+    let mut room = limits.moves_per_tick;
+    for realm in turns.of(&realms) {
+        let Some((Some(world), Some(mut updates), mut containers)) = realms.get_mut(realm) else {
             continue;
         };
-        let slots_of = |cell: BlockPos| {
-            let screen = kept.screen_of(world.cell(cell)?.first)?;
-            let (_, screen) = screens.defs.get(screen)?;
-            Some(screen.slots_of(SlotHolder::Block))
-        };
-        let tally = held_in(sensor, pos, &world, slots_of, &items.0, &mut containers);
-        senses.tallied(pos, tally);
+        let senses = &mut updates.senses;
+        let rules = Arc::clone(&senses.rules);
+        while room > 0
+            && let Some(pos) = senses.ask()
+        {
+            room -= 1;
+            let Some(sensor) = senses.state(pos).and_then(|block| rules.sensor(block)) else {
+                continue;
+            };
+            let slots_of = |cell: BlockPos| {
+                let screen = kept.screen_of(world.cell(cell)?.first)?;
+                let (_, screen) = screens.defs.get(screen)?;
+                Some(screen.slots_of(SlotHolder::Block))
+            };
+            let tally = held_in(sensor, pos, world, slots_of, &items.0, &mut containers);
+            senses.tallied(pos, tally);
+        }
     }
 }
 

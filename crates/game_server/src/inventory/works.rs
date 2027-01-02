@@ -9,10 +9,10 @@
 //! that and the container, never stored. What is made is taken and given by the rules of the grids
 //! ([`Bench`]), all or nothing.
 
-use crate::realm::{Main, MainMut, RealmBlocks};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Range, RangeInclusive};
 
+use bevy::ecs::query::QueryData;
 use bevy::prelude::*;
 use game_content::blocks::{WorkGauge, WorkingBlock};
 use game_content::items::ItemRegistry;
@@ -32,6 +32,7 @@ use super::containers::Containers;
 use super::system::ItemSystem;
 use crate::edit::EditHolds;
 use crate::mechanisms::{BlockWorks, PackWorks};
+use crate::realm::{InRealm, RealmBlocks, Realms, Turns};
 use crate::screens::ScreenSession;
 use crate::streaming::ChunkStream;
 use crate::ticks::ticks_of_ms;
@@ -429,11 +430,12 @@ fn ends(work: &WorkRecord, (rate, need): (i64, u64)) -> Option<u64> {
     Some(work.at.saturating_add(ticks))
 }
 
-/// What a tick of the blocks that work goes by.
+/// What a tick of the blocks that work in a realm goes by.
 struct Turn<'a> {
     now: u64,
-    /// How many events may still be gone through.
-    room: usize,
+    realm: RealmId,
+    /// How many events may still be gone through in the tick, all realms together.
+    room: &'a mut usize,
     world: &'a VoxelWorld,
     blocks: &'a BlockRegistry,
     kinds: &'a WorkingBlocks,
@@ -442,7 +444,18 @@ struct Turn<'a> {
     works: &'a mut Works,
 }
 
-/// One tick of the blocks that work: those whose container somebody changed, those that came with their
+/// What blocks work in.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct WorkedLand {
+    world: Option<&'static RealmBlocks>,
+    stored: Option<&'static mut BlockWork>,
+    containers: &'static mut Containers,
+    works: &'static mut Works,
+    holds: &'static mut EditHolds,
+}
+
+/// One tick of the blocks that work, in each realm: those whose container somebody changed, those that came with their
 /// chunk, and those with an event due, then the blocks that show what they do.
 pub(super) fn run_works(
     (clock, limits, kinds): (
@@ -450,26 +463,51 @@ pub(super) fn run_works(
         Res<'_, WorksLimits>,
         Res<'_, WorkingBlocks>,
     ),
-    (world, blocks): (Option<Main<'_, '_, RealmBlocks>>, Option<Res<'_, Blocks>>),
-    mut containers: MainMut<'_, '_, Containers>,
-    stored: Option<MainMut<'_, '_, BlockWork>>,
-    mut works: MainMut<'_, '_, Works>,
-    mut holds: MainMut<'_, '_, EditHolds>,
+    blocks: Option<Res<'_, Blocks>>,
+    mut realms: Realms<'_, '_, WorkedLand>,
     mut system: ItemSystem<'_, '_>,
+    mut turns: Local<'_, Turns>,
 ) {
-    let (Some(world), Some(blocks), Some(mut stored)) = (world, blocks, stored) else {
+    let Some(blocks) = blocks else {
         return;
     };
     // Nothing is made that could not be journaled: what is due then is done once it can be.
     if !system.saves.accepts_edits() {
         return;
     }
+    let mut room = limits.changes_per_tick;
+    for realm in turns.of(&realms) {
+        if let Some(land) = realms.get_mut(realm) {
+            let by = (clock.ticks(), &**blocks, &*kinds);
+            work_in((land, realm), by, &mut system, &mut room);
+        }
+    }
+}
+
+/// [`run_works`] in one realm, `room` being how many events the tick may still go through.
+fn work_in(
+    (land, realm): (WorkedLandItem<'_, '_>, RealmId),
+    (now, blocks, kinds): (u64, &BlockRegistry, &WorkingBlocks),
+    system: &mut ItemSystem<'_, '_>,
+    room: &mut usize,
+) {
+    let WorkedLandItem {
+        world: Some(world),
+        stored: Some(mut stored),
+        mut containers,
+        mut works,
+        mut holds,
+    } = land
+    else {
+        return;
+    };
     let mut turn = Turn {
-        now: clock.ticks(),
-        room: limits.changes_per_tick,
-        world: &world,
-        blocks: &blocks,
-        kinds: &kinds,
+        now,
+        realm,
+        room,
+        world,
+        blocks,
+        kinds,
         containers: &mut containers,
         stored: &mut stored,
         works: &mut works,
@@ -493,14 +531,14 @@ pub(super) fn run_works(
         if !loaded || turn.stored.get(cell).is_none() || turn.containers.is_unreadable(cell) {
             continue;
         }
-        if turn.room > 0 && turn.containers.get(cell).is_some() {
+        if *turn.room > 0 && turn.containers.get(cell).is_some() {
             system.work_at(&mut turn, cell, Since::Record);
         } else {
             turn.containers.want(cell);
             turn.works.waiting.insert(cell);
         }
     }
-    while turn.room > 0
+    while *turn.room > 0
         && let Some((date, cell)) = turn.works.due(turn.now)
     {
         system.work_at(&mut turn, cell, Since::Event(date));
@@ -526,7 +564,7 @@ impl Turn<'_> {
             } else if !self.works.courses.contains_key(&cell)
                 && self.stored.get(cell).is_some_and(is_nothing)
             {
-                self.stored.clear(cell, &mut saves.of_mut(RealmId::MAIN));
+                self.stored.clear(cell, &mut saves.of_mut(self.realm));
             }
         }
     }
@@ -555,6 +593,7 @@ impl ItemSystem<'_, '_> {
         };
         let shop = Workshop {
             bench: Bench {
+                realm: turn.realm,
                 cell,
                 items,
                 input: working.input.clone(),
@@ -583,7 +622,7 @@ impl ItemSystem<'_, '_> {
             let next = shop.next(&held, &mut work, self.chances.next(), &mut || {
                 ids.allocate()
             });
-            turn.room = turn.room.saturating_sub(1);
+            *turn.room = turn.room.saturating_sub(1);
             match next {
                 Next::Does(ops, after) => {
                     // Never refused here: the saves accept edits, and only a reply halts them.
@@ -626,7 +665,7 @@ impl ItemSystem<'_, '_> {
                     };
                 }
             }
-            if turn.room == 0 {
+            if *turn.room == 0 {
                 break Course {
                     next: Some(turn.now.saturating_add(1)),
                     behind: true,
@@ -650,7 +689,7 @@ impl ItemSystem<'_, '_> {
         // The record of one at nothing goes once its block shows it (`Turn::show`): at once if it does.
         let written = if idle { saved.is_some() } else { !same };
         if written {
-            let mut saves = self.saves.of_mut(RealmId::MAIN);
+            let mut saves = self.saves.of_mut(turn.realm);
             turn.stored.set(cell, kind, work, &mut saves);
         }
         turn.works.turning.insert(cell, course.works);
@@ -751,27 +790,35 @@ pub(super) fn tell_courses(
             Entity,
             &ScreenSession,
             &ControlledBy,
+            &InRealm,
             Option<&mut CourseTold>,
         ),
     >,
     mut links: Query<'_, '_, (&mut MessageSender<UiToClient>, Option<&ChunkStream>)>,
-    (clock, kinds, works): (
+    (clock, kinds, blocks): (
         Res<'_, WorldClock>,
         Res<'_, WorkingBlocks>,
-        Main<'_, '_, Works>,
-    ),
-    (world, blocks, stored): (
-        Option<Main<'_, '_, RealmBlocks>>,
         Option<Res<'_, Blocks>>,
-        Option<Main<'_, '_, BlockWork>>,
     ),
+    realms: Realms<
+        '_,
+        '_,
+        (
+            Option<&'static RealmBlocks>,
+            Option<&'static BlockWork>,
+            &'static Works,
+        ),
+    >,
     mut commands: Commands<'_, '_>,
 ) {
-    let (Some(world), Some(blocks), Some(stored)) = (world, blocks, stored) else {
+    let Some(blocks) = blocks else {
         return;
     };
-    for (player, session, controlled, told) in &mut players {
+    for (player, session, controlled, &InRealm(realm), told) in &mut players {
         let Some((number, cell)) = session.container() else {
+            continue;
+        };
+        let Some((Some(world), Some(stored), works)) = realms.get(realm) else {
             continue;
         };
         let there = world.cell(cell).map(|held| held.first);

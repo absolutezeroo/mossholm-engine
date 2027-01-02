@@ -309,7 +309,7 @@ impl Throwing<'_, '_, '_> {
         let wears = costs > 0;
         if itself && wears {
             // Alone in its stack, as all that wears: a place is all that may lack.
-            if keeps && !self.items.has_place(eyes) {
+            if keeps && !(self.items).has_place(self.items.realm_of(one.player), eyes) {
                 return Err("too many stacks lie around its player");
             }
             let (slot, item) = one.stack;

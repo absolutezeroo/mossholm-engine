@@ -1,7 +1,7 @@
 //! Throwing and picking up, headless: who gets what, what stays, and that no item appears or goes without its
 //! operation.
 
-use crate::realm::{MainState as _, RealmBlocks};
+use crate::realm::{InRealm, MainState as _, RealmBlocks, open_realm};
 use std::sync::{Arc, LazyLock};
 
 use bevy::ecs::system::RunSystemOnce as _;
@@ -439,8 +439,8 @@ fn one_read_again_keeps_what_a_script_said_of_it() {
         stored(1, Some(true)),
         stored(2, Some(false)),
     ];
-    let reads = move |mut ground: Ground<'_, '_>| {
-        let mut floor = ground.open().unwrap();
+    let reads = move |mut ground: Grounds<'_, '_>| {
+        let mut floor = ground.open(RealmId::MAIN).unwrap();
         floor.found(HERE, stored.clone(), &ITEMS);
     };
     app.world_mut().run_system_once(reads).unwrap();
@@ -464,8 +464,8 @@ fn one_read_again_has_no_source() {
         inside: Vec::new(),
     };
     let stored = StoredLying { stack, place: None };
-    let reads = move |mut ground: Ground<'_, '_>| {
-        let mut floor = ground.open().unwrap();
+    let reads = move |mut ground: Grounds<'_, '_>| {
+        let mut floor = ground.open(RealmId::MAIN).unwrap();
         floor.found(HERE, vec![stored.clone()], &ITEMS);
     };
     app.world_mut().run_system_once(reads).unwrap();
@@ -1146,4 +1146,80 @@ fn one_that_joins_from_afar_goes_through_no_wall() {
     };
     assert_eq!(lie_apart(false), 1);
     assert_eq!(lie_apart(true), 2);
+}
+
+/// The number and the entity of a second realm, whose blocks are those of [`game`] and where nothing lies.
+pub(super) fn other_realm(app: &mut App) -> (RealmId, Entity) {
+    let number = RealmId::new(3).unwrap();
+    let mut alike = game();
+    let land = (
+        alike.take_main::<RealmBlocks>(),
+        alike.take_main::<ChunkHolders>(),
+    );
+    let realm = open_realm(app.world_mut(), number);
+    app.world_mut().entity_mut(realm).insert(land);
+    (number, realm)
+}
+
+/// Two players stand at one place of two realms: what is thrown there in the realm of one is not before the other.
+#[test]
+fn what_is_thrown_lies_in_the_realm_of_its_player() {
+    let mut app = game();
+    let (number, realm) = other_realm(&mut app);
+    let here = join(&mut app, 1, 5 * U, &[]);
+    let there = join(&mut app, 2, 5 * U, &[]);
+    let thrower = join(&mut app, 3, 20 * U, &[(0, BLOCK, 4)]);
+    for player in [there, thrower] {
+        app.world_mut().entity_mut(player).insert(InRealm(number));
+    }
+    throw(&mut app, thrower, (0, 4), still(5 * U)).unwrap();
+    assert_eq!(lying(&app), []);
+    let lies = app.world().get::<Lying>(realm).unwrap();
+    assert_eq!(lies.len_in(HERE), 1);
+    let lies_at = ItemOwner::Lying(number, HERE);
+    assert!(matches!(
+        recorded(&app)[..],
+        [ItemOp::Move { to, .. }] if to.owner == lies_at
+    ));
+    ticks(&mut app, TAKEN_AFTER);
+    assert_eq!(held(&app, there), [(0, BLOCK.to_owned(), 4)]);
+    assert_eq!(held(&app, here), []);
+    assert!(matches!(
+        recorded(&app)[..],
+        [_, ItemOp::Move { from, .. }] if from.at.owner == lies_at
+    ));
+}
+
+/// One falls in each realm and a tick moves one: each has its turn.
+#[test]
+fn the_realms_share_the_stacks_moved_in_a_tick() {
+    let mut app = game();
+    app.insert_resource(LyingLimits {
+        moved_per_tick: 1,
+        ..LyingLimits::default()
+    });
+    let (number, realm) = other_realm(&mut app);
+    let players = [1, 2].map(|who| join(&mut app, who, 40 * U, &[(0, BLOCK, 1)]));
+    app.world_mut()
+        .entity_mut(players[1])
+        .insert(InRealm(number));
+    let up = LyingBody::still(SubBlockPos::new(5 * U, 20 * U, 16 * U));
+    for player in players {
+        throw(&mut app, player, (0, 1), up).unwrap();
+    }
+    let moved = |app: &App| {
+        let world = app.world();
+        let all = [world.main_state::<Lying>(), world.get::<Lying>(realm)];
+        let of = |lying: Option<&Lying>| {
+            let lying = lying.unwrap();
+            let (_, id) = lying.in_chunk(HERE).next().unwrap();
+            lying.get(id).unwrap().body != up
+        };
+        all.map(of).into_iter().filter(|&moved| moved).count()
+    };
+    assert_eq!(moved(&app), 0);
+    ticks(&mut app, 1);
+    assert_eq!(moved(&app), 1);
+    ticks(&mut app, 1);
+    assert_eq!(moved(&app), 2);
 }

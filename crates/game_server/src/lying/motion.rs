@@ -40,14 +40,15 @@ pub(crate) fn step(
     lying: &mut Lying,
     (world, blocks, items): (&VoxelWorld, &BlockRegistry, &ItemRegistry),
     held: impl Fn(ChunkPos) -> bool,
-    most: usize,
+    most: &mut usize,
 ) -> Stepped {
     let mut done = Stepped::default();
     unpark(lying, &held);
     if lying.moving.is_empty() {
         return done;
     }
-    let turn = after(&lying.moving, lying.stepped, most);
+    let turn = after(&lying.moving, lying.stepped, *most);
+    *most = most.saturating_sub(turn.len());
     lying.stepped = turn.last().copied();
     for id in turn {
         let Some(lies) = lying.stacks.get_mut(&id) else {

@@ -1,7 +1,6 @@
 //! What a player's client asked of its inventory and screens (ADR 0025 and 0071): queued by
 //! the intent reader and applied the same tick, in the order asked, at a bounded rate.
 
-use crate::realm::{MainMut, RealmBlocks};
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
@@ -28,6 +27,7 @@ use super::{Inventory, Takes};
 use crate::gauges::Dead;
 use crate::mechanisms::BlockWorks;
 use crate::rate::Bucket;
+use crate::realm::{RealmBlocks, Realms};
 use crate::screens::{Lists, OnScreen, PackScreens, ScreenDid, ScreenSession, ScreenUsed, Taken};
 use crate::session::Placing;
 
@@ -446,9 +446,9 @@ pub(super) fn give_grids_back(
     mut players: Query<'_, '_, (Entity, &mut ScreenSession, Stands, Has<Dead>), With<Inventory>>,
     mut items: ItemSystem<'_, '_>,
     screens: Res<'_, PackScreens>,
-    (bodies, mut world): (
+    (bodies, mut worlds): (
         Option<Res<'_, Bodies>>,
-        Option<MainMut<'_, '_, RealmBlocks>>,
+        Realms<'_, '_, Option<&'static mut RealmBlocks>>,
     ),
     (modes, tick): (PlayModes<'_>, Res<'_, Tick>),
     (mut judge, about): (Option<ResMut<'_, StackJudge>>, Query<'_, '_, PlayerParts>),
@@ -474,6 +474,7 @@ pub(super) fn give_grids_back(
         if strays.is_empty() {
             continue;
         }
+        let mut world = worlds.get_mut(items.realm_of(player)).flatten();
         let thrown = (bodies.as_ref().zip(world.as_ref()))
             .and_then(|(bodies, world)| thrown(bodies, world, &modes, stands));
         let judge = judge.as_mut().and_then(|judge| judge.0.as_mut());
@@ -666,7 +667,7 @@ impl ItemSystem<'_, '_> {
             let left = self.act(player, &rest, &self.grid_of(slot), None, thrown);
             // The grid closed: the player threw nothing.
             if let Ok(Acted::Threw(threw)) = left
-                && let Some(mut floor) = self.ground.open()
+                && let Some(mut floor) = self.ground.open(self.realm_of(player))
             {
                 floor.not_thrown(threw.id);
             }

@@ -238,7 +238,9 @@ one realm it is today's order to the bit.
 5. Streaming: who holds a chunk, residency, unloading, messages, the masks of the sky (**written**: a stream shows one
    realm, and goes to another as a new one; one sweep and one bound of encodings a tick for all); the far view (**written**: a surface for each
    realm, one pool and one cache of tiles for all, `FarWorks`).
-6. Things: containers, works, movers, lying stacks, what is owed.
+6. Things (**written**): containers, works, movers, lying stacks, what is owed. What a player throws, opens or picks up
+   is in its realm; the moves, the events of works, the stacks made, moved and ended in a tick are counted for all realms
+   together. The scripts are asked of no cell and no lying stack of another realm than the main one.
 7. Creatures, spawns, flights, effects.
 8. Players: who sees whom, blows, harm, death, placing, joining, commands.
 9. Scripts: what has no realm is the main one's (ADR 0109, 5); they hear of no other until R6.

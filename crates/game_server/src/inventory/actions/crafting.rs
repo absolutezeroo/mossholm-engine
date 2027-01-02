@@ -289,6 +289,7 @@ fn named<'a>(items: &'a ItemRegistry, name: &str) -> Option<(ItemTypeId, &'a Ite
 
 /// A block that makes recipes by itself (ADR 0092): out of some of its slots, into others.
 pub(in crate::inventory) struct Bench<'a> {
+    pub(in crate::inventory) realm: RealmId,
     pub(in crate::inventory) cell: BlockPos,
     pub(in crate::inventory) items: &'a ItemRegistry,
     pub(in crate::inventory) input: Range<u16>,
@@ -390,7 +391,7 @@ impl Bench<'_> {
 
     fn making(&self, held: &Inventory) -> Making {
         Making {
-            owner: ItemOwner::Block(RealmId::MAIN, self.cell),
+            owner: ItemOwner::Block(self.realm, self.cell),
             first: self.output.start,
             slots: self.output.end,
             held: held.clone(),

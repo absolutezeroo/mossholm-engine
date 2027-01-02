@@ -38,6 +38,7 @@ impl Ammunition {
 /// A stack of one that flies.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Aloft {
+    realm: RealmId,
     /// Its place in the chunk it was thrown from.
     at: LyingSlot,
     item: ItemId,
@@ -131,10 +132,10 @@ impl ItemSystem<'_, '_> {
             .is_some_and(|(held, items)| is_improved(held.data.as_ref(), &items.0))
     }
 
-    /// Whether a stack thrown from `from` has where to lie meanwhile: asked before it is worn by it, since what refuses
+    /// Whether a stack thrown from `from` of `realm` has where to lie meanwhile: asked before it is worn by it, since what refuses
     /// that takes nothing.
-    pub(crate) fn has_place(&mut self, from: SubBlockPos) -> bool {
-        let (Some(items), Some(mut floor)) = (&self.items, self.ground.open()) else {
+    pub(crate) fn has_place(&mut self, realm: RealmId, from: SubBlockPos) -> bool {
+        let (Some(items), Some(mut floor)) = (&self.items, self.ground.open(realm)) else {
             return false;
         };
         let chunk = LyingBody::still(from).cell().chunk();
@@ -152,6 +153,7 @@ impl ItemSystem<'_, '_> {
         if !self.saves.accepts_edits() {
             return Err("it could not be saved");
         }
+        let realm = self.realm_of(player);
         let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
             return Err("the server has no items");
         };
@@ -178,7 +180,7 @@ impl ItemSystem<'_, '_> {
         };
         let body = LyingBody::still(from);
         let chunk = body.cell().chunk();
-        let mut floor = self.ground.open().filter(|_| keeps);
+        let mut floor = self.ground.open(realm).filter(|_| keeps);
         let (op, aloft) = if keeps {
             let floor = floor.as_mut().ok_or("nothing lies in this world")?;
             let to = (floor.slot(chunk, items, &mut self.saves))
@@ -200,6 +202,7 @@ impl ItemSystem<'_, '_> {
                 }
             };
             let aloft = Aloft {
+                realm,
                 at: (chunk, to.slot),
                 item: into,
                 from,
@@ -225,10 +228,7 @@ impl ItemSystem<'_, '_> {
                 let mut sides = Sides {
                     own: (owner, &mut *stacks),
                     other: None,
-                    ground: Some((
-                        ItemOwner::Lying(RealmId::MAIN, chunk),
-                        floor.inventory(chunk),
-                    )),
+                    ground: Some((ItemOwner::Lying(realm, chunk), floor.inventory(chunk))),
                 };
                 apply_across(&mut sides, &op);
                 floor.lying.flies(aloft.at, aloft.item);
@@ -239,7 +239,7 @@ impl ItemSystem<'_, '_> {
                     gathered: None,
                 };
                 self.saves
-                    .of_mut(RealmId::MAIN)
+                    .of_mut(realm)
                     .record_lying(chunk, aloft.item, place);
             }
             _ => apply(stacks, &op),
@@ -261,7 +261,7 @@ impl ItemSystem<'_, '_> {
         thrower: PlayerId,
         world: &VoxelWorld,
     ) -> Option<LyingId> {
-        let (Some(items), Some(mut floor)) = (&self.items, self.ground.open()) else {
+        let (Some(items), Some(mut floor)) = (&self.items, self.ground.open(aloft.realm)) else {
             return None;
         };
         if !floor.lying.is_flying(aloft.at, aloft.item) {
@@ -277,7 +277,7 @@ impl ItemSystem<'_, '_> {
                 let held = floor.stacks.get(&chunk)?.get(slot)?;
                 let from = SavedStack {
                     item: held.item,
-                    at: place_of(chunk, slot),
+                    at: place_of(aloft.realm, chunk, slot),
                     quantity: held.quantity,
                 };
                 let op = ItemOp::Move { from, to: place };
@@ -286,7 +286,7 @@ impl ItemSystem<'_, '_> {
                 }
                 let mut left = floor.stacks.remove(&chunk)?;
                 let mut sides = Sides {
-                    own: (ItemOwner::Lying(RealmId::MAIN, chunk), &mut left),
+                    own: (ItemOwner::Lying(aloft.realm, chunk), &mut left),
                     other: Some((place.owner, floor.inventory(to))),
                     ground: None,
                 };
@@ -306,7 +306,7 @@ impl ItemSystem<'_, '_> {
 
     /// The stack `aloft` has flown and is no more.
     pub(crate) fn spent(&mut self, aloft: &Aloft) {
-        let Some(mut floor) = self.ground.open() else {
+        let Some(mut floor) = self.ground.open(aloft.realm) else {
             return;
         };
         if !floor.lying.is_flying(aloft.at, aloft.item) {
@@ -319,7 +319,7 @@ impl ItemSystem<'_, '_> {
         let op = ItemOp::Destroy {
             from: SavedStack {
                 item: held.item,
-                at: place_of(chunk, slot),
+                at: place_of(aloft.realm, chunk, slot),
                 quantity: held.quantity,
             },
             count: held.quantity,

@@ -81,7 +81,8 @@ impl<'a> Asking<'a> {
             return Answer::Lets;
         };
         self.asked += 1;
-        let mut ground = system.lend_ground();
+        let realm = system.realm_of(player);
+        let mut ground = system.lend_ground(realm);
         let answer = match (players.get(player), system.players.get(player)) {
             (Ok(parts), Ok((_, inventory))) => {
                 let picking = PickingUp {
@@ -94,7 +95,7 @@ impl<'a> Asking<'a> {
             // It is not there any more.
             _ => Answer::NotAsked,
         };
-        system.give_back_ground(ground);
+        system.give_back_ground(realm, ground);
         match answer {
             Answer::Lets => {
                 self.refusals.0.remove(&(player, id));
@@ -114,8 +115,9 @@ impl ItemSystem<'_, '_> {
     /// What of `id` [`Self::pick_up`] would give `player`, who holds the slot `selected`; `None` when nothing of it
     /// has room. Nothing is changed, and no id is given.
     fn would_pick_up(&mut self, player: Entity, id: LyingId, selected: u16) -> Option<Handled> {
+        let realm = self.realm_of(player);
         let (session, inventory) = self.players.get(player).ok()?;
-        let (Some(items), Some(floor)) = (&self.items, self.ground.open()) else {
+        let (Some(items), Some(floor)) = (&self.items, self.ground.open(realm)) else {
             return None;
         };
         let (lies, held) = floor.held(id)?;
@@ -123,7 +125,7 @@ impl ItemSystem<'_, '_> {
         if held.holds_stacks() && inside > self.limits.inner_stacks {
             return None;
         }
-        let mut from = saved(lies, held);
+        let mut from = saved(realm, lies, held);
         // Ids of its own: nothing is made of these operations.
         let gathered = self.holders.as_ref().map_or_else(Vec::new, |holders| {
             let holders = (&*holders.0, self.limits.inner_stacks);

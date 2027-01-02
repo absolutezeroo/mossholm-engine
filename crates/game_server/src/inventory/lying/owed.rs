@@ -23,7 +23,7 @@ use game_voxel::{BlockPos, ChunkPos, ItemTypeId};
 use super::gives::Carrying;
 use crate::loot::Drawn;
 use crate::lying::LyingSource;
-use crate::world::ChunkSaves;
+use crate::world::RealmSaves;
 
 /// What goes within a cube of so many cells is one pile: a part of a chunk, never of two.
 const PILE_CELLS: i32 = 4;
@@ -92,10 +92,14 @@ impl Told {
 }
 
 impl OwedGives {
-    /// What the last run of the world `client` serves left owed, none of it settled yet. Start-up only: it
+    /// What the last run of the world `client` serves left owed in `realm`, none of it settled yet. Start-up only: it
     /// blocks.
-    pub fn saved(client: &mut DbClient, items: &ItemRegistry) -> Result<Self, DbError> {
-        Ok(Self::stored_in(client.owed_blocking(RealmId::MAIN)?, items))
+    pub fn saved(
+        client: &mut DbClient,
+        realm: RealmId,
+        items: &ItemRegistry,
+    ) -> Result<Self, DbError> {
+        Ok(Self::stored_in(client.owed_blocking(realm)?, items))
     }
 
     pub(super) fn stored_in(stored: Vec<OwedChunk>, items: &ItemRegistry) -> Self {
@@ -220,13 +224,13 @@ impl OwedGives {
 
     /// Records what changed, for the tick's batch, and forgets the chunks that are owed nothing more. One owed
     /// and settled between two calls is written nowhere.
-    pub(super) fn record(&mut self, items: &ItemRegistry, saves: &mut ChunkSaves) {
+    pub(super) fn record(&mut self, items: &ItemRegistry, saves: &mut RealmSaves<'_>) {
         self.chunks.retain(|&chunk, of| {
             if std::mem::take(&mut of.changed) {
                 let list = of.list(items);
                 let some = !list.is_empty();
                 if some || of.written {
-                    saves.of_mut(RealmId::MAIN).record_owed(chunk, list);
+                    saves.record_owed(chunk, list);
                     of.written = some;
                 }
             }

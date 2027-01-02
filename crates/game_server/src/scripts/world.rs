@@ -40,6 +40,7 @@ use super::known::{self, LootTables};
 use super::run::script_pos;
 use super::screens::Shown;
 use super::sky::SkyView;
+use game_persistence::RealmId;
 
 /// A player as scripts see it.
 pub(super) struct Seen {
@@ -138,7 +139,7 @@ impl Lent {
             messages: std::mem::take(messages.bypass_change_detection()),
             containers: containers.lend(),
             fluids: fluids.lend(),
-            ground: ground.lend_ground(),
+            ground: ground.lend_ground(RealmId::MAIN),
             creatures: creatures.lend(),
             lists: std::mem::take(lists.bypass_change_detection()),
         }
@@ -168,7 +169,7 @@ impl Lent {
         *messages.bypass_change_detection() = lent_messages;
         containers.give_back(lent_containers);
         fluids.give_back(lent_fluids);
-        ground.give_back_ground(lent_ground);
+        ground.give_back_ground(RealmId::MAIN, lent_ground);
         creatures.give_back(lent_creatures);
         *lists.bypass_change_detection() = lent_lists;
     }

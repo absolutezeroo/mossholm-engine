@@ -2,11 +2,11 @@
 //! and emptied through slot actions, held against breaking until it is read, closed once out
 //! of reach.
 
-use crate::realm::{MainState as _, RealmBlocks};
+use crate::realm::{InRealm, MainState as _, RealmBlocks, open_realm};
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
-use game_persistence::{PlayerSession, StoredStack};
+use game_persistence::{PlayerSession, RealmId, StoredStack};
 use game_protocol::{Container, ItemId, PlayerId, Seen, SlotAction, SlotRef};
 use game_sim::{Blocks, Bodies, Items, SimPos, Tick, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos};
@@ -451,4 +451,54 @@ fn the_screen_of_a_block_closes_out_of_reach_and_with_it() {
     world.set_block(cell, BlockId::AIR);
     app.update();
     assert_eq!(shown(&app, player), None);
+}
+
+/// A chest stands in a realm that opens once the content is there, and nothing in that cell of the main one: who is
+/// there opens it and fills it, and no longer has it open once it is back.
+#[test]
+fn a_chest_is_opened_in_the_realm_of_its_player() {
+    let (mut app, player, chest, cell) = app();
+    let realm = open_realm(app.world_mut(), RealmId::new(3).unwrap());
+    let blocks = app.take_main::<RealmBlocks>();
+    let mut bare = VoxelWorld::default();
+    bare.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::Uniform(BlockId::AIR));
+    app.insert_main(RealmBlocks(bare));
+    let world = app.world_mut();
+    world.entity_mut(realm).insert(blocks);
+    let there = InRealm(RealmId::new(3).unwrap());
+    world.entity_mut(player).insert(there);
+    app.update();
+    let mut holds = app.world_mut().get_mut::<EditHolds>(realm).unwrap();
+    // Told the blocks that hold stacks as it opened.
+    assert!(!holds.may_break(chest, cell));
+    holds.used.push((player, cell));
+    app.update();
+    let (session, at) = open(&app, player).expect("opened");
+    assert_eq!(at, cell);
+
+    let inventory = app.world().get::<Inventory>(player).unwrap();
+    let held = inventory.get(0).unwrap();
+    let at = |container| SlotRef { container, slot: 0 };
+    let action = SlotAction::Move {
+        from: Seen {
+            at: at(Container::Player),
+            item: held.item,
+            count: held.quantity,
+            revision: inventory.revision(),
+        },
+        to: at(Container::Screen { session }),
+        count: held.quantity,
+    };
+    let mut requests = app.world_mut().get_mut::<UiRequests>(player).unwrap();
+    requests.push(UiRequest::Slot(action));
+    app.update();
+    let containers = app.world().get::<Containers>(realm).unwrap();
+    assert_eq!(containers.get(cell).unwrap().iter().count(), 1);
+    let main = app.world().main_state::<Containers>().unwrap();
+    assert!(main.get(cell).is_none());
+
+    let back = InRealm(RealmId::MAIN);
+    app.world_mut().entity_mut(player).insert(back);
+    app.update();
+    assert_eq!(open(&app, player), None);
 }

@@ -163,20 +163,20 @@ fn left(changes: &mut Changes, id: u32, lies: &Lies, to: SubBlockPos, destroyed:
 }
 
 impl ItemSystem<'_, '_> {
-    /// The stacks that lie, for scripts to read: given back by [`Self::give_back_ground`].
-    pub(crate) fn lend_ground(&mut self) -> GroundView {
-        let (lying, stacks) = self.ground.lend();
+    /// The stacks that lie in `realm`, for scripts to read: given back by [`Self::give_back_ground`].
+    pub(crate) fn lend_ground(&mut self, realm: RealmId) -> GroundView {
+        let (lying, stacks) = self.ground.lend(realm);
         GroundView { lying, stacks }
     }
 
-    pub(crate) fn give_back_ground(&mut self, view: GroundView) {
-        self.ground.give_back(view.lying, view.stacks);
+    pub(crate) fn give_back_ground(&mut self, realm: RealmId, view: GroundView) {
+        self.ground.give_back(realm, view.lying, view.stacks);
     }
 
-    /// The stacks that came to rest since the last call: each with the cell its middle is in, its item and
+    /// The stacks that came to rest in `realm` since the last call: each with the cell its middle is in, its item and
     /// how many; none for one gone since.
-    pub(crate) fn take_rested(&mut self) -> Vec<(u32, BlockPos, String, u16)> {
-        let Some(mut floor) = self.ground.open() else {
+    pub(crate) fn take_rested(&mut self, realm: RealmId) -> Vec<(u32, BlockPos, String, u16)> {
+        let Some(mut floor) = self.ground.open(realm) else {
             return Vec::new();
         };
         let ids = (floor.rested.as_mut()).map_or_else(Vec::new, |rested| rested.take());
@@ -197,7 +197,7 @@ impl ItemSystem<'_, '_> {
         data: Option<&StackData>,
     ) -> Result<(), &'static str> {
         let (Some(items), Some(ids), Some(floor)) =
-            (&self.items, &mut self.ids, self.ground.open())
+            (&self.items, &mut self.ids, self.ground.open(changes.realm))
         else {
             return Err("nothing lies here");
         };
@@ -215,7 +215,7 @@ impl ItemSystem<'_, '_> {
         let before: BTreeSet<u16> = copy.iter().map(|(slot, _)| slot).collect();
         let free = |slot: u16| !occupied.contains(&slot);
         let room = Room {
-            owner: ItemOwner::Lying(RealmId::MAIN, chunk),
+            owner: ItemOwner::Lying(changes.realm, chunk),
             merge_below: 0,
             free_below: per_chunk,
             takes: &free,
@@ -260,16 +260,21 @@ impl ItemSystem<'_, '_> {
         id: u32,
         gathered: bool,
     ) -> Result<(), &'static str> {
-        let floor = self.ground.open().ok_or(GONE)?;
+        let floor = self.ground.open(changes.realm).ok_or(GONE)?;
         found(&floor, changes, id)?;
         let id = LyingId(id);
         changes.lying.push(LyingChange::Gathered { id, gathered });
         Ok(())
     }
 
-    /// One of the stack `id` is eaten by who is at `to`: gone, once it is journaled.
-    pub(crate) fn eat_lying(&mut self, id: LyingId, to: SubBlockPos) -> Result<(), &'static str> {
-        let mut changes = Changes::default();
+    /// One of the stack `id` of `realm` is eaten by who is at `to`: gone, once it is journaled.
+    pub(crate) fn eat_lying(
+        &mut self,
+        realm: RealmId,
+        id: LyingId,
+        to: SubBlockPos,
+    ) -> Result<(), &'static str> {
+        let mut changes = Changes::of(realm);
         let lies = self.destroyed(&mut changes, id.0, 1)?;
         left(&mut changes, id.0, &lies, to, false);
         self.commit(&mut changes)
@@ -282,7 +287,7 @@ impl ItemSystem<'_, '_> {
         id: u32,
         count: u32,
     ) -> Result<Lies, &'static str> {
-        let floor = self.ground.open().ok_or(GONE)?;
+        let floor = self.ground.open(changes.realm).ok_or(GONE)?;
         let (lies, held) = found(&floor, changes, id)?;
         if held.holds_stacks() {
             return Err("it holds stacks");
@@ -292,7 +297,7 @@ impl ItemSystem<'_, '_> {
             .filter(|count| *count <= held.quantity)
             .ok_or("fewer lie there")?;
         let op = ItemOp::Destroy {
-            from: saved(&lies, &held),
+            from: saved(changes.realm, &lies, &held),
             count,
         };
         apply(here(&floor, &mut changes.ground, lies.at.0), &op);
@@ -309,7 +314,7 @@ impl ItemSystem<'_, '_> {
         count: u32,
     ) -> Result<(), &'static str> {
         let (Some(items), Some(ids), Some(floor)) =
-            (&self.items, &mut self.ids, self.ground.open())
+            (&self.items, &mut self.ids, self.ground.open(changes.realm))
         else {
             return Err(GONE);
         };
@@ -323,14 +328,14 @@ impl ItemSystem<'_, '_> {
         }
         let takes = |slot| into.takes.takes(slot, &kind.name, items);
         let receiver = Receiver {
-            owner: ItemOwner::Block(RealmId::MAIN, into.cell),
+            owner: ItemOwner::Block(changes.realm, into.cell),
             inventory: into.inventory,
             slots: into.slots,
             takes: &takes,
         };
         let (chunk, slot) = lies.at;
         let source = (
-            ItemOwner::Lying(RealmId::MAIN, chunk),
+            ItemOwner::Lying(changes.realm, chunk),
             here(&floor, &mut changes.ground, chunk),
             slot,
         );
@@ -376,7 +381,7 @@ impl ItemSystem<'_, '_> {
         count: u32,
     ) -> Result<Lies, &'static str> {
         let (Some(items), Some(ids), Some(floor)) =
-            (&self.items, &mut self.ids, self.ground.open())
+            (&self.items, &mut self.ids, self.ground.open(changes.realm))
         else {
             return Err(GONE);
         };
@@ -397,7 +402,7 @@ impl ItemSystem<'_, '_> {
         };
         let (chunk, slot) = lies.at;
         let source = (
-            ItemOwner::Lying(RealmId::MAIN, chunk),
+            ItemOwner::Lying(changes.realm, chunk),
             here(&floor, &mut changes.ground, chunk),
             slot,
         );
@@ -425,7 +430,7 @@ impl ItemSystem<'_, '_> {
         if slot >= from.slots {
             return Err("no such slot");
         }
-        let owner = ItemOwner::Block(RealmId::MAIN, from.cell);
+        let owner = ItemOwner::Block(changes.realm, from.cell);
         self.eject(changes, (owner, from.inventory, slot), count, cell)
     }
 
@@ -454,7 +459,7 @@ impl ItemSystem<'_, '_> {
         count: u32,
         cell: BlockPos,
     ) -> Result<(), &'static str> {
-        let (Some(ids), Some(floor)) = (&mut self.ids, self.ground.open()) else {
+        let (Some(ids), Some(floor)) = (&mut self.ids, self.ground.open(changes.realm)) else {
             return Err("nothing lies here");
         };
         let held = inventory.get(slot).ok_or("no stack there")?.clone();
@@ -474,7 +479,7 @@ impl ItemSystem<'_, '_> {
         let free =
             (0..per_chunk).find(|slot| !occupied.contains(slot) && copy.get(*slot).is_none());
         let to = ItemSlot {
-            owner: ItemOwner::Lying(RealmId::MAIN, chunk),
+            owner: ItemOwner::Lying(changes.realm, chunk),
             slot: free.ok_or(FULL)?,
         };
         let from = SavedStack {
@@ -546,7 +551,7 @@ impl Floor<'_> {
                 }
                 LyingChange::Gathered { id, gathered } => {
                     if let Some(lies) = self.lying.say_gathered(id, gathered) {
-                        record_place(saves, lies, self.now);
+                        record_place((saves, self.realm), lies, self.now);
                     }
                 }
             }
