@@ -13,7 +13,7 @@ mod shapes;
 mod strikes;
 
 use game_protocol::Edit;
-use game_server::ChunkMessages;
+use game_server::{ChunkMessages, MainState as _};
 use game_voxel::{BlockId, BlockPos, ChunkRevision, Face, SUB_BLOCK_UNITS, SubBlockPos};
 
 use crate::net::world_sync::ChunkRevisions;
@@ -63,8 +63,8 @@ fn an_accepted_edit_is_seen_by_the_other_client() {
     }
     let cached = game
         .server
-        .world()
-        .resource::<ChunkMessages>()
+        .main_state::<ChunkMessages>()
+        .unwrap()
         .revision(chunk);
     assert_eq!(cached, Some(ChunkRevision(1)));
 }

@@ -5,7 +5,8 @@ use std::collections::BTreeSet;
 use bevy::prelude::*;
 use game_protocol::Edit;
 use game_server::{
-    ChunkMessages, CollapseRules, ContentRules, Interest, StreamingLimits, chunk_data,
+    ChunkMessages, CollapseRules, ContentRules, Interest, MainState as _, StreamingLimits,
+    chunk_data,
 };
 use game_voxel::{BlockId, BlockPos, Cell, ChunkPos, Face};
 
@@ -92,7 +93,7 @@ fn blocks_come_down_for_everyone() {
                     .all(|(app, _)| column(app, foot) == expected)
         });
         assert_eq!(column(&game.server, foot), expected);
-        let messages = game.server.world().resource::<ChunkMessages>();
+        let messages = game.server.main_state::<ChunkMessages>().unwrap();
         for (app, _) in &game.clients {
             let revisions = app.world().resource::<ChunkRevisions>();
             assert!(revisions.stale().is_empty(), "{:?}", revisions.stale());
@@ -186,7 +187,7 @@ fn a_push_is_the_same_for_everyone() {
             game.pending(0) == 0 && game.clients.iter().all(|(app, _)| line(app) == expected)
         });
         assert_eq!(line(&game.server), expected);
-        let messages = game.server.world().resource::<ChunkMessages>();
+        let messages = game.server.main_state::<ChunkMessages>().unwrap();
         for (app, _) in &game.clients {
             let revisions = app.world().resource::<ChunkRevisions>();
             assert!(revisions.stale().is_empty(), "{:?}", revisions.stale());
@@ -324,8 +325,8 @@ fn a_felled_structure_falls_on_every_client_in_one_event() {
     let chunk = base.chunk();
     let server_revision = game
         .server
-        .world()
-        .resource::<ChunkMessages>()
+        .main_state::<ChunkMessages>()
+        .unwrap()
         .revision(chunk);
     for (app, _) in &game.clients {
         let revisions = app.world().resource::<ChunkRevisions>();
@@ -427,8 +428,8 @@ fn a_flow_is_the_same_on_every_client() {
         assert_eq!(
             revisions.get(chunk),
             game.server
-                .world()
-                .resource::<ChunkMessages>()
+                .main_state::<ChunkMessages>()
+                .unwrap()
                 .revision(chunk)
         );
     }
