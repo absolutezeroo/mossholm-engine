@@ -38,6 +38,13 @@ TONES = {
     "lead": ("#15100e", "#221a16", "#31261f", "#43352b", "#57463a", "#6e5a4b", "#8a7463", "#b09a87"),
     "amber": ("#2b180f", "#4a2a16", "#68391b", "#824a22", "#94582c", "#a8693a", "#c08653", "#dcae86"),
     "lit amber": ("#7a3208", "#b4560f", "#e07f1c", "#f5a233", "#fdc055", "#ffd980", "#ffedb4", "#fffbe8"),
+    # Cloth, paint and paper: what a stall is known by from afar.
+    "cream": ("#6e5a3c", "#93794f", "#b89c6c", "#d3ba8a", "#e4cfa3", "#efdfba", "#f7ecd0", "#fffaea"),
+    "ochre": ("#5c3208", "#85490c", "#ad6613", "#ca801c", "#de9a2c", "#eeb548", "#f8cf72", "#ffe9a8"),
+    "green": ("#0f2e22", "#17452f", "#22603f", "#2f7a4e", "#41935f", "#5cab75", "#82c496", "#b4dfbf"),
+    "plum": ("#33102c", "#501b44", "#6d2a5c", "#883a73", "#a04e89", "#b8689f", "#cf8bb8", "#e8b9d6"),
+    "blue": ("#12203f", "#1c3260", "#284881", "#365f9f", "#4a78b9", "#6793cd", "#8fb2e0", "#c0d6f0"),
+    "violet": ("#241440", "#382060", "#4e3082", "#6643a0", "#7e5bb8", "#9879cb", "#b59ddd", "#d8caf0"),
 }
 # The most colours of a face: four or five tones of each matter, and a machine is made of four or five.
 MOST = 24
