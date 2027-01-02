@@ -226,7 +226,7 @@ impl BlockTextures {
         let mut names = Vec::new();
         let mut animations = Vec::new();
         let mut tiled = Vec::new();
-        // At most 256 layers (`game_content::appearance::MAX_TEXTURE_LAYERS`), the first the missing one's.
+        // At most `game_content::appearance::MAX_TEXTURE_LAYERS`, the first the missing one's.
         for (layer, texture) in (1_u16..).zip(textures) {
             let alpha = if pack.blended.contains(&layer) {
                 Alpha::Opacity
@@ -375,7 +375,7 @@ impl BlockTextures {
     }
 
     /// The mip 0 of every layer, kept past the upload for what is drawn from them outside the
-    /// terrain: a megabyte at most (`MAX_TEXTURE_LAYERS`).
+    /// terrain: 4 KiB a layer, 8 MiB at most (`MAX_TEXTURE_LAYERS`).
     #[must_use]
     pub fn pixels(&self) -> BlockPixels {
         // A replay's number, after the layers', shows its texture's images.
@@ -401,7 +401,7 @@ impl BlockTextures {
 
     /// Layers of the array, the missing texture included.
     pub fn layer_count(&self) -> u32 {
-        // At most 256 (`game_content::appearance::MAX_TEXTURE_LAYERS`).
+        // At most `game_content::appearance::MAX_TEXTURE_LAYERS`.
         u32::try_from(self.layers.len()).unwrap_or(u32::MAX)
     }
 

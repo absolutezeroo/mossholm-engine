@@ -318,7 +318,7 @@ fn a_meander_keeps_its_level_and_to_its_reach() {
         let reaches = courses.reaches().iter();
         let lines = reaches.map(|reach| {
             let (from, to) = (&reach.from, &reach.to);
-            crate::courses::heads::away(at, (from.x, from.z), (to.x, to.z))
+            crate::courses::segment::away(at, (from.x, from.z), (to.x, to.z))
         });
         lines.fold(f32::INFINITY, f32::min)
     };

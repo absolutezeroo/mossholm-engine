@@ -369,20 +369,19 @@ Where the code went otherwise than the tasks above, and why.
 
 ## Before delivery 3
 
-What a reading for upkeep found, in the order to do it, once the tests of this delivery pass. None of it changes a block.
+What a reading for upkeep found, in the order it was done. None of it changes a block: the hashes of the first step say so of the rest.
 
-1. **Pin the new water.** The frozen files hold no lone pool, mouth, meander, `course_relief` nor place, so nothing says when their land
-   moves. A second frozen file with one of each, its own hash of the pass and two chunks of each kind; those there stay as they are.
-   The new values are the owner's to accept (INV-15). First, for it protects all the rest.
-2. **One function runs a program over a list of places.** That one which reads the fluid is never run without it is done: `Program::run`
-   says so itself (`debug_assert`).
-3. **One `where`.** "There where a field is above 0" is written six times in the generator and three in the validation, and an unknown
-   field does not mean the same in all. One `Mask`, one `check_field`: deliveries 3 and 5 add more of them.
-4. **What each kind of water does to the bounds of the land** goes beside the kinds (`CourseSettings`), taken apart field by field so that
-   a new kind does not compile until it is counted. It was forgotten twice here.
-5. **`Taken::of` counts lone pools too.** Harmless today, since they are laid last.
-6. **The order of the changes of a shape, and "the highest priority, then the first name"**, are each written once.
-7. **The rules of the biomes leave `validate_worldgen`**, before geology adds its own; the distance to a segment has one place.
+1. **The new water is pinned** by a fifth frozen file (`worldgen_rivers.ron`, `tests/generate/rivers.rs`): valleys, dykes, places, meanders,
+   arms and pools without a river, two chunks of each and the whole pass. Accepted by the owner on 2027-01-02.
+2. **One function runs a program over a list of places**: `Program::over`, and `over_near` for one that reads the fluid.
+3. **One `where`**: `Mask` in the generator, `check_field` in the validation. A field nobody has holds no place at all.
+4. **What each kind of water does to the heights** is `CourseSettings::heights`, which takes the settings apart field by field: a new kind does
+   not compile until it is counted.
+5. **`Taken::of` counts lone pools too.**
+6. **The order of the changes of a shape** is `changes_in_order`'s, and **the highest priority, then the first name**, `by_priority`'s. The heads keep
+   theirs, by priority then as listed: another order would move them.
+7. **The rules of the biomes** are in `worldgen/biomes.rs`, and the distance to a segment in `courses/segment.rs`. A bend keeps its own, whose
+   pieces are measured with their inverse lengths: another way would change bits.
 
 ## Left for later
 

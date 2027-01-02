@@ -1,0 +1,4 @@
+// Block tag `mossholm_survival:masonry` (ADR 0040): whole blocks of rock that were dressed. A block of any pack joins it
+// with `tags: [...]` in its own file; a component names it `"#mossholm_survival:masonry"`.
+// Rock as it is found or broken is in `rock`.
+(description: "Whole blocks of dressed rock: polished, in bricks, chiseled.")

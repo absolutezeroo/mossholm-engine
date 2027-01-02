@@ -39,7 +39,7 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0019 | [Biome tint: per-column biome ids in `ChunkData`, colours in the content, blended client-side into the vertex colour](0019-biome-tint.md) | Accepted (2026-12-23) (amendment on what an id is and how a tint is drawn Proposed 2026-12-26) |
 | 0020 | [Layered configuration in RON: server file, world settings locked at creation, client file](0020-layered-configuration.md) | Accepted |
 | 0021 | [Block definition model: one id per state, engine behaviours selected by data, fields split by consumer](0021-block-definition-model.md) | Accepted |
-| 0022 | [Block appearance: 32×32 texture array, client-side appearance files, three render buckets, box models](0022-block-appearance.md) | Accepted (amendments of 2026-12-22 and 2026-12-23 Proposed) |
+| 0022 | [Block appearance: 32×32 texture array, client-side appearance files, three render buckets, box models](0022-block-appearance.md) | Accepted (amendments of 2026-12-22 and 2026-12-23 Proposed; 2,048 texture layers since 2027-01-02) |
 | 0023 | [Item definition model: one file per item type, optional sections, generated block items, name-keyed persistence, shared mining formula](0023-item-definition-model.md) | Accepted |
 | 0024 | [Inventories authoritative in the ECS, persisted through one ordered item journal (amends ADR 0006)](0024-inventory-persistence-ordered-journal.md) | Accepted |
 | 0025 | [Inventory protocol: closed slot intents with expectations, server-computed results, slot deltas on a new `Ui` channel](0025-inventory-protocol.md) | Accepted |
@@ -60,7 +60,7 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0040 | [Block tags are declared on blocks and merged as a union](0040-block-tags-are-declared-on-blocks-and-merged-as-a-union.md) | Accepted |
 | 0041 | [Blocks change state by a validated interact edit with an expected state](0041-blocks-change-state-by-a-validated-interact-edit-with-an-exp.md) | Accepted (`interact` amendment accepted 2026-12-25; `use` proposed) |
 | 0042 | [Light is computed by the client from blocks, the server sends only the open sky](0042-light-is-computed-by-the-client-from-blocks-the-server-sends.md) | Accepted (light thread amendment Proposed 2026-12-21, flat light and brightness Proposed 2026-12-27, dampening Proposed 2026-12-23) |
-| 0043 | [Player characters are blocky humanoids with layered pixel skins composited on the GPU](0043-player-characters-are-blocky-humanoids-with-layered-pixel-sk.md) | Accepted (2026-12-20) |
+| 0043 | [Player characters are blocky humanoids with layered pixel skins composited on the GPU](0043-player-characters-are-blocky-humanoids-with-layered-pixel-sk.md) | Accepted (2026-12-20; 32 texels to a block since 2027-01-02) |
 | 0044 | [The base rendering is plain voxel shading; cast shadows and the toon look are shader packs](0044-the-base-rendering-is-plain-voxel-shading-cast-shadows-and-t.md) | Accepted (2026-12-23) |
 | 0045 | [Connected structures collapse in one bounded event when they lose the ground](0045-connected-structures-collapse-in-one-bounded-event-when-they.md) | Accepted (2026-12-23) (`falls`, `span` and `chance` amendments accepted 2026-12-25) |
 | 0046 | [Far view: the server streams surface tiles the client draws as scaled chunk meshes](0046-far-view-the-server-streams-surface-tiles-the-client-draws-a.md) | Accepted (2026-12-23; hidden level and exact tiles in parts Proposed 2026-12-27) |

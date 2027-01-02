@@ -7,7 +7,7 @@
 use game_voxel::{BlockRegistry, WORLD_MAX_Y, WORLD_MIN_Y};
 use serde::Deserialize;
 
-use super::validate::{check_block, check_ground, check_noise};
+use super::validate::{check_land_block, check_noise};
 use super::{BiomeSettings, NoiseSettings, Span};
 use crate::ContentError;
 
@@ -206,11 +206,7 @@ pub(super) fn validate(
         );
         for (at, name) in named {
             // One refused already is not reported twice.
-            let before = errors.len();
-            check_block(errors, at.clone(), name, registry);
-            if errors.len() == before {
-                check_ground(errors, at, name, registry);
-            }
+            check_land_block(errors, at, name, registry);
         }
         if let Some(region) = &vein.region {
             check_noise(
