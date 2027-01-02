@@ -132,6 +132,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     without a moon darker (0.12) without being black? Turn slowly at night: the stars must not twinkle.
     Are the sizes good (9 and 7 degrees), are there too many stars (1,000)? From under water, nothing of it shows.
     The two pictures come from `tools/sky_textures/build.py`.
+    Drawn again on 2027-01-02, at 32 pixels: is the sun's halo clean at noon and at dusk, can the dark part of the moon be guessed?
 
 11i. **Clouds** (ADR 0080, step 9). Neither built, tested nor measured yet. From the ground, from above (F4, or flying)
     and from inside one, at noon, dusk and night: are they the right height (192), size (cells of 16) and number
@@ -156,6 +157,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     roof and into a house: dry inside, still falling outside the window? Break the roof, then put it back. At
     night, is it dim enough? Then the cost on a weak card: `cargo xtask fly-bench` in the rain with off, near, far.
     The pictures come from `tools/sky_textures/build.py`.
+    Rain and snow have pictures twice as fine since 2027-01-02: is the rain still seen from afar, does a flake have a shape near?
 11m. **Strikes and flashes** (ADR 0081, step 15). Neither built nor tested yet. `/weather set storm`, wait (2 a minute),
     by day and by night, with Options, Video, Flashes on reduced (the default), then full, then off: does a strike
     look right behind the hills and under the clouds, is the light of "full" soft enough, too soft? Then
@@ -170,6 +172,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     a desert, sand; in caves and in water, dust. The emote `cheer`, its confetti (new: keep it?). Options, Video, Particles:
     off, reduced, full. Change a number of `assets/particles/falling_leaf.ron` and press F3+R.
     `/particle mossholm_survival:lava_ember`. The pictures come from `tools/particle_textures/build.py`.
+    Smoke, leaves, needles, petals and bubbles were drawn again on 2027-01-02: does the smoke tear softly over a torch and lava?
 11o. **Sounds** (ADR 0084), by ear, the agent having heard none: only their waves were looked at. Break, place and mine
     blocks of every kind, walk, run and sneak on them, jump, fall from high; open a door and a gate, press a button, move
     a piston; fell a tree. Is each kind the right one, and as loud as the others? In a cave, a small room and open land:

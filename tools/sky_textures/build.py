@@ -36,8 +36,8 @@ SUN = ("#fffdf0", "#fff4c2", "#ffe78a", "#ffd257", "#f9b233")
 HALO = "#fff8dc"
 
 
-def sun(rays=True):
-    """A pale heart, gold at its rim, and rays of two lengths in turn, which fade."""
+def sun():
+    """A pale heart, gold at its rim, and a halo in three steps."""
 
     def paint(x, y):
         far = math.hypot(x, y)
@@ -47,35 +47,9 @@ def sun(rays=True):
             return colour(SUN[0 if deep < 4.6 else 1 if deep < 7.4 else 2 if far < 8.7 else 3])
         if far < 10.7:
             return colour(SUN[4])
-        if rays:
-            # Four upright and level, four between them, a little shorter: each a wedge.
-            a, b = abs(x), abs(y)
-            along, across, end = (max(a, b), min(a, b), 15.6) if min(a, b) < 0.42 * max(a, b) else ((a + b) / 1.4142, abs(a - b) / 1.4142, 15.2)
-            if 11.8 < along < end and across < 3.0 * (end - along) / (end - 11.8) + 0.3:
-                return colour(SUN[3 if along < 13.4 else 2])
-            return CLEAR
         for reach, alpha in ((12.2, 135), (13.8, 80), (15.6, 36)):
             if far < reach:
                 return colour(HALO, alpha)
-        return CLEAR
-
-    return drawn(paint)
-
-
-def square_sun():
-    """The same light on a block: its corners cut, a rim of gold, a halo in two steps."""
-
-    def paint(x, y):
-        side, cut = max(abs(x), abs(y)), abs(x) + abs(y)
-        if side < 10 and cut < 17.5:
-            deep = max(abs(x + 1), abs(y + 1))
-            return colour(SUN[0 if deep < 4.6 else 1 if deep < 7.6 else 2])
-        if side < 11 and cut < 19.5:
-            return colour(SUN[4])
-        if side < 13 and cut < 22.5:
-            return colour(HALO, 120)
-        if side < 15 and cut < 25.5:
-            return colour(HALO, 55)
         return CLEAR
 
     return drawn(paint)
@@ -194,7 +168,7 @@ def flakes():
 def main():
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else OUT
     out.mkdir(parents=True, exist_ok=True)
-    for name, image in [("sun", sun(rays=False)), ("moon", moon()), ("streaks", streaks()), ("flakes", flakes())]:
+    for name, image in [("sun", sun()), ("moon", moon()), ("streaks", streaks()), ("flakes", flakes())]:
         image.save(out / f"{name}.png", optimize=True)
 
 
