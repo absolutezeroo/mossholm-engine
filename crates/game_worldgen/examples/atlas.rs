@@ -1,7 +1,14 @@
 //! Atlas worker. The local Python host owns HTTP, caching and process lifetime.
-//! Keep the content loader shared with worldmap, including the pack merge order, and its mouths of caves.
+//! It shares with worldmap the content loader, the pack merge order included, the mouths of caves and the
+//! look of a cut. What each request answers is in `tools/atlas/README.md`.
+#[path = "support/cells.rs"]
+mod cells;
 #[path = "worldmap/content.rs"]
 mod content;
+#[path = "atlas/cost.rs"]
+mod cost;
+#[path = "atlas/cut.rs"]
+mod cut;
 #[path = "support/mouths.rs"]
 mod mouths;
 
@@ -10,28 +17,66 @@ use std::io::{self, BufRead, Write};
 use std::path::Path;
 
 use content::{Content, load_content, merged};
+use cost::cost;
+use cut::{Plane, cut};
+use game_content::worldgen::ProvinceSettings;
+use game_voxel::{BlockPos, WORLD_MAX_Y, WORLD_MIN_Y};
 use game_worldgen::{GENERATOR_VERSION, WorldGenerator};
 
+/// The first word said: another one when a request or an answer changes, and the host refuses this worker.
+const FORMAT: &str = "atlas2";
 const SIDE: i32 = 64;
 const LIMIT: i32 = 16_000_000;
+/// The province of a place that has none.
+const NO_PROVINCE: u8 = u8::MAX;
 
 fn climate(value: f32) -> [u8; 2] {
     ((value * 10_000.0).round() as i16).to_le_bytes()
 }
 
+/// The province of block column `(x, z)`, by its place among `provinces`.
+fn province(world: &WorldGenerator, provinces: &[ProvinceSettings], x: i32, z: i32) -> u8 {
+    let own = world.province(x, z);
+    own.and_then(|own| provinces.iter().position(|province| province.name == own))
+        .and_then(|own| u8::try_from(own).ok())
+        .unwrap_or(NO_PROVINCE)
+}
+
 // One extra sample on every edge keeps shading continuous between tiles.
-fn tile(world: &WorldGenerator, x: i32, z: i32, step: i32, out: &mut Vec<u8>) {
+fn tile(
+    world: &WorldGenerator,
+    provinces: &[ProvinceSettings],
+    (x, z, step): (i32, i32, i32),
+    out: &mut Vec<u8>,
+) {
     for row in -1..=SIDE {
         for col in -1..=SIDE {
-            let at = world.estimate(x + col * step, z + row * step);
+            let (x, z) = (x + col * step, z + row * step);
+            let at = world.estimate(x, z);
             out.push(at.biome.0);
             out.push(u8::from(at.course));
             out.extend(at.surface.to_le_bytes());
             out.extend(climate(at.climate.temperature));
             out.extend(climate(at.climate.humidity));
             out.extend(climate(at.climate.erosion));
+            out.push(province(world, provinces, x, z));
         }
     }
+}
+
+fn spot(
+    world: &WorldGenerator,
+    provinces: &[ProvinceSettings],
+    (x, z): (i32, i32),
+    out: &mut Vec<u8>,
+) {
+    let at = world.column(x, z);
+    out.push(at.biome.0);
+    out.push(u8::from(at.course));
+    out.extend(at.height.to_le_bytes());
+    out.extend(at.level.to_le_bytes());
+    out.push(u8::from(world.breached(x, z)));
+    out.push(province(world, provinces, x, z));
 }
 
 // The mouths of the 5 x 5 chunks around, the nearest first, 13 bytes each.
@@ -56,44 +101,54 @@ fn main() -> Result<(), Box<dyn Error>> {
         fragments,
     } = load_content(Path::new("content"), &packs)?;
     let settings = merged(&base, &fragments, &registry)?;
+    let provinces = settings.geology.as_ref();
+    let provinces = provinces
+        .map(|geology| geology.provinces.as_slice())
+        .unwrap_or_default();
+    let biomes: Vec<&str> = settings.biomes.iter().map(|b| b.name.as_str()).collect();
+    let countries: Vec<&str> = provinces.iter().map(|p| p.name.as_str()).collect();
     let mut pipe = io::stdout().lock();
-    write!(pipe, "{GENERATOR_VERSION}\t{}", settings.sea_level)?;
-    for biome in &settings.biomes {
-        write!(pipe, "\t{}", biome.name)?;
-    }
-    writeln!(pipe)?;
+    writeln!(
+        pipe,
+        "{FORMAT}\t{GENERATOR_VERSION}\t{}\t{WORLD_MIN_Y}\t{WORLD_MAX_Y}\t{}\t{}",
+        settings.sea_level,
+        biomes.join(","),
+        countries.join(",")
+    )?;
     pipe.flush()?;
 
+    let made = |seed| WorldGenerator::with_fluids(seed, &settings, &registry, &fluids);
     let mut current = None;
     let mut out = Vec::new();
     for line in io::stdin().lock().lines() {
         let line = line?;
         let mut words = line.split_whitespace();
+        let kind = words.next().ok_or("kind")?;
         let seed: u64 = words.next().ok_or("seed")?.parse()?;
-        let x: i32 = words.next().ok_or("x")?.parse()?;
-        let z: i32 = words.next().ok_or("z")?.parse()?;
-        let step: i32 = words.next().ok_or("step")?.parse()?;
-        if !(-LIMIT..=LIMIT).contains(&x) || !(-LIMIT..=LIMIT).contains(&z) {
+        let asked: Vec<i32> = words.map(str::parse).collect::<Result<_, _>>()?;
+        if asked.iter().any(|at| !(-LIMIT..=LIMIT).contains(at)) {
             return Err("outside atlas bounds".into());
         }
         if current.as_ref().map(|(key, _)| *key) != Some(seed) {
-            let world = WorldGenerator::with_fluids(seed, &settings, &registry, &fluids)?;
-            current = Some((seed, world));
+            current = Some((seed, made(seed)?));
         }
         let (_, world) = current.as_ref().ok_or("no world")?;
         out.clear();
-        match step {
-            -1 => caves(world, x, z, &mut out)?,
-            0 => {
-                let at = world.column(x, z);
-                out.push(at.biome.0);
-                out.push(u8::from(at.course));
-                out.extend(at.height.to_le_bytes());
-                out.extend(at.level.to_le_bytes());
-                out.push(u8::from(world.breached(x, z)));
+        match (kind, asked.as_slice()) {
+            ("tile", &[x, z, step @ 1..=1024]) => tile(world, provinces, (x, z, step), &mut out),
+            ("spot", &[x, z]) => spot(world, provinces, (x, z), &mut out),
+            ("mouths", &[x, z]) => caves(world, x, z, &mut out)?,
+            ("cut", &[x, y, z, plane @ 0..=1]) => {
+                let plane = if plane == 0 {
+                    Plane::AlongX
+                } else {
+                    Plane::AlongZ
+                };
+                let at = (BlockPos::new(x, y, z), plane);
+                cut(world, &registry, settings.sea_level, at, &mut out)?;
             }
-            1..=1024 => tile(world, x, z, step, &mut out),
-            _ => return Err("invalid scale".into()),
+            ("cost", &[x, z]) => cost(world, made(seed)?, (x, z), &mut out),
+            _ => return Err(format!("no such request: {line}").into()),
         }
         pipe.write_all(&u32::try_from(out.len())?.to_le_bytes())?;
         pipe.write_all(&out)?;

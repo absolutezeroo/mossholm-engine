@@ -3,6 +3,7 @@ import argparse
 import functools
 import json
 from pathlib import Path
+import re
 import struct
 import subprocess
 import threading
@@ -13,7 +14,8 @@ from urllib.parse import urlsplit
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 ASSETS = {"/": ("index.html", "text/html"), "/atlas.css": ("atlas.css", "text/css"),
-          "/atlas.js": ("atlas.js", "text/javascript")}
+          "/atlas.js": ("atlas.js", "text/javascript"), "/cut.js": ("cut.js", "text/javascript"),
+          "/cost.js": ("cost.js", "text/javascript")}
 # Only expose the named menu assets. Never turn a URL into a filesystem path.
 GUI = ROOT / "content/mossholm_survival/assets/textures/gui"
 FONT = ROOT / "crates/game_client/assets/fonts/FiraMono-Medium.ttf"
@@ -31,26 +33,48 @@ def pack_assets(gui, font):
 
 
 ASSETS.update(pack_assets(GUI, FONT))
+# The first word of a worker that speaks as this host does. Another one is to be built again.
+FORMAT = "atlas2"
+LIMIT = 16_000_000
 SIDE = 64
-TILE_BYTES = (SIDE + 2) ** 2 * 12
+TILE_BYTES = (SIDE + 2) ** 2 * 13
+SPOT_BYTES = 12
 # Its x and z, its open columns, and whether the edge of the scan cuts it.
 MOUTH = struct.Struct("<iiIB")
 # Of 5 x 5 chunks, where no two mouths touch by a side.
 MOST_MOUTHS = (5 * 32) ** 2 // 2
+# Microseconds, then what was counted.
+COST = struct.Struct("<6I")
+CUT_CELLS = 32 * 32 * 2
+MOST_CUT = 1 << 20
+# What may be asked, and how many numbers each takes after the seed.
+KINDS = {"tile": 3, "spot": 2, "mouths": 2, "cut": 4, "cost": 2}
 
 
 def parse(path):
-    _, api, seed, x, z, step = path.split("/")
-    if api != "map" or len(seed) > 20 or not seed.isascii() or not seed.isdecimal():
+    _, api, kind, seed, *numbers = path.split("/")
+    if api != "map" or not re.fullmatch("[0-9]{1,20}", seed) or int(seed) >= 2**64:
         raise ValueError
-    seed, x, z, step = map(int, (seed, x, z, step))
-    if seed >= 2**64 or max(abs(x), abs(z)) > 16_000_000:
+    if len(numbers) != KINDS.get(kind) or not all(re.fullmatch("-?[0-9]{1,8}", n) for n in numbers):
         raise ValueError
-    if step not in (-1, 0) and not (1 <= step <= 1024 and step & (step - 1) == 0):
+    numbers = [int(n) for n in numbers]
+    if max(map(abs, numbers)) > LIMIT:
         raise ValueError
-    if step > 0 and (x % (SIDE * step) or z % (SIDE * step)):
+    if kind == "cut" and numbers[3] not in (0, 1):
         raise ValueError
-    return seed, x, z, step
+    if kind == "tile":
+        x, z, step = numbers
+        if not 1 <= step <= 1024 or step & (step - 1) or x % (SIDE * step) or z % (SIDE * step):
+            raise ValueError
+    return kind, int(seed), *numbers
+
+
+def is_whole(kind, size):
+    if kind == "mouths":
+        return size <= MOST_MOUTHS * MOUTH.size and size % MOUTH.size == 0
+    if kind == "cut":
+        return CUT_CELLS < size <= MOST_CUT
+    return size == {"tile": TILE_BYTES, "spot": SPOT_BYTES, "cost": COST.size}[kind]
 
 
 class Engine:
@@ -58,23 +82,26 @@ class Engine:
         self.process = process
         self.lock = threading.Lock()
         line = process.stdout.readline(65536).decode().rstrip("\r\n").split("\t")
-        if len(line) < 3:
-            raise RuntimeError("No biome table from Atlas. See the worker error above.")
-        self.meta = json.dumps(dict(version=int(line[0]), sea=int(line[1]),
-                                    biomes=line[2:], packs=packs)).encode()
+        if line == [""]:
+            raise RuntimeError("Nothing from the Atlas worker. See its error above.")
+        if line[0] != FORMAT or len(line) != 7:
+            raise RuntimeError("This Atlas worker is of another version. Build it again.")
+        version, sea, low, high = map(int, line[1:5])
+        biomes, provinces = ([name for name in names.split(",") if name] for names in line[5:])
+        self.meta = json.dumps(dict(version=version, sea=sea, low=low, high=high, biomes=biomes,
+                                    provinces=provinces, packs=packs)).encode()
 
-    @functools.lru_cache(maxsize=384)
-    def fetch(self, seed, x, z, step):
+    @functools.lru_cache(maxsize=768)
+    def fetch(self, *request):
+        return self.ask(*request)
+
+    def ask(self, kind, *numbers):
         with self.lock:
-            self.process.stdin.write(f"{seed} {x} {z} {step}\n".encode())
+            self.process.stdin.write(" ".join(map(str, (kind, *numbers))).encode() + b"\n")
             self.process.stdin.flush()
             stream = self.process.stdout
             size, = struct.unpack("<I", stream.read(4))
-            if step == -1:
-                valid = size <= MOST_MOUTHS * MOUTH.size and size % MOUTH.size == 0
-            else:
-                valid = size == (11 if step == 0 else TILE_BYTES)
-            if not valid:
+            if not is_whole(kind, size):
                 raise RuntimeError("Atlas worker protocol mismatch")
             data = stream.read(size)
             if len(data) != size:
@@ -100,7 +127,10 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/meta":
                 mime, data = "application/json", engine.meta
             elif path.startswith("/map/"):
-                mime, data = "application/octet-stream", engine.fetch(*parse(path))
+                request = parse(path)
+                # A cost is measured anew each time it is asked.
+                answer = engine.ask if request[0] == "cost" else engine.fetch
+                mime, data = "application/octet-stream", answer(*request)
             else:
                 return self.send_error(404)
         except ValueError:

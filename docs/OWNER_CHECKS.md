@@ -27,6 +27,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 3h. **The countries of rock** (`docs/specs/geography-3-regional-underground.md`, task 4), in a new world: a bare cliff shows its bands of rock, a
     little folded, and the same from 300 blocks away; the line where two countries meet, upright from top to bottom, is not ugly; the five rocks side
     by side; stone tools made of each rock's cobbles. `worldmap --layer provinces` says where each country is.
+3i. **Atlas** (`python tools/atlas/atlas.py`, `tools/atlas/README.md`), once it builds: the layer Rock provinces, its five colours; click a
+    place, then Cut W – E: bands of rock, caves and ores as one digs them; Measure around: how long 81 regions take, and which cost most.
 4. **Water.** A river, a fall, the sea's edge. Dig a bank: the water flows. Pour and drain it with
    `/pour` and `/drain`.
 5. **Caves.** Go down an entrance: size of the rooms, stalactites and stalagmites, cave biomes.

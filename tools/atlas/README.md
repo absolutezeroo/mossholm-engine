@@ -39,7 +39,9 @@ of the engine or of Atlas itself.
 - The height ramp is relative to sea level. Climate ramps show low to high values.
   Blue on the biome/height layers also marks watercourses, including dry courses.
   The 32-block chunk grid appears at 2 blocks per screen pixel or closer.
-- Choose a biome to dim other cells. The list shows the share of visible samples,
+- Rock provinces shows which country of rock lies under each place, darker under the
+  sea. The finder and the shares are then those of the provinces.
+- Choose a biome, or a province, to dim other cells. The list shows the share of visible samples,
   not the whole world. Nearest visible sample searches from the crosshair. Zoom to
   one block per sample for a fine search. Narrow regions can be missed when zoomed out.
 - Scan inspects 25 chunks centred on the crosshair chunk. Each orange marker is one
@@ -47,12 +49,21 @@ of the engine or of Atlas itself.
   marked at the open column nearest their middle. The list, nearest first, says how many
   columns are open, with a + when the opening goes on past the 25 chunks. They are the
   openings `worldmap --entrances` counts. A scan replaces the last.
+- Cut W – E and Cut N – S, in the card of a place, open a cut through the land there:
+  the real blocks, fluids and caves of the generated chunks. Drag it, scroll to zoom,
+  turn it, move it by 8 blocks, or click in it to bring the map there. The line on the
+  map is what it shows. Hover says the block.
+- Measure around makes 81 regions of 4 x 4 chunk columns, from the lowest chunk to the
+  highest, each by a generator that made nothing before. A region so also pays for the
+  columns beside it, which the game often has already: compare regions, and do not read
+  the time as the game's. The time changes with what else the machine does. The counts
+  do not. Zoomed out, each square is one region in its middle, and the squares are wider.
 - Saved pins stay in this browser by origin, generator version, pack list and seed.
   Copy link stores the view and filter in a local URL. Open it with the same host
   and packs running. Pins are private to the browser. PNG exports the map canvas,
   including its marks. The sidebar is excluded.
 - Navigation centres are limited to ±15 million blocks per axis. This viewer does
-  not predict structures, ore deposits, creature spawns or saved modifications.
+  not map structures, ore deposits, creature spawns or saved modifications.
 
 ## Engineering notes
 
@@ -62,15 +73,23 @@ One locked pipe serializes generation. The browser requests at most three tiles 
 once, nearest first. Both caches are bounded and memory-only. Restart to invalidate.
 No simulation or voxel crate source is changed.
 
-The worker starts with a tab-separated generator version, sea level and biome IDs.
-Each stdin line holds seed, x, z, step. Replies have a little-endian u32 byte length.
-A power-of-two step requests a 64 by 64 tile plus a one-cell halo. Each sample
-is biome u8, course u8, surface i32 and three i16 climate fields scaled by 10000.
-Step zero returns biome u8, course u8, height i32, level i32 and breach u8.
-Step minus one returns 13 bytes an opening: x i32, z i32, open columns u32 and a u8
-that is 1 when the scan's edge cuts it (`examples/support/mouths.rs`, shared with
-worldmap). The renderer shades neighbouring
-heights across tile boundaries. The halo never contributes to biome percentages.
+The worker first says one line, tab-separated: the format (`atlas2`), the generator
+version, the sea level, the lowest and the highest Y, the biome IDs and the province
+IDs, both comma-separated. The host refuses another format: a change of what follows
+takes a new one, in atlas.rs and atlas.py. Each stdin line is a request, its seed and
+its numbers. Replies have a little-endian u32 byte length.
+
+| Request | Reply |
+|---|---|
+| `tile seed x z step` | 64 by 64 cells `step` blocks apart (a power of two) plus a one-cell halo, 13 bytes each: biome u8, course u8, surface i32, three i16 climate fields scaled by 10000, province u8 (255 for none) |
+| `spot seed x z` | biome u8, course u8, height i32, level i32, breach u8, province u8 |
+| `mouths seed x z` | 13 bytes an opening: x i32, z i32, open columns u32, and a u8 that is 1 when the scan's edge cuts it |
+| `cut seed x y z plane` | the 32 by 32 cells of the chunk of that block, on the plane of one z (0) or of one x (1): a u16 count of things, each its colour (3 bytes) and its name (u16 length, UTF-8), then a u16 a cell, from the top row down |
+| `cost seed x z` | six u32 for the 4 by 4 chunk columns around: microseconds, chunks filled, chunk columns sampled, columns read for features, cave fields, draws of veins |
+
+The openings and the look of a cut come from `examples/support/`, shared with worldmap.
+The renderer shades neighbouring heights across tile boundaries. The halo never
+contributes to the shares.
 
 ## Verification
 
@@ -82,8 +101,9 @@ of the atlas example and repeat that command. For example in PowerShell
     $env:ATLAS_BINARY = (Resolve-Path target/release/examples/atlas.exe).Path
     py -3 -m unittest discover -s tools/atlas -v
 
-The integration test compares neighbouring tile halos across x = 0, checks a negative
-coordinate against the exact column and verifies returned cave markers. Also compare
+The integration tests compare neighbouring tile halos across x = 0, a negative
+coordinate with the exact column, the returned cave markers, the two planes of a cut
+where they meet, and the work of a region counted twice. Also compare
 a seed in the game with the same packs, and check the map after switching seeds.
 
 ## Clairière skin

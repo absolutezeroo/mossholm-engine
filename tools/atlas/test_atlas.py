@@ -1,79 +1,125 @@
 """Run from the root with python -m unittest discover -s tools/atlas."""
 from io import BytesIO
+import json
 import os
 import struct
 import subprocess
 from types import SimpleNamespace
 import unittest
 
-from atlas import Engine, MOST_MOUTHS, MOUTH, ROOT, TILE_BYTES, parse
+from atlas import (COST, CUT_CELLS, Engine, FORMAT, MOST_CUT, MOST_MOUTHS, MOUTH, ROOT,
+                   SPOT_BYTES, TILE_BYTES, parse)
+
+HELLO = f"{FORMAT}\t3\t0\t-512\t512\tbase:forest,base:sea\tbase:chalk\n".encode()
+
+
+def saying(*answers):
+    """An engine whose worker says these, each in its frame."""
+    source = HELLO + b"".join(struct.pack("<I", len(answer)) + answer for answer in answers)
+    return Engine(SimpleNamespace(stdin=BytesIO(), stdout=BytesIO(source)), [])
 
 
 class Requests(unittest.TestCase):
     def test_signed_world_and_unsigned_seed(self):
-        self.assertEqual(parse("/map/18446744073709551615/-128/0/2"),
-                         (2**64 - 1, -128, 0, 2))
-        self.assertEqual(parse("/map/0/-1/19/-1"), (0, -1, 19, -1))
+        self.assertEqual(parse("/map/tile/18446744073709551615/-128/0/2"),
+                         ("tile", 2**64 - 1, -128, 0, 2))
+        self.assertEqual(parse("/map/mouths/0/-1/19"), ("mouths", 0, -1, 19))
+        self.assertEqual(parse("/map/cut/7/-1/-512/19/1"), ("cut", 7, -1, -512, 19, 1))
 
-    def test_rejects_misaligned_tiles_and_out_of_bound_values(self):
-        for part in ["1/1/1/1", "-1/0/0/1", "18446744073709551616/0/0/1",
-                     "4/0/0/3", "0/0/0/-2", "0/0/0/2048", "1/16000001/0/0"]:
+    def test_rejects_what_the_worker_would_stop_on(self):
+        for part in ["tile/1/1/1/1", "tile/-1/0/0/1", "tile/18446744073709551616/0/0/1",
+                     "tile/4/0/0/3", "tile/0/0/0/0", "tile/0/0/0/2048", "spot/1/16000001/0",
+                     "spot/1/0", "spot/1/0/0/0", "spot/1/0/1_0", "spot/1/0/ 1", "spot/1/0/\u0661",
+                     "cut/1/0/0/0/2", "cost/1/0/0%0A", "other/1/0/0", "spot", ""]:
             with self.subTest(part=part), self.assertRaises(ValueError):
                 parse("/map/" + part)
 
     def test_cached_reads_and_frame_boundaries(self):
         data = bytes(TILE_BYTES)
-        source = BytesIO(b"3\t0\tbase:forest\n" + struct.pack("<I", len(data)) + data
-                         + struct.pack("<I", 0))
-        process = SimpleNamespace(stdin=BytesIO(), stdout=source)
-        engine = Engine(process, [])
+        engine = saying(data, b"")
         for _ in range(2):
-            self.assertEqual(engine.fetch(42, -64, 64, 1), data)
-        self.assertEqual(engine.fetch(42, -1, 13, -1), b"")
-        self.assertEqual(process.stdin.getvalue(), b"42 -64 64 1\n42 -1 13 -1\n")
-
-    def scan(self, size):
-        source = BytesIO(b"3\t0\tbase:forest\n" + struct.pack("<I", size) + bytes(size))
-        return Engine(SimpleNamespace(stdin=BytesIO(), stdout=source), []).fetch(42, 0, 0, -1)
+            self.assertEqual(engine.fetch("tile", 42, -64, 64, 1), data)
+        self.assertEqual(engine.fetch("mouths", 42, -1, 13), b"")
+        self.assertEqual(engine.process.stdin.getvalue(), b"tile 42 -64 64 1\nmouths 42 -1 13\n")
 
     def test_a_scan_holds_more_mouths_than_chunks(self):
-        self.assertEqual(len(self.scan(40 * MOUTH.size)), 40 * MOUTH.size)
+        data = bytes(40 * MOUTH.size)
+        self.assertEqual(saying(data).fetch("mouths", 42, 0, 0), data)
 
-    def test_refuses_a_scan_cut_in_a_mouth_or_too_long(self):
-        for size in (8, MOUTH.size + 1, (MOST_MOUTHS + 1) * MOUTH.size):
-            with self.subTest(size=size), self.assertRaises(RuntimeError):
-                self.scan(size)
+    def test_refuses_an_answer_of_another_size(self):
+        for kind, size in [("mouths", 8), ("mouths", (MOST_MOUTHS + 1) * MOUTH.size),
+                           ("cut", CUT_CELLS), ("cut", MOST_CUT + 1), ("spot", SPOT_BYTES - 1),
+                           ("cost", COST.size + 4), ("tile", 0)]:
+            with self.subTest(kind=kind, size=size), self.assertRaises(RuntimeError):
+                saying(bytes(size)).fetch(kind, 42, 0, 0)
 
     def test_refuses_a_truncated_frame(self):
-        source = BytesIO(b"3\t0\tbase:forest\n" + struct.pack("<I", 11) + b"x")
+        source = BytesIO(HELLO + struct.pack("<I", SPOT_BYTES) + b"x")
         engine = Engine(SimpleNamespace(stdin=BytesIO(), stdout=source), [])
         with self.assertRaises(EOFError):
-            engine.fetch(42, 0, 0, 0)
+            engine.fetch("spot", 42, 0, 0)
+
+    def test_refuses_a_worker_of_another_version(self):
+        for line in (b"3\t0\tbase:forest\n", b""):
+            with self.subTest(line=line), self.assertRaises(RuntimeError):
+                Engine(SimpleNamespace(stdin=BytesIO(), stdout=BytesIO(line)), [])
+
+    def test_a_world_without_provinces(self):
+        line = f"{FORMAT}\t3\t0\t-512\t512\tbase:forest\t\n".encode()
+        engine = Engine(SimpleNamespace(stdin=BytesIO(), stdout=BytesIO(line)), [])
+        self.assertEqual(json.loads(engine.meta)["provinces"], [])
+
+
+def cells(data):
+    """The names of a cut's cells, row by row."""
+    count, = struct.unpack_from("<H", data)
+    at, names = 2, []
+    for _ in range(count):
+        size, = struct.unpack_from("<H", data, at + 3)
+        names.append(data[at + 5:at + 5 + size].decode())
+        at += 5 + size
+    return [names[i] for i, in struct.iter_unpack("<H", data[at:])]
 
 
 @unittest.skipUnless(os.getenv("ATLAS_BINARY"), "Set ATLAS_BINARY for the Rust integration test")
 class Worldgen(unittest.TestCase):
+    def setUp(self):
+        worker = subprocess.Popen([os.environ["ATLAS_BINARY"]], cwd=ROOT, stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE)
+        self.addCleanup(worker.__exit__, None, None, None)
+        self.addCleanup(worker.terminate)
+        self.engine = Engine(worker, [])
+
     def test_neighbours_and_exact_biome(self):
-        with subprocess.Popen([os.environ["ATLAS_BINARY"]], cwd=ROOT, stdin=subprocess.PIPE,
-                              stdout=subprocess.PIPE) as worker:
-            try:
-                engine = Engine(worker, [])
-                west = engine.fetch(42, -64, 0, 1)
-                east = engine.fetch(42, 0, 0, 1)
-                for row in range(66):
-                    start = row * 66 * 12
-                    self.assertEqual(west[start + 64 * 12:start + 66 * 12],
-                                     east[start:start + 24])
-                exact = engine.fetch(42, -1, 0, 0)
-                self.assertEqual(exact[0], west[(66 + 64) * 12])
-                entrances = engine.fetch(42, -1, 0, -1)
-                found = list(MOUTH.iter_unpack(entrances))
-                self.assertEqual(len({(x, z) for x, z, _, _ in found}), len(found))
-                for x, z, cells, _ in found:
-                    self.assertEqual(engine.fetch(42, x, z, 0)[10], 1)
-                    self.assertGreater(cells, 0)
-            finally:
-                worker.terminate()
+        west = self.engine.fetch("tile", 42, -64, 0, 1)
+        east = self.engine.fetch("tile", 42, 0, 0, 1)
+        row, cell = 66 * 13, 13
+        for start in range(0, 66 * row, row):
+            self.assertEqual(west[start + 64 * cell:start + row], east[start:start + 2 * cell])
+        exact = self.engine.fetch("spot", 42, -1, 0)
+        sample = west[row + 64 * cell:][:cell]
+        self.assertEqual((exact[0], exact[11]), (sample[0], sample[12]))
+        provinces = json.loads(self.engine.meta)["provinces"]
+        self.assertTrue(exact[11] < len(provinces) or exact[11] == 255)
+
+    def test_a_mouth_is_open(self):
+        found = list(MOUTH.iter_unpack(self.engine.fetch("mouths", 42, -1, 0)))
+        self.assertEqual(len({(x, z) for x, z, _, _ in found}), len(found))
+        for x, z, count, _ in found:
+            self.assertEqual(self.engine.fetch("spot", 42, x, z)[10], 1)
+            self.assertGreater(count, 0)
+
+    def test_the_two_planes_of_a_cut_meet(self):
+        for x, y, z in [(5, 40, -7), (-33, -200, 12)]:
+            along_x = cells(self.engine.fetch("cut", 42, x, y, z, 0))
+            along_z = cells(self.engine.fetch("cut", 42, x, y, z, 1))
+            self.assertEqual((len(along_x), len(along_z)), (1024, 1024))
+            self.assertEqual(along_x[x % 32::32], along_z[z % 32::32])
+
+    def test_a_region_costs_the_same_work_twice(self):
+        first, again = (COST.unpack(self.engine.ask("cost", 42, 10, -300)) for _ in range(2))
+        self.assertEqual(first[1:], again[1:])
+        self.assertGreater(first[1], 0)
 
 
 class Clairiere(unittest.TestCase):
