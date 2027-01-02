@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 use game_persistence::{ChunkLoads, DbError};
 use game_sim::{Blocks, Tick, VoxelWorld};
@@ -83,18 +84,26 @@ fn insert_block_data(
     let Some(blocks) = world.get_resource::<Blocks>().cloned() else {
         return;
     };
-    let mut data = world.remove_resource::<BlockData>().unwrap_or_default();
-    let mut work = world.remove_resource::<BlockWork>().unwrap_or_default();
-    let mut fluids = world.remove_resource::<BlockFluids>().unwrap_or_default();
+    let mut data = taken::<BlockData>(world);
+    let mut work = taken::<BlockWork>(world);
+    let mut fluids = taken::<BlockFluids>(world);
     let mut saves = world.get_resource_or_init::<ChunkSaves>();
     for (pos, stored, worked, held) in stored {
         data.arrived(pos, stored, voxels, &blocks, &mut saves);
         work.arrived(pos, worked, voxels, &blocks, &mut saves);
         fluids.arrived(pos, held, voxels, &blocks, &mut saves);
     }
-    world.insert_resource(data);
-    world.insert_resource(work);
-    world.insert_resource(fluids);
+    world
+        .insert_main(data)
+        .insert_main(work)
+        .insert_main(fluids);
+}
+
+/// The state of the main realm, to be put back changed; a new one if it has none.
+fn taken<T: Component<Mutability = Mutable> + Default>(world: &mut World) -> T {
+    (world.main_state_mut::<T>())
+        .map(|mut state| std::mem::take(&mut *state))
+        .unwrap_or_default()
 }
 
 /// How far from [`SPAWN_COLUMN`], in blocks, the spawn looks for a column no feature covers:

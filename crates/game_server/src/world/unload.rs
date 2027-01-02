@@ -289,10 +289,10 @@ pub(crate) fn unload_idle_chunks(
         Option<ResMut<'_, crate::creatures::Creatures>>,
         Option<Res<'_, crate::creatures::Kinds>>,
     ),
-    mut data: Option<ResMut<'_, super::BlockData>>,
+    mut data: Option<MainMut<'_, '_, super::BlockData>>,
     (mut work, mut fluids): (
-        Option<ResMut<'_, super::BlockWork>>,
-        Option<ResMut<'_, super::BlockFluids>>,
+        Option<MainMut<'_, '_, super::BlockWork>>,
+        Option<MainMut<'_, '_, super::BlockFluids>>,
     ),
 ) {
     let LoadedChunks {

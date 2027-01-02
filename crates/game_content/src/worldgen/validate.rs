@@ -201,7 +201,12 @@ pub fn validate_worldgen(
     );
     if let Some(caves) = &settings.caves {
         let floor = cave_floor(settings.floor.as_ref().map(|b| b.max_layers));
-        caves::validate_caves(caves, floor, registry, &mut errors);
+        let land = caves::Land {
+            graph: graph.as_ref(),
+            biomes: &settings.biomes,
+            geology: settings.geology.as_ref(),
+        };
+        caves::validate_caves(caves, floor, land, registry, &mut errors);
     }
     veins::validate(
         &settings.veins,
@@ -239,6 +244,25 @@ pub(super) fn check_land_block(
     check_block(errors, at.clone(), name, registry);
     if errors.len() == before {
         check_ground(errors, at, name, registry);
+    }
+}
+
+/// A field that says where something under the ground is, `None` for everywhere: one that exists and reads no course,
+/// which the rock does not wait for.
+pub(super) fn check_mask(
+    errors: &mut Vec<ContentError>,
+    at: String,
+    field: Option<&String>,
+    graph: Option<&FieldGraph>,
+) {
+    if let (Some(field), Some(graph)) = (field, graph)
+        && let Some(node) = check_field(errors, at.clone(), field, graph)
+        && graph.rank(node) > 1
+    {
+        errors.push(ContentError::OutOfRange {
+            at,
+            expected: "a field with no `course` behind it",
+        });
     }
 }
 

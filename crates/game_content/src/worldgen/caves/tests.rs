@@ -60,6 +60,7 @@ fn paths(settings: &WorldgenSettings) -> Vec<String> {
             ContentError::OutOfRange { at, .. }
             | ContentError::InvalidId { at, .. }
             | ContentError::DuplicateId { at, .. }
+            | ContentError::UnknownName { at, .. }
             | ContentError::EmptyTable(at) => at.clone(),
             other => format!("{other:?}"),
         })
@@ -291,4 +292,68 @@ fn octaves_grow_finer_and_are_bounded() {
         }
     }
     assert_eq!(paths(&s), ["caves.terms"]);
+}
+
+/// Where a part of the caves is: a field that exists and waits for no course, biomes and provinces that exist.
+#[test]
+fn what_is_told_of_the_land_exists() {
+    let biome = r##"
+        biomes: [(
+            name: "test:caves",
+            climate: (temperature: 0.0, humidity: 0.0),
+            depth: (min: 1, max: 64),
+            within: ["mossholm_survival:glacier", "#mossholm_survival:heights"],
+            provinces: ["mossholm_survival:white_karst"],
+        )],
+    )),
+"##;
+    let end = CAVES.rfind("    )),").unwrap();
+    let text = with_section(&format!("{}{biome}", &CAVES[..end]));
+    let told = || {
+        let mut settings = load_worldgen(&text, &shipped_registry()).unwrap();
+        for term in terms(&mut settings) {
+            *mask_of(term) = Some("mossholm_survival:is_icy".into());
+        }
+        settings
+    };
+    assert_eq!(paths(&told()), [""; 0]);
+    let refused = |change: &dyn Fn(&mut CaveSettings)| {
+        let mut settings = told();
+        change(settings.caves.as_mut().unwrap());
+        paths(&settings)
+    };
+    // The last one is known, but by the courses.
+    for wrong in ["test:none", "mossholm_survival:is_delta"] {
+        let wrong = || Some(wrong.to_owned());
+        let also = refused(&|caves| caves.region.as_mut().unwrap().also = wrong());
+        assert_eq!(also, ["caves.region.also"]);
+        let all = refused(&|caves| {
+            for term in &mut caves.terms {
+                *mask_of(term) = wrong();
+            }
+        });
+        let kinds = ["tunnels", "noodles", "chambers", "pillars"];
+        let each = kinds.iter().enumerate();
+        let each: Vec<String> = each
+            .map(|(i, kind)| format!("caves.terms[{i}].{kind}.where"))
+            .collect();
+        assert_eq!(all, each);
+    }
+    let within = refused(&|caves| caves.biomes[0].within.push("test:none".into()));
+    assert_eq!(within, ["caves.biomes[0].within[2]"]);
+    let provinces = refused(&|caves| caves.biomes[0].provinces.push("test:none".into()));
+    assert_eq!(provinces, ["caves.biomes[0].provinces[1]"]);
+    // A pack may take the geology away: what was told of a province is then nowhere.
+    let mut bare = told();
+    bare.geology = None;
+    assert_eq!(paths(&bare), [""; 0]);
+}
+
+fn mask_of(term: &mut CaveTerm) -> &mut Option<String> {
+    match term {
+        CaveTerm::Tunnels { mask, .. }
+        | CaveTerm::Noodles { mask, .. }
+        | CaveTerm::Chambers { mask, .. }
+        | CaveTerm::Pillars { mask, .. } => mask,
+    }
 }

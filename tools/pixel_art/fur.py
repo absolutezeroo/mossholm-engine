@@ -135,6 +135,9 @@ MUSCLES = (
 # The gleam along the top of a flank that is brushed, over those.
 GLEAM = (*MUSCLES, (0.50, 0.86, 0.60, 0.07, 0.60), (0.50, 0.28, 0.40, 0.10, -0.35))
 
+# One that is round under a thick coat: no fold shows, only what swells and what turns to the ground.
+ROUND = ((0.20, 0.66, 0.14, 0.26, 0.55), (0.46, 0.40, 0.08, 0.34, -0.45), (0.78, 0.64, 0.17, 0.28, 0.75), (0.50, 0.06, 0.70, 0.20, -0.85))
+
 
 def modelled(surface, muscles=MUSCLES):
     """How much lighter or darker, in tones, each texel of the trunk is for the muscles under it: on its sides, its chest and its rump."""
@@ -169,9 +172,10 @@ def softened(surface, texels=2):
     return out
 
 
-def sleek(strong=1.0, show=0.05, sway=8.0, long=1.05, wide=0.5, muscles=MUSCLES):
+def sleek(strong=1.0, show=0.05, sway=8.0, long=1.05, wide=0.5, muscles=MUSCLES, head=0.8):
     """A coat so short that it is the body one sees: its muscles in wide quiet tones, and hairs only where a tone or a colour ends, and here and there. `strong`: how much the muscles
-    show; `show`: how many hairs of a hundred are told from the coat."""
+    show; `show`: how many hairs of a hundred are told from the coat; `head`: how long those of its face are
+    beside the others."""
 
     def cover(surface, which, name):
         owner, mark, jitter = np.full(len(which), -1), np.zeros(len(which), int), np.zeros(len(which), np.float32)
@@ -180,7 +184,7 @@ def sleek(strong=1.0, show=0.05, sway=8.0, long=1.05, wide=0.5, muscles=MUSCLES)
         form = strong * modelled(surface, muscles) + softened(surface)
         for part in sorted(set(surface.region[which])):
             here = which & (surface.region == part)
-            size = tufts.share(surface) * (0.8 if part in ("head", "ear") else 1.0)
+            size = tufts.share(surface) * (head if part in ("head", "ear") else 1.0)
             l, w = long * size, max(wide * size, 0.45)
             seeds = tufts.spread(surface, here, 0.85 * (l * w) ** 0.5, f"{name} {part} sleek")
             measure = lambda along, across, l=l, w=w: (across / w) ** 2 + (along / l) ** 2

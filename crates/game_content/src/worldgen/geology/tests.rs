@@ -32,7 +32,9 @@ fn land() -> WorldgenSettings {
     // The game's own provinces, and what is there alone.
     let of_the_place = |_: &String, node: &mut FieldNode| !matches!(node, FieldNode::Province(_));
     settings.fields.retain(of_the_place);
+    settings.fields.remove("mossholm_survival:always_caves");
     settings.veins.clear();
+    settings.caves = None;
     for (name, node) in [
         ("t:crust", "noise(period: 900, octaves: 2)"),
         ("t:age", "noise(period: 700, octaves: 2)"),

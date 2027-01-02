@@ -521,6 +521,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
   ibex, the wolf pup and the cubs of the two bears: revert "Give two females and three young the new hair".
 - **A sleek coat for cattle, horses and asses** (2027-01-02): the cow, the bull, the calf, the horse, the foal, the donkey, its foal and the pack donkey, in all their colours: does one see the
   shoulder and the haunch in the sun and in the shade, and no line where the two halves of a back meet? If not: revert "Put the sleek coats in the packs".
+- **A calmer coat for seven furred animals and thirteen young** (2027-01-03): the rabbit, the lynx, the goat, the raccoon, the otter, the beaver, the squirrel, and the young of the rabbit, the goat,
+  the lynx, the raccoon, the deer, the roe, the moose, the reindeer, the ibex, the two foxes, the badger and the marmot: beside their parents, is it one family? From ten blocks, are they calm? If not:
+  revert "Put the calmer coats in the pack".
 - **The four ores of stone drawn again** (2027-01-02): in a cave, by a torch, from 3 and from 20 blocks: is each told by its form, the gold in its broken vein, the iron in its leaves? Does the light still go
   over the metal now and then? Where two blocks of copper touch, does the vein go on? To go back: revert "Put the four ores of stone in the pack".
 
@@ -602,6 +605,11 @@ bends go on from block to block? The fans of coral on the ground and the wall. T
 the bend appear as the belt beside is laid, and go when it is broken? Do the seams go on from block to block without a jump? From afar and aslant, do the bend and the joints flicker (they lie 1/256 of a block over
 the box)? Held and in a slot, it is straight. Carried through a bend, one is still pushed straight along the new way: does it bother? The fan and the lamp of resin (`tools/pixel_art/art/movers.py`): does the
 fan turn, do the lamps breathe each in its own time? To go back: revert "Draw belts that turn, the fan and the lamp of resin".
+
+**The blocks of the packs `examples` and `examples_bank` each have a drawing** (`tools/pixel_art/art/stalls.py`), chosen by the owner in Python (`target/examples/avant-apres.png`), where the door was not shown.
+In the game, in a world with the pack `examples_bank`: put a stall, a market, a booth, a gallery, a kiosk, a mark kiosk and a post side by side: is each known from ten blocks? A row of cables with a meter in it: does
+the copper go on from block to block? Rollers in a line, in a bend, and fed by a belt: do they lie across the way they carry, and do the rails look right? The iron door, shut and open: two bands across each
+half, the lock on the lower one; its edge, three sixteenths thick? The charm, the coin and the ticket, in a slot and in the hand. To go back: revert "Draw the blocks of the example packs".
 
 **How the animals move** (`tools/animation/`, `tools/creature_models/stage.py`), their gaits made again and `fidgets` in the client; neither built nor seen in
 the game yet. Films are made by `python tools/creature_models/stage.py film wolf` (`target/creature_models/film_*.gif`, at their speed and at a quarter of it). In the game:

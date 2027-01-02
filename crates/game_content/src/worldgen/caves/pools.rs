@@ -7,8 +7,8 @@
 use game_voxel::{BlockRegistry, WORLD_MAX_Y, WORLD_MIN_Y};
 use serde::Deserialize;
 
-use super::super::validate::{check_noise, check_source};
-use super::NoiseSettings;
+use super::super::validate::{check_mask, check_noise, check_source};
+use super::{FieldGraph, NoiseSettings};
 use crate::ContentError;
 
 /// At most this many pool families.
@@ -41,6 +41,9 @@ pub struct CavePools {
     pub noise: NoiseSettings,
     /// Pools where the noise is above this, -1 to 1.
     pub threshold: f32,
+    /// A field: these pools are only where it is above 0, read as a term's `where`. Left out, everywhere.
+    #[serde(default, rename = "where")]
+    pub mask: Option<String>,
     /// How far above the threshold the noise rises before the bowl is `depth` deep: above 0, at
     /// most 2.
     pub rim: f32,
@@ -70,6 +73,7 @@ pub(super) fn salts(pools: &[CavePools]) -> impl Iterator<Item = (String, &Strin
 /// Pushes every violation of the pools' rules onto `errors`.
 pub(super) fn validate(
     pools: &[CavePools],
+    graph: Option<&FieldGraph>,
     registry: &BlockRegistry,
     errors: &mut Vec<ContentError>,
 ) {
@@ -80,6 +84,7 @@ pub(super) fn validate(
         let at = |what: &str| format!("caves.pools[{i}].{what}");
         check_source(errors, at("fluid"), &pool.fluid, registry);
         check_noise(errors, |what| at(&format!("noise.{what}")), &pool.noise);
+        check_mask(errors, at("where"), pool.mask.as_ref(), graph);
         let mut push = |what: &str, expected| super::push(errors, at(what), expected);
         let PoolSurfaces {
             lowest,

@@ -465,7 +465,7 @@ def caprine(name, ramps, k, horns, wide, beard):
     def coat(t):
         if t.face == "down" or t.face != "up" and t.y < (10.6 + ragged(t, 1.8)) * k:
             return "belly", 0.52
-        if t.face == "up" and abs(t.x) < 1.2 * k or side(t) and t.y > 16.6 * k - ragged(t, 1.6):
+        if t.face == "up" and abs(t.x) < 1.2 * k or name != "goat" and side(t) and t.y > 16.6 * k - ragged(t, 1.6):
             return "deep", 0.7
         return "coat", 0.57
     a.box("chest", "body", s(-3.6, 3.6, 9.4, 17.8, -7.6, 1), coat)

@@ -20,6 +20,7 @@ fn with_pool(change: impl FnOnce(&mut CavePools)) -> WorldgenSettings {
         bed: MAX_POOL_BED,
         noise: caves.region.as_ref().unwrap().noise.clone(),
         threshold: 0.0,
+        mask: None,
         rim: 2.0,
     };
     pool.noise.salt = "test:pools".into();
@@ -34,6 +35,7 @@ fn paths(settings: &WorldgenSettings) -> Vec<String> {
         .map(|error| match error {
             ContentError::OutOfRange { at, .. }
             | ContentError::DuplicateId { at, .. }
+            | ContentError::UnknownName { at, .. }
             | ContentError::UnknownBlock { at, .. } => at.clone(),
             other => format!("{other:?}"),
         })
@@ -94,4 +96,12 @@ fn a_pool_names_a_known_fluid_and_its_own_salt() {
         pools.push(pool);
     }
     assert_eq!(paths(&many), ["caves.pools"]);
+}
+
+#[test]
+fn a_pool_is_told_where_by_a_field_without_a_course() {
+    let of = |field: &str| paths(&with_pool(|pool| pool.mask = Some(field.into())));
+    assert!(of("mossholm_survival:is_icy").is_empty());
+    assert_eq!(of("test:none"), ["caves.pools[0].where"]);
+    assert_eq!(of("mossholm_survival:is_delta"), ["caves.pools[0].where"]);
 }

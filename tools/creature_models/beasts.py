@@ -574,7 +574,7 @@ def rabbit():
     def coat(t):
         if t.face == "down" or t.face != "up" and t.y < 1.8 + ragged(t, 1.4):
             return "belly", 0.55
-        return ("deep" if t.face == "up" and abs(t.x) < 1.2 or side(t) and t.z > 3.5 and t.y > 4 else "coat"), 0.58
+        return ("deep" if t.face == "up" and abs(t.x) < 1.2 else "coat"), 0.58
     a.box("haunch", "body", (-2.5, 2.5, 1, 7, 0, 5), coat)
     a.box("chest", "body", (-2, 2, 1, 6, -2.8, 0.2), coat, grow=-0.1)
 
