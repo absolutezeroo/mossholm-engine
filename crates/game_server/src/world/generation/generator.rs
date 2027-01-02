@@ -6,8 +6,9 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use game_profiler::Measure;
 use game_protocol::{BIOME_COLUMNS, ChunkBiomes, WorldToClient};
-use game_voxel::{BlockPos, ChunkPos, ChunkRevision, ChunkStorage};
-use game_worldgen::WorldGenerator;
+use game_voxel::light::is_sky_blocker;
+use game_voxel::{BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, ChunkRevision, ChunkStorage};
+use game_worldgen::{FlatLand, WorldGenerator};
 
 use crate::world::acquire::ChunkCells;
 use crate::world::sky::ColumnTops;
@@ -72,6 +73,14 @@ impl ChunkGenerator {
             columns: Some(Arc::new(move |x, z| columns.column_biomes(x, z))),
             numbers: Arc::default(),
         }
+    }
+
+    /// A flat land, made of the blocks of `registry`: it has no biome, and computes nothing by column.
+    pub fn flat(land: Arc<FlatLand>, registry: &BlockRegistry) -> Self {
+        let highest = land.highest(|block| is_sky_blocker(registry, block));
+        let top = highest.map_or(i32::MIN, |(y, _)| y);
+        let tops: ColumnTops = vec![top; (CHUNK_SIZE * CHUNK_SIZE) as usize].into();
+        Self::from_fn(move |pos| land.generate_chunk(pos)).with_tops(move |_, _| Arc::clone(&tops))
     }
 
     /// Any generation function (blocks alone); it must return a compacted chunk (see `chunk_data`). Its

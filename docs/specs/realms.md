@@ -285,7 +285,7 @@ today is told that there is no such entry, not left to believe that it works.
 | Entry of `world/realms/<name>.ron` | Step | Without it |
 |---|---|---|
 | `generation: land("x")` (`world/realm_lands/x.ron`, written as `world/worldgen.ron`), `flat([...])`, `empty` | R4 | required |
-| `extent` (blocks from the origin, horizontally) | R4 | the world's |
+| `extent` (blocks from the origin, horizontally) | R5: the client holds a player at the same edge | the world's |
 | `arrival` (a cell) | R4 | the surface near the origin; required by `empty` |
 | `sky` (a file of `world/skies/`), `hour` (fixed) | R4 | the world's sky and hour |
 | `danger`, `players_harm`, `on_death` | R4 | the world's, as it is now |
@@ -295,10 +295,10 @@ today is told that there is no such entry, not left to believe that it works.
 
 **Order**, each line one commit or more:
 
-1. The column caches of the generators become one for the server (`game_worldgen`), shared as written above.
-2. The files: `game_content::realms`, read and validated with the packs, in the report and the reference of packs. They are
+1. **Written**: the column caches of the generators become one for the server (`game_worldgen::ColumnCaches`), shared as written above.
+2. **Written**: the files: `game_content::realms`, read and validated with the packs, in the report and the reference of packs. They are
    the server's: not in the registry, its snapshot nor its hash.
-3. What makes the cells of a realm: `land`, `flat`, `empty`, and `extent` around each (`game_worldgen`, `ChunkGenerator`).
+3. **Written**: what makes the cells of a realm: `land`, `flat`, `empty` (`game_worldgen::FlatLand`, `ChunkGenerator`).
 4. The rows: a realm made, found by its name, listed; its land kept once by its hash (`game_persistence`). What is read as
    it opens (lying stacks, what is owed, creatures) goes through the reader lane, never in the tick.
 5. Opening and closing (`game_server::realms`): asked, its rows read, its entity made whole, ready; then empty long enough,

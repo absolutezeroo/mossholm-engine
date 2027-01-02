@@ -490,3 +490,37 @@ fn lookup_waits_fall_in_their_buckets() {
     assert_eq!(lookup_wait_bucket(ms(33)), 3);
     assert_eq!(lookup_wait_bucket(Duration::from_secs(3600)), 3);
 }
+
+/// A flat land tells the sky and the far view the heights its chunks have: a layer that stops no light, or that bodies go
+/// through, is not its top there.
+#[test]
+fn a_flat_land_is_told_as_it_is_made() {
+    use crate::far::TileGenerator;
+    use game_voxel::{BlockPos, Top, far::TileKey};
+    use game_worldgen::FlatLand;
+
+    let registry = game_content::test_support::shipped_registry();
+    let of = |name: &str| registry.id_of(name).unwrap();
+    let (stone, air) = (of("mossholm_survival:stone"), BlockId::AIR);
+    let land = Arc::new(FlatLand::new(70, [(air, 3), (stone, 5)]));
+    let generator = ChunkGenerator::flat(Arc::clone(&land), &registry);
+    let tops = generator.tops(4, -9).unwrap();
+    assert!(tops.len() == 1024 && tops.iter().all(|&top| top == 67));
+    let (chunk, local) = BlockPos::new(130, 67, -270).split();
+    assert_eq!(generator.generate(chunk).blocks.get(local), stone);
+    let key = TileKey::containing(1, 0, 0).unwrap();
+    let height = 67;
+    let tile = TileGenerator::flat(&land, &registry).tile(key);
+    assert!(tile.tops().iter().all(|&top| top
+        == Top {
+            height,
+            block: stone
+        }));
+
+    // Nothing at all: no top for the sky, nothing drawn far away.
+    let nothing = Arc::new(FlatLand::default());
+    let tops = ChunkGenerator::flat(Arc::clone(&nothing), &registry).tops(0, 0);
+    assert!(tops.unwrap().iter().all(|&top| top == i32::MIN));
+    let tile = TileGenerator::flat(&nothing, &registry).tile(key);
+    assert!(tile.tops().iter().all(|&top| top == Top::EMPTY));
+}

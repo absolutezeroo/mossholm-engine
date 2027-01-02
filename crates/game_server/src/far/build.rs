@@ -26,10 +26,10 @@ use game_persistence::{ChunkLoads, ColumnKey, DbError, RealmId, SurfaceEntry};
 use game_profiler::Measure;
 use game_protocol::TilePayload;
 use game_voxel::{
-    CHUNK_SIZE, SurfaceTile, TILE_SAMPLES, Top,
-    far::{MIN_TILE_LEVEL, TileKey, Under},
+    BlockRegistry, CHUNK_SIZE, SurfaceTile, TILE_SAMPLES, Top,
+    far::{MIN_TILE_LEVEL, TileKey, Under, is_seen_from_afar},
 };
-use game_worldgen::{TilePath, WorldGenerator};
+use game_worldgen::{FlatLand, TilePath, WorldGenerator};
 use tokio::sync::Semaphore;
 
 use super::rings::tile_columns;
@@ -72,6 +72,18 @@ impl TileGenerator {
                 generator.surface_tile(key, path)
             })
         }
+    }
+
+    /// The tiles of a flat land, all the same.
+    #[must_use]
+    pub fn flat(land: &FlatLand, registry: &BlockRegistry) -> Self {
+        let highest = land.highest(|block| is_seen_from_afar(registry, block));
+        let top = highest.and_then(|(y, block)| {
+            let height = i16::try_from(y).ok()?;
+            Some(Top { height, block })
+        });
+        let tile = SurfaceTile::from_fn(|_, _| top.unwrap_or(Top::EMPTY));
+        Self::from_fn(move |_| tile.clone())
     }
 
     /// Any tile function (tests: a stand-in, or one that blocks).
