@@ -113,10 +113,13 @@ pub fn methods_plugin(app: &mut App) {
         profile::plugin,
         capture::plugin,
         sky::plugin,
-        sounds::plugin,
-        particles::plugin,
-        merging::plugin,
-        light::plugin,
+        // What explains a part of the game, in a tuple of its own: Bevy takes fifteen plugins in one.
+        (
+            sounds::plugin,
+            particles::plugin,
+            merging::plugin,
+            light::plugin,
+        ),
     ));
 }
 

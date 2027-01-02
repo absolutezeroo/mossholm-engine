@@ -90,11 +90,14 @@ pub fn plugin(app: &mut App) {
         capture::plugin,
         graph::plugin,
         views::plugin,
-        triangles::plugin,
-        sounds::plugin,
-        particles::plugin,
-        merging::plugin,
-        lighting::plugin,
+        // The panels, in a tuple of their own: Bevy takes fifteen plugins in one.
+        (
+            triangles::plugin,
+            sounds::plugin,
+            particles::plugin,
+            merging::plugin,
+            lighting::plugin,
+        ),
         interface::plugin,
         block_reports::plugin,
     ));
