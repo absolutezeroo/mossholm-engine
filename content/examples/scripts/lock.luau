@@ -7,10 +7,12 @@ local KEY = "examples:key"
 -- The admins whom every lock lets pass, until they say otherwise, leave, or the scripts reload.
 local passing = {}
 
--- What a lock is kept under: the first cell of its block, the same for both halves of a door.
+-- What a lock is kept under: the first cell of its block, the same for both halves of a door, and its realm, or the lock of a
+-- box would be that of whatever is at the same numbers elsewhere. The main realm has no number.
 local function place_of(at)
     local first = blocks.origin(at) or at
-    return `lock/{first.x},{first.y},{first.z}`
+    local realm = if first.realm then `{first.realm}/` else ""
+    return `lock/{realm}{first.x},{first.y},{first.z}`
 end
 
 local function lock_of(at, block)

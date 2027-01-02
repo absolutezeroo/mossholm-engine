@@ -27,7 +27,7 @@ pub(super) fn land() -> (VoxelWorld, BlockRegistry) {
     (world, blocks)
 }
 
-pub(super) fn lies(x: i32, y: i32, slot: u16) -> Lies {
+pub(crate) fn lies(x: i32, y: i32, slot: u16) -> Lies {
     let half = U / 2;
     let body = LyingBody::still(SubBlockPos::new(x * U + half, y * U, 16 * U + half));
     Lies {

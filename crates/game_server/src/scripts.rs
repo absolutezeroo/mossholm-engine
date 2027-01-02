@@ -17,6 +17,7 @@ pub mod known;
 mod lists;
 mod loading;
 mod log;
+mod lone;
 mod reload;
 mod run;
 mod screens;
@@ -32,25 +33,25 @@ pub(crate) use game_script::CommandsTypedEvent;
 pub use reload::watch_scripts;
 pub(crate) use reload::{Modding, Unable};
 
-use crate::realm::{InRealm, Main, MainMut, MainState as _, RealmBlocks};
+use crate::realm::{InRealm, MainState as _, RealmBlocks, Realms};
 use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use bevy::ecs::system::SystemParam;
 use bevy::log::{error, info, warn};
 use bevy::prelude::*;
 use game_content::blocks::ScriptParam;
 use game_content::script_api;
-use game_persistence::{ModEntry, ModSpace};
+use game_persistence::{ModEntry, ModSpace, RealmId};
 use game_protocol::PlayerId;
 use game_script::{
     ContainersPutEvent, ContainersTakenEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
     GroundPickedUpEvent, GroundThrownEvent, Guest, HarmsDealtEvent, HarmsDiedEvent,
     HarmsRespawnedEvent, ItemsConsumedEvent, ItemsCraftedEvent, ItemsTakenOffEvent, ItemsUsedEvent,
-    ItemsWornEvent, Limits, ModesChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, Pos,
-    ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent, ScriptHost, StatusesEndedEvent,
-    StatusesStartedEvent, stored_value,
+    ItemsWornEvent, Limits, ModesChangedEvent, PlayersJoinedEvent, PlayersLeftEvent,
+    PlayersRealmChangedEvent, PlayersRealmRefusedEvent, ScreensClosedEvent, ScreensEnteredEvent,
+    ScreensPressedEvent, ScriptHost, StatusesEndedEvent, StatusesStartedEvent, stored_value,
 };
 use game_sim::{Blocks, GaugeNames, Items, PlayModes};
 
@@ -68,15 +69,17 @@ use crate::inventory::{
     WornChanged, WornHeard, WornJudge,
 };
 use crate::item_use::{ItemUsed, PaysUses};
-use crate::mechanisms::networks::Networks;
 use crate::mechanisms::{BlockScripts, BlockUpdates};
 use crate::mode_switch::ModeChanged;
-use crate::protected::Areas;
+use crate::passage::{RealmChanged, RealmRefusedTo};
+use crate::protected::{AllAreas, begin_areas};
+use crate::realms::{WorldRealms, answer_wanted};
 use crate::schedule::{ServerSet, Step};
 use crate::screens::{PackScreens, ScreenDid, ScreenUsed};
 use crate::session::SessionPlayer;
 
 use judge::{Judged, ScriptJudge};
+use lone::MainAlone;
 use world::Looked;
 
 pub(crate) fn plugin(app: &mut App) {
@@ -161,46 +164,42 @@ pub(crate) struct Heard(Vec<Happened>);
 /// Something scripts may hear, in the order it happened.
 #[derive(Clone, Debug)]
 enum Happened {
-    Did(Deed),
+    /// In that realm.
+    Did(RealmId, Deed),
     Came(Event),
     /// For the script named alone.
     Told(String, Event),
 }
 
 impl Heard {
-    /// Takes what players did so far: what is queued next came after it.
-    fn take_deeds(&mut self, frame: &mut FrameEdits) {
-        self.0
-            .extend(frame.take_deeds().into_iter().map(Happened::Did));
+    /// Takes what players did so far in `realm`: what is queued next came after it.
+    fn take_deeds(&mut self, realm: RealmId, frame: &mut FrameEdits) {
+        let deeds = frame.take_deeds().into_iter();
+        self.0.extend(deeds.map(|deed| Happened::Did(realm, deed)));
     }
 }
 
-/// What the observers of events say to the scripts, each event after what players did before it.
+/// What the observers of events say to the scripts, each event after what players did before it in the same realm.
 #[derive(SystemParam)]
 struct Telling<'w, 's> {
-    frame: Option<MainMut<'w, 's, FrameEdits>>,
+    frames: Realms<'w, 's, Option<&'static mut FrameEdits>>,
     heard: ResMut<'w, Heard>,
     players: Query<'w, 's, (&'static SessionPlayer, &'static InRealm)>,
 }
 
 impl Telling<'_, '_> {
-    fn came(&mut self, event: Event) {
-        if let Some(frame) = &mut self.frame {
-            self.heard.take_deeds(frame);
+    /// `event` came in `realm`, which it says itself when it has a place.
+    fn came(&mut self, realm: RealmId, event: Event) {
+        if let Some(mut frame) = self.frames.get_mut(realm).flatten() {
+            self.heard.take_deeds(realm, &mut frame);
         }
         self.heard.0.push(Happened::Came(event));
     }
 
-    /// The number by which scripts know `player`, wherever it is: for an event without a place.
-    fn number(&self, player: Entity) -> Option<u32> {
-        let (session, _) = self.players.get(player).ok()?;
-        Some(session.player.get())
-    }
-
-    /// The same for an event that says where it happened: nobody out of the main realm, the only one scripts hear of.
-    fn number_there(&self, player: Entity) -> Option<u32> {
+    /// The number by which scripts know `player`, and the realm it is in.
+    fn who(&self, player: Entity) -> Option<(u32, RealmId)> {
         let (session, &InRealm(realm)) = self.players.get(player).ok()?;
-        realm.is_main().then(|| session.player.get())
+        Some((session.player.get(), realm))
     }
 }
 
@@ -231,7 +230,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
     let settings = *app.world().resource::<ScriptSettings>();
     // Kept out even if no script runs: a failing mod opens nothing. Those of a pack that is not
     // there any more protect nothing.
-    let mut areas = Areas::default();
+    let mut areas = AllAreas::default();
     for entry in kept.iter().filter(|entry| entry.space == ModSpace::Areas) {
         let here = scripts
             .iter()
@@ -240,11 +239,14 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
             areas.restore(&entry.pack, &entry.key, &entry.value);
         }
     }
-    app.insert_main(areas);
-    // The same networks as the tick keeps, for scripts to read and be told of.
-    let updates = app.take_main::<BlockUpdates>();
-    let networks = updates.networks.clone();
-    app.insert_main(updates).insert_main(networks);
+    begin_areas(app.world_mut(), areas);
+    let world = app.world();
+    let scripted = world.get_resource::<BlockScripts>();
+    let alone = MainAlone::default();
+    if let Some((blocks, scripted)) = world.get_resource::<Blocks>().zip(scripted) {
+        alone.set(blocks, scripted, scripts);
+    }
+    app.insert_resource(alone.clone());
     // Compiled here, before the first tick: it takes a second or two (INV-09).
     let allowed = allowed_experimental(settings.experimental);
     let host =
@@ -266,6 +268,9 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
     }
     for script in scripts {
         host.expect_data(&script.name, script.data_version);
+        if script.realms {
+            host.expect_realms(&script.name);
+        }
         match host.load(&script.name, &script.source) {
             Ok(lines) => {
                 for line in lines.iter().take(settings.log_lines_per_tick) {
@@ -286,6 +291,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
     let judge = ScriptJudge {
         host: Arc::clone(&host),
         view: judged.clone(),
+        alone,
     };
     app.insert_resource(EditJudge(Some(Box::new(judge.clone()))))
         .insert_resource(WornJudge(Some(Box::new(judge.clone()))))
@@ -349,13 +355,22 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
                 .in_set(ServerSet::Intents)
                 .run_if(crate::schedule::running),
         )
+        .add_systems(
+            Update,
+            tell_guards
+                .before(answer_wanted)
+                .in_set(ServerSet::Arrive)
+                .run_if(crate::schedule::running),
+        )
         .init_resource::<Heard>()
-        .init_main::<crate::creatures::Remains>()
+        .init_resource::<crate::creatures::Remains>()
         .add_observer(came)
         .add_observer(went)
         .add_observer(used_screen)
         .add_observer(asked_emote)
         .add_observer(changed_mode)
+        .add_observer(changed_realm)
+        .add_observer(refused_realm)
         .add_observer(became)
         .add_observer(used_container)
         .add_observer(used_ground)
@@ -385,6 +400,17 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         );
 }
 
+/// Tells the realms which packs guard, before anybody is let in one in this tick: a script may have been stopped since the last.
+fn tell_guards(scripts: Res<'_, Scripts>, realms: Option<ResMut<'_, WorldRealms>>) {
+    let Some(mut realms) = realms else {
+        return;
+    };
+    let guards = (scripts.0.lock().unwrap_or_else(PoisonError::into_inner)).guards();
+    if realms.has_other_guards(&guards) {
+        realms.set_guarding(guards);
+    }
+}
+
 /// Has the creatures' kinds take what `uses` name, before any client is told of one.
 fn use_on_creatures(app: &mut App, uses: &[(Option<String>, Option<String>)]) {
     let items = app.world().get_resource::<Items>().cloned();
@@ -397,15 +423,41 @@ fn use_on_creatures(app: &mut App, uses: &[(Option<String>, Option<String>)]) {
 /// that their structure came or went and that their networks changed, before the frame is sent
 /// and emptied. The networks are brought up to date here, with every change of the tick. The cost is that
 /// of the changes made: nothing looks at a loaded block that did not change, nor beside one that
-/// did not.
+/// did not. Where no pack knows of other realms, nothing is told of them; their networks are kept for
+/// the scripts that are loaded again later.
 fn hear_blocks(
-    mut frame: MainMut<'_, '_, FrameEdits>,
-    blocks: Res<'_, Blocks>,
-    world: Main<'_, '_, RealmBlocks>,
-    scripted: Option<Res<'_, BlockScripts>>,
-    networks: Main<'_, '_, Networks>,
+    scripts: Res<'_, Scripts>,
+    mut realms: Realms<'_, '_, HeardLand>,
+    (blocks, scripted): (Res<'_, Blocks>, Option<Res<'_, BlockScripts>>),
     mut heard: ResMut<'_, Heard>,
 ) {
+    let all = (scripts.0.lock().unwrap_or_else(PoisonError::into_inner)).has_realms();
+    for &realm in &*realms.numbers() {
+        if let Some(land) = realms.get_mut(realm) {
+            let scripted = scripted.as_deref().filter(|_| all || realm.is_main());
+            hear_in((realm, land), &blocks, scripted, &mut heard);
+        }
+    }
+}
+
+/// What tells of the blocks of a realm: what changed in the frame, its blocks, and what keeps its networks.
+type HeardLand = (
+    &'static mut FrameEdits,
+    &'static RealmBlocks,
+    &'static BlockUpdates,
+);
+
+/// [`hear_blocks`] in one realm.
+fn hear_in(
+    (realm, (mut frame, world, updates)): (
+        RealmId,
+        (Mut<'_, FrameEdits>, &RealmBlocks, &BlockUpdates),
+    ),
+    blocks: &Blocks,
+    scripted: Option<&BlockScripts>,
+    heard: &mut Heard,
+) {
+    let networks = &updates.networks;
     let changed = frame.take_changed();
     let (reached, built) = (frame.take_reached(), frame.take_built());
     // Those told first: a cell changed both ways is told.
@@ -426,29 +478,29 @@ fn hear_blocks(
         return;
     };
     // What players did comes before what it changed.
-    heard.take_deeds(&mut frame);
-    hear::changes(&mut heard, &blocks, &world, &scripted, &changed);
-    hear::structures(&mut heard, &blocks, &scripted, built);
-    hear::signals(&mut heard, &blocks, &scripted, reached);
-    hear::networks(&mut heard, &blocks, &world, &scripted, joined);
+    heard.take_deeds(realm, &mut frame);
+    hear::changes(heard, blocks, world, scripted, &changed);
+    hear::structures(heard, blocks, world, scripted, built);
+    hear::signals(heard, blocks, world, scripted, reached);
+    hear::networks(heard, blocks, world, scripted, joined);
 }
 
 fn came(trigger: On<'_, '_, Add<SessionPlayer>>, mut telling: Telling<'_, '_>) {
-    if let Some(player) = telling.number(trigger.entity) {
-        telling.came(Event::PlayersJoined(PlayersJoinedEvent { player }));
+    if let Some((player, realm)) = telling.who(trigger.entity) {
+        telling.came(realm, Event::PlayersJoined(PlayersJoinedEvent { player }));
     }
 }
 
 /// A player asked for an emote a script decides, told after what it did before.
 fn asked_emote(asked: On<'_, '_, EmoteAsked>, mut telling: Telling<'_, '_>) {
-    let Some(player) = telling.number(asked.player) else {
+    let Some((player, realm)) = telling.who(asked.player) else {
         return;
     };
     let event = Event::EmotesAsked(EmotesAskedEvent {
         player,
         emote: asked.emote.as_str().to_owned(),
     });
-    telling.came(event);
+    telling.came(realm, event);
 }
 
 /// A player is in another mode, told after what it did in the one before.
@@ -457,7 +509,7 @@ fn changed_mode(
     modes: PlayModes<'_>,
     mut telling: Telling<'_, '_>,
 ) {
-    let Some(player) = telling.number(changed.player) else {
+    let Some((player, realm)) = telling.who(changed.player) else {
         return;
     };
     let named = |number| modes.table().get(number).map(|(name, _)| name.to_owned());
@@ -469,39 +521,60 @@ fn changed_mode(
         was: changed.from.and_then(named),
         mode,
     });
-    telling.came(event);
+    telling.came(realm, event);
+}
+
+/// A player is in another realm, told after what it did in the one before, to the packs that know of them.
+fn changed_realm(changed: On<'_, '_, RealmChanged>, mut telling: Telling<'_, '_>) {
+    let Some((player, _)) = telling.who(changed.player) else {
+        return;
+    };
+    let event = Event::PlayersRealmChanged(PlayersRealmChangedEvent {
+        player,
+        from: run::realm_told(changed.from),
+        to: run::realm_told(changed.to),
+    });
+    telling.came(changed.from, event);
+}
+
+/// A player stays in its realm, whoever had it go to another.
+fn refused_realm(refused: On<'_, '_, RealmRefusedTo>, mut telling: Telling<'_, '_>) {
+    let Some((player, realm)) = telling.who(refused.player) else {
+        return;
+    };
+    let event = Event::PlayersRealmRefused(PlayersRealmRefusedEvent {
+        player,
+        to: refused.to.clone(),
+        why: refused.why.word().to_owned(),
+    });
+    telling.came(realm, event);
 }
 
 /// A player consumed an item, told after what it did before.
 fn consumed(consumed: On<'_, '_, ItemConsumed>, mut telling: Telling<'_, '_>) {
-    let Some(player) = telling.number(consumed.player) else {
+    let Some((player, realm)) = telling.who(consumed.player) else {
         return;
     };
     let item = consumed.item.clone();
-    telling.came(Event::ItemsConsumed(ItemsConsumedEvent { player, item }));
+    telling.came(
+        realm,
+        Event::ItemsConsumed(ItemsConsumedEvent { player, item }),
+    );
 }
 
 /// A player used what it holds, told after what it did before.
 fn used_item(used: On<'_, '_, ItemUsed>, mut telling: Telling<'_, '_>) {
-    let player = match used.at {
-        Some(_) => telling.number_there(used.player),
-        None => telling.number(used.player),
-    };
-    let Some(player) = player else {
+    let Some((player, realm)) = telling.who(used.player) else {
         return;
     };
     let item = used.item.clone();
-    let at = used.at.map(|cell| Pos {
-        x: cell.x,
-        y: cell.y,
-        z: cell.z,
-    });
-    telling.came(Event::ItemsUsed(ItemsUsedEvent { player, item, at }));
+    let at = used.at.map(|cell| run::script_pos_in(realm, cell));
+    telling.came(realm, Event::ItemsUsed(ItemsUsedEvent { player, item, at }));
 }
 
 /// A player wears something it did not, or no longer does, told after what it did before.
 fn worn_otherwise(changed: On<'_, '_, WornChanged>, mut telling: Telling<'_, '_>) {
-    let Some(player) = telling.number(changed.player) else {
+    let Some((player, realm)) = telling.who(changed.player) else {
         return;
     };
     let (item, place) = (changed.item.clone(), changed.place.clone());
@@ -522,19 +595,15 @@ fn worn_otherwise(changed: On<'_, '_, WornChanged>, mut telling: Telling<'_, '_>
             slot,
         })
     };
-    telling.came(event);
+    telling.came(realm, event);
 }
 
 /// A player put items in a container or took some out, told after what it did before.
 fn used_container(used: On<'_, '_, ContainerUsed>, mut telling: Telling<'_, '_>) {
-    let Some(player) = telling.number_there(used.player) else {
+    let Some((player, realm)) = telling.who(used.player) else {
         return;
     };
-    let at = Pos {
-        x: used.cell.x,
-        y: used.cell.y,
-        z: used.cell.z,
-    };
+    let at = run::script_pos_in(realm, used.cell);
     let (item, count) = (used.item.clone(), used.count);
     let event = if used.put {
         Event::ContainersPut(ContainersPutEvent {
@@ -551,16 +620,16 @@ fn used_container(used: On<'_, '_, ContainerUsed>, mut telling: Telling<'_, '_>)
             count,
         })
     };
-    telling.came(event);
+    telling.came(realm, event);
 }
 
 /// A player threw a stack or picked one up, told after what it did before.
 fn used_ground(used: On<'_, '_, GroundUsed>, mut telling: Telling<'_, '_>) {
-    let Some(player) = telling.number_there(used.player) else {
+    let Some((player, realm)) = telling.who(used.player) else {
         return;
     };
     let what = &used.what;
-    let (id, at) = (what.id.0, run::script_pos(what.cell));
+    let (id, at) = (what.id.0, run::script_pos_in(realm, what.cell));
     let (item, count) = (what.item.clone(), what.count);
     let event = if used.thrown {
         Event::GroundThrown(GroundThrownEvent {
@@ -580,12 +649,12 @@ fn used_ground(used: On<'_, '_, GroundUsed>, mut telling: Telling<'_, '_>) {
             source: what.source.map(|source| source.name().to_owned()),
         })
     };
-    telling.came(event);
+    telling.came(realm, event);
 }
 
 /// A player made a recipe, told after what it did before.
 fn crafted(made: On<'_, '_, ItemsCrafted>, mut telling: Telling<'_, '_>) {
-    let Some(player) = telling.number(made.player) else {
+    let Some((player, realm)) = telling.who(made.player) else {
         return;
     };
     let event = Event::ItemsCrafted(ItemsCraftedEvent {
@@ -593,7 +662,7 @@ fn crafted(made: On<'_, '_, ItemsCrafted>, mut telling: Telling<'_, '_>) {
         recipe: made.recipe.clone(),
         times: made.times.into(),
     });
-    telling.came(event);
+    telling.came(realm, event);
 }
 
 /// What became of a player's gauges, statuses and life, told after what it did before.
@@ -603,7 +672,7 @@ fn became(
     (bodies, items): (Option<Res<'_, BodyRules>>, Option<Res<'_, Items>>),
     mut telling: Telling<'_, '_>,
 ) {
-    let Some(player) = telling.number(became.player) else {
+    let Some((player, realm)) = telling.who(became.player) else {
         return;
     };
     let (Some(names), Some(bodies)) = (names, bodies) else {
@@ -613,7 +682,7 @@ fn became(
     let Some(event) = news_event(player, became.what, content) else {
         return;
     };
-    telling.came(event);
+    telling.came(realm, event);
 }
 
 /// `news` of `player` as scripts hear it; `None` for what the packs have no name for.
@@ -675,7 +744,7 @@ fn used_screen(
     pack: Res<'_, PackScreens>,
     mut telling: Telling<'_, '_>,
 ) {
-    let Some(player) = telling.number(used.player) else {
+    let Some((player, realm)) = telling.who(used.player) else {
         return;
     };
     let Some((name, definition)) = pack.defs.get(used.screen) else {
@@ -709,11 +778,11 @@ fn used_screen(
             })
         }
     };
-    telling.came(event);
+    telling.came(realm, event);
 }
 
 fn went(trigger: On<'_, '_, Remove<SessionPlayer>>, mut telling: Telling<'_, '_>) {
-    if let Some(player) = telling.number(trigger.entity) {
-        telling.came(Event::PlayersLeft(PlayersLeftEvent { player }));
+    if let Some((player, realm)) = telling.who(trigger.entity) {
+        telling.came(realm, Event::PlayersLeft(PlayersLeftEvent { player }));
     }
 }

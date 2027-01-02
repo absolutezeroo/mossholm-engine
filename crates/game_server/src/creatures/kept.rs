@@ -30,7 +30,7 @@ use super::{
 };
 use crate::gauges::{BodyRules, StatusKinds};
 use crate::inventory::StackData;
-use crate::realm::{MainState as _, RealmBlocks, RealmChunk, Realms, begins_as};
+use crate::realm::{MainState as _, RealmBlocks, RealmChunk, Realms, begins_beside_main};
 use crate::world::{ChunkSaves, WorldClock, WorldLoads};
 
 /// The longest a creature is taken to have been away, in ticks: a day of twenty minutes. One found again after
@@ -176,24 +176,24 @@ impl From<CreatureIndex> for StoredIndex {
 }
 
 impl Creatures {
-    /// None yet, in `realm`, whose rows are counted with those of `others`.
-    fn beside(realm: RealmId, numbers: &RowNumbers) -> Self {
+    /// None yet, in `realm`: they and their rows are counted with these.
+    fn beside(&self, realm: RealmId) -> Self {
         Self {
+            numbers: self.numbers.shared(),
             kept: Kept {
                 realm,
-                numbers: numbers.shared(),
+                numbers: self.kept.numbers.shared(),
                 ..Kept::default()
             },
             ..Self::default()
         }
     }
 
-    /// `creatures` are those of the main realm, and a realm that opens later begins without any: the numbers of their
-    /// rows are one count.
+    /// `creatures` are those of the main realm, and a realm that opens later begins without any: their numbers, and
+    /// those of their rows, are one count.
     pub(crate) fn begin(world: &mut World, creatures: Self) {
-        let numbers = creatures.kept.numbers.shared();
         world.insert_main(creatures);
-        begins_as(world, move |realm| Self::beside(realm, &numbers));
+        begins_beside_main::<Self>(world, |realm, main| main.beside(realm));
     }
 
     /// Of a realm that `index` was read of, none of them read yet, at the world's clock's time.

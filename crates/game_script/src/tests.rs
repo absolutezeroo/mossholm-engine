@@ -13,6 +13,7 @@ mod boxes;
 mod faults;
 mod gives;
 mod quota;
+mod realms;
 mod storage;
 
 /// Compiled once for every test process, nextest giving each test its own: it takes seconds.
@@ -34,6 +35,10 @@ fn compiled_guests(folder: &str) -> Cache {
 thread_local! {
     /// The tick of [`Flat`]'s clock, for a test that lets time pass.
     static NOW: std::cell::Cell<u64> = const { std::cell::Cell::new(1234 * 30) };
+    /// The realm that [`Flat`] has open beside the main one, with the player 9 and the creature 6 in it: none unless a test says so.
+    static BESIDE: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+    /// The one [`Flat`] answers of.
+    static HERE: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
 }
 
 /// The height at which [`Flat`] has a block whose name is past any answer of the tests that bound them.
@@ -52,8 +57,27 @@ impl ScriptWorld for Flat {
         }
     }
 
+    fn turn_to(&mut self, realm: Option<u32>) -> bool {
+        HERE.set(realm);
+        realm.is_none() || realm == BESIDE.get()
+    }
+
+    fn realm_name(&self) -> Option<String> {
+        let named = HERE.get().map_or("main", |_| "ns:depths");
+        Some(named.to_owned())
+    }
+
+    fn realms(&self) -> Vec<String> {
+        vec!["ns:arena".to_owned(), "ns:depths".to_owned()]
+    }
+
+    fn open_realms(&self) -> Vec<u32> {
+        BESIDE.get().into_iter().collect()
+    }
+
     fn block(&self, at: (i32, i32, i32)) -> Option<String> {
-        (at.1 == 0).then(|| "ns:block".to_owned())
+        let named = HERE.get().map_or("ns:block", |_| "ns:other");
+        (at.1 == 0).then(|| named.to_owned())
     }
 
     fn block_box(&self, lowest: (i32, i32, i32), highest: (i32, i32, i32)) -> BlockBox {
@@ -86,8 +110,14 @@ impl ScriptWorld for Flat {
         }
     }
 
-    fn position(&self, player: u32) -> Option<(i32, i32, i32)> {
-        (player == 7).then_some((1, 2, 3))
+    fn position(&self, player: u32) -> Option<Pos> {
+        let realm = BESIDE.get().filter(|_| player == 9);
+        (player == 7 || realm.is_some()).then_some(Pos {
+            x: 1,
+            y: 2,
+            z: 3,
+            realm,
+        })
     }
 
     fn held(&self, player: u32) -> Option<String> {
@@ -232,10 +262,16 @@ impl ScriptWorld for Flat {
     }
 
     fn creature(&self, id: u32) -> Option<crate::Creature> {
-        (id == 5).then(|| crate::Creature {
+        let realm = BESIDE.get().filter(|_| id == 6);
+        (id == 5 || realm.is_some()).then(|| crate::Creature {
             id,
             kind: "ns:beast".to_owned(),
-            at: Pos { x: 1, y: 2, z: 3 },
+            at: Pos {
+                x: 1,
+                y: 2,
+                z: 3,
+                realm,
+            },
         })
     }
 
@@ -255,7 +291,7 @@ impl ScriptWorld for Flat {
     }
 
     fn creature_gauge(&self, id: u32, gauge: &str) -> Option<f64> {
-        (id == 5 && gauge == "ns:life").then_some(4.0)
+        (matches!(id, 5 | 6) && gauge == "ns:life").then_some(4.0)
     }
 
     fn ground_stacks(
@@ -271,6 +307,7 @@ impl ScriptWorld for Flat {
                     x: from.0,
                     y: from.1,
                     z: from.2,
+                    realm: None,
                 },
                 item: "ns:item".to_owned(),
                 count: 3,
@@ -424,7 +461,7 @@ impl ScriptWorld for Flat {
     }
 
     fn hour(&self) -> f64 {
-        18.5
+        HERE.get().map_or(18.5, |_| 6.0)
     }
 
     fn day(&self) -> u32 {
@@ -524,8 +561,18 @@ fn loaded_strict(source: &str) -> ScriptHost<Flat> {
 fn broken(player: u32) -> Event {
     Event::BlocksBroken(BlocksBrokenEvent {
         player,
-        at: Pos { x: 4, y: 0, z: -4 },
-        origin: Pos { x: 4, y: -1, z: -4 },
+        at: Pos {
+            x: 4,
+            y: 0,
+            z: -4,
+            realm: None,
+        },
+        origin: Pos {
+            x: 4,
+            y: -1,
+            z: -4,
+            realm: None,
+        },
         part: 1,
         block: "ns:block".to_owned(),
         was: "ns:block".to_owned(),
@@ -1030,8 +1077,18 @@ fn scripts_hear_an_event_in_the_order_loaded() {
     }
     host.push(Event::BlocksUsed(BlocksUsedEvent {
         player: 1,
-        at: Pos { x: 0, y: 0, z: 0 },
-        origin: Pos { x: 0, y: 0, z: 0 },
+        at: Pos {
+            x: 0,
+            y: 0,
+            z: 0,
+            realm: None,
+        },
+        origin: Pos {
+            x: 0,
+            y: 0,
+            z: 0,
+            realm: None,
+        },
         part: 0,
         block: "ns:block".to_owned(),
         was: "ns:block".to_owned(),
@@ -1637,7 +1694,12 @@ fn a_script_reads_its_blocks_params_as_the_file_wrote_them() {
 fn breaking(player: u32) -> Event {
     Event::BlocksBreaking(BlocksBreakingEvent {
         player,
-        at: Pos { x: 4, y: 0, z: -4 },
+        at: Pos {
+            x: 4,
+            y: 0,
+            z: -4,
+            realm: None,
+        },
         block: "ns:block".to_owned(),
     })
 }
@@ -2021,7 +2083,7 @@ fn a_script_reads_changes_and_hears_the_hour_and_the_weather() {
     assert!(matches!(asked[1], Command::TimeSetRate(set) if set.times == 0.0));
     assert!(matches!(asked[2], Command::WeatherSet(set) if set.seconds.is_none()));
     assert!(matches!(asked[3], Command::WeatherSet(set) if set.seconds == Some(90.0)));
-    assert!(matches!(asked[4], Command::WeatherFree));
+    assert!(matches!(asked[4], Command::WeatherFree(_)));
 }
 
 #[test]
@@ -2078,7 +2140,12 @@ fn a_script_loads_reads_and_changes_a_container() {
             containers.withdraw(7, at, "ns:item", 5)
         end)"#,
     );
-    let at = Pos { x: 1, y: 2, z: 3 };
+    let at = Pos {
+        x: 1,
+        y: 2,
+        z: 3,
+        realm: None,
+    };
     let event = Event::ContainersLoaded(ContainersLoadedEvent { at });
     host.tell("ns:test", event);
     let tick = run(&mut host);
@@ -2317,7 +2384,12 @@ fn a_script_reads_creatures_asks_about_them_and_hears_of_them() {
         (None, None),
     ];
     assert_eq!(host.creature_uses(), uses);
-    let at = Pos { x: 1, y: 2, z: 3 };
+    let at = Pos {
+        x: 1,
+        y: 2,
+        z: 3,
+        realm: None,
+    };
     let kind = || "ns:beast".to_owned();
     host.push(Event::CreaturesUsed(CreaturesUsedEvent {
         player: 7,
@@ -2375,7 +2447,12 @@ fn a_script_asks_a_creature_for_a_deed_and_hears_what_becomes_of_it() {
             creatures.set_trust(e.id, 7, 40)
         end)"#,
     );
-    let at = Pos { x: 1, y: 2, z: 3 };
+    let at = Pos {
+        x: 1,
+        y: 2,
+        z: 3,
+        realm: None,
+    };
     host.push(Event::CreaturesDeed(CreaturesDeedEvent {
         id: 5,
         kind: "ns:beast".to_owned(),
@@ -2419,7 +2496,12 @@ fn what_a_handler_keeps_on_a_creature_it_reads_back() {
         player: 7,
         id: 5,
         kind: "ns:beast".to_owned(),
-        at: Pos { x: 1, y: 2, z: 3 },
+        at: Pos {
+            x: 1,
+            y: 2,
+            z: 3,
+            realm: None,
+        },
         item: None,
         taken: false,
     }));
@@ -2439,7 +2521,12 @@ fn the_deaths_no_script_has_heard_yet_are_named() {
         host.push(Event::CreaturesDied(CreaturesDiedEvent {
             id,
             kind: "ns:beast".to_owned(),
-            at: Pos { x: 0, y: 0, z: 0 },
+            at: Pos {
+                x: 0,
+                y: 0,
+                z: 0,
+                realm: None,
+            },
             by: None,
             item: None,
             by_creature: None,
@@ -2482,7 +2569,12 @@ fn a_script_that_spawns_at_each_arrival_is_stopped() {
     host.push(Event::CreaturesCame(CreaturesCameEvent {
         id: 5,
         kind: "ns:beast".to_owned(),
-        at: Pos { x: 0, y: 0, z: 0 },
+        at: Pos {
+            x: 0,
+            y: 0,
+            z: 0,
+            realm: None,
+        },
         how: "spawned".to_owned(),
         was: None,
     }));
@@ -2507,7 +2599,12 @@ fn a_script_asks_about_a_creature_or_a_place_and_hears_who_did_it() {
     host.push(Event::CreaturesHarmed(CreaturesHarmedEvent {
         id: 5,
         kind: "ns:beast".to_owned(),
-        at: Pos { x: 1, y: 2, z: 3 },
+        at: Pos {
+            x: 1,
+            y: 2,
+            z: 3,
+            realm: None,
+        },
         harm: "ns:blow".to_owned(),
         by: None,
         by_creature: Some(9),
@@ -2569,7 +2666,12 @@ fn a_block_hears_of_a_stack_that_came_to_rest_on_it() {
     host.tell(
         "ns:test",
         Event::BlocksItemRested(crate::BlocksItemRestedEvent {
-            at: Pos { x: 4, y: 0, z: 0 },
+            at: Pos {
+                x: 4,
+                y: 0,
+                z: 0,
+                realm: None,
+            },
             block: "ns:block".to_owned(),
             id: u32::MAX,
             item: "ns:item".to_owned(),
@@ -2607,7 +2709,12 @@ fn a_script_hears_what_a_player_puts_in_a_container_and_takes_out() {
         containers.on_put(say("put"))
         containers.on_taken(say("taken"))"#,
     );
-    let at = Pos { x: 1, y: 2, z: 3 };
+    let at = Pos {
+        x: 1,
+        y: 2,
+        z: 3,
+        realm: None,
+    };
     let item = "ns:item".to_owned();
     host.push(Event::ContainersPut(ContainersPutEvent {
         player: 7,
@@ -2630,7 +2737,12 @@ fn a_script_hears_what_a_player_puts_in_a_container_and_takes_out() {
 fn putting(count: u32) -> Event {
     Event::ContainersPutting(ContainersPuttingEvent {
         player: 7,
-        at: Pos { x: 1, y: 2, z: 3 },
+        at: Pos {
+            x: 1,
+            y: 2,
+            z: 3,
+            realm: None,
+        },
         item: "ns:item".to_owned(),
         count,
         slot: 1,
@@ -2687,7 +2799,12 @@ fn using(item: Option<&str>) -> Event {
         player: 7,
         id: 5,
         kind: "ns:beast".to_owned(),
-        at: Pos { x: 1, y: 2, z: 3 },
+        at: Pos {
+            x: 1,
+            y: 2,
+            z: 3,
+            realm: None,
+        },
         item: item.map(str::to_owned),
     })
 }
@@ -2697,7 +2814,12 @@ fn harming() -> Event {
         player: 7,
         id: 5,
         kind: "ns:beast".to_owned(),
-        at: Pos { x: 1, y: 2, z: 3 },
+        at: Pos {
+            x: 1,
+            y: 2,
+            z: 3,
+            realm: None,
+        },
         item: None,
         harm: "ns:blow".to_owned(),
     })
@@ -2842,7 +2964,12 @@ fn a_script_reads_where_a_player_looks_and_what_its_slots_hold() {
             print(containers.slot(e.at, 3).count, containers.slot(e.at, 1))
         end)"#,
     );
-    let at = Pos { x: 1, y: 2, z: 3 };
+    let at = Pos {
+        x: 1,
+        y: 2,
+        z: 3,
+        realm: None,
+    };
     host.tell(
         "ns:test",
         Event::ContainersLoaded(ContainersLoadedEvent { at }),
@@ -2868,7 +2995,12 @@ fn a_script_hears_a_signal_reach_a_block_of_its_own() {
             print(e.at.x, e.block, e.was, e.strength, e.came)
         end)"#,
     );
-    let at = Pos { x: 1, y: 2, z: 3 };
+    let at = Pos {
+        x: 1,
+        y: 2,
+        z: 3,
+        realm: None,
+    };
     host.tell(
         "ns:test",
         Event::BlocksSignalled(BlocksSignalledEvent {
@@ -2898,7 +3030,12 @@ fn a_script_hears_the_structure_of_its_block_come() {
             print(e.at.x, e.block, e.was, e.stands, e.turns, e.mirrored)
         end)"#,
     );
-    let at = Pos { x: 1, y: 2, z: 3 };
+    let at = Pos {
+        x: 1,
+        y: 2,
+        z: 3,
+        realm: None,
+    };
     host.tell(
         "ns:test",
         Event::BlocksMatched(BlocksMatchedEvent {
@@ -3005,7 +3142,12 @@ fn what_is_asked_on_hearing_a_change_is_marked() {
            blocks.on_neighbor_changed(function(e) print(e.beside.x, e.there) put(e.at) end)
            blocks.on_broken(function(e) put(e.at) end)"#,
     );
-    let at = Pos { x: 1, y: 2, z: 3 };
+    let at = Pos {
+        x: 1,
+        y: 2,
+        z: 3,
+        realm: None,
+    };
     let (was, block) = ("ns:old".to_owned(), "ns:block".to_owned());
     host.tell(
         "ns:test",
@@ -3058,7 +3200,12 @@ fn news_of_blocks_takes_half_of_a_queue() {
     )
     .expect("the script loads");
     for _ in 0..10 {
-        let at = Pos { x: 1, y: 2, z: 3 };
+        let at = Pos {
+            x: 1,
+            y: 2,
+            z: 3,
+            realm: None,
+        };
         let (was, block) = ("ns:old".to_owned(), "ns:block".to_owned());
         host.tell(
             "ns:test",
@@ -3086,7 +3233,12 @@ fn what_is_asked_on_hearing_the_refusal_of_a_change_is_marked_too() {
         r#"blocks.on_changed(function(e) blocks.set(e.at, "ns:none") end)
            server.on_refused(function(e) blocks.set(e.at, "ns:block") end)"#,
     );
-    let at = Pos { x: 1, y: 2, z: 3 };
+    let at = Pos {
+        x: 1,
+        y: 2,
+        z: 3,
+        realm: None,
+    };
     let (was, block) = ("ns:old".to_owned(), "ns:block".to_owned());
     host.tell(
         "ns:test",
@@ -3157,13 +3309,23 @@ fn a_script_hears_what_is_drawn_and_what_flies_and_launches() {
         item: "ns:item".to_owned(),
         power: 60,
     }));
-    let at = Pos { x: 1, y: 2, z: 3 };
+    let at = Pos {
+        x: 1,
+        y: 2,
+        z: 3,
+        realm: None,
+    };
     let met = ProjectilesMetEvent {
         projectile: "ns:bolt".to_owned(),
         item: None,
         by: None,
         at,
-        block: Some(Pos { x: 1, y: 1, z: 3 }),
+        block: Some(Pos {
+            x: 1,
+            y: 1,
+            z: 3,
+            realm: None,
+        }),
         player: None,
         creature: None,
         ends: false,
@@ -3218,7 +3380,12 @@ fn a_script_hears_what_a_player_makes_throws_and_picks_up() {
         ground.on_picked_up(function(e) print(e.source) end)"#,
     );
     let (player, id, count) = (7, u32::MAX, 4);
-    let at = Pos { x: 1, y: 2, z: 3 };
+    let at = Pos {
+        x: 1,
+        y: 2,
+        z: 3,
+        realm: None,
+    };
     let item = "ns:item".to_owned();
     host.push(Event::ItemsCrafted(ItemsCraftedEvent {
         player,
@@ -3265,7 +3432,15 @@ fn a_script_hears_an_item_used_on_a_block_or_on_none() {
            end)"#,
     );
     let item = "ns:item".to_owned();
-    for at in [Some(Pos { x: 3, y: 0, z: 0 }), None] {
+    for at in [
+        Some(Pos {
+            x: 3,
+            y: 0,
+            z: 0,
+            realm: None,
+        }),
+        None,
+    ] {
         let item = item.clone();
         host.push(Event::ItemsUsed(ItemsUsedEvent {
             player: 7,
@@ -3564,7 +3739,12 @@ fn a_script_hears_of_a_stack_improved_or_mended() {
     }));
     host.push(Event::ItemsMended(ItemsMendedEvent {
         player: None,
-        at: Some(Pos { x: 1, y: 2, z: 3 }),
+        at: Some(Pos {
+            x: 1,
+            y: 2,
+            z: 3,
+            realm: None,
+        }),
         slot: 4,
         item: "ns:item".to_owned(),
         uses: 12,
@@ -3743,8 +3923,18 @@ fn a_public_key_is_read_by_another_pack_and_no_other_key() {
     host.push(broken(7));
     host.push(Event::BlocksPlaced(BlocksPlacedEvent {
         player: 7,
-        at: Pos { x: 0, y: 0, z: 0 },
-        origin: Pos { x: 0, y: 0, z: 0 },
+        at: Pos {
+            x: 0,
+            y: 0,
+            z: 0,
+            realm: None,
+        },
+        origin: Pos {
+            x: 0,
+            y: 0,
+            z: 0,
+            realm: None,
+        },
         part: 0,
         block: "ns:block".to_owned(),
         was: "mossholm:air".to_owned(),
@@ -3783,8 +3973,18 @@ fn news_of_blocks_says_which_block_it_is_and_when() {
             print("beside")
         end)"#,
     );
-    let at = Pos { x: 0, y: 0, z: 0 };
-    let origin = Pos { x: 0, y: -1, z: 0 };
+    let at = Pos {
+        x: 0,
+        y: 0,
+        z: 0,
+        realm: None,
+    };
+    let origin = Pos {
+        x: 0,
+        y: -1,
+        z: 0,
+        realm: None,
+    };
     host.tell(
         "ns:test",
         Event::BlocksChanged(BlocksChangedEvent {
@@ -3838,7 +4038,12 @@ fn a_script_asks_of_networks_within_bounds() {
         Event::NetworksChanged(NetworksChangedEvent {
             kind: "ns:power".to_owned(),
             network: 3,
-            at: Pos { x: 0, y: 0, z: 0 },
+            at: Pos {
+                x: 0,
+                y: 0,
+                z: 0,
+                realm: None,
+            },
         }),
     );
     let tick = run(&mut host);

@@ -39,6 +39,10 @@ pub(crate) struct EachOwn<'w, 's, T: Component<Mutability = Mutable>> {
 }
 
 impl<T: Component<Mutability = Mutable>> EachOwn<'_, '_, T> {
+    pub(crate) fn get(&self, realm: RealmId) -> Option<&T> {
+        self.states.get(realm).map(|(_, state)| state)
+    }
+
     pub(crate) fn get_mut(&mut self, realm: RealmId) -> Option<Mut<'_, T>> {
         self.states.get_mut(realm).map(|(_, state)| state)
     }

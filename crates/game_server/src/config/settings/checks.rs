@@ -235,6 +235,17 @@ impl ServerConfig {
         }
     }
 
+    /// `then` check of `realm_guards`: ids a pack may have.
+    pub(super) fn check_realm_guards(&self, errors: &mut ConfigErrors) {
+        if let Some(id) = self.realm_guards.value.wrong() {
+            errors.push(ConfigError {
+                field: "realm_guards".to_owned(),
+                origin: self.realm_guards.origin.clone(),
+                message: format!("{id:?} is no id of a pack"),
+            });
+        }
+    }
+
     /// `then` check of `log_filter`: a filter `tracing` can read.
     pub(super) fn check_log_filter(&self, errors: &mut ConfigErrors) {
         if let Err(e) = EnvFilter::builder().parse(&self.log_filter.value) {

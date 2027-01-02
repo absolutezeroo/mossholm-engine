@@ -5,7 +5,7 @@
 //! then [`open_world_database`](crate::opening::open_world_database). Logging is the caller's: the
 //! dedicated binary adds `LogPlugin`, the integrated server relies on the client's.
 
-use crate::realm::{MainState as _, begins_as};
+use crate::realm::{MainState as _, begins_beside_main};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
@@ -42,7 +42,7 @@ use crate::loot::LootRules;
 use crate::mechanisms::ContentRules;
 use crate::opening::{LoadedWorld, WorldRules, log_database};
 use crate::pack_files::{folder_entries, read_block_files};
-use crate::realms::{LandColumns, LandMaker, WorldRealms, biome_numbers};
+use crate::realms::{LandColumns, LandMaker, RealmGuards, WorldRealms, biome_numbers};
 use crate::rights::ServerRights;
 use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
 use crate::scripts::{insert_scripts, watch_scripts};
@@ -101,6 +101,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.lying_limits())
         .insert_resource(config.creature_limits())
         .insert_resource(config.realm_limits())
+        .insert_resource(config.realm_guards())
         .insert_resource(config.strike_limits())
         .insert_resource(config.death_recap())
         .insert_resource(config.flight_limits())
@@ -766,6 +767,8 @@ pub fn insert_world(
         }
         let realms = WorldRealms::new(&realms, meta.seed, maker)
             .context("describing the realms of the packs")?;
+        let guards = app.world().get_resource::<RealmGuards>();
+        let realms = realms.guarded_by(&guards.cloned().unwrap_or_default());
         app.insert_resource(realms);
     }
     // Last: its chunks owe something by the rules, and bring what lies and lives in them.
@@ -872,8 +875,8 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     updates.follow(&rules, distrusts);
     world.insert_main(updates);
     // And those of each realm that opens later.
-    begins_as(world, move |_| {
-        let mut updates = crate::mechanisms::BlockUpdates::default();
+    begins_beside_main::<crate::mechanisms::BlockUpdates>(world, move |_, main| {
+        let mut updates = main.beside();
         updates.follow(&rules, distrusts);
         updates
     });

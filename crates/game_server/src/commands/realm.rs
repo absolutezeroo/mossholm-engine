@@ -12,13 +12,10 @@ use super::about::{AboutPlayer, player_arg};
 use super::{AppCommandExt, CommandCall, CommandResult, joined};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::gauges::Dead;
-use crate::passage::{Destination, Going};
+use crate::passage::{BACK, Destination, Going, goes};
 use crate::realm::InRealm;
 use crate::realms::{RealmName, WorldRealms};
 use crate::roles::REALM;
-
-/// The word for where one was before. A realm of that name is named with its pack's.
-const BACK: &str = "back";
 
 pub(super) fn register(app: &mut App) {
     app.add_command(
@@ -35,7 +32,7 @@ pub(super) fn register(app: &mut App) {
 fn realm(
     In(call): In<CommandCall>,
     about: AboutPlayer<'_, '_>,
-    players: Query<'_, '_, (&InRealm, Has<Dead>)>,
+    players: Query<'_, '_, (&InRealm, Has<Dead>, Option<&Going>)>,
     named: Option<Res<'_, WorldRealms>>,
     tick: Res<'_, Tick>,
     mut commands: Commands<'_, '_>,
@@ -58,9 +55,10 @@ fn realm(
         })?;
         (name, Destination::Realm(RealmName::only(name)))
     };
-    let (&InRealm(now), dead) = players
-        .get(entity)
-        .unwrap_or((&InRealm(RealmId::MAIN), false));
+    let (&InRealm(now), dead, going) =
+        players
+            .get(entity)
+            .unwrap_or((&InRealm(RealmId::MAIN), false, None));
     if dead {
         return Err(ReplyText::new("mossholm.realm.dead", &[]));
     }
@@ -68,13 +66,13 @@ fn realm(
         // No way back begins in the main realm: one only goes on from there.
         (Destination::Main | Destination::Back, _) => now.is_main(),
         (Destination::Realm(to), Some(named)) => named.open().any(|(at, of)| at == now && of == to),
-        (Destination::Realm(_), None) => false,
+        // No word names a place.
+        (Destination::Realm(_), None) | (Destination::Place { .. }, _) => false,
     };
     if there {
         return Err(ReplyText::new("mossholm.realm.there", &[]));
     }
-    let since = *tick;
-    commands.entity(entity).insert(Going { to, since });
+    goes(&mut commands, (entity, going), to, *tick);
     Ok(match other {
         Some(number) => ReplyText::new("mossholm.realm.going_other", &[&number, name]),
         None => ReplyText::new("mossholm.realm.going", &[name]),

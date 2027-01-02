@@ -14,10 +14,10 @@ pub use description::API;
 
 /// The version of the script API, apart from the content's and the protocol's. Before 1.0, any
 /// change of what a script sees raises the minor number.
-pub const VERSION: &str = "0.37.0";
+pub const VERSION: &str = "0.38.0";
 
 /// What holds for every script, as the reference and the definition file say it.
-pub const RULES: [&str; 10] = [
+pub const RULES: [&str; 11] = [
     "Scripts run on the server only: a player's computer never receives them.",
     "An event says what has happened, and no handler can cancel it, but for `blocks.on_breaking`, \
      `on_placing`, `on_using`, `containers.on_putting` and `on_taking`, `items.on_crafting`, \
@@ -37,6 +37,8 @@ pub const RULES: [&str; 10] = [
      of one of the four asked for it, so two scripts cannot call each other for ever. What the engine does because of a change, a block \
      that falls or a status that follows another, is told; so is what a player no longer wears.",
     "A read gives what the world holds now, which may be newer than the event.",
+    "A place is in a realm, the main one when its `realm` is left out. Nothing that happens in another one is told to a pack \
+     whose `pack.ron` does not say `realms: true`, and nothing there is read or changed by it.",
     "When the server is busy, or the pack's scripts asked more commands than they may in a tick, a handler \
      runs on a later tick. Each script hears events in the order they happened.",
     "Every script hearing an event gets it, the first loaded first while the server keeps up.",
@@ -71,6 +73,8 @@ pub enum Kind {
     Flag,
     /// Words that name nothing of the content.
     Text,
+    /// The number of a realm.
+    Realm,
     /// A time, in seconds, fractions included.
     Seconds,
     Gauge,

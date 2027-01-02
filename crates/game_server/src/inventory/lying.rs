@@ -136,9 +136,17 @@ impl Grounds<'_, '_> {
             limits: **self.limits.as_ref()?,
             rules: self.rules.as_deref(),
             now: self.clock.as_ref()?.ticks(),
-            // Nobody takes those of another realm: the scripts hear of the main one alone.
-            rested: (rested.filter(|_| realm == RealmId::MAIN)).map(Mut::into_inner),
+            rested: rested.map(Mut::into_inner),
         })
+    }
+
+    /// The realm the stack `id` lies in.
+    fn realm_of(&self, id: LyingId) -> Option<RealmId> {
+        let is_in = |&realm: &RealmId| {
+            let lying = self.realms.get(realm).and_then(|(lying, ..)| lying);
+            lying.is_some_and(|lying| lying.get(id).is_some())
+        };
+        self.realms.numbers().iter().copied().find(is_in)
     }
 
     /// Takes the stacks that lie in `realm`, to be given back: scripts read them in between.
@@ -1050,8 +1058,7 @@ pub(crate) fn lie(
         };
         let known = (before.get(&player))
             .is_some_and(|(at, refused)| *at == revision && refused.contains(&(realm, id)));
-        // The scripts are asked of the stacks of the main realm alone.
-        let asks = !known && realm == RealmId::MAIN;
+        let asks = !known;
         // Refused lately, it lies there for whoever else walks over it.
         if asks && asking.is_refused(player, id) {
             continue;

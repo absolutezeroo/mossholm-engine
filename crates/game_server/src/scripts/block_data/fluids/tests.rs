@@ -115,7 +115,12 @@ fn cell(x: i32) -> BlockPos {
 }
 
 fn pos(x: i32) -> Pos {
-    Pos { x, y: 2, z: 3 }
+    Pos {
+        x,
+        y: 2,
+        z: 3,
+        realm: None,
+    }
 }
 
 fn put(x: i32, fluid: &str, amount: u32) -> Command {

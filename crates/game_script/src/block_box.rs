@@ -99,7 +99,12 @@ mod tests {
     use super::*;
 
     fn at(x: i32, y: i32, z: i32) -> Pos {
-        Pos { x, y, z }
+        Pos {
+            x,
+            y,
+            z,
+            realm: None,
+        }
     }
 
     #[test]

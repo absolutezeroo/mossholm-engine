@@ -33,6 +33,11 @@ impl ChunkSaves {
 }
 
 impl<S> SavesOf<S> {
+    /// Which realm they are of.
+    pub(crate) fn realm(&self) -> RealmId {
+        self.realm
+    }
+
     pub(super) fn chunk(&self, pos: ChunkPos) -> RealmChunk {
         RealmChunk {
             realm: self.realm,

@@ -12,7 +12,7 @@ use game_script::{
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, Cell, Face};
 
-use super::run::script_pos;
+use super::run::place_of;
 use super::world::place_in_block;
 use super::{Happened, Heard};
 use crate::edit::{Built, CellChanged, Reached};
@@ -49,7 +49,7 @@ pub(super) fn rested(
             Some((at, script, name))
         })?;
         let event = Event::BlocksItemRested(BlocksItemRestedEvent {
-            at: script_pos(at),
+            at: place_of(world, at),
             block: name.to_owned(),
             id,
             item,
@@ -135,8 +135,8 @@ pub(super) fn changes(
             let filed = if is_its { after } else { before };
             let (origin, part) = place_in_block(blocks, filed, pos);
             let event = Event::BlocksChanged(BlocksChangedEvent {
-                at: script_pos(pos),
-                origin: script_pos(origin),
+                at: place_of(world, pos),
+                origin: place_of(world, origin),
                 part: part.into(),
                 was: was.to_owned(),
                 block: block.to_owned(),
@@ -172,11 +172,11 @@ fn beside(
             };
             let (origin, part) = place_in_block(blocks, id, at);
             let event = Event::BlocksNeighborChanged(BlocksNeighborChangedEvent {
-                at: script_pos(at),
-                origin: script_pos(origin),
+                at: place_of(world, at),
+                origin: place_of(world, origin),
                 part: part.into(),
                 block: block.to_owned(),
-                beside: script_pos(pos),
+                beside: place_of(world, pos),
                 there: there.to_owned(),
             });
             heard.0.push(Happened::Told(script.to_owned(), event));
@@ -188,6 +188,7 @@ fn beside(
 pub(super) fn structures(
     heard: &mut Heard,
     blocks: &Blocks,
+    world: &VoxelWorld,
     scripted: &BlockScripts,
     built: Vec<Built>,
 ) {
@@ -201,8 +202,8 @@ pub(super) fn structures(
         let (origin, part) = place_in_block(blocks, built.block, built.pos);
         let (turns, mirrored) = built.stands.unwrap_or_default();
         let event = Event::BlocksMatched(BlocksMatchedEvent {
-            at: script_pos(built.pos),
-            origin: script_pos(origin),
+            at: place_of(world, built.pos),
+            origin: place_of(world, origin),
             part: part.into(),
             block: name.to_owned(),
             was: was.to_owned(),
@@ -219,6 +220,7 @@ pub(super) fn structures(
 pub(super) fn signals(
     heard: &mut Heard,
     blocks: &Blocks,
+    world: &VoxelWorld,
     scripted: &BlockScripts,
     reached: Vec<Reached>,
 ) {
@@ -231,8 +233,8 @@ pub(super) fn signals(
         };
         let (origin, part) = place_in_block(blocks, reached.block, reached.pos);
         let event = Event::BlocksSignalled(BlocksSignalledEvent {
-            at: script_pos(reached.pos),
-            origin: script_pos(origin),
+            at: place_of(world, reached.pos),
+            origin: place_of(world, origin),
             part: part.into(),
             block: name.to_owned(),
             was: was.to_owned(),
@@ -273,7 +275,7 @@ pub(super) fn networks(
             let event = Event::NetworksChanged(NetworksChangedEvent {
                 kind: kind.clone(),
                 network,
-                at: script_pos(pos),
+                at: place_of(world, pos),
             });
             heard.0.push(Happened::Told(script.to_owned(), event));
         }

@@ -42,6 +42,7 @@ pub fn open_land(world: &mut World, number: RealmId, land: RealmLand) -> Entity 
     let realm = open_realm(world, number);
     if let Some(mut blocks) = world.get_mut::<RealmBlocks>(realm) {
         blocks.0.set_edge(edge);
+        blocks.0.set_number(number.get());
     }
     world.entity_mut(realm).insert((generator, tiles, spawn));
     realm

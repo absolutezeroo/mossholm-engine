@@ -19,7 +19,7 @@ mod rules;
 pub(crate) mod tests;
 mod usage;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
@@ -30,10 +30,11 @@ use game_content::realms::{
     Generation, KEPT_GENERATION_FORMAT, MAX_REALM_NAME_BYTES, PackRealms, realm_seed,
 };
 use game_persistence::{
-    ChunkLoads, DbError, MetaKey, NewRealm, Outcome, RealmId, RealmRows, Reply, Request, RequestId,
-    SendError, StoredLand, StoredRealm,
+    ChunkKey, ChunkLoads, DbError, MetaKey, NewRealm, Outcome, RealmId, RealmRows, Reply, Request,
+    RequestId, SendError, StoredLand, StoredRealm,
 };
 use game_sim::Tick;
+use game_voxel::ChunkPos;
 use game_work::Kind;
 use game_worldgen::GENERATOR_VERSION;
 
@@ -52,11 +53,12 @@ use land::Said;
 pub(crate) use land::biome_numbers;
 pub use land::{LandColumns, LandMaker, RealmLand, open_land};
 pub(crate) use limits::{
-    DEFAULT_REALM_IDLE_SECS, DEFAULT_REALM_MEMORY_MIB, DEFAULT_REALMS_OPEN_MOST,
-    DEFAULT_REALMS_OPENING_AT_ONCE, REALM_IDLE_SECS_RANGE, REALM_MEMORY_MIB_RANGE,
-    REALMS_OPEN_MOST_RANGE, REALMS_OPENING_AT_ONCE_RANGE,
+    DEFAULT_REALM_IDLE_SECS, DEFAULT_REALM_MEMORY_MIB, DEFAULT_REALM_PASSAGE_COOLDOWN_MS,
+    DEFAULT_REALMS_OPEN_MOST, DEFAULT_REALMS_OPENING_AT_ONCE, REALM_IDLE_SECS_RANGE,
+    REALM_MEMORY_MIB_RANGE, REALM_PASSAGE_COOLDOWN_MS_RANGE, REALMS_OPEN_MOST_RANGE,
+    REALMS_OPENING_AT_ONCE_RANGE,
 };
-pub use limits::{NeverLent, RealmLimits};
+pub use limits::{NeverLent, RealmGuards, RealmLimits};
 pub(crate) use rules::ComesBackTo;
 use rules::RealmRules;
 pub(crate) use usage::{RealmUse, RealmsInUse};
@@ -100,6 +102,9 @@ pub enum RealmRefused {
         "its mode or its statuses change `{0}`, which this server keeps as it is (`realm_modes_never`)"
     )]
     NeverLent(&'static str),
+    /// A pack that guards it is not there, says nothing of realms, or has a script that does not run: until somebody mends it.
+    #[error("`{0}` guards it, and not all the scripts of that pack run in realms")]
+    Unguarded(String),
     #[error("the world cannot be saved any more")]
     Unsaved,
     #[error("the world's database did not answer: {0}")]
@@ -132,6 +137,8 @@ struct Described {
     land: Arc<[u8]>,
     said: Said,
     rules: RealmRules,
+    /// The packs it is let nobody in without.
+    guards: Vec<String>,
 }
 
 /// The realms the packs describe, and those that somebody asked for. Absent from an app that was given no world.
@@ -145,6 +152,10 @@ pub struct WorldRealms {
     known: BTreeMap<RealmName, Known>,
     /// The chunks loaded in all of them, as the last tick counted.
     chunks: usize,
+    /// The packs that guard every one (`realm_guards`).
+    guards: Vec<String>,
+    /// The packs that guard what they say they do, all their scripts running.
+    guarding: BTreeSet<String>,
 }
 
 /// One that somebody asked for.
@@ -183,7 +194,8 @@ struct Open {
 /// All that the entity of a realm is made of, as its components have it.
 struct Prepared {
     seed: u64,
-    lying: Lying,
+    /// The chunks where stacks lie.
+    lying: Vec<ChunkPos>,
     owed: OwedGives,
     creatures: StoredIndex,
     /// What commands changed in it.
@@ -232,6 +244,7 @@ impl WorldRealms {
                         },
                     },
                     rules,
+                    guards: realm.guards.clone(),
                 };
                 Ok((name.to_owned(), described))
             })
@@ -243,7 +256,32 @@ impl WorldRealms {
             maker: Arc::new(maker),
             known: BTreeMap::new(),
             chunks: 0,
+            guards: Vec::new(),
+            guarding: BTreeSet::new(),
         })
+    }
+
+    /// The same, all of them guarded by `packs` too.
+    #[must_use]
+    pub fn guarded_by(mut self, packs: &RealmGuards) -> Self {
+        self.guards.clone_from(&packs.0);
+        self
+    }
+
+    /// Whether `packs` are not those that guard by now.
+    pub(crate) fn has_other_guards(&self, packs: &BTreeSet<String>) -> bool {
+        self.guarding != *packs
+    }
+
+    pub(crate) fn set_guarding(&mut self, packs: BTreeSet<String>) {
+        self.guarding = packs;
+    }
+
+    /// Fails while a pack that guards the realm `described` does not.
+    fn is_guarded(&self, described: &Described) -> Result<(), RealmRefused> {
+        let mut guards = self.guards.iter().chain(&described.guards);
+        let lacks = guards.find(|pack| !self.guarding.contains(*pack));
+        lacks.map_or(Ok(()), |pack| Err(RealmRefused::Unguarded(pack.clone())))
     }
 
     /// Somebody wants to go to the realm `of` at the tick `now`: it opens, and stays open for a while. Whoever waits for it
@@ -254,6 +292,10 @@ impl WorldRealms {
         limits: &RealmLimits,
         now: Tick,
     ) -> Result<RealmState, RealmRefused> {
+        // Even one that is open: who is in it stays, and nobody comes.
+        if let Some(described) = self.described.get(&of.name) {
+            self.is_guarded(described)?;
+        }
         if let Some(known) = self.known.get_mut(of) {
             known.asked = now;
             return known.stage.said().map_err(Clone::clone);
@@ -316,10 +358,17 @@ impl WorldRealms {
     }
 
     /// How the first realm of the file `name` is that somebody asked for; `None` if nobody did, or not of late.
-    pub(crate) fn state_of(&self, name: &str) -> Option<Result<RealmState, &RealmRefused>> {
+    pub(crate) fn state_of(&self, name: &str) -> Option<Result<RealmState, RealmRefused>> {
+        if let Some(why) = self
+            .described
+            .get(name)
+            .and_then(|of| self.is_guarded(of).err())
+        {
+            return Some(Err(why));
+        }
         let mut known = self.known.iter();
         let (_, known) = known.find(|(known, _)| known.name == name)?;
-        Some(known.stage.said())
+        Some(known.stage.said().map_err(Clone::clone))
     }
 
     fn open_mut(&mut self, number: RealmId) -> Option<&mut Open> {
@@ -347,7 +396,7 @@ impl WorldRealms {
 }
 
 /// Asks for each realm that is wanted by who cannot ask here, and says what becomes of it.
-fn answer_wanted(
+pub(crate) fn answer_wanted(
     mut wanted: ResMut<'_, WantedRealms>,
     mut realms: Option<ResMut<'_, WorldRealms>>,
     (limits, tick): (Res<'_, RealmLimits>, Res<'_, Tick>),
@@ -398,7 +447,7 @@ fn open_realms(
         maker,
         known,
         chunks,
-        packs: _,
+        ..
     } = &mut *realms;
     let open = lands.numbers();
     *chunks = (open.iter().filter(|number| !number.is_main()))
@@ -523,7 +572,7 @@ async fn prepare(
     } = rows;
     Ok(Prepared {
         seed: stored.seed,
-        lying: Lying::stored_in(lying.into_iter().map(|chunk| chunk.pos())),
+        lying: lying.into_iter().map(ChunkKey::pos).collect(),
         owed: OwedGives::stored_in(owed, &maker.items),
         creatures: creatures.into(),
         kept: meta,
@@ -550,9 +599,13 @@ fn make(
     let clock = world.get_resource::<WorldClock>().copied();
     let entity = open_land(world, number, land);
     let mut realm = world.entity_mut(entity);
-    realm.insert((lying, owed, RealmFile(Some(name.name.as_str().into()))));
+    realm.insert((owed, RealmFile(Some(name.name.as_str().into()))));
     rules.give(&mut realm, seed);
     rules.give_kept(&mut realm, kept, clock.unwrap_or_default());
+    // Filled, never replaced: their numbers are one count with those of the other realms.
+    if let Some(mut there) = world.get_mut::<Lying>(entity) {
+        there.stored(lying);
+    }
     if let (Some(mut there), Some(clock)) = (world.get_mut::<Creatures>(entity), clock) {
         there.stored(creatures, clock);
     }

@@ -58,7 +58,7 @@ fn look(
     let mut changes = Changes::default();
     let done = match ask {
         Ask::Nothing => Ok(()),
-        Ask::Load(script, cell) => containers.load(script, cell, false, &world),
+        Ask::Load(script, cell) => containers.load(script, (RealmId::MAIN, cell), false, &world),
         Ask::Give(count) => containers.with(chest(), &world, &mut changes, |into, changes| {
             items.give_into(changes, into, kind, count, None)
         }),

@@ -14,9 +14,9 @@ mod motion;
 mod rules;
 mod tell;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
-use crate::realm::MainState as _;
+use crate::realm::{MainState as _, Numbers, begins_beside_main};
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU16;
 use std::ops::RangeInclusive;
@@ -260,8 +260,8 @@ pub struct Lying {
     stepped: Option<LyingId>,
     /// Those that go by themselves, the first first.
     ends: BTreeSet<(u64, LyingId)>,
-    /// The number the last one was given.
-    named: u32,
+    /// Counted with those of the other realms.
+    numbers: Numbers,
     /// Since clients were last told.
     happened: Vec<Happened>,
     /// Those that came since then.
@@ -310,12 +310,17 @@ pub(crate) struct Found {
 }
 
 impl Lying {
-    /// Of a realm whose stacks lie in the chunks `stored`, none of them read yet.
+    /// Of the main realm, whose stacks lie in the chunks `stored`, none of them read yet.
     pub fn stored_in(stored: impl IntoIterator<Item = ChunkPos>) -> Self {
-        Self {
-            stored: stored.into_iter().collect(),
-            ..Self::default()
-        }
+        let mut lying = Self::default();
+        lying.stored(stored);
+        lying
+    }
+
+    /// These, none yet, are of a realm whose stacks lie in the chunks `stored`: as [`Self::stored_in`], but for the numbers, which
+    /// are counted for all the realms and went on since.
+    pub(crate) fn stored(&mut self, stored: impl IntoIterator<Item = ChunkPos>) {
+        self.stored = stored.into_iter().collect();
     }
 
     /// `chunk` is in the world from now on: its stacks, if it has some, are to be read.
@@ -393,7 +398,7 @@ impl Lying {
     /// The first slot of `chunk` where nothing lies, among `most`; `None` too while its stacks are not known,
     /// and once this run has no number left for another.
     pub(crate) fn free_slot(&self, chunk: ChunkPos, most: usize) -> Option<u16> {
-        if !self.ready(chunk) || self.named == u32::MAX {
+        if !self.ready(chunk) || self.numbers.are_spent() {
             return None;
         }
         let most = u16::try_from(most).unwrap_or(u16::MAX);
@@ -424,14 +429,12 @@ impl Lying {
     /// and nothing done, when its slot is taken or this run has no number left.
     pub(crate) fn put(&mut self, lies: Lies, comes: bool) -> Option<LyingId> {
         let (chunk, slot) = lies.at;
-        let number = self.named.checked_add(1)?;
         let slots = self.chunks.entry(chunk).or_default();
         if slots.contains_key(&slot) {
             return None;
         }
-        let id = LyingId(number);
+        let id = LyingId(self.numbers.give()?);
         slots.insert(slot, id);
-        self.named = number;
         self.cells.insert((lies.body.cell(), id));
         self.stir(lies.body.cell());
         self.ends.extend(lies.until.map(|until| (until, id)));
@@ -800,11 +803,20 @@ impl Lying {
 #[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
 pub(crate) struct LyingTurn;
 
+/// What lies in the main realm, and in each that opens, where nothing does yet: the stacks of all are one count.
+pub(crate) fn begin(world: &mut World) {
+    world.init_main::<Lying>();
+    begins_beside_main::<Lying>(world, |_, main| Lying {
+        numbers: main.numbers.shared(),
+        ..Lying::default()
+    });
+}
+
 pub(crate) fn plugin(app: &mut App) {
     crate::realm::forgets_with_land::<tell::KnownLying>(app);
     app.init_resource::<LyingLimits>()
-        .init_resource::<LyingRules>()
-        .init_main::<Lying>();
+        .init_resource::<LyingRules>();
+    begin(app.world_mut());
     app.register_required_components::<ChunkStream, tell::KnownLying>();
     app.add_systems(
         Update,

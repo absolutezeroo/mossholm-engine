@@ -677,6 +677,11 @@
     // Seconds a realm stays open once nobody is in it nor on their way to it.
     // Range: 5 to 86400.
     realm_idle_secs: 60,
+    // Milliseconds before the mods' scripts may send a player they sent to another
+    // realm once more: each passage has the land shown again. Commands and the dead
+    // who come back do not wait.
+    // Range: 100 to 60000.
+    realm_passage_cooldown_ms: 1000,
     // What no realm may change of what a player may do, by the mode or the statuses its file
     // gives whoever is there: one that does never opens. [] lets them all. Any of free_blocks,
     // free_items, breaks_at_once, drops, harmed, drained, sensed, noclip, builds, interacts,
@@ -684,6 +689,11 @@
     // status: what it allows, hands that reach further (more_reach), and a harm it takes
     // away whole (harmed); not what it does by degrees, to gauges or to a body.
     realm_modes_never: [],
+    // The ids of the packs that guard every realm beside the main one, with those its file
+    // names: nobody goes to one while a script of such a pack is stopped, or while the pack is
+    // not in the world or does not say `realms: true`. For the locks and the protections of a
+    // server. Who is in one stays. [] for none.
+    realm_guards: [],
     // Milliseconds a stop request (Ctrl+C, closing the window) gives the final save:
     // it waits for the world database at most this long minus
     // shutdown_close_reserve_ms (what is not saved by then is replayed from the

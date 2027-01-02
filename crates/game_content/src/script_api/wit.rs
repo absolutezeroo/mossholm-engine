@@ -75,7 +75,7 @@ const fn kind(of: Kind) -> &'static str {
         Kind::Effect => "effect-name",
         Kind::Emote => "emote-name",
         Kind::Sound => "sound-name",
-        Kind::Count => "u32",
+        Kind::Count | Kind::Realm => "u32",
         Kind::Number => "s32",
         Kind::Key => "storage-key",
         // Written by the guest the same way, and read by the server.
@@ -131,7 +131,13 @@ fn uses(types: &[Type]) -> Vec<&'static str> {
         // The others are WIT's own.
         let own = matches!(
             one,
-            Kind::Count | Kind::Number | Kind::Flag | Kind::Text | Kind::Seconds | Kind::Amount
+            Kind::Count
+                | Kind::Number
+                | Kind::Flag
+                | Kind::Text
+                | Kind::Realm
+                | Kind::Seconds
+                | Kind::Amount
         );
         if !own && !names.contains(&name) {
             names.push(name);
@@ -146,7 +152,7 @@ pub(super) fn write() -> String {
          package mossholm-script:api@{VERSION};\n\n\
          interface types {{\n\
          \x20   /// A block's cell.\n\
-         \x20   record pos {{\n        x: s32,\n        y: s32,\n        z: s32,\n    }}\n\
+         \x20   record pos {{\n        x: s32,\n        y: s32,\n        z: s32,\n        /// The number of its realm, never given to another; none in the main one.\n        realm: option<u32>,\n    }}\n\
          \x20   /// A player of the world: the same number for as long as the world exists.\n\
          \x20   type player = u32;\n\
          \x20   /// A block and its state, as content names it: `ns:block` or `ns:block[key=value]`.\n\

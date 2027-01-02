@@ -18,6 +18,10 @@
 //! nothing of its call is made. A script whose block comes, goes or changes in a step hears `blocks.on_changed`.
 //! A loot table gives the same each time a scenario is played, as if in no biome.
 //! A player has no gauge, and is in the packs' first mode until a step or a script says otherwise.
+//!
+//! All of it is in the main realm until `In` says in which one the next steps happen, by its number (0 is the main one): one that
+//! `Opens` opened under a name, of a file of the packs or of any other. `Goes` has a player go to another. `players.send` and a teleport to another
+//! realm are only asked, as the rest.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -41,9 +45,10 @@ use game_script::{
     ItemsDrawingEvent, ItemsImprovedEvent, ItemsMendedEvent, ItemsReleasedEvent,
     ItemsReleasingEvent, ItemsTakenOffEvent, ItemsTakingOffEvent, ItemsWearingEvent,
     ItemsWornEvent, Limits, LootDrawn, LootEntry, ModesChangedEvent, PlayersJoinedEvent,
-    PlayersLeftEvent, Pos, ProjectilesMetEvent, ProjectilesStrikingEvent, ScreensClosedEvent,
-    ScreensEnteredEvent, ScreensPressedEvent, ScriptHost, ScriptWorld, Stack, StatusesEndedEvent,
-    StatusesStartedEvent, TransactionsEndedEvent, WornStack, read_rows, read_scalar, stored_value,
+    PlayersLeftEvent, PlayersRealmChangedEvent, Pos, ProjectilesMetEvent, ProjectilesStrikingEvent,
+    ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent, ScriptHost, ScriptWorld, Stack,
+    StatusesEndedEvent, StatusesStartedEvent, TransactionsEndedEvent, WornStack, read_rows,
+    read_scalar, stored_value,
 };
 use game_server::known::{self, LootTables};
 use game_voxel::BlockRegistry;
@@ -54,8 +59,19 @@ const MAX_TICKS: usize = 100;
 /// What an emptied cell holds.
 const EMPTY: &str = "mossholm:air";
 
-/// A cell of the world a scenario plays in.
 type Cell = (i32, i32, i32);
+
+/// A cell of a realm of the world a scenario plays in, the main one not said.
+type Place = (Option<u32>, Cell);
+
+const fn place(at: Pos) -> Place {
+    (at.realm, (at.x, at.y, at.z))
+}
+
+/// How a scenario numbers a realm, 0 for the main one, as scripts are told of it.
+const fn told(realm: u32) -> Option<u32> {
+    if realm == 0 { None } else { Some(realm) }
+}
 
 /// Where a stack that is picked up came from: `block`, `creature`, `player`, `container` or `script`.
 #[derive(Clone, Copy, Deserialize)]
@@ -85,6 +101,18 @@ impl CameFrom {
 enum Step {
     Joined(u32),
     Left(u32),
+    /// A realm, `pack:name`, is open from here on, under this number, from 1.
+    Opens {
+        realm: u32,
+        name: String,
+    },
+    /// The next steps happen in this realm.
+    In(u32),
+    /// A player goes to this realm.
+    Goes {
+        player: u32,
+        to: u32,
+    },
     Broken {
         player: u32,
         at: (i32, i32, i32),
@@ -533,10 +561,19 @@ struct Played {
     fails: Option<String>,
     /// The ticks between two runs of the scripts.
     lag: u64,
+    /// The realms that are open beside the main one, each with its name, and all there are.
+    open: BTreeMap<u32, String>,
+    realms: Vec<String>,
+    /// Where the steps happen, which questions are answered of, and where each player is.
+    step_in: Option<u32>,
+    here: Option<u32>,
+    gone_to: BTreeMap<u32, u32>,
+    /// The blocks whose script hears of the main realm alone: none is placed in another.
+    lone: BTreeSet<String>,
     /// What the cells the steps named hold.
-    blocks: BTreeMap<Cell, String>,
+    blocks: BTreeMap<Place, String>,
     /// What each pack keeps on the block of a cell.
-    kept: BTreeMap<(Cell, String), Vec<u8>>,
+    kept: BTreeMap<(Place, String), Vec<u8>>,
     /// The slot each player holds.
     hands: BTreeMap<u32, u32>,
     /// What the slots of the players have, by player then slot.
@@ -544,7 +581,7 @@ struct Played {
     /// The names of those where something is worn.
     places: BTreeMap<(u32, u32), String>,
     /// The stacks that lie, by id, each with its cell.
-    lying: BTreeMap<u32, (Cell, Carried)>,
+    lying: BTreeMap<u32, (Pos, Carried)>,
     players: BTreeSet<u32>,
     /// The screens of the packs, and what each player has open.
     screen_defs: ScreenDefs,
@@ -577,11 +614,18 @@ fn pack_of(name: &str) -> &str {
 
 impl Played {
     /// Puts `block` in a cell; what was kept there stays with a block of the same type alone.
-    fn set(&mut self, at: Cell, block: &str) {
+    fn set(&mut self, at: Place, block: &str) {
         let was = self.blocks.insert(at, block.to_owned());
         if was.is_none_or(|was| type_of(&was) != type_of(block)) {
             self.kept.retain(|(cell, _), _| *cell != at);
         }
+    }
+
+    /// Whether a block may be put in that realm: it is open, and its script hears of it.
+    fn lets(&self, realm: Option<u32>, block: &str) -> bool {
+        realm.is_none_or(|realm| {
+            self.open.contains_key(&realm) && !self.lone.contains(type_of(block))
+        })
     }
 
     /// The stacks of a player who is there, but for what it wears.
@@ -850,15 +894,15 @@ impl Played {
                 self.statuses.remove(&(take.player, take.status.clone()));
             }
             Command::BlocksSet(set) => {
-                let at = (set.at.x, set.at.y, set.at.z);
+                let at = place(set.at);
                 let there = self.blocks.get(&at);
                 // Refused by the server when the cell holds something else than said.
-                if set.was.is_none() || set.was.as_ref() == there {
+                if self.lets(at.0, &set.block) && (set.was.is_none() || set.was.as_ref() == there) {
                     self.set(at, &set.block);
                 }
             }
             Command::BlocksSetData(set) => {
-                let key = ((set.at.x, set.at.y, set.at.z), pack);
+                let key = (place(set.at), pack);
                 match &set.value {
                     Some(value) => self.kept.insert(key, value.clone()),
                     None => self.kept.remove(&key),
@@ -909,11 +953,12 @@ impl Played {
 fn change(
     host: &mut ScriptHost<Played>,
     world: &mut Played,
-    (at, revision): (Cell, u32),
+    (cell, revision): (Cell, u32),
     was: &str,
     block: &str,
 ) {
-    world.set(at, block);
+    let realm = world.step_in;
+    world.set((realm, cell), block);
     if was == block {
         return;
     }
@@ -921,8 +966,8 @@ fn change(
     let scripts: BTreeSet<&str> = (named.into_iter().flatten())
         .map(|scripted| scripted.script.as_str())
         .collect();
-    let (x, y, z) = at;
-    let at = Pos { x, y, z };
+    let (x, y, z) = cell;
+    let at = Pos { x, y, z, realm };
     for script in scripts {
         let event = BlocksChangedEvent {
             at,
@@ -937,6 +982,26 @@ fn change(
 }
 
 impl ScriptWorld for Played {
+    fn turn_to(&mut self, realm: Option<u32>) -> bool {
+        self.here = realm;
+        realm.is_none_or(|realm| self.open.contains_key(&realm))
+    }
+
+    fn realm_name(&self) -> Option<String> {
+        match self.here {
+            None => Some("main".to_owned()),
+            Some(realm) => self.open.get(&realm).cloned(),
+        }
+    }
+
+    fn realms(&self) -> Vec<String> {
+        self.realms.clone()
+    }
+
+    fn open_realms(&self) -> Vec<u32> {
+        self.open.keys().copied().collect()
+    }
+
     fn creature(&self, id: u32) -> Option<Creature> {
         self.creatures
             .get(&id)
@@ -955,9 +1020,10 @@ impl ScriptWorld for Played {
         after: Option<u32>,
     ) -> Vec<Creature> {
         let is_near = |at: &Pos| {
-            [(at.x, x), (at.y, y), (at.z, z)]
-                .into_iter()
-                .all(|(one, other)| one.abs_diff(other) <= within)
+            at.realm == self.here
+                && [(at.x, x), (at.y, y), (at.z, z)]
+                    .into_iter()
+                    .all(|(one, other)| one.abs_diff(other) <= within)
         };
         (self.creatures.values().map(|(creature, _)| creature))
             .filter(|one| after.is_none_or(|after| one.id > after))
@@ -968,11 +1034,11 @@ impl ScriptWorld for Played {
     }
 
     fn block(&self, at: (i32, i32, i32)) -> Option<String> {
-        self.blocks.get(&at).cloned()
+        self.blocks.get(&(self.here, at)).cloned()
     }
 
     fn origin(&self, at: (i32, i32, i32)) -> Option<(i32, i32, i32)> {
-        self.blocks.contains_key(&at).then_some(at)
+        (self.blocks.contains_key(&(self.here, at))).then_some(at)
     }
 
     fn revision(&self, _: (i32, i32, i32)) -> Option<u32> {
@@ -995,8 +1061,13 @@ impl ScriptWorld for Played {
         Some(ScriptParam::Map(properties.collect::<Option<_>>()?))
     }
 
-    fn position(&self, player: u32) -> Option<(i32, i32, i32)> {
-        self.players.contains(&player).then_some((0, 0, 0))
+    fn position(&self, player: u32) -> Option<Pos> {
+        self.players.contains(&player).then_some(Pos {
+            x: 0,
+            y: 0,
+            z: 0,
+            realm: self.gone_to.get(&player).copied(),
+        })
     }
 
     fn held(&self, player: u32) -> Option<String> {
@@ -1132,10 +1203,10 @@ impl ScriptWorld for Played {
     }
 
     fn ground_stack(&self, id: u32) -> Option<GroundStack> {
-        let &((x, y, z), ref stack) = self.lying.get(&id)?;
+        let &(at, ref stack) = self.lying.get(&id)?;
         Some(GroundStack {
             id,
-            at: Pos { x, y, z },
+            at,
             item: stack.item.clone(),
             count: stack.count,
             wear: 0,
@@ -1149,7 +1220,7 @@ impl ScriptWorld for Played {
     }
 
     fn block_data(&self, pack: &str, at: (i32, i32, i32)) -> Option<Vec<u8>> {
-        self.kept.get(&(at, pack.to_owned())).cloned()
+        (self.kept.get(&((self.here, at), pack.to_owned()))).cloned()
     }
 
     fn container_data(&self, _: &str, _: (i32, i32, i32), _: u32) -> Option<Vec<u8>> {
@@ -1252,6 +1323,7 @@ fn name(command: &Command) -> &'static str {
         Command::CreaturesRefuse(_) => "creatures.refuse",
         Command::BlocksSet(_) => "blocks.set",
         Command::PlayersTeleport(_) => "players.teleport",
+        Command::PlayersSend(_) => "players.send",
         Command::PlayersTell(_) => "players.tell",
         Command::ModsSend(_) => "mods.send",
         Command::TransactionsOpen(_) => "transactions.open",
@@ -1321,7 +1393,7 @@ fn name(command: &Command) -> &'static str {
         Command::TimeSet(_) => "time.set",
         Command::TimeSetRate(_) => "time.set_rate",
         Command::WeatherSet(_) => "weather.set",
-        Command::WeatherFree => "weather.free",
+        Command::WeatherFree(_) => "weather.free",
         Command::GaugesAdd(_) => "gauges.add",
         Command::GaugesSet(_) => "gauges.set",
         Command::StatusesGive(_) => "statuses.give",
@@ -1349,6 +1421,9 @@ fn load(guest: &Guest, scripts: &[PackScript]) -> anyhow::Result<ScriptHost<Play
         .map_err(|error| anyhow!("the runtime does not start: {error}"))?;
     for script in scripts {
         host.expect_data(&script.name, script.data_version);
+        if script.realms {
+            host.expect_realms(&script.name);
+        }
         host.load(&script.name, &script.source)
             .map_err(|error| anyhow!("{}: {error}", script.name))?;
     }
@@ -1457,20 +1532,56 @@ fn play(
         types: Some(registry.clone()),
         modes: pack.content.modes.clone(),
         screen_defs: pack.content.screens.defs.clone(),
+        realms: (pack.content.realms.iter())
+            .map(|(name, _)| name.to_owned())
+            .collect(),
+        lone: (pack.rules.scripted.iter())
+            .filter(|(_, block)| !host.knows_realms(&block.script))
+            .map(|(name, _)| name.clone())
+            .collect(),
         ..Played::default()
     };
     let mut asked = Vec::new();
     // A new world's data is upgraded from nothing before anything happens in it.
     world = settle(&mut host, world, &mut asked)?;
     for (number, step) in (1..).zip(steps) {
-        let at = |(x, y, z): (i32, i32, i32)| Pos { x, y, z };
+        let realm = world.step_in;
+        let at = |(x, y, z): (i32, i32, i32)| Pos { x, y, z, realm };
         match step {
             Step::Joined(player) => {
                 world.players.insert(player);
                 host.push(Event::PlayersJoined(PlayersJoinedEvent { player }));
             }
+            Step::Opens { realm, name } => {
+                if realm == 0 {
+                    bail!("step {number}: 0 is the main realm, which is open");
+                }
+                world.open.insert(realm, name);
+                continue;
+            }
+            Step::In(realm) => {
+                if realm != 0 && !world.open.contains_key(&realm) {
+                    bail!("step {number}: the realm {realm} is not open");
+                }
+                world.step_in = told(realm);
+                continue;
+            }
+            Step::Goes { player, to } => {
+                if to != 0 && !world.open.contains_key(&to) {
+                    bail!("step {number}: the realm {to} is not open");
+                }
+                world.players.insert(player);
+                let from = world.gone_to.remove(&player);
+                world.gone_to.extend(told(to).map(|to| (player, to)));
+                host.push(Event::PlayersRealmChanged(PlayersRealmChangedEvent {
+                    player,
+                    from,
+                    to: told(to),
+                }));
+            }
             Step::Left(player) => {
                 world.players.remove(&player);
+                world.gone_to.remove(&player);
                 world.screens.remove(&player);
                 world.statuses.retain(|(held_by, _)| *held_by != player);
                 host.push(Event::PlayersLeft(PlayersLeftEvent { player }));
@@ -1553,6 +1664,15 @@ fn play(
             } => {
                 world.players.insert(player);
                 let at = at(cell);
+                // Of which the scripts are not asked.
+                if !world.lets(realm, &block) {
+                    if !refused {
+                        bail!(
+                            "step {number}: refused, the script of {block} knows the main realm alone"
+                        );
+                    }
+                    continue;
+                }
                 let event = Event::BlocksPlacing(BlocksPlacingEvent { player, at, block });
                 world = decide(&mut host, world, &event, refused)
                     .with_context(|| format!("step {number}"))?;
@@ -2138,7 +2258,7 @@ fn play(
                     data,
                     improved,
                 };
-                world.lying.insert(id, (cell, stack));
+                world.lying.insert(id, (at(cell), stack));
                 host.push(Event::GroundThrown(GroundThrownEvent {
                     player,
                     id,

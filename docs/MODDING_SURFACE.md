@@ -372,25 +372,34 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Files**: `realms`
 - **Data**: what makes the land (one as the game's own, flat layers, nothing), how far it goes (`extent`, a wall), the cell one comes in, the
   sky and a fixed hour, the danger, whether players harm one another, what death takes and where the dead come back (`comes_back`). What
-  a file does not say is the world's, then and later.
+  a file does not say is the world's, then and later. And the packs that guard it (`guards`): nobody goes there while a script of one is
+  stopped, and each says in its `pack.ron` that it knows of realms (`realms: true`), as any whose scripts are to hear of them. Who is there stays.
 - **What it lends** to whoever is in it, and takes back as they leave: a `mode`, which they may not change there, a set of slots
   (`inventory`), and `statuses`, by which it gives a flight, another weight, another speed. Never a command nor a role.
 - **Other packs**: each may add realms, with the blocks, skies and dangers of the packs it depends on, and have creatures come in those
   of another (`realms` of `world/spawns/`; without it, in the main land alone), or change what its land is made of (`realms` of
   `world/worldgen/`, for the worlds where it was never opened). None takes one away: people may be in it. Nor does one change the sky, the
-  hour, the danger, the rules, what it lends or the arrival of a realm of another pack: there is no file of changes for them yet (`MS-42`).
-- **Scripts**: none, for now: they know the main realm alone, send nobody to another, and what happens elsewhere is not told to them. Nor
-  does a block lead to one.
+  hour, the danger, the rules, what it lends, the arrival or the guards of a realm of another pack: there is no file of changes for them yet
+  (`MS-42`). A server names packs that guard every realm (`realm_guards`), whoever wrote it.
+- **Scripts**: a pack that says it knows of realms (as **Data** says) hears of what happens in every realm, is asked before it there, and
+  reads and changes it: a place says its realm by a number, left out in the main one, that no other realm ever has. The module `realms` says
+  which there are, which are open, their names and who is in one; `time` and `weather` take a realm, last. `players.send` has a player go to one or
+  back, `players.teleport` to a place of one, and `players.on_realm_changed` and `players.on_realm_refused` say what became of it, whoever asked. For
+  the other packs there is the main realm alone: nothing of another is told to them, read nor changed by them, and a block that names one of their
+  scripts is placed in no other, for it would do nothing there. What is made together in one call is in one realm. Of `time` and
+  `weather`, the events are of the main realm alone. None is asked before a player goes, opens a realm nor closes it. No block leads to one.
 - **Shown**: the sky of packs; the loading screen, with the name of the realm in the player's language: the key `<pack>.realm.<name>` of any pack's
   language file. Who asked for a realm that does not take them is told so, in words of the engine's language file.
 - **Kept**: a realm keeps the land it was made with and how far it goes, as the world does; without its pack it is kept, and does not open:
   who was there is found where they came from. A renamed file is followed (`former_names`). What `/time`, `/weather`, `/danger` and `/pvp`
   change in a realm is that realm's alone and stays, whatever its file says since. What a player held in a realm waits there for them.
-- **Server**: `realms_open_most`, `realms_opening_at_once`, `realm_memory_mib`, `realm_idle_secs`, and `realm_modes_never`, the rules that no realm
+- **Server**: `realms_open_most`, `realms_opening_at_once`, `realm_memory_mib`, `realm_idle_secs`, `realm_guards`, `realm_passage_cooldown_ms`
+  (between two passages of a player that scripts ask for), and `realm_modes_never`, the rules that no realm
   may lend (`fly`, `free_items`...): one that does never opens. What a status does by degrees is not one of them. `/realm <name>` (`mossholm.realm`, a cheat) goes to one, `/realm main` and
   `/realm back` lead out, whatever packs do; `/realms` (`mossholm.realms`) says which are open and why one does not open.
 - **Example**: `content/examples_realms`: a quarry with a land of its own, what grows and lives in it, and a flat arena at night, with a wall
-  around it, slots of its own and a status
+  around it, slots of its own and a status; its script, `content/examples_realms/scripts/arena.luau`, which guards it, and that script played,
+  `content/examples_realms/tests/arena.ron`. A lock that locks in every realm: `content/examples/scripts/lock.luau`, `content/examples/tests/lock.ron`
 - **Holes**: `MS-42`
 
 ### Screens and menus

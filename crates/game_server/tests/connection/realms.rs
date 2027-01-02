@@ -23,6 +23,7 @@ use lightyear::prelude::Replicated;
 use lightyear::prelude::client::Disconnect;
 
 use crate::items::{close, command, open, unconfirmed};
+use crate::passage::lines;
 use crate::support::pair::{answer, request};
 use crate::support::{
     CreaturesReceived, Guest, Net, Received, TempDir, WORLD_SEED, registry, send, server_block,
@@ -260,7 +261,7 @@ fn what_happens_in_one_realm_is_neither_told_nor_done_in_the_other() {
     two.close();
 }
 
-/// A script hears of the main realm alone: of a player of another it is told no place, and it puts nobody back from there.
+/// A script whose pack does not say `realms: true` hears of the main realm alone: of a player of another it is told no place, and it puts nobody back from there.
 #[test]
 fn a_script_is_told_no_place_of_another_realm() {
     let temp = TempDir::new("realms-script");
@@ -284,6 +285,7 @@ fn a_script_is_told_no_place_of_another_realm() {
             end)"#
         ),
         data_version: 0,
+        realms: false,
     };
     insert_scripts(&mut two.net.server, &[script], &[]);
     let ground = two.ground;
@@ -298,6 +300,122 @@ fn a_script_is_told_no_place_of_another_realm() {
     assert_eq!(two.blocks(ground), [was, Some(BlockId::AIR)]);
     let stands = two.net.server.world().get::<SimPos>(two.there).unwrap();
     assert_eq!(stands.0.x, stood.0.x);
+    two.close();
+}
+
+/// To a script whose pack does not say `realms: true`, a creature of another realm is one that is not there: it is not told that there
+/// is one.
+#[test]
+fn a_script_is_told_of_no_creature_of_another_realm() {
+    let temp = TempDir::new("realms-creature");
+    let mut two = Apart::open(&temp.path().join("world.sqlite"));
+    let script = |name: &str, realms, source: &str| PackScript {
+        name: name.to_owned(),
+        source: source.to_owned(),
+        data_version: 0,
+        realms,
+    };
+    let scripts = [
+        script(
+            "ns:knows",
+            true,
+            r#"blocks.on_broken(function(event)
+                local at = event.at
+                if at.realm then creatures.spawn("mossholm_survival:hen", { x = at.x, y = at.y + 1, z = at.z, realm = at.realm }) end
+            end)"#,
+        ),
+        // Numbers are counted from 1, in all the realms together.
+        script(
+            "lone:test",
+            false,
+            r#"local who, said = nil, {}
+            blocks.on_broken(function(event)
+                who = event.player
+                for id = 1, 9 do creatures.remove(id) end
+            end)
+            server.on_refused(function(event)
+                if not said[event.why] then players.tell(who, event.why) end
+                said[event.why] = true
+            end)"#,
+        ),
+    ];
+    insert_scripts(&mut two.net.server, &scripts, &[]);
+    let ground = two.ground;
+    two.breaks(true, 1, ground);
+    let what = "the guest is told of the creature";
+    (two.guest).step_until(&mut two.net, what, |_, guest| {
+        !guest
+            .app
+            .world()
+            .resource::<CreaturesReceived>()
+            .0
+            .is_empty()
+    });
+    two.breaks(false, 1, ground);
+    let what = "the host is told why nothing goes";
+    (two.guest).step_until(&mut two.net, what, |net, _| !lines(net).is_empty());
+    two.steps(20);
+    assert_eq!(lines(&two.net), ["the creature is gone"]);
+    two.close();
+}
+
+/// A script whose pack knows of realms hears where each thing happens, and what it does is done there and nowhere else: the same
+/// numbers are another place, for a block, for what is kept on it and for an area.
+#[test]
+fn a_script_that_knows_of_realms_acts_in_the_one_it_names() {
+    let temp = TempDir::new("realms-knows");
+    let mut two = Apart::open(&temp.path().join("world.sqlite"));
+    let script = PackScript {
+        name: "ns:test".to_owned(),
+        // Each puts its own back, the guest's in an area where nobody breaks any more.
+        source: r#"blocks.on_broken(function(event)
+                local at = event.at
+                assert(players.position(event.player).realm == at.realm)
+                assert(blocks.get(at) == "mossholm:air")
+                local there = at.realm and realms.players(at.realm) or realms.players()
+                assert(#there == 1 and there[1] == event.player)
+                local elsewhere = { x = at.x, y = at.y, z = at.z }
+                if not at.realm then elsewhere.realm = 3 end
+                assert(blocks.get(elsewhere) == event.block, "the other is whole")
+                blocks.set(at, event.block)
+                if at.realm then areas.protect("here", at, at, {}) end
+                blocks.set({ x = at.x, y = at.y, z = at.z, realm = 77 }, event.block)
+            end)
+            server.on_refused(function(event)
+                assert(event.at.realm == 77 and event.why == "that realm is not open", event.why)
+            end)"#
+            .to_owned(),
+        data_version: 0,
+        realms: true,
+    };
+    insert_scripts(&mut two.net.server, &[script], &[]);
+    let ground = two.ground;
+    let was = two.blocks(ground);
+    two.breaks(true, 1, ground);
+    let what = "the guest's is put back";
+    (two.guest).step_until(&mut two.net, what, |_, guest| {
+        changed(&guest.app).len() == 2
+    });
+    assert_eq!(two.blocks(ground), was);
+    assert_eq!(
+        changed(&two.net.client),
+        [],
+        "the host is told nothing of it"
+    );
+    // The area is there, and not here.
+    two.steps(EDIT_COOLDOWN_TICKS as usize);
+    let asked = request(&two.net, 2, Edit::Break { block: ground });
+    send(&mut two.guest.app, two.guest.entity, asked);
+    let what = "the guest's second break is answered";
+    (two.guest).step_until(&mut two.net, what, |_, guest| {
+        answer(&guest.app, 2).is_some()
+    });
+    assert_ne!(answer(&two.guest.app, 2), Some(EditResult::Accepted));
+    two.breaks(false, 1, ground);
+    let what = "the host's is put back";
+    (two.guest).step_until(&mut two.net, what, |net, _| changed(&net.client).len() == 2);
+    assert_eq!(two.blocks(ground), was);
+    assert_eq!(changed(&two.guest.app).len(), 2, "nor is the guest of this");
     two.close();
 }
 
@@ -331,6 +449,7 @@ pub(crate) fn describe_arena_that(net: &mut Net, ground: i32, says: &str) {
         dangers: &loaded.rules.dangers,
         modes: &loaded.modes,
         statuses: &loaded.rules.statuses,
+        scripts: &game_content::realms::RealmScripts::default(),
     };
     let realms = load_realms(&[source], names).unwrap();
     let maker = LandMaker {

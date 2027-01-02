@@ -24,7 +24,6 @@ use crate::lying::LyingSource;
 use crate::mechanisms::HarmKind;
 use crate::realm::{RealmBlocks, RealmFile, Realms};
 use crate::world::{ChunkGenerator, ChunkSaves};
-use game_persistence::RealmId;
 
 /// Half of how wide a player is taken to be until the creature sees it itself, in units.
 const PLAYER_HALF: i32 = 3 * SUB_BLOCK_UNITS / 10;
@@ -194,6 +193,7 @@ impl Creatures {
         } else {
             // One that dies of it is told as dead alone.
             self.news.push(CreatureNews::Harmed(CreatureHarmed {
+                realm: self.kept.realm,
                 id,
                 kind: kind.name.as_str().to_owned(),
                 cell: creature.state.pos.block(),
@@ -349,9 +349,7 @@ pub(super) fn die(
             continue;
         };
         let creatures = &mut *land.creatures;
-        // And are asked of it alone.
-        let judge = judge.as_mut().filter(|_| realm == RealmId::MAIN);
-        let mut judge = judge.and_then(|judge| judge.0.as_mut());
+        let mut judge = judge.as_mut().and_then(|judge| judge.0.as_mut());
         for buried in creatures.bury(&kinds) {
             let Buried {
                 id,
@@ -403,11 +401,8 @@ pub(super) fn die(
             }
             land.owed
                 .leaves((cell, LyingSource::Creature), drawn, carrying);
-            // The scripts hear of the main realm alone.
-            if realm != RealmId::MAIN {
-                continue;
-            }
             commands.trigger(CreatureDied {
+                realm,
                 id,
                 kind,
                 cell,

@@ -70,33 +70,6 @@ fn nor_is_one_the_world_has_already() {
     app.init_resource::<Seen>().insert_main(Seen::default());
 }
 
-/// What Bevy's `Single` would hide: the system would be skipped.
-#[test]
-#[should_panic(expected = "No plugin put this state in the main realm")]
-fn a_system_whose_state_is_missing_fails_before_it_starts() {
-    let mut app = App::new();
-    // It reads nothing of it: it fails all the same.
-    app.add_systems(Update, |_: Main<'_, '_, Count>| {});
-    app.update();
-}
-
-/// The same state in a realm that is not the main one is not taken for it.
-#[test]
-fn a_state_that_may_be_missing_is_told_so() {
-    let mut app = App::new();
-    app.init_resource::<Seen>().add_systems(
-        Update,
-        |count: Option<Main<'_, '_, Count>>, mut seen: ResMut<'_, Seen>| {
-            seen.0.push(count.map(|count| count.0));
-        },
-    );
-    app.world_mut().spawn(Count(9));
-    app.update();
-    app.insert_main(Count(2));
-    app.update();
-    assert_eq!(app.world().resource::<Seen>().0, [None, Some(2)]);
-}
-
 /// Lent and given back: whoever watches for changes is told of none, as with a resource.
 #[test]
 fn a_state_lent_is_not_marked_as_changed() {

@@ -1,7 +1,7 @@
 //! The scripts asked about a creature or what a block gives: what they read meanwhile, and what is given back.
 
 use game_content::blocks::Way;
-use game_script::Guest;
+use game_script::{Guest, Pos};
 
 use super::*;
 use crate::creatures::tests::{field, shipped};
@@ -32,6 +32,7 @@ fn a_script_reads_the_creature_it_is_asked_about() {
     let mut judge = ScriptJudge {
         host: Arc::new(Mutex::new(host)),
         view,
+        alone: MainAlone::default(),
     };
     let harmed = Touching {
         player: game_protocol::PlayerId::FIRST,
@@ -75,7 +76,12 @@ fn holding(item: &str, count: u16) -> Inventory {
 fn seen(inventory: Inventory) -> Seen {
     Seen {
         entity: Entity::PLACEHOLDER,
-        feet: Some((0, 0, 0)),
+        feet: Some(Pos {
+            x: 0,
+            y: 0,
+            z: 0,
+            realm: None,
+        }),
         slot: Some(0),
         look: (0, 0),
         screen: None,
@@ -127,6 +133,7 @@ fn a_script_changes_what_a_block_gives() {
     let mut judge = ScriptJudge {
         host: Arc::new(Mutex::new(host)),
         view,
+        alone: MainAlone::default(),
     };
     let at = game_voxel::BlockPos::new(1, 0, 1);
     let kept = game_script::stored_value(&game_content::blocks::ScriptParam::Int(7));
@@ -201,6 +208,7 @@ fn a_script_reads_who_picks_up_and_who_makes_as_they_are() {
     let mut judge = ScriptJudge {
         host: Arc::new(Mutex::new(host)),
         view,
+        alone: MainAlone::default(),
     };
     let now = holding(item, 5);
     assert!(judge.decides_picking_up());
@@ -301,6 +309,7 @@ fn a_script_changes_what_a_creature_leaves_and_adds_what_carries_data() {
     let mut judge = ScriptJudge {
         host: Arc::new(Mutex::new(host)),
         view,
+        alone: MainAlone::default(),
     };
     let kept = game_script::stored_value(&game_content::blocks::ScriptParam::Int(7));
     let kept = StackData::with(None, "ns", Some(&kept)).expect("data");
@@ -402,6 +411,7 @@ fn a_script_reads_who_draws_throws_and_is_struck_as_they_are() {
     let mut judge = ScriptJudge {
         host: Arc::new(Mutex::new(host)),
         view,
+        alone: MainAlone::default(),
     };
     let now = holding(item, 5);
     let is = |player| PlayerNow {
@@ -466,4 +476,36 @@ fn a_script_reads_who_draws_throws_and_is_struck_as_they_are() {
     assert!(creatures.seen(sheep, &there.kinds).is_some(), "given back");
     let view = judge.view.0.lock().expect("not poisoned");
     assert_eq!(view.players.len(), 3, "all the players are there again");
+}
+
+/// A realm that closed and is open again between two looks is another one, with other tables: nothing of the first is read.
+#[test]
+fn a_realm_open_again_is_looked_at_anew() {
+    use crate::realm::{MainState as _, close_realm, open_realm};
+    use bevy::ecs::system::RunSystemOnce as _;
+
+    let number = RealmId::new(3).expect("a number");
+    let mut app = App::new();
+    app.insert_main(WorldDay::default())
+        .insert_main(WorldWeather::default())
+        .insert_resource(Views(BTreeMap::new()));
+    #[derive(Resource)]
+    struct Views(BTreeMap<RealmId, LandView>);
+    let mut opened = |file: &str| {
+        let world = app.world_mut();
+        close_realm(world, number);
+        let realm = open_realm(world, number);
+        let file = RealmFile(Some(file.into()));
+        let all = (WorldDay::default(), WorldWeather::default(), file);
+        world.entity_mut(realm).insert(all);
+        let looks = |mut seen: ResMut<'_, Views>, lands: Realms<'_, '_, SeenLand>| {
+            look_at_lands(&mut seen.0, &lands, true);
+        };
+        world.run_system_once(looks).expect("it looks");
+        let seen = world.resource::<Views>();
+        let there = seen.0.get(&number).expect("it is seen");
+        (there.file.as_deref().map(str::to_owned), seen.0.len())
+    };
+    assert_eq!(opened("ns:first"), (Some("ns:first".to_owned()), 2));
+    assert_eq!(opened("ns:second"), (Some("ns:second".to_owned()), 2));
 }

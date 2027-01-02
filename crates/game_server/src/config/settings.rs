@@ -109,9 +109,10 @@ use crate::player_interest::{
 };
 use crate::protected::SAFE_SPAWN_RANGE;
 use crate::realms::{
-    DEFAULT_REALM_IDLE_SECS, DEFAULT_REALM_MEMORY_MIB, DEFAULT_REALMS_OPEN_MOST,
-    DEFAULT_REALMS_OPENING_AT_ONCE, NeverLent, REALM_IDLE_SECS_RANGE, REALM_MEMORY_MIB_RANGE,
-    REALMS_OPEN_MOST_RANGE, REALMS_OPENING_AT_ONCE_RANGE,
+    DEFAULT_REALM_IDLE_SECS, DEFAULT_REALM_MEMORY_MIB, DEFAULT_REALM_PASSAGE_COOLDOWN_MS,
+    DEFAULT_REALMS_OPEN_MOST, DEFAULT_REALMS_OPENING_AT_ONCE, NeverLent, REALM_IDLE_SECS_RANGE,
+    REALM_MEMORY_MIB_RANGE, REALM_PASSAGE_COOLDOWN_MS_RANGE, REALMS_OPEN_MOST_RANGE,
+    REALMS_OPENING_AT_ONCE_RANGE, RealmGuards,
 };
 use crate::rights::{AdminList, MAX_INITIAL_ADMINS};
 use crate::roles::DEFAULT_MAX_FLY_SPEED;
@@ -1777,6 +1778,17 @@ server_settings! {
                 REALM_IDLE_SECS_RANGE.start(),
                 REALM_IDLE_SECS_RANGE.end()
             );
+        /// How long the scripts wait before they send a player to another realm again.
+        realm_passage_cooldown_ms: u32 = DEFAULT_REALM_PASSAGE_COOLDOWN_MS,
+            range(REALM_PASSAGE_COOLDOWN_MS_RANGE),
+            format!(
+                "Milliseconds before the mods' scripts may send a player they sent to another\n\
+                 realm once more: each passage has the land shown again. Commands and the dead\n\
+                 who come back do not wait.\n\
+                 Range: {} to {}.",
+                REALM_PASSAGE_COOLDOWN_MS_RANGE.start(),
+                REALM_PASSAGE_COOLDOWN_MS_RANGE.end()
+            );
         /// What no realm may change of what a player may do (`realms.rs`).
         realm_modes_never: NeverLent = NeverLent::default(), none then check_modes_never,
             "What no realm may change of what a player may do, by the mode or the statuses its file\n\
@@ -1785,6 +1797,12 @@ server_settings! {
              picks_up, throws, strikes, catalogue, fly, max_fly_speed, more_reach and glide. Of a\n\
              status: what it allows, hands that reach further (more_reach), and a harm it takes\n\
              away whole (harmed); not what it does by degrees, to gauges or to a body.";
+        /// The packs without which no realm opens (`realms.rs`).
+        realm_guards: RealmGuards = RealmGuards::default(), none then check_realm_guards,
+            "The ids of the packs that guard every realm beside the main one, with those its file\n\
+             names: nobody goes to one while a script of such a pack is stopped, or while the pack is\n\
+             not in the world or does not say `realms: true`. For the locks and the protections of a\n\
+             server. Who is in one stays. [] for none.";
         /// From a stop request to the world closed, in ms (`shutdown::run`'s final save).
         shutdown_save_timeout_ms: u32 = DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,
             range(SHUTDOWN_SAVE_TIMEOUT_MS_RANGE),

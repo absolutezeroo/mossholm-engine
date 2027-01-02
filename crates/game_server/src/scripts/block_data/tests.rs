@@ -183,7 +183,12 @@ fn asked(command: Command) -> Asked {
 
 fn set(x: i32) -> Command {
     Command::BlocksSet(BlocksSetCommand {
-        at: Pos { x, y: 0, z: 0 },
+        at: Pos {
+            x,
+            y: 0,
+            z: 0,
+            realm: None,
+        },
         block: "ns:block".to_owned(),
         was: None,
     })
@@ -191,7 +196,12 @@ fn set(x: i32) -> Command {
 
 fn set_data(x: i32) -> Command {
     Command::BlocksSetData(BlocksSetDataCommand {
-        at: Pos { x, y: 0, z: 0 },
+        at: Pos {
+            x,
+            y: 0,
+            z: 0,
+            realm: None,
+        },
         value: None,
     })
 }
@@ -203,7 +213,16 @@ fn a_block_set_where_data_is_written_later_goes_with_it() {
         asked(set(2)),
         asked(set_data(1)),
         asked(set(1)),
-        asked(Command::WeatherFree),
+        asked(Command::BlocksSet(BlocksSetCommand {
+            at: Pos {
+                x: 3,
+                y: 0,
+                z: 0,
+                realm: None,
+            },
+            block: "ns:block".to_owned(),
+            was: None,
+        })),
     ];
     let (together, rest) = part(batch, false);
     let together: Vec<Command> = together.into_iter().map(|asked| asked.command).collect();
@@ -217,7 +236,12 @@ fn a_block_set_where_data_is_written_later_goes_with_it() {
 /// So is one set where a fluid is poured later, at either end of a move.
 #[test]
 fn a_block_set_where_a_fluid_goes_later_goes_with_it() {
-    let at = |x| Pos { x, y: 0, z: 0 };
+    let at = |x| Pos {
+        x,
+        y: 0,
+        z: 0,
+        realm: None,
+    };
     let moved = Command::FluidsMove(game_script::FluidsMoveCommand {
         at: at(1),
         to: at(2),
@@ -231,4 +255,19 @@ fn a_block_set_where_a_fluid_goes_later_goes_with_it() {
     };
     assert_eq!((together.len(), count(&together)), (4, 2));
     assert_eq!((rest.len(), count(&rest)), (2, 2));
+}
+
+/// The same numbers are another cell in another realm.
+#[test]
+fn a_block_set_in_another_realm_does_not_go_with_what_is_written_here() {
+    let there = |mut command: Command| {
+        if let Command::BlocksSet(set) = &mut command {
+            set.at.realm = Some(3);
+        }
+        command
+    };
+    let batch = [there(set(1)), set(1), set_data(1)];
+    let (together, rest) = part(batch.map(asked).into(), false);
+    assert_eq!((together.len(), rest.len()), (2, 1));
+    assert!(matches!(&rest[0].command, Command::BlocksSet(set) if set.at.realm == Some(3)));
 }

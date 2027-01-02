@@ -19,6 +19,7 @@ pub(super) const fn kind(of: Kind) -> &'static str {
         Kind::Value => "Value",
         Kind::Flag => "boolean",
         Kind::Text => "string",
+        Kind::Realm => "Realm",
         Kind::Seconds => "number",
         Kind::Gauge => "GaugeName",
         Kind::Status => "StatusName",
@@ -105,7 +106,11 @@ pub(super) fn write() -> String {
         let _ = writeln!(out, "-- {rule}");
     }
     out.push_str(
-        "\n--- A block's cell.\nexport type Pos = { x: number, y: number, z: number }\n\
+        "\n--- A block's cell. `realm` is the number of the land it is in, never given to another, and is nil in the main one, for a \
+         command too: copy the place an event gives rather than make one from its numbers.\n\
+         export type Pos = { x: number, y: number, z: number, realm: number? }\n\
+         --- The number of a land beside the main one, which has none.\n\
+         export type Realm = number\n\
          --- A player of the world: the same number for as long as the world exists.\n\
          export type Player = number\n\
          --- A block and its state: `ns:block` or `ns:block[key=value]`.\n\

@@ -14,10 +14,10 @@ use crate::bindings::{
     ItemsMendedEvent, ItemsReleasedEvent, ItemsReleasingEvent, ItemsTakenOffEvent,
     ItemsTakingOffEvent, ItemsUsedEvent, ItemsWearingEvent, ItemsWornEvent, ModesChangedEvent,
     ModsMessageEvent, NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent,
-    ProjectilesMetEvent, ProjectilesStrikingEvent, ScreensClosedEvent, ScreensEnteredEvent,
-    ScreensPressedEvent, ServerRefusedEvent, Stack, StatusesEndedEvent, StatusesStartedEvent,
-    StorageUpgradeEvent, TimePartEvent, TimersFiredEvent, TransactionsEndedEvent,
-    WeatherChangedEvent,
+    PlayersRealmChangedEvent, PlayersRealmRefusedEvent, Pos, ProjectilesMetEvent,
+    ProjectilesStrikingEvent, ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent,
+    ServerRefusedEvent, Stack, StatusesEndedEvent, StatusesStartedEvent, StorageUpgradeEvent,
+    TimePartEvent, TimersFiredEvent, TransactionsEndedEvent, WeatherChangedEvent,
 };
 
 /// Something that happened, which the scripts that hear it run for.
@@ -65,6 +65,8 @@ pub enum Event {
     GroundPickedUp(GroundPickedUpEvent),
     GroundThrown(GroundThrownEvent),
     PlayersJoined(PlayersJoinedEvent),
+    PlayersRealmChanged(PlayersRealmChangedEvent),
+    PlayersRealmRefused(PlayersRealmRefusedEvent),
     PlayersLeft(PlayersLeftEvent),
     ScreensPressed(ScreensPressedEvent),
     /// For a script with a block in it.
@@ -133,6 +135,91 @@ impl Event {
         }
     }
 
+    /// Where it happened; `None` for what happens nowhere, or to a player wherever it is.
+    #[must_use]
+    pub fn place(&self) -> Option<Pos> {
+        match self {
+            Self::BlocksBreaking(event) => Some(event.at),
+            Self::BlocksPlacing(event) => Some(event.at),
+            Self::BlocksUsing(event) => Some(event.at),
+            Self::BlocksBroken(event) => Some(event.at),
+            Self::BlocksPlaced(event) => Some(event.at),
+            Self::BlocksUsed(event) => Some(event.at),
+            Self::BlocksChanged(event) => Some(event.at),
+            Self::BlocksNeighborChanged(event) => Some(event.at),
+            Self::BlocksSignalled(event) => Some(event.at),
+            Self::BlocksMatched(event) => Some(event.at),
+            Self::BlocksItemRested(event) => Some(event.at),
+            Self::ItemsBlockGives(event) => Some(event.at),
+            Self::ItemsCreatureGives(event) => Some(event.at),
+            Self::GroundPickingUp(event) => Some(event.at),
+            Self::GroundPickedUp(event) => Some(event.at),
+            Self::GroundThrown(event) => Some(event.at),
+            Self::NetworksChanged(event) => Some(event.at),
+            Self::ContainersLoaded(event) => Some(event.at),
+            Self::ContainersPutting(event) => Some(event.at),
+            Self::ContainersTaking(event) => Some(event.at),
+            Self::ContainersPut(event) => Some(event.at),
+            Self::ContainersTaken(event) => Some(event.at),
+            Self::CreaturesUsing(event) => Some(event.at),
+            Self::CreaturesHarming(event) => Some(event.at),
+            Self::CreaturesUsed(event) => Some(event.at),
+            Self::CreaturesDied(event) => Some(event.at),
+            Self::CreaturesMade(event) => Some(event.at),
+            Self::CreaturesCame(event) => Some(event.at),
+            Self::CreaturesHarmed(event) => Some(event.at),
+            Self::CreaturesDeed(event) => Some(event.at),
+            Self::ProjectilesMet(event) => Some(event.at),
+            Self::ProjectilesStriking(event) => Some(event.at),
+            Self::ItemsImproved(event) => event.at,
+            Self::ItemsMended(event) => event.at,
+            Self::ItemsUsed(event) => event.at,
+            Self::ServerRefused(event) => event.at,
+            Self::ItemsConsumed(_)
+            | Self::ItemsReleased(_)
+            | Self::ItemsCrafted(_)
+            | Self::ItemsCrafting(_)
+            | Self::ItemsDrawing(_)
+            | Self::ItemsReleasing(_)
+            | Self::ItemsWearing(_)
+            | Self::ItemsTakingOff(_)
+            | Self::ItemsWorn(_)
+            | Self::ItemsTakenOff(_)
+            | Self::GroundThrowing(_)
+            | Self::PlayersJoined(_)
+            | Self::PlayersLeft(_)
+            | Self::PlayersRealmChanged(_)
+            | Self::PlayersRealmRefused(_)
+            | Self::ScreensPressed(_)
+            | Self::ModsMessage(_)
+            | Self::TransactionsEnded(_)
+            | Self::ScreensClosed(_)
+            | Self::ScreensEntered(_)
+            | Self::StorageUpgrade(_)
+            | Self::CommandsTyped(_)
+            | Self::TimersFired(_)
+            | Self::ModesChanged(_)
+            | Self::EmotesAsked(_)
+            | Self::GaugesReached(_)
+            | Self::StatusesStarted(_)
+            | Self::StatusesEnded(_)
+            | Self::HarmsDealt(_)
+            | Self::HarmsDied(_)
+            | Self::HarmsRespawned(_)
+            | Self::TimePart(_)
+            | Self::WeatherChanged(_) => None,
+        }
+    }
+
+    /// Whether it is only for the packs that know of other realms than the main one: it happens in one, or is about going there.
+    #[must_use]
+    pub fn is_of_realms(&self) -> bool {
+        matches!(
+            self,
+            Self::PlayersRealmChanged(_) | Self::PlayersRealmRefused(_)
+        ) || self.place().is_some_and(|at| at.realm.is_some())
+    }
+
     #[must_use]
     pub fn hook(&self) -> Hook {
         match self {
@@ -168,6 +255,8 @@ impl Event {
             Self::GroundThrown(_) => Hook::GroundThrown,
             Self::PlayersJoined(_) => Hook::PlayersJoined,
             Self::PlayersLeft(_) => Hook::PlayersLeft,
+            Self::PlayersRealmChanged(_) => Hook::PlayersRealmChanged,
+            Self::PlayersRealmRefused(_) => Hook::PlayersRealmRefused,
             Self::ScreensPressed(_) => Hook::ScreensPressed,
             Self::ModsMessage(_) => Hook::ModsMessage,
             Self::TransactionsEnded(_) => Hook::TransactionsEnded,

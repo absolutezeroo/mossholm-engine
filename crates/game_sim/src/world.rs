@@ -75,6 +75,8 @@ pub struct VoxelWorld {
     /// The blocks that draw or push away what is around them, of the first parts alone.
     fields: FieldCells,
     edge: LandEdge,
+    /// Which land it is, of a server that has several; 0 for the main one.
+    number: u32,
 }
 
 impl VoxelWorld {
@@ -87,6 +89,17 @@ impl VoxelWorld {
 
     pub fn set_edge(&mut self, edge: LandEdge) {
         self.edge = edge;
+    }
+
+    /// The number of its land, 0 for the main one and wherever there is one alone ([`Self::set_number`]): for whoever is given a
+    /// world and tells somebody of a place in it.
+    #[must_use]
+    pub const fn number(&self) -> u32 {
+        self.number
+    }
+
+    pub fn set_number(&mut self, number: u32) {
+        self.number = number;
     }
 
     /// Whether `cell` is of its land, loaded or not.

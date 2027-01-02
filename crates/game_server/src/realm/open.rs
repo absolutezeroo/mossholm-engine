@@ -202,6 +202,22 @@ pub(crate) fn begins_as<T: Component>(
     });
 }
 
+/// As [`begins_as`], of what the server keeps of each realm in `R`.
+pub(crate) fn begins_from<T: Component, R: Resource>(
+    world: &mut World,
+    begin: impl Fn(&R, RealmId) -> T + Send + Sync + 'static,
+) {
+    begins_by::<T>(world, move |number, realm| {
+        if let Some(state) = realm
+            .world()
+            .get_resource::<R>()
+            .map(|all| begin(all, number))
+        {
+            realm.insert(state);
+        }
+    });
+}
+
 /// As [`begins_as`], `begin` putting the state `T` in the realm itself.
 pub(super) fn begins_by<T: Component>(
     world: &mut World,

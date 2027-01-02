@@ -60,9 +60,8 @@ the value as an argument, or move what is needed to the lower one.
 ## The tick (INV-09, INV-30, ADR 0029)
 
 - What belongs to a land is a component of its realm's entity (`realm`, ADR 0109), read with `Realms`, by the number a
-  player says (`InRealm`) or through `numbers`, never in the order of a query. `Main` and `MainMut` are for what knows the
-  main realm alone on purpose, the scripts until they hear of others: nothing new takes one. Never Bevy's `Single` by
-  itself: it skips the system without a word. A new state is begun for every realm that opens (`init_main`, `begins_as`).
+  player says (`InRealm`) or through `numbers`, never in the order of a query, nor by `MainRealm` with Bevy's `Single`: it
+  skips the system without a word. A new state is begun for every realm that opens (`init_main`, `begins_as`).
   One that would be lost if its realm closed says so (`realm::keeps_open`); what is kept of a realm elsewhere than on its
   entity goes at `RealmCloses`, or with `Realms::forget_closed`.
 - A bound of a tick is the server's, never a realm's: a loop over the realms hands on what is left (`mechanisms::TickBudget`)
@@ -197,7 +196,7 @@ the value as an argument, or move what is needed to the lower one.
 | The reader of client intents, interest cylinder, send order, acks, view distance | `src/intents.rs`, `src/streaming/`, `src/sending.rs` | Client input bounds and chunk streaming |
 | Generation, load, unload, sky, chunk saves, the world's clock | `src/world/` | The world in memory |
 | The realms beside the main one: opened, closed (ADR 0109) | `src/realms.rs`, `src/realms/` | The world in memory, "Realms that open and close" |
-| A player goes to another realm, `/realm`, its way back (ADR 0109): only `Going` sends one, and what links are told of a land waits for `LandShown` | `src/passage.rs`, `src/realm/shown.rs`, `src/session/way.rs`, `src/commands/realm.rs` | The world in memory, "From one realm to another" |
+| A player goes to another realm, `/realm`, its way back (ADR 0109): only `passage::goes` sends one, and what links are told of a land waits for `LandShown` | `src/passage.rs`, `src/realm/shown.rs`, `src/session/way.rs`, `src/commands/realm.rs` | The world in memory, "From one realm to another" |
 | Opening a world: its database, missing content, new land, spawn repair, `world-check` | `src/opening.rs`, `src/opening/` | Worlds on disk |
 | Edit rules, a frame of edits, the changes blocks make in it | `src/edit.rs`, `src/edit/`, `src/edit/frame/` | Edits |
 | What blocks do on their own: rules, state, bounds; how to add a mechanism | `src/mechanisms.rs`, `src/mechanisms/` | Edits, "Adding a block mechanism" |

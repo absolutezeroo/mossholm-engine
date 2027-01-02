@@ -7,11 +7,12 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ops::Bound;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use bevy::prelude::Component;
 use game_content::blocks::Networks as PackNetworks;
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, Face, LocalPos, registry::BlockType,
 };
+
+use crate::realm::Numbers;
 
 /// The most members of a network one question gives.
 pub(crate) const MEMBERS_READ: usize = 256;
@@ -135,8 +136,8 @@ struct Graph {
     networks: BTreeMap<u32, Network>,
     /// The cells that have a node, by chunk.
     chunks: BTreeMap<ChunkPos, BTreeSet<BlockPos>>,
-    /// The last number given to a network.
-    last: u32,
+    /// Counted with those of the other realms.
+    numbers: Numbers,
     /// The networks to tell of, all of them there.
     changed: BTreeSet<u32>,
     /// While set, what changes is nothing to tell of.
@@ -144,13 +145,22 @@ struct Graph {
 }
 
 /// The networks of a world. A handle: what a script reads is the one the tick keeps.
-#[derive(Component, Clone, Default, Debug)]
+#[derive(Clone, Default, Debug)]
 pub struct Networks(Arc<Mutex<Graph>>);
 
 impl Networks {
     fn graph(&self) -> MutexGuard<'_, Graph> {
         // Never waited on: the schedule keeps those that hold it apart.
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// None yet, of another realm: theirs are counted with these.
+    pub(crate) fn beside(&self) -> Self {
+        let numbers = self.graph().numbers.shared();
+        Self(Arc::new(Mutex::new(Graph {
+            numbers,
+            ..Graph::default()
+        })))
     }
 
     pub(crate) fn follow(&self, rules: &Arc<NetworkRules>) {
@@ -187,6 +197,10 @@ impl Networks {
             .binary_search_by(|one| one.as_str().cmp(kind));
         let node = graph.nodes.get(&(pos, u16::try_from(kind.ok()?).ok()?));
         node.map(|node| node.network)
+    }
+
+    pub(crate) fn has(&self, network: u32) -> bool {
+        self.graph().networks.contains_key(&network)
     }
 
     /// The blocks of `network`, or those of `block` alone.
@@ -335,13 +349,13 @@ impl Graph {
     }
 
     fn start(&mut self, kind: u16) -> u32 {
-        self.last = self.last.wrapping_add(1);
+        let number = self.numbers.give_around().wrapping_add(1);
         let held = Network {
             kind,
             ..Network::default()
         };
-        self.networks.insert(self.last, held);
-        self.last
+        self.networks.insert(number, held);
+        number
     }
 
     /// Moves `cells` from the network `from` to `to`.

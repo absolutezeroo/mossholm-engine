@@ -4,13 +4,15 @@
 //! hold, then made once that block is there. So is what it asks of the fluids blocks keep
 //! ([`fluids`]).
 
-use crate::realm::MainMut;
+use crate::realm::Realms;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_script::{Asked, Command};
+use game_persistence::RealmId;
+use game_script::{Asked, Command, Pos};
 use game_sim::VoxelWorld;
 use game_voxel::registry::BlockType;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, LocalPos};
@@ -20,6 +22,7 @@ use super::commands::{About, Effect};
 use super::items::Written;
 use crate::edit::FrameEdits;
 use crate::inventory::StackData;
+use crate::mechanisms::networks::Networks;
 use crate::mechanisms::{BlockUpdates, BlocksKeeping, MatchRules, ReservoirRules};
 use crate::world::{BlockData, BlockDataLimits, BlockFluids, RealmSaves};
 
@@ -27,11 +30,18 @@ mod fluids;
 
 #[derive(SystemParam)]
 pub(super) struct BlockWrites<'w, 's> {
-    data: Option<MainMut<'w, 's, BlockData>>,
+    lands: Realms<'w, 's, KeepingLand>,
     keeping: Option<Res<'w, BlocksKeeping>>,
     limits: Option<Res<'w, BlockDataLimits>>,
-    fluids: Option<MainMut<'w, 's, BlockFluids>>,
-    updates: Option<MainMut<'w, 's, BlockUpdates>>,
+}
+
+/// What the blocks of a realm keep.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(super) struct KeepingLand {
+    data: Option<&'static mut BlockData>,
+    fluids: Option<&'static mut BlockFluids>,
+    updates: Option<&'static mut BlockUpdates>,
 }
 
 /// The writes of one call, not made yet: the last of each cell.
@@ -60,6 +70,7 @@ struct Write {
 /// then the rest, each in the order asked. In a `transaction` every block it sets is of the
 /// first part.
 pub(super) fn part(batch: Vec<Asked>, transaction: bool) -> (Vec<Asked>, Vec<Asked>) {
+    let cell = |at: &Pos| (at.realm.unwrap_or_default(), at.x, at.y, at.z);
     // The cells written on further down the call: a block set there is set first.
     let mut written_later = Vec::new();
     let mut together: Vec<bool> = (batch.iter().rev())
@@ -73,13 +84,11 @@ pub(super) fn part(batch: Vec<Asked>, transaction: bool) -> (Vec<Asked>, Vec<Ask
                 _ => Vec::new(),
             };
             if !written.is_empty() {
-                written_later.extend(written.iter().map(|at| (at.x, at.y, at.z)));
+                written_later.extend(written.iter().map(cell));
                 return true;
             }
             match &asked.command {
-                Command::BlocksSet(set) => {
-                    transaction || written_later.contains(&(set.at.x, set.at.y, set.at.z))
-                }
+                Command::BlocksSet(set) => transaction || written_later.contains(&cell(&set.at)),
                 command => About::of(command).effect == Effect::Stacks,
             }
         })
@@ -195,66 +204,71 @@ impl Planned {
 }
 
 impl BlockWrites<'_, '_> {
-    /// The table, shared with what reads it for the scripts.
-    pub(super) fn shared(&self) -> BlockData {
-        self.data.as_deref().cloned().unwrap_or_default()
+    /// The table of `realm` and its networks, shared with what reads them for the scripts.
+    pub(super) fn shared(&self, realm: RealmId) -> (BlockData, Networks) {
+        let land = self.lands.get(realm);
+        let (data, updates) = land.map_or((None, None), |land| (land.data, land.updates));
+        let networks = updates.map(|updates| updates.networks.clone());
+        (
+            data.cloned().unwrap_or_default(),
+            networks.unwrap_or_default(),
+        )
     }
 
-    /// The fluids the blocks hold, moved out while the scripts read them: [`Self::give_back`].
-    pub(super) fn lend(&mut self) -> BlockFluids {
-        let fluids = self.fluids.as_mut();
-        fluids.map_or_else(BlockFluids::default, |fluids| {
+    /// The fluids the blocks of `realm` hold, moved out while the scripts read them: [`Self::give_back`].
+    pub(super) fn lend(&mut self, realm: RealmId) -> BlockFluids {
+        let fluids = self.lands.get_mut(realm).and_then(|land| land.fluids);
+        fluids.map_or_else(BlockFluids::default, |mut fluids| {
             std::mem::take(fluids.bypass_change_detection())
         })
     }
 
-    pub(super) fn give_back(&mut self, lent: BlockFluids) {
-        if let Some(fluids) = &mut self.fluids {
+    pub(super) fn give_back(&mut self, realm: RealmId, lent: BlockFluids) {
+        if let Some(mut fluids) = self.lands.get_mut(realm).and_then(|land| land.fluids) {
             *fluids.bypass_change_detection() = lent;
         }
     }
 
-    /// Which blocks keep a fluid, and how.
-    /// The structures blocks are the cores of.
-    pub(super) fn matches(&self) -> Arc<MatchRules> {
-        let updates = self.updates.as_deref();
-        updates.map_or_else(Arc::default, |updates| Arc::clone(&updates.matches.rules))
-    }
-
-    pub(super) fn reservoirs(&self) -> Arc<ReservoirRules> {
-        let updates = self.updates.as_deref();
-        updates.map_or_else(Arc::default, |updates| {
-            Arc::clone(&updates.reservoirs.rules)
+    /// Which blocks keep a fluid, and how, and the structures blocks are the cores of: the same in every realm.
+    pub(super) fn rules(&self) -> (Arc<ReservoirRules>, Arc<MatchRules>) {
+        let updates = self.lands.get(RealmId::MAIN).and_then(|land| land.updates);
+        updates.map_or_else(Default::default, |updates| {
+            let (reservoirs, matches) = (&updates.reservoirs.rules, &updates.matches.rules);
+            (Arc::clone(reservoirs), Arc::clone(matches))
         })
     }
 
-    /// Takes away what the blocks changed this frame kept, before anything reads it.
+    /// Takes away what the blocks changed in `frame`, of the realm of `saves`, kept, before anything reads it.
     pub(super) fn follow(
         &mut self,
         frame: &mut FrameEdits,
         registry: &BlockRegistry,
         saves: &mut RealmSaves<'_>,
     ) {
-        if let Some(data) = self.data.as_deref_mut() {
+        let Some(mut land) = self.lands.get_mut(saves.realm()) else {
+            return;
+        };
+        if let Some(data) = land.data.as_deref_mut() {
             frame.follow_block_data(data, registry, saves);
         }
-        if let Some(fluids) = self.fluids.as_deref_mut() {
+        if let Some(fluids) = land.fluids.as_deref_mut() {
             frame.follow_block_fluids(fluids, registry, saves);
         }
     }
 
-    /// [`Planned::work_out`], where blocks keep data.
+    /// [`Planned::work_out`], where blocks keep data, in `realm`.
     pub(super) fn work_out(
         &self,
         planned: &mut Planned,
+        realm: RealmId,
         cells: (&VoxelWorld, &BlockRegistry),
         pos: BlockPos,
         value: (&str, Option<&[u8]>),
         saving: bool,
         written: &mut (Written, usize),
     ) -> Result<(), String> {
-        let (Some(data), Some(keeping), Some(limits)) = (&self.data, &self.keeping, &self.limits)
-        else {
+        let data = self.lands.get(realm).and_then(|land| land.data);
+        let (Some(data), Some(keeping), Some(limits)) = (data, &self.keeping, &self.limits) else {
             return Err("blocks keep no data here".to_owned());
         };
         if !saving {
@@ -263,15 +277,18 @@ impl BlockWrites<'_, '_> {
         planned.work_out((data, keeping, limits), cells, pos, value, written)
     }
 
-    /// Works into `planned` what `command` asks of the fluids that blocks keep.
+    /// Works into `planned` what `command` asks of the fluids that blocks keep in `realm`.
     pub(super) fn pour(
         &self,
         planned: &mut Planned,
+        realm: RealmId,
         cells: (&VoxelWorld, &BlockRegistry),
         command: &Command,
         saving: bool,
     ) -> Result<(), String> {
-        let (Some(fluids), Some(updates)) = (&self.fluids, &self.updates) else {
+        let land = self.lands.get(realm);
+        let kept = land.and_then(|land| land.fluids.zip(land.updates));
+        let Some((fluids, updates)) = kept else {
             return Err("blocks keep no fluid here".to_owned());
         };
         if !saving {
@@ -280,7 +297,7 @@ impl BlockWrites<'_, '_> {
         planned.pour((fluids, &updates.reservoirs.rules), cells, command)
     }
 
-    /// Makes what was worked out, the blocks set before being there.
+    /// Makes what was worked out in the realm of `frame` and `saves`, the blocks set before being there.
     pub(super) fn commit(
         &mut self,
         mut planned: Planned,
@@ -289,13 +306,19 @@ impl BlockWrites<'_, '_> {
         saves: &mut RealmSaves<'_>,
     ) {
         self.follow(frame, registry, saves);
+        let Some(mut land) = self.lands.get_mut(saves.realm()) else {
+            return;
+        };
         let poured = std::mem::take(&mut planned.poured);
-        if let (Some(fluids), Some(updates)) = (&mut self.fluids, &mut self.updates) {
+        // Looked at first: a mutable access marks them changed.
+        if !poured.is_empty()
+            && let (Some(fluids), Some(updates)) = (&mut land.fluids, &mut land.updates)
+        {
             for held in poured.into_values() {
                 held.make(fluids, &mut updates.reservoirs, saves);
             }
         }
-        if let Some(data) = self.data.as_deref_mut() {
+        if let Some(data) = land.data.as_deref_mut() {
             planned.write(data, saves);
         }
     }

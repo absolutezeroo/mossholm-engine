@@ -6,7 +6,7 @@ use game_persistence::RealmId;
 use game_protocol::{
     ClientIntent, CommandFailure, CommandLine, CommandOutcome, Edit, EditResult, WorldToClient,
 };
-use game_server::{InRealm, Placing, RealmLimits};
+use game_server::{InRealm, PackScript, Placing, RealmLimits, insert_scripts};
 use game_sim::{EDIT_COOLDOWN_TICKS, PlayModes, PlayerMode, SimPos};
 use game_voxel::{BlockId, BlockPos};
 
@@ -120,6 +120,83 @@ fn a_player_goes_to_a_realm_and_comes_back() {
     assert_eq!(told[1].realm, None);
     // The hens are told of again, as to somebody who comes.
     net.step_until(|net| creatures(net).0 > events);
+    close(net, writer, host);
+}
+
+/// The lines scripts told the player.
+pub(crate) fn lines(net: &Net) -> Vec<String> {
+    let messages = received(net).messages.iter();
+    let lines = messages.filter_map(|message| match message {
+        WorldToClient::Notice { text, .. } => Some(text.as_str().to_owned()),
+        _ => None,
+    });
+    lines.collect()
+}
+
+/// A script sends a player to a realm and hears that it is there, or why it is not; sent again too soon, it stays: two scripts that
+/// send one player to and fro would show it a land at each tick.
+#[test]
+fn a_script_sends_a_player_and_hears_what_becomes_of_it() {
+    let temp = TempDir::new("passage-script");
+    let (mut net, writer, host) = open(&temp.path().join("world.sqlite"));
+    describe_arena_that(&mut net, GROUND.y, ", extent: 64");
+    let cooldown = |net: &mut Net, ticks: u32| {
+        let world = net.server.world_mut();
+        world.resource_mut::<RealmLimits>().passage_cooldown_ticks = ticks;
+    };
+    cooldown(&mut net, 100_000);
+    let player = net.server_players()[0].0;
+    let script = PackScript {
+        name: "ns:test".to_owned(),
+        source: r#"commands.add("go")
+            commands.on_typed(function(event)
+                if event.args == "far" then
+                    local here = players.position(event.player)
+                    players.teleport(event.player, { x = 1000, y = here.y, z = here.z, realm = here.realm })
+                else
+                    players.send(event.player, event.args)
+                end
+            end)
+            players.on_realm_changed(function(event)
+                local name = if event.to then realms.name(event.to) else "main"
+                assert(event.from == nil or event.to == nil)
+                players.tell(event.player, "in " .. name)
+                -- As another script would, at once.
+                if event.to then players.send(event.player, "main") end
+            end)
+            players.on_realm_refused(function(event)
+                players.tell(event.player, event.to .. " " .. event.why)
+            end)
+            server.on_refused(function(event)
+                players.tell(event.player, event.why)
+            end)"#
+            .to_owned(),
+        data_version: 0,
+        realms: true,
+    };
+    insert_scripts(&mut net.server, &[script], &[]);
+
+    done(&mut net, "go mymod:none");
+    net.step_until(|net| lines(net).len() == 1);
+    done(&mut net, "go mymod:arena");
+    net.step_until(|net| lines(net).len() == 3);
+    let just_before = "the player was sent to another realm just before";
+    assert_eq!(
+        lines(&net),
+        ["no realm \"mymod:none\"", "in mymod:arena", just_before]
+    );
+    net.step_until(|net| is_in_arena(net, player));
+    done(&mut net, "go far");
+    net.step_until(|net| lines(net).len() == 4);
+    assert_eq!(lines(&net)[3], "the cell is past how far that realm goes");
+
+    cooldown(&mut net, 1);
+    done(&mut net, "go main");
+    net.step_until(|net| lines(net).len() == 5);
+    done(&mut net, "go main");
+    net.step_until(|net| lines(net).len() == 6);
+    assert_eq!(lines(&net)[4..], ["in main", "main there"]);
+    assert!(realm_of(&net, player).is_main());
     close(net, writer, host);
 }
 

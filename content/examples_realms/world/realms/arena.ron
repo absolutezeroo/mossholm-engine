@@ -22,4 +22,6 @@
     statuses: ["examples_realms:light_footed"],
     // Who dies comes back on the floor, for another round. `/realm main` and `/realm back` lead out.
     comes_back: arrival,
+    // `scripts/arena.luau` keeps the floor whole: nobody comes in while a script of this pack is stopped.
+    guards: ["examples_realms"],
 )

@@ -21,6 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
+use game_persistence::RealmId;
 use game_protocol::{CreatureId, FlightEnd, FlightId, Flying, LyingId, PlayerId};
 use game_sim::FlightBody;
 use game_voxel::{BlockPos, ChunkPos, Face, ItemTypeId, SubBlockPos};
@@ -227,6 +228,7 @@ impl Flies {
 /// What a flight met, or that its time is over: for the scripts, once what it does is done.
 #[derive(Event, Clone, Debug)]
 pub(crate) struct FlightMetSomething {
+    pub realm: RealmId,
     /// The number of its projectile.
     pub projectile: u16,
     pub item: Option<ItemTypeId>,

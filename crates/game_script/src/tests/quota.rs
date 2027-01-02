@@ -28,7 +28,12 @@ fn with_quotas(pack: usize, all: usize, scripts: &[(&str, &str)]) -> ScriptHost<
 fn given(host: &mut ScriptHost<Flat>) -> Vec<String> {
     let giving = ItemsBlockGivesEvent {
         player: None,
-        at: Pos { x: 4, y: 0, z: -4 },
+        at: Pos {
+            x: 4,
+            y: 0,
+            z: -4,
+            realm: None,
+        },
         block: "ns:block".to_owned(),
         way: "broken".to_owned(),
         tool: None,
@@ -343,7 +348,12 @@ fn noisy_decisions_never_owe_more_and_more() {
         breaking(7),
         Event::BlocksPlacing(BlocksPlacingEvent {
             player: 7,
-            at: Pos { x: 4, y: 0, z: -4 },
+            at: Pos {
+                x: 4,
+                y: 0,
+                z: -4,
+                realm: None,
+            },
             block: "ns:block".to_owned(),
         }),
         putting(1),
@@ -383,7 +393,12 @@ fn a_noisy_pack_closes_no_decision_of_another() {
     let mut host = with_quotas(1000, 20, &[("noisy:a", noisy), ("quiet:a", quiet)]);
     let placing = Event::BlocksPlacing(BlocksPlacingEvent {
         player: 7,
-        at: Pos { x: 4, y: 0, z: -4 },
+        at: Pos {
+            x: 4,
+            y: 0,
+            z: -4,
+            realm: None,
+        },
         block: "ns:block".to_owned(),
     });
     assert_eq!(host.decide(Flat, &breaking(1)).1, None);

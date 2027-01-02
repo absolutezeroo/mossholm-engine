@@ -37,6 +37,7 @@ fn described(files: &[(&str, &str)]) -> PackRealms {
         dangers: &pack.rules.dangers,
         modes: &pack.content.modes,
         statuses: &pack.rules.statuses,
+        scripts: &game_content::realms::RealmScripts::default(),
     };
     let source = RealmSource {
         dir: "content/mymod",
@@ -74,6 +75,7 @@ const LIMITS: RealmLimits = RealmLimits {
     opening_at_once: 1,
     chunks_most: 10_000,
     modes_never: RuleSet::NONE,
+    passage_cooldown_ticks: 30,
 };
 
 impl Running {
@@ -113,6 +115,7 @@ impl Running {
         }))
         .init_main::<RealmBlocks>()
         .init_main::<ChunkMessages>();
+        crate::lying::begin(app.world_mut());
         Self { app, loads, writer }
     }
 
@@ -544,7 +547,7 @@ fn a_realm_is_refused_to_whom_it_cannot_be_given() {
     );
     let realms = running.app.world().resource::<WorldRealms>();
     let said = realms.state_of("mymod:free").unwrap();
-    assert_eq!(said, Err(&RealmRefused::NeverLent("fly")));
+    assert_eq!(said, Err(RealmRefused::NeverLent("fly")));
 
     let long = running.ask(&arena(&"k".repeat(65)));
     assert!(matches!(long, Err(RealmRefused::Broken(_))), "{long:?}");
@@ -590,6 +593,61 @@ fn no_realm_opens_once_the_saves_are_halted() {
     saves.halt("a test");
     let arena = of_file("arena");
     assert_eq!(running.comes_to(&arena), Err(RealmRefused::Unsaved));
+    running.close();
+}
+
+/// Nobody goes where a pack that guards does not, be the realm open or not; who is there stays.
+#[test]
+fn a_realm_lets_nobody_in_without_its_guards() {
+    let temp = TempDir::new("realms", "guards");
+    let (registry, _) = shipped_content();
+    let guards = RealmGuards(vec!["claims".to_owned()]);
+    let realms = realms_of(&[("arena.ron", FLAT)], registry).guarded_by(&guards);
+    let mut running = Running::new(&temp, realms);
+    let arena = of_file("arena");
+    let unguarded = || Err(RealmRefused::Unguarded("claims".to_owned()));
+    let guarding = |running: &mut Running, packs: &[&str]| {
+        let packs = packs.iter().map(|&pack| pack.to_owned()).collect();
+        let world = running.app.world_mut();
+        world.resource_mut::<WorldRealms>().set_guarding(packs);
+    };
+    assert_eq!(running.ask(&arena), unguarded());
+    guarding(&mut running, &["other"]);
+    assert_eq!(running.ask(&arena), unguarded());
+    guarding(&mut running, &["claims", "other"]);
+    let number = running.comes_to(&arena).unwrap();
+    // One of its scripts is stopped.
+    guarding(&mut running, &["other"]);
+    assert_eq!(running.ask(&arena), unguarded());
+    let world = running.app.world();
+    let said = world.resource::<WorldRealms>().state_of("mymod:arena");
+    assert_eq!(said, Some(unguarded()));
+    running.tick();
+    assert!(
+        running.entity(number).is_some(),
+        "it does not close for that"
+    );
+    guarding(&mut running, &["claims"]);
+    assert_eq!(running.ask(&arena), Ok(RealmState::Open(number)));
+    running.close();
+}
+
+/// A number names one stack, in whatever realm it lies: clients and scripts are told of it by nothing else.
+#[test]
+fn the_stacks_of_a_realm_that_opens_are_counted_with_the_others() {
+    let temp = TempDir::new("realms", "stacks");
+    let (registry, _) = shipped_content();
+    let mut running = Running::new(&temp, realms_of(&[("arena.ron", FLAT)], registry));
+    let puts = |lying: Option<Mut<'_, Lying>>, slot| {
+        let lies = crate::lying::tests::lies(4, 0, slot);
+        lying.unwrap().put(lies, false).unwrap()
+    };
+    let first = puts(running.app.world_mut().main_state_mut(), 0);
+    let number = running.comes_to(&of_file("arena")).unwrap();
+    let realm = running.entity(number).unwrap();
+    let there = puts(running.app.world_mut().get_mut(realm), 0);
+    let here = puts(running.app.world_mut().main_state_mut(), 1);
+    assert!(first != there && there != here && first != here);
     running.close();
 }
 

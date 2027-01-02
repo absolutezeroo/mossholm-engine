@@ -85,7 +85,7 @@ Checked by computation on the bounds of today's world: no two layouts meet. If t
 
 ### 5. Scripts
 
-- `Pos` gets `realm: string?`. **It is absent in the main realm**: everything a script receives there is what it receives today. In a command, absent means the main realm, always; it is never guessed from the event being heard.
+- `Pos` gets `realm: number?`, the number of a realm, which is never given again (its name was first meant; a land made again under one name is another, see the spec). **It is absent in the main realm**: everything a script receives there is what it receives today. In a command, absent means the main realm, always; it is never guessed from the event being heard.
 - **A pack hears of other realms only if its `pack.ron` says `realms: true`.** For one that does not, they do not exist: no event whose place is there, `players.position` gives nothing for who is there (its type allows that already), and nobody can place there a block that names one of its scripts, which would be a lock that does not lock. What has no place (a player joins, a purchase, a screen) is heard as before.
 - Why not simply send them everything: `lock.luau` keeps each lock under `lock/x,y,z`. In two realms, two chests would be one lock. And a script that writes `{ x = at.x + 1, ... }` would lose the realm and change the main one.
 - So a pack that protects land by script protects none elsewhere until its author says `realms: true`. **Guards** make that safe: a realm's file, or `server.ron`, names packs without which it does not open. Each must be loaded, say `realms: true` and have its scripts running; one that stops later

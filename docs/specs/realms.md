@@ -264,7 +264,7 @@ one realm it is today's order to the bit.
    opened with, until R4 gives it its own.
 10. The metrics count all realms together (**written**). `Main` and `MainMut` stay for what knows the main realm alone on
    purpose, which is the scripts and the four commands of line 8: they go in R6 with the last of it, and nothing else
-   takes one. What opens the main realm alone keeps `MainState`.
+   takes one (**gone with R6**). What opens the main realm alone keeps `MainState`.
 
 **Its tests.** Beside each domain, a test with two realms and the same coordinates in both: it happened where it was
 asked, and **nothing moved in the other**. Over real links and with a file closed and opened again:
@@ -418,8 +418,10 @@ realm lends when its pack goes; two passages in two ticks; a link cut between th
 Scripts hear of every realm, if their pack says it can. The rule that decides everything else: **nothing changes for a pack that does
 not say `realms: true`**, neither what it hears, nor what it is given, nor what it costs the tick.
 
-**A place.** `Pos` gets `realm: string?`, the full name of a realm (`pack:name`, and `pack:name[key]` for those made on demand in R7), absent in
-the main one. It is the same text as in `/realms`: a script keeps it, compares it and gives it back, and never takes it apart.
+**A place.** `Pos` gets `realm: number?`, the number of a realm, absent in the main one. ADR 0109 had its name there. But a dungeon made again under
+the same name and key (R7) is another land, and a lock kept under `name/x,y,z` would hold there: a number is never given again. It is
+also as cheap to pass as `x`. `realms.name(realm)` gives the name (`pack:name`), to tell which land it is; `players.send` names one by that, since
+one that never opened has no number.
 
 | Question | Answer |
 |---|---|
@@ -442,7 +444,8 @@ each time commands are made, to be measured with 100 realms in R8. If it is too 
 An area has the number of its realm; its saved form gets a second format that holds it, the first being that of the main realm, which is still
 written for it. An area of a realm that closed stays; those of a realm that ended go with it (R7).
 
-**Going.** `players.teleport` to a place of another realm asks for a passage (`Going`, R5) to that very place. It is asked, not done: the script hears `players.on_realm_changed`
+**Going.** `players.send(player, name)` asks for a passage (`Going`, R5) to where one comes in the realm of that name, or in the main one; `players.teleport` to a
+place of another realm, to that very place. It is asked, not done: the script hears `players.on_realm_changed`
 (player, from, to) once it is, or `players.on_realm_refused` (player, to, why) if it is not, a word and not an error of the database.
 Both events are for every passage, whoever asked for it. `realm_passage_cooldown_ms` bounds the passages of one player that scripts ask for.
 To ask before a player goes, with a refusal, waits for R7.
@@ -451,20 +454,31 @@ To ask before a player goes, with a refusal, waits for R7.
 and has all its scripts running (`RealmRefused::Unguarded`). One that stops later refuses what it decides, as anywhere, and lets nobody else in; who is there stays.
 The main realm has none. A guard that the packs do not have, or that does not say `realms: true`, is an error as they load.
 
-**New module `realms`**: `realms.all()` (the names), `realms.is_open(realm)`, `realms.players(realm)`. Opening and closing them is R7's.
+**New module `realms`**: `realms.all()` (the names of the packs' files), `realms.name(realm)`, `realms.is_open(realm)`, `realms.players(realm)`. Opening and closing them is R7's.
 
 **Order**, each line one commit or more:
 
-1. The contract: `Kind::Pos` and `Kind::Realm` in `game_content::script_api`, the files written from it, the guest (`mossholm.cpp`), `VERSION`.
+**How it is built**, so that no signature of a read or of a judge changes:
+- `ScriptWorld::turn_to(realm)` chooses the land the questions that follow are answered of; the runtime calls it before each question about a place,
+  from the place itself (`State::read_in`).
+- A `VoxelWorld` knows its number (`set_number`, as its edge): who is given a world and tells of a place in it takes the realm from there
+  (`scripts::run::place_of`).
+- `Event::place` and `About::of(command).at` say where an event happened and where a command is about, each in one `match`.
+- The numbers of networks, creatures and lying stacks are each one count for the server (`realm::Numbers`): one is named without a place. They were each
+  realm's own until then, but for the rows of creatures.
+- The run is in three files: who is there (`scripts/run/present.rs`), what each command does and where (`scripts/run/make.rs`, `Makes`), and the loop (`scripts/run.rs`).
+- The events of `time` and `weather` are the main realm's alone. What is made together in one call is in one realm. While an action is decided only its own realm is read.
+
+1. **Written**: the contract: `Kind::Pos` with its realm and `Kind::Realm` in `game_content::script_api`, the files written from it, the guest (`mossholm.cpp`), `VERSION`.
    It needs `cargo xtask script-api` and `cargo xtask script-guest`.
-2. `realms: true` in `pack.ron`, and the host's one rule for the packs that do not say it.
-3. Places with their realm in all that scripts are told (`Telling`, `hear`, `Deed`), and the end of `number_there`.
-4. What is lent and read, realm by realm; the judges.
-5. Commands, each in the realm of its place; `Main` and `MainMut` are taken by nothing any more and go, with the line of `AGENTS.md`.
-6. Areas; the blocks whose script hears of one realm alone.
-7. Passages asked for and told; the cooldown.
-8. Guards.
-9. The module `realms`; `mod-test` that plays two realms; an example with a lock that locks in both; documents.
+2. **Written**: `realms: true` in `pack.ron`, and the host's one rule for the packs that do not say it.
+3. **Written**: places with their realm in all that scripts are told (`Telling`, `hear`, `Deed`), and the end of `number_there`.
+4. **Written**: what is lent and read, realm by realm; the judges.
+5. **Written**: commands, each in the realm of its place; `Main` and `MainMut` are taken by nothing any more and go, with the line of `AGENTS.md`.
+6. **Written**: areas; the blocks whose script hears of one realm alone.
+7. **Written**: passages asked for and told; the cooldown.
+8. **Written**: guards.
+9. **Written**: the module `realms`; `mod-test` that plays two realms; an example with a lock that locks in both; documents.
 
 **Failure modes to test**: the same numbers in two realms, for a lock kept under its place, an area, a container, a stack, a creature; a pack without `realms: true` that
 is told nothing by any event of the API (a test that goes through them all); a script that keeps a place and uses it once its realm closed; a

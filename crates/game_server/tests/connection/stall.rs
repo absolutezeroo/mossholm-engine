@@ -97,6 +97,7 @@ fn run(net: &mut Net, name: &str, source: String, screens: &[(&str, &str)]) {
         name: name.to_owned(),
         source,
         data_version: 0,
+        realms: false,
     };
     insert_scripts(&mut net.server, &[script], &[]);
 }

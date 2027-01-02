@@ -33,6 +33,8 @@ pub(super) struct About<'a> {
     /// The player it is about.
     player: Option<u32>,
     at: Option<Pos>,
+    /// Where it is: the realm it is made in is that of all it names ([`Self::place`]).
+    place: Place,
     /// The block, the item, the screen... it names.
     name: Option<&'a str>,
     count: Option<u32>,
@@ -41,12 +43,26 @@ pub(super) struct About<'a> {
     pub effect: Effect,
 }
 
+/// What says which realm a command is made in.
+#[derive(Clone, Copy, Default, Debug)]
+pub(super) struct Place {
+    /// Two cells at most, and a realm named by itself.
+    pub cells: [Option<Pos>; 2],
+    pub realm: Option<u32>,
+    /// A creature or a stack that lies, where that is.
+    pub creature: Option<u32>,
+    pub stack: Option<u32>,
+    /// Who it leaves from when no cell is said.
+    pub from: Option<u32>,
+}
+
 impl<'a> About<'a> {
     fn new(command: &'static str) -> Self {
         Self {
             command,
             player: None,
             at: None,
+            place: Place::default(),
             name: None,
             count: None,
             cost: 1,
@@ -72,8 +88,31 @@ impl<'a> About<'a> {
     fn at(self, at: Pos) -> Self {
         Self {
             at: Some(at),
-            ..self
+            ..self.within(at)
         }
+    }
+
+    /// It is about the cell `at` too.
+    fn within(mut self, at: Pos) -> Self {
+        let [first, second] = &mut self.place.cells;
+        *(if first.is_none() { first } else { second }) = Some(at);
+        self
+    }
+
+    /// It is made in `realm`, the main one without.
+    fn in_realm(mut self, realm: Option<u32>) -> Self {
+        self.place.realm = realm;
+        self
+    }
+
+    fn creature(mut self, id: u32) -> Self {
+        self.place.creature = Some(id);
+        self
+    }
+
+    fn stack(mut self, id: u32) -> Self {
+        self.place.stack = Some(id);
+        self
     }
 
     fn named(self, name: &'a str) -> Self {
@@ -105,6 +144,9 @@ impl<'a> About<'a> {
             Command::BlocksSetData(set) => Self::new("blocks.set_data").at(set.at),
             Command::BlocksSetLabel(set) => Self::new("blocks.set_label").at(set.at),
             Command::BlocksRefuse(_) => Self::new("blocks.refuse"),
+            Command::PlayersSend(send) => Self::new("players.send")
+                .player(send.player)
+                .named(&send.realm),
             Command::PlayersTell(tell) => Self::new("players.tell").player(tell.player),
             Command::PlayersTeleport(to) => {
                 Self::new("players.teleport").player(to.player).at(to.at)
@@ -203,7 +245,10 @@ impl<'a> About<'a> {
                 .at(take.at)
                 .named(&take.fluid)
                 .count(take.amount),
-            Command::FluidsMove(moved) => Self::new("fluids.move").at(moved.at).count(moved.amount),
+            Command::FluidsMove(moved) => Self::new("fluids.move")
+                .at(moved.at)
+                .within(moved.to)
+                .count(moved.amount),
             Command::GroundRefuse(_) => Self::new("ground.refuse"),
             Command::ProjectilesRefuse(_) => Self::new("projectiles.refuse"),
             // A look at the ground copies what lies in a chunk.
@@ -212,33 +257,48 @@ impl<'a> About<'a> {
                 .named(&drop.item)
                 .count(drop.count)
                 .heavy(),
-            Command::GroundTake(take) => Self::stacks("ground.take").count(take.count).heavy(),
+            Command::GroundTake(take) => Self::stacks("ground.take")
+                .stack(take.id)
+                .count(take.count)
+                .heavy(),
             Command::GroundStore(store) => Self::stacks("ground.store")
+                .stack(store.id)
                 .at(store.at)
                 .count(store.count)
                 .heavy(),
             Command::GroundGive(give) => Self::stacks("ground.give")
+                .stack(give.id)
                 .player(give.player)
                 .count(give.count)
                 .heavy(),
-            Command::GroundSetGathered(_) => Self::stacks("ground.set_gathered").heavy(),
+            Command::GroundSetGathered(set) => {
+                Self::stacks("ground.set_gathered").stack(set.id).heavy()
+            }
             Command::GroundEjectContainer(eject) => Self::stacks("ground.eject_container")
                 .at(eject.at)
+                .within(eject.to)
                 .count(eject.count)
                 .heavy(),
             Command::GroundEjectPlayer(eject) => Self::stacks("ground.eject_player")
                 .player(eject.player)
+                .within(eject.to)
                 .count(eject.count)
                 .heavy(),
             Command::ParticlesEmit(emit) => {
                 Self::new("particles.emit").at(emit.at).named(&emit.effect)
             }
             Command::SoundsPlay(play) => Self::new("sounds.play").at(play.at).named(&play.sound),
-            Command::TimeSet(_) => Self::new("time.set").does(Sky),
-            Command::TimeSetRate(_) => Self::new("time.set_rate").does(Sky),
-            Command::WeatherSet(set) => Self::new("weather.set").named(&set.weather).does(Sky),
-            Command::WeatherFree => Self::new("weather.free").does(Sky),
-            Command::AreasProtect(area) => Self::new("areas.protect").named(&area.name),
+            Command::TimeSet(set) => Self::new("time.set").in_realm(set.realm).does(Sky),
+            Command::TimeSetRate(set) => Self::new("time.set_rate").in_realm(set.realm).does(Sky),
+            Command::WeatherSet(set) => Self::new("weather.set")
+                .in_realm(set.realm)
+                .named(&set.weather)
+                .does(Sky),
+            Command::WeatherFree(free) => Self::new("weather.free").in_realm(free.realm).does(Sky),
+            Command::AreasProtect(area) => Self::new("areas.protect")
+                .within(area.first)
+                .within(area.second)
+                .named(&area.name),
             Command::AreasRelease(area) => Self::new("areas.release").named(&area.name),
             Command::ScreensOpen(open) => Self::new("screens.open")
                 .player(open.player)
@@ -332,34 +392,53 @@ impl<'a> About<'a> {
                 .at(spawn.at)
                 .named(&spawn.kind)
                 .heavy(),
-            Command::CreaturesRemove(_) => Self::new("creatures.remove"),
+            Command::CreaturesRemove(remove) => Self::new("creatures.remove").creature(remove.id),
             Command::CreaturesHarm(harm) => Self {
                 player: harm.by,
-                ..Self::new("creatures.harm").named(&harm.harm)
+                ..Self::new("creatures.harm")
+                    .creature(harm.id)
+                    .named(&harm.harm)
             },
-            Command::CreaturesSetData(_) => Self::new("creatures.set_data"),
-            Command::CreaturesAdd(add) => Self::new("creatures.add").named(&add.gauge),
-            Command::CreaturesRequestDeed(request) => Self {
-                player: request.player,
-                ..Self::new("creatures.request_deed").named(&request.deed)
-            },
-            Command::CreaturesSetTrust(set) => Self::new("creatures.set_trust").player(set.player),
+            Command::CreaturesSetData(set) => Self::new("creatures.set_data").creature(set.id),
+            Command::CreaturesAdd(add) => Self::new("creatures.add")
+                .creature(add.id)
+                .named(&add.gauge),
+            Command::CreaturesRequestDeed(request) => {
+                let about = Self::new("creatures.request_deed")
+                    .creature(request.id)
+                    .named(&request.deed);
+                Self {
+                    player: request.player,
+                    ..request.at.map_or(about, |at| about.within(at))
+                }
+            }
+            Command::CreaturesSetTrust(set) => Self::new("creatures.set_trust")
+                .creature(set.id)
+                .player(set.player),
             Command::CreaturesGiveStatus(give) => {
-                Self::new("creatures.give_status").named(&give.status)
+                (Self::new("creatures.give_status").creature(give.id)).named(&give.status)
             }
             Command::CreaturesTakeStatus(take) => {
-                Self::new("creatures.take_status").named(&take.status)
+                (Self::new("creatures.take_status").creature(take.id)).named(&take.status)
             }
-            Command::ProjectilesLaunch(launch) => Self {
-                player: launch.by,
-                at: launch.at,
-                ..Self::new("projectiles.launch").named(&launch.projectile)
-            },
+            Command::ProjectilesLaunch(launch) => {
+                let mut about = Self::new("projectiles.launch").named(&launch.projectile);
+                about.place.from = launch.by;
+                Self {
+                    player: launch.by,
+                    ..launch.at.map_or(about, |at| about.at(at))
+                }
+            }
             Command::EmotesPlay(play) => Self::new("emotes.play")
                 .player(play.player)
                 .named(&play.emote),
             Command::EmotesOffer(offer) => Self::new("emotes.offer").player(offer.player),
         }
+    }
+
+    /// What says which realm it is made in: the main one when nothing does.
+    pub fn place(&self) -> Place {
+        self.place
     }
 
     /// The player whose inventory it changes: the server has to hold that inventory while it is made.

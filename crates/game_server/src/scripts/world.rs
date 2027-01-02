@@ -1,15 +1,15 @@
 //! The world as a script reads it: lent to the runtime for the length of a tick's calls, as it
 //! asks to own what it is given.
 
-use crate::realm::{MainMut, RealmBlocks};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use bevy::prelude::{DetectChangesMut, Entity, ResMut};
+use bevy::prelude::Entity;
 use game_content::blocks::ScriptParam;
 use game_content::gauges::GaugeTable;
 use game_content::items::HeldItems;
 use game_content::modes::{ModeRule, ModeRules, ModeTable};
+use game_content::realms::MAIN_REALM;
 use game_content::recipes::{Recipe, RecipeTable};
 use game_protocol::{CreatureId, PlayerId};
 use game_script::{
@@ -22,7 +22,7 @@ use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ItemTypeId};
 
 use crate::creatures::{Creatures, Kinds, SeenCreature};
 use crate::gauges::PlayerGauges;
-use crate::inventory::{self, Containers, GroundView, Inventory, ItemSystem, Lain, StackData};
+use crate::inventory::{self, Containers, GroundView, Inventory, Lain, StackData};
 use crate::mechanisms::BlockScripts;
 use crate::mechanisms::MatchRules;
 use crate::mechanisms::ReservoirRules;
@@ -32,12 +32,10 @@ use crate::mechanisms::reservoirs::Reservoir;
 use crate::screens::Lists;
 use crate::world::{BlockData, BlockFluids, ChunkGenerator, ChunkMessages};
 
-use super::block_data::BlockWrites;
 use super::commands::About;
-use super::containers::{BlockSlots, ScriptContainers};
-use super::creatures::ScriptCreatures;
+use super::containers::BlockSlots;
 use super::known::{self, LootTables};
-use super::run::script_pos;
+use super::run::{realm_told, script_pos_in};
 use super::screens::Shown;
 use super::sky::SkyView;
 use game_persistence::RealmId;
@@ -45,8 +43,8 @@ use game_persistence::RealmId;
 /// A player as scripts see it.
 pub(super) struct Seen {
     pub entity: Entity,
-    /// The cell its feet are in; `None` for who is in another realm than the main one, where scripts are told of no place.
-    pub feet: Option<(i32, i32, i32)>,
+    /// The cell its feet are in, with its realm: the runtime tells it to the packs that know of that one.
+    pub feet: Option<Pos>,
     /// Its selected slot.
     pub slot: Option<u16>,
     /// The heading and the pitch its client last sent.
@@ -105,12 +103,12 @@ fn units(parts: i32) -> f64 {
     f64::from(parts) / 1000.0
 }
 
-/// What the server moves out of its own resources into the runtime, which owns what it reads, and takes back
-/// before anything else looks at it: each time commands are made, and at the end. While an action is decided
-/// only the world is lent ([`super::judge`]), the rest is empty.
+/// What the server moves out of the state of a realm into the runtime, which owns what it reads, and takes back before
+/// anything else looks at it: each time commands are made, and at the end ([`super::run`]). While an action is decided
+/// only what it is about is lent ([`super::judge`]), the rest is empty.
 #[derive(Default)]
 pub(super) struct Lent {
-    /// The server's world itself: moved, no chunk is copied.
+    /// The blocks themselves: moved, no chunk is copied.
     pub world: VoxelWorld,
     /// Its chunks' messages: what numbers the changes of each.
     pub messages: ChunkMessages,
@@ -120,64 +118,91 @@ pub(super) struct Lent {
     /// The stacks that lie.
     pub ground: GroundView,
     pub creatures: Creatures,
-    /// The rows of the screens' lists: what the ids of those chosen are looked up in.
-    pub lists: Lists,
 }
 
-impl Lent {
-    /// Moves everything out, marking nothing as changed. Nothing may run before [`Self::give_back`].
-    pub fn take(
-        world: &mut MainMut<'_, '_, RealmBlocks>,
-        messages: &mut MainMut<'_, '_, ChunkMessages>,
-        containers: &mut ScriptContainers<'_, '_>,
-        fluids: &mut BlockWrites<'_, '_>,
-        ground: &mut ItemSystem<'_, '_>,
-        (creatures, lists): (&mut ScriptCreatures<'_, '_>, &mut ResMut<'_, Lists>),
-    ) -> Self {
+/// All that is read of a realm.
+#[derive(Default)]
+pub(super) struct Land {
+    pub lent: Lent,
+    /// What the blocks of the loaded chunks keep.
+    pub data: BlockData,
+    /// The networks of connected blocks: those the tick keeps.
+    pub networks: Networks,
+    /// What knows the biomes of a cell.
+    pub generator: Option<ChunkGenerator>,
+    pub sky: SkyView,
+    /// The file of the packs that describes it: none for the main one.
+    pub file: Option<Arc<str>>,
+}
+
+/// The realms that are read, and the one that questions about a cell are answered of.
+pub(super) struct Lands {
+    all: BTreeMap<RealmId, Land>,
+    /// `None` once a script named one that is not there.
+    here: Option<RealmId>,
+}
+
+impl Lands {
+    pub fn new(all: BTreeMap<RealmId, Land>) -> Self {
         Self {
-            world: std::mem::take(&mut world.bypass_change_detection().0),
-            messages: std::mem::take(messages.bypass_change_detection()),
-            containers: containers.lend(),
-            fluids: fluids.lend(),
-            ground: ground.lend_ground(RealmId::MAIN),
-            creatures: creatures.lend(),
-            lists: std::mem::take(lists.bypass_change_detection()),
+            all,
+            here: Some(RealmId::MAIN),
         }
     }
 
-    /// Puts everything back where [`Self::take`] found it.
-    pub fn give_back(
-        self,
-        world: &mut MainMut<'_, '_, RealmBlocks>,
-        messages: &mut MainMut<'_, '_, ChunkMessages>,
-        containers: &mut ScriptContainers<'_, '_>,
-        fluids: &mut BlockWrites<'_, '_>,
-        ground: &mut ItemSystem<'_, '_>,
-        (creatures, lists): (&mut ScriptCreatures<'_, '_>, &mut ResMut<'_, Lists>),
-    ) {
-        // Without `..`: what is lent and not given back is lost, so a new field has to be named here.
-        let Self {
-            world: lent_world,
-            messages: lent_messages,
-            containers: lent_containers,
-            fluids: lent_fluids,
-            ground: lent_ground,
-            creatures: lent_creatures,
-            lists: lent_lists,
-        } = self;
-        world.bypass_change_detection().0 = lent_world;
-        *messages.bypass_change_detection() = lent_messages;
-        containers.give_back(lent_containers);
-        fluids.give_back(lent_fluids);
-        ground.give_back_ground(RealmId::MAIN, lent_ground);
-        creatures.give_back(lent_creatures);
-        *lists.bypass_change_detection() = lent_lists;
+    /// The one alone, answered of until another is named, for who decides something there.
+    pub fn only(realm: RealmId, land: Land) -> Self {
+        Self {
+            all: BTreeMap::from([(realm, land)]),
+            here: Some(realm),
+        }
+    }
+
+    /// What [`Self::only`] was given.
+    pub fn into_only(self) -> Option<Land> {
+        let mut all = self.all.into_values();
+        all.next()
+    }
+
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (RealmId, &mut Land)> {
+        self.all.iter_mut().map(|(&realm, land)| (realm, land))
+    }
+
+    pub fn get_mut(&mut self, realm: RealmId) -> Option<&mut Land> {
+        self.all.get_mut(&realm)
+    }
+
+    fn here(&self) -> Option<&Land> {
+        self.all.get(&self.here?)
+    }
+
+    /// What `find` finds in one of them, with its number: of a thing named without a place, whose number nothing else has in any.
+    fn find<'l, T>(&'l self, find: impl Fn(&'l Land) -> Option<T>) -> Option<(RealmId, T)> {
+        (self.all.iter()).find_map(|(&realm, land)| Some((realm, find(land)?)))
+    }
+
+    /// The land the creature `id` is in.
+    fn of_creature(&self, id: u32) -> Option<&Creatures> {
+        let (_, creatures) = self.find(|land| {
+            let creatures = &land.lent.creatures;
+            creatures.feet(CreatureId(id)).map(|_| creatures)
+        })?;
+        Some(creatures)
+    }
+
+    fn of_network(&self, network: u32) -> Option<(RealmId, &Networks)> {
+        self.find(|land| {
+            let networks = &land.networks;
+            networks.has(network).then_some(networks)
+        })
     }
 }
 
 /// All that a script may read, for the length of its calls.
 pub(super) struct Looked {
-    pub lent: Lent,
+    pub lands: Lands,
+    /// The rows of the screens' lists, lent as the lands are: what the ids of those chosen are looked up in.
+    pub lists: Lists,
     pub blocks: Arc<BlockRegistry>,
     /// The players in the world, by id.
     pub players: BTreeMap<u32, Seen>,
@@ -187,29 +212,24 @@ pub(super) struct Looked {
     pub scripted: BlockScripts,
     /// The gauges' names and bounds, which [`Vitals`] are numbered by.
     pub gauge_names: Arc<GaugeTable>,
-    pub sky: SkyView,
     pub container_slots: BlockSlots,
     /// The item types, which say how many of one a slot holds.
     pub items: Arc<Items>,
     /// Where items are worn.
     pub worn: Arc<HeldItems>,
-    /// What the blocks of the loaded chunks keep.
-    pub data: BlockData,
-    /// The block asked about when it is there no more: its cell, and what it kept.
+    /// The block asked about when it is there no more, in the only realm then lent: its cell, and what it kept.
     pub gone: Option<(BlockPos, Option<Arc<[u8]>>)>,
     /// Which blocks keep a fluid, and how: none while an edit is decided.
     pub reservoirs: Arc<ReservoirRules>,
-    /// The networks of connected blocks: those the tick keeps.
-    pub networks: Networks,
     /// The structures blocks are the cores of: none while an action is decided.
     pub matches: Arc<MatchRules>,
     /// What the dead whose death is yet to be heard kept for their mods.
-    pub remains: BTreeMap<CreatureId, StackData>,
+    pub remains: BTreeMap<CreatureId, (RealmId, StackData)>,
     pub creature_kinds: Arc<Kinds>,
     pub recipes: Arc<RecipeIndex>,
     pub loot: Arc<LootTables>,
-    /// What knows the biomes of a cell.
-    pub generator: Option<ChunkGenerator>,
+    /// Every realm the packs describe.
+    pub realms: Arc<[String]>,
     /// The modes there are, which [`Seen::mode`] is numbered by.
     pub modes: Arc<ModeTable>,
 }
@@ -303,15 +323,11 @@ impl RecipeIndex {
     }
 }
 
-/// `lain` as a script reads it.
-fn lying(lain: &Lain<'_>) -> GroundStack {
+/// `lain`, in `realm`, as a script reads it.
+fn lying(realm: RealmId, lain: &Lain<'_>) -> GroundStack {
     GroundStack {
         id: lain.id,
-        at: Pos {
-            x: lain.cell.x,
-            y: lain.cell.y,
-            z: lain.cell.z,
-        },
+        at: script_pos_in(realm, lain.cell),
         item: lain.item.to_owned(),
         count: lain.count.into(),
         wear: lain.wear.into(),
@@ -322,9 +338,14 @@ fn lying(lain: &Lain<'_>) -> GroundStack {
 impl Looked {
     /// What the cell `pos` holds, `None` past the world's edge or where it is not loaded.
     fn cell(&self, pos: BlockPos) -> Option<Cell> {
-        pos.is_in_world()
-            .then(|| self.lent.world.cell(pos))
-            .flatten()
+        let land = self.lands.here().filter(|_| pos.is_in_world())?;
+        land.lent.world.cell(pos)
+    }
+
+    /// The sky of the realm turned to: the one that has nothing, where there is none.
+    fn sky(&self) -> &SkyView {
+        static NONE: SkyView = SkyView::NONE;
+        self.lands.here().map_or(&NONE, |land| &land.sky)
     }
 
     /// The mode of a player, with its name.
@@ -337,7 +358,7 @@ impl Looked {
         let pos = BlockPos::new(x, y, z);
         let cell = self.cell(pos)?;
         let slots = *self.container_slots.get(&cell.first)?;
-        Some((self.lent.containers.get(pos)?, slots))
+        Some((self.lands.here()?.lent.containers.get(pos)?, slots))
     }
 
     /// The block of a cell that keeps a fluid, and which it holds, by name, and how much.
@@ -345,7 +366,7 @@ impl Looked {
         let pos = BlockPos::new(x, y, z);
         let cell = self.cell(pos)?;
         let own = self.reservoirs.reservoir(cell.first)?;
-        let held = self.lent.fluids.get(pos);
+        let held = self.lands.here()?.lent.fluids.get(pos);
         Some((
             own,
             held.map(|held| (held.fluid.as_str(), held.amount.get())),
@@ -383,11 +404,11 @@ fn properties(registry: &BlockRegistry, id: BlockId) -> Option<ScriptParam> {
     Some(ScriptParam::Map(values.collect()))
 }
 
-fn creature(seen: SeenCreature<'_>) -> Creature {
+fn creature(realm: RealmId, seen: SeenCreature<'_>) -> Creature {
     Creature {
         id: seen.id.0,
         kind: seen.kind.to_owned(),
-        at: script_pos(seen.cell),
+        at: script_pos_in(realm, seen.cell),
     }
 }
 
@@ -396,12 +417,40 @@ impl ScriptWorld for Looked {
         About::of(command).cost
     }
 
+    fn turn_to(&mut self, realm: Option<u32>) -> bool {
+        let named = realm.map_or(Some(RealmId::MAIN), RealmId::new);
+        self.lands.here = named.filter(|realm| self.lands.all.contains_key(realm));
+        self.lands.here.is_some()
+    }
+
+    fn realm_name(&self) -> Option<String> {
+        let land = self.lands.here()?;
+        Some(land.file.as_deref().unwrap_or(MAIN_REALM).to_owned())
+    }
+
+    fn realms(&self) -> Vec<String> {
+        self.realms.to_vec()
+    }
+
+    fn open_realms(&self) -> Vec<u32> {
+        (self.lands.all.keys())
+            .copied()
+            .filter_map(realm_told)
+            .collect()
+    }
+
     fn creature(&self, id: u32) -> Option<Creature> {
-        let seen = self
-            .lent
-            .creatures
-            .seen(CreatureId(id), &self.creature_kinds);
-        seen.map(creature)
+        let (id, kinds) = (CreatureId(id), &self.creature_kinds);
+        let (realm, seen) = (self.lands).find(|land| land.lent.creatures.seen(id, kinds))?;
+        Some(creature(realm, seen))
+    }
+
+    fn creature_realm(&self, id: u32) -> Option<u32> {
+        let id = CreatureId(id);
+        let there = self.lands.find(|land| land.lent.creatures.feet(id));
+        let died = || Some(self.remains.get(&id)?.0);
+        let realm = there.map(|(realm, _)| realm).or_else(died)?;
+        Some(realm.get())
     }
 
     fn creatures_around(
@@ -411,21 +460,25 @@ impl ScriptWorld for Looked {
         kind: Option<&str>,
         after: Option<u32>,
     ) -> Vec<Creature> {
+        let (Some(land), Some(realm)) = (self.lands.here(), self.lands.here) else {
+            return Vec::new();
+        };
         let within = i32::try_from(within).unwrap_or(i32::MAX);
         let asked = (kind, after.map(CreatureId));
         let at = BlockPos::new(x, y, z);
-        let seen = (self.lent.creatures).seen_around(at, within, asked, &self.creature_kinds);
-        seen.into_iter().map(creature).collect()
+        let seen = (land.lent.creatures).seen_around(at, within, asked, &self.creature_kinds);
+        seen.into_iter().map(|seen| creature(realm, seen)).collect()
     }
 
     fn creature_trust(&self, id: u32, player: u32) -> Option<f64> {
         let player = PlayerId::new(player)?;
-        let held = self.lent.creatures.trust_of(CreatureId(id), player);
-        held.map(units)
+        let creatures = self.lands.of_creature(id)?;
+        creatures.trust_of(CreatureId(id), player).map(units)
     }
 
     fn creature_status(&self, id: u32, status: &str) -> Option<Option<f64>> {
-        self.lent.creatures.status_of(CreatureId(id), status)
+        let creatures = self.lands.of_creature(id)?;
+        creatures.status_of(CreatureId(id), status)
     }
 
     fn creature_kind_is(&self, kind: &str, tag: &str) -> bool {
@@ -433,12 +486,14 @@ impl ScriptWorld for Looked {
     }
 
     fn creature_deed(&self, id: u32) -> Option<String> {
-        let deed = (self.lent.creatures).deed_of(CreatureId(id), &self.creature_kinds);
+        let creatures = self.lands.of_creature(id)?;
+        let deed = creatures.deed_of(CreatureId(id), &self.creature_kinds);
         deed.map(str::to_owned)
     }
 
     fn creature_gauge(&self, id: u32, gauge: &str) -> Option<f64> {
-        let held = (self.lent.creatures).gauge_of(CreatureId(id), gauge, &self.creature_kinds);
+        let creatures = self.lands.of_creature(id)?;
+        let held = creatures.gauge_of(CreatureId(id), gauge, &self.creature_kinds);
         held.map(units)
     }
 
@@ -451,19 +506,29 @@ impl ScriptWorld for Looked {
         let after = after.map(|(x, y, z)| BlockPos::new(x, y, z));
         let asked = (letter, after);
         let pos = BlockPos::new(x, y, z);
-        let found = (self.matches).cells_standing(&self.lent.world, pos, asked, CELLS_AT_ONCE)?;
+        let world = &self.lands.here()?.lent.world;
+        let found = (self.matches).cells_standing(world, pos, asked, CELLS_AT_ONCE)?;
         Some(found.into_iter().map(|pos| (pos.x, pos.y, pos.z)).collect())
     }
 
     fn network_at(&self, (x, y, z): (i32, i32, i32), kind: &str) -> Option<u32> {
-        self.networks.at(BlockPos::new(x, y, z), kind)
+        let land = self.lands.here()?;
+        land.networks.at(BlockPos::new(x, y, z), kind)
+    }
+
+    fn network_realm(&self, network: u32) -> Option<u32> {
+        let (realm, _) = self.lands.of_network(network)?;
+        realm_told(realm)
     }
 
     fn network_count(&self, network: u32, block: Option<&str>) -> u32 {
+        let Some((_, networks)) = self.lands.of_network(network) else {
+            return 0;
+        };
         match block.map(|name| self.blocks.type_of(name)) {
-            None => self.networks.count(network, None),
+            None => networks.count(network, None),
             // A name of no block is that of none of them.
-            Some(found) => found.map_or(0, |block| self.networks.count(network, Some(block))),
+            Some(found) => found.map_or(0, |block| networks.count(network, Some(block))),
         }
     }
 
@@ -473,10 +538,13 @@ impl ScriptWorld for Looked {
         block: Option<&str>,
         after: Option<(i32, i32, i32)>,
     ) -> Vec<(i32, i32, i32)> {
+        let Some((_, networks)) = self.lands.of_network(network) else {
+            return Vec::new();
+        };
         let after = after.map(|(x, y, z)| BlockPos::new(x, y, z));
         let found = match block.map(|name| self.blocks.type_of(name)) {
-            None => self.networks.members(network, None, after),
-            Some(Some(block)) => self.networks.members(network, Some(block), after),
+            None => networks.members(network, None, after),
+            Some(Some(block)) => networks.members(network, Some(block), after),
             Some(None) => Vec::new(),
         };
         found.into_iter().map(|pos| (pos.x, pos.y, pos.z)).collect()
@@ -497,7 +565,8 @@ impl ScriptWorld for Looked {
             let stored = match last {
                 Some((was, stored)) if was == chunk => stored,
                 _ => {
-                    let stored = self.lent.world.chunk(chunk);
+                    let land = self.lands.here();
+                    let stored = land.and_then(|land| land.lent.world.chunk(chunk));
                     last = Some((chunk, stored));
                     stored
                 }
@@ -518,17 +587,15 @@ impl ScriptWorld for Looked {
     fn revision(&self, (x, y, z): (i32, i32, i32)) -> Option<u32> {
         let pos = BlockPos::new(x, y, z);
         let chunk = pos.is_in_world().then(|| pos.chunk())?;
-        self.lent
-            .messages
-            .revision(chunk)
-            .map(|revision| revision.0)
+        let revision = self.lands.here()?.lent.messages.revision(chunk);
+        revision.map(|revision| revision.0)
     }
 
     fn properties(&self, block: &str) -> Option<ScriptParam> {
         properties(&self.blocks, self.blocks.id_of(block)?)
     }
 
-    fn position(&self, player: u32) -> Option<(i32, i32, i32)> {
+    fn position(&self, player: u32) -> Option<Pos> {
         self.players.get(&player)?.feet
     }
 
@@ -651,11 +718,9 @@ impl ScriptWorld for Looked {
     fn creature_data(&self, pack: &str, id: u32) -> Option<Vec<u8>> {
         let id = CreatureId(id);
         // One that died keeps what it had for the handlers that hear of it.
-        let kept = self
-            .lent
-            .creatures
-            .data_of(id)
-            .or_else(|| self.remains.get(&id))?;
+        let held = self.lands.of_creature(id.0);
+        let kept = (held.and_then(|creatures| creatures.data_of(id)))
+            .or_else(|| self.remains.get(&id).map(|(_, kept)| kept))?;
         kept.compartment(pack).map(<[u8]>::to_vec)
     }
 
@@ -663,7 +728,10 @@ impl ScriptWorld for Looked {
         let pos = BlockPos::new(x, y, z);
         let data = match &self.gone {
             Some((at, kept)) if *at == pos => kept.clone(),
-            _ if pos.is_in_world() => self.data.get(&self.lent.world, &self.blocks, pos),
+            _ if pos.is_in_world() => {
+                let land = self.lands.here()?;
+                land.data.get(&land.lent.world, &self.blocks, pos)
+            }
             _ => None,
         }?;
         StackData::new(data).compartment(pack).map(<[u8]>::to_vec)
@@ -776,12 +844,16 @@ impl ScriptWorld for Looked {
         at: Option<(i32, i32, i32)>,
         tool: Option<&str>,
     ) -> Option<(Vec<LootDrawn>, u32)> {
-        let place = (at, self.generator.as_ref());
+        let place = (
+            at,
+            self.lands.here().and_then(|land| land.generator.as_ref()),
+        );
         (self.loot).draw(table, (&self.blocks, &self.items), place, tool)
     }
 
     fn ground_stack(&self, id: u32) -> Option<GroundStack> {
-        self.lent.ground.stack(id).as_ref().map(lying)
+        let (realm, lain) = self.lands.find(|land| land.lent.ground.stack(id))?;
+        Some(lying(realm, &lain))
     }
 
     fn ground_stacks(
@@ -790,29 +862,33 @@ impl ScriptWorld for Looked {
         to: (i32, i32, i32),
         after: Option<u32>,
     ) -> Vec<GroundStack> {
+        let (Some(land), Some(realm)) = (self.lands.here(), self.lands.here) else {
+            return Vec::new();
+        };
         let cell = |(x, y, z)| BlockPos::new(x, y, z);
-        let found = self.lent.ground.stacks(cell(from), cell(to), after);
-        found.iter().map(lying).collect()
+        let found = land.lent.ground.stacks(cell(from), cell(to), after);
+        found.iter().map(|lain| lying(realm, lain)).collect()
     }
 
     fn ground_data(&self, pack: &str, id: u32) -> Option<Vec<u8>> {
-        self.lent.ground.data(pack, id)
+        let (_, data) = self.lands.find(|land| land.lent.ground.data(pack, id))?;
+        Some(data)
     }
 
     fn hour(&self) -> f64 {
-        self.sky.hour
+        self.sky().hour
     }
 
     fn day(&self) -> u32 {
-        self.sky.day
+        self.sky().day
     }
 
     fn weather(&self) -> Option<String> {
-        self.sky.weather.clone()
+        self.sky().weather.clone()
     }
 
     fn weather_left(&self) -> Option<f64> {
-        self.sky.weather_left
+        self.sky().weather_left
     }
 
     fn mode(&self, player: u32) -> Option<String> {
@@ -842,7 +918,7 @@ impl ScriptWorld for Looked {
     fn screen_input(&self, player: u32, screen: &str, input: &str) -> Option<ScriptParam> {
         let shown = self.players.get(&player)?.screen.as_ref()?;
         let open = shown.name == screen;
-        open.then(|| shown.input(&self.lent.lists, input))?
+        open.then(|| shown.input(&self.lists, input))?
     }
 
     fn params(&self, script: &str, block: &str) -> Option<ScriptParam> {

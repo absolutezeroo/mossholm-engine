@@ -1,6 +1,6 @@
 //! The hour and the weather as scripts change and hear them, under the shipped sky.
 
-use crate::realm::MainState as _;
+use crate::realm::{MainMut, MainState as _};
 use bevy::ecs::system::{RunSystemOnce as _, SystemId};
 
 use super::*;
@@ -34,12 +34,14 @@ fn look(
     let told = sky.news(now).into_iter().flatten().collect();
     let done = match ask {
         Ask::Nothing => Ok(()),
-        Ask::Hour(hour) => sky.set_hour(hour, now, &mut saves),
-        Ask::Rate(times) => sky.set_rate(times, now, &mut saves),
-        Ask::Weather(name, seconds) => sky.set_weather(name, seconds, now, &mut saves),
-        Ask::Free => sky.free_weather(now, &mut saves),
+        Ask::Hour(hour) => sky.set_hour(RealmId::MAIN, hour, now, &mut saves),
+        Ask::Rate(times) => sky.set_rate(RealmId::MAIN, times, now, &mut saves),
+        Ask::Weather(name, seconds) => {
+            sky.set_weather(RealmId::MAIN, (name, seconds), now, &mut saves)
+        }
+        Ask::Free => sky.free_weather(RealmId::MAIN, now, &mut saves),
     };
-    let view = sky.view(now);
+    let view = sky.view(RealmId::MAIN, now);
     Looked { told, done, view }
 }
 
@@ -147,4 +149,26 @@ fn a_weather_asked_again_and_again_for_good_is_remembered_once() {
     app.insert_resource(WorldClock::at(CLOCK + 3 * MAX_FORCED as u64));
     let other = Ask::Weather("mossholm_survival:rain", None);
     assert_eq!(run(&mut app, id, other).done, Ok(()));
+}
+
+/// A realm under another sky than the world's has the weathers of that one: here one that says nothing.
+#[test]
+fn the_sky_of_a_realm_is_its_own() {
+    let (mut app, _) = app();
+    let number = RealmId::new(3).expect("a number");
+    let world = app.world_mut();
+    let day = world.main_state::<WorldDay>().cloned().expect("a day");
+    let weather = world.main_state::<WorldWeather>().cloned().expect("one");
+    let realm = crate::realm::open_realm(world, number);
+    let under_none = RealmSky(Some(u16::MAX));
+    world.entity_mut(realm).insert((day, weather, under_none));
+    let asks = move |mut sky: Sky<'_, '_>, mut saves: ResMut<'_, ChunkSaves>| {
+        let weathers = [RealmId::MAIN, number].map(|realm| sky.view(realm, CLOCK).weather);
+        let set = sky.set_weather(number, (STORM, None), CLOCK, &mut saves);
+        (weathers, set)
+    };
+    let ([here, there], set) = world.run_system_once(asks).expect("it runs");
+    assert!(here.is_some());
+    assert_eq!(there, None);
+    assert_eq!(set, Err("the sky has no weather".to_owned()));
 }

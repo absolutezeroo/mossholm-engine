@@ -187,7 +187,7 @@ fn send(app: &mut App, stream: Entity) -> Vec<ChunkPos> {
                   messages: Main<'_, '_, ChunkMessages>,
                   generation: Res<'_, ChunkGeneration>| {
                 let mut stream = streams.get_mut(stream).unwrap();
-                let sent = stream.next_messages(&*messages, |pos| {
+                let sent = stream.next_messages(*messages, |pos| {
                     generation.not_waited_for(RealmChunk::main(pos))
                 });
                 if !sent.is_empty() {

@@ -169,6 +169,11 @@ impl ItemSystem<'_, '_> {
         GroundView { lying, stacks }
     }
 
+    /// The realm the stack `id` lies in, if it does: no other has its number.
+    pub(crate) fn realm_of_lying(&self, id: u32) -> Option<RealmId> {
+        self.ground.realm_of(LyingId(id))
+    }
+
     pub(crate) fn give_back_ground(&mut self, realm: RealmId, view: GroundView) {
         self.ground.give_back(realm, view.lying, view.stacks);
     }

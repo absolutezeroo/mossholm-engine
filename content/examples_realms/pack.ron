@@ -1,11 +1,14 @@
 // Two lands of a mod beside the one every world has (ADR 0109): a quarry, with a land of its own that is generated, and an arena,
-// flat, where it is always night and players fight without risking what they own. `/realm arena` goes to it. An add-on, loaded beside
+// flat, where it is always night and players fight without risking what they own. `/duel` goes to it, as `/realm arena` does for who
+// may cheat (`scripts/arena.luau`, played by `cargo xtask mod-test examples_realms`). An add-on, loaded beside
 // the game only when `packs` of server.ron, or of a world, names it. A world keeps the land of a realm as it was the first time the
 // realm opened.
 (
     id: "examples_realms",
     version: "0.1.0",
     api_version: 1,
+    // Its script hears of every realm, and says in which one it acts. Without this it would know the world's main land alone.
+    realms: true,
     // The game too: its blocks, its creatures, its sky and its dangers.
     depends: [(id: "mossholm", version: "^0.1"), (id: "mossholm_survival", version: "*")],
 )

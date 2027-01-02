@@ -23,12 +23,12 @@ mod storage;
 mod timers;
 
 pub use bindings::{
-    BlockBox, BlocksBreakingEvent, BlocksBrokenEvent, BlocksChangedEvent, BlocksItemRestedEvent,
-    BlocksMatchedEvent, BlocksNeighborChangedEvent, BlocksPlacedEvent, BlocksPlacingEvent,
-    BlocksSetCommand, BlocksSetDataCommand, BlocksSignalledEvent, BlocksUsedEvent,
-    BlocksUsingEvent, Command, CommandsTypedEvent, ContainersLoadedEvent, ContainersPutEvent,
-    ContainersPuttingEvent, ContainersTakenEvent, ContainersTakingEvent, Creature,
-    CreaturesCameEvent, CreaturesDeedEvent, CreaturesDiedEvent, CreaturesHarmedEvent,
+    AreasProtectCommand, BlockBox, BlocksBreakingEvent, BlocksBrokenEvent, BlocksChangedEvent,
+    BlocksItemRestedEvent, BlocksMatchedEvent, BlocksNeighborChangedEvent, BlocksPlacedEvent,
+    BlocksPlacingEvent, BlocksSetCommand, BlocksSetDataCommand, BlocksSignalledEvent,
+    BlocksUsedEvent, BlocksUsingEvent, Command, CommandsTypedEvent, ContainersLoadedEvent,
+    ContainersPutEvent, ContainersPuttingEvent, ContainersTakenEvent, ContainersTakingEvent,
+    Creature, CreaturesCameEvent, CreaturesDeedEvent, CreaturesDiedEvent, CreaturesHarmedEvent,
     CreaturesHarmingEvent, CreaturesMadeEvent, CreaturesUsedEvent, CreaturesUsingEvent,
     EmotesAskedEvent, FluidsMoveCommand, FluidsPutCommand, FluidsTakeCommand, GaugesReachedEvent,
     Given, GroundPickedUpEvent, GroundPickingUpEvent, GroundStack, GroundThrowingEvent,
@@ -40,7 +40,8 @@ pub use bindings::{
     ItemsWearingEvent, ItemsWornEvent, LabelLine, ListsAllowCommand, ListsCreateCommand,
     ListsDropCommand, ListsForbidCommand, ListsRemoveCommand, ListsSetCommand, LootChoice,
     LootDrawn, LootEntry, ModesChangedEvent, ModsMessageEvent, ModsSendCommand,
-    NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, PlayersTellCommand, Pos,
+    NetworksChangedEvent, PlayersJoinedEvent, PlayersLeftEvent, PlayersRealmChangedEvent,
+    PlayersRealmRefusedEvent, PlayersTeleportCommand, PlayersTellCommand, Pos,
     ProjectilesLaunchCommand, ProjectilesMetEvent, ProjectilesStrikingEvent, Recipe,
     ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent, ScreensShowListCommand,
     ServerRefusedEvent, Stack, StatusesEndedEvent, StatusesStartedEvent, TimePartEvent,

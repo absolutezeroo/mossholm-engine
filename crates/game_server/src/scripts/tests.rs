@@ -95,7 +95,7 @@ fn what_a_player_did_before_leaving_is_heard_before_its_leaving() {
     assert!(
         matches!(
             heard.as_slice(),
-            [Happened::Did(_), Happened::Came(Event::PlayersLeft(_))]
+            [Happened::Did(..), Happened::Came(Event::PlayersLeft(_))]
         ),
         "{heard:?}"
     );
@@ -138,7 +138,7 @@ fn a_change_of_mode_is_heard_after_what_was_done_before() {
     }
     let heard = &app.world().resource::<Heard>().0;
     let [
-        Happened::Did(_),
+        Happened::Did(..),
         Happened::Came(Event::ModesChanged(first)),
         Happened::Came(Event::ModesChanged(second)),
     ] = heard.as_slice()
@@ -204,6 +204,7 @@ fn a_script_that_does_not_load_is_left_out_and_the_others_stay() {
         name: format!("ns:{name}"),
         source: source.to_owned(),
         data_version: 0,
+        realms: false,
     };
     insert_scripts(
         &mut app,

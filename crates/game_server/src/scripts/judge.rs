@@ -5,7 +5,8 @@
 //! players then is what [`look`] copied before the frame's requests were applied; of one that walks over a stack, lets go
 //! of what it drew, threw what strikes or killed a creature, which no request has looked at, what it is as it does.
 
-use crate::realm::{InRealm, Main};
+use crate::realm::{InRealm, RealmFile, Realms};
+use crate::realms::WorldRealms;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -13,13 +14,14 @@ use bevy::prelude::*;
 use game_content::gauges::GaugeTable;
 use game_content::items::HeldItems;
 use game_content::modes::ModeTable;
+use game_persistence::RealmId;
 use game_protocol::CreatureId;
 use game_script::{
     Asked, BlocksBreakingEvent, BlocksPlacingEvent, BlocksUsingEvent, Command,
     ContainersPuttingEvent, ContainersTakingEvent, CreaturesHarmingEvent, CreaturesUsingEvent,
     Event, GroundPickingUpEvent, GroundThrowingEvent, Hook, ItemsBlockGivesEvent,
     ItemsCraftingEvent, ItemsCreatureGivesEvent, ItemsDrawingEvent, ItemsGiveMoreCommand,
-    ItemsReleasingEvent, ItemsTakingOffEvent, ItemsWearingEvent, PlayersTellCommand, Pos,
+    ItemsReleasingEvent, ItemsTakingOffEvent, ItemsWearingEvent, PlayersTellCommand,
     ProjectilesStrikingEvent, ScriptHost, Stack,
 };
 use game_sim::{
@@ -30,10 +32,11 @@ use game_voxel::{BlockPos, BlockRegistry, ItemTypeId};
 
 use super::items::{Written, label_bytes};
 use super::known::{LootTables, WorldTables};
-use super::run::{feet_told, script_pos};
+use super::lone::{self, MainAlone};
+use super::run::{feet_told, place_of};
 use super::screens::Shown;
-use super::sky::SkyView;
-use super::world::{Lent, Looked, RecipeIndex, Seen, Vitals};
+use super::sky::{SkyView, rules};
+use super::world::{Land, Lands, Lent, Looked, RecipeIndex, Seen, Vitals};
 use super::{ScriptSettings, Scripts};
 use crate::creatures::{
     ChangesLeft, Creatures, Kinds, Leaving, LetsTouch, TouchesCreature, Touching,
@@ -49,11 +52,11 @@ use crate::inventory::{
 };
 use crate::item_use::UsingItem;
 use crate::loot::Drawn;
-use crate::mechanisms::BlockScripts;
 use crate::mechanisms::networks::Networks;
+use crate::mechanisms::{BlockScripts, BlockUpdates};
 use crate::screens::{Lists, PackScreens, ScreenSession};
 use crate::session::SessionPlayer;
-use crate::skies::{WorldDay, WorldWeather};
+use crate::skies::{RealmSky, WorldDay, WorldWeather};
 use crate::striking::Striking;
 use crate::world::{BlockData, ChunkGenerator, WorldClock};
 
@@ -83,10 +86,11 @@ const BY_THEMSELVES: [Hook; 6] = [
 #[derive(Default)]
 pub(super) struct View {
     blocks: Option<Arc<BlockRegistry>>,
-    /// What blocks keep: the world's own table, shared.
-    data: BlockData,
-    /// The networks: those the tick keeps.
-    networks: Networks,
+    /// The realms something may be decided in: the main one alone, unless a pack knows of others.
+    lands: BTreeMap<RealmId, LandView>,
+    /// Every realm the packs describe.
+    realms: Arc<[String]>,
+    skies: Arc<Skies>,
     /// The item types: what tells whether a stack holds stacks.
     items: Arc<Items>,
     /// Where items are worn.
@@ -98,7 +102,6 @@ pub(super) struct View {
     creature_kinds: Arc<Kinds>,
     recipes: Arc<RecipeIndex>,
     loot: Arc<LootTables>,
-    generator: Option<ChunkGenerator>,
     /// What says how the gauges of a player go, for one looked at as it is asked about.
     gauge_rules: Arc<Gauges>,
     players: BTreeMap<u32, Seen>,
@@ -109,9 +112,44 @@ pub(super) struct View {
     data_bytes: (usize, usize),
     /// What each pack wrote there in the tick of `now`.
     written: Written,
-    sky: SkyView,
     /// The runtime kept the world it was lent: a fault of the engine.
     pub(super) lost: bool,
+}
+
+/// What is seen of a realm.
+struct LandView {
+    /// What it is seen of: a realm that closed and is open again is another entity, with other tables.
+    of: Entity,
+    /// What blocks keep: the realm's own table, shared.
+    data: BlockData,
+    /// The networks: those the tick keeps.
+    networks: Networks,
+    generator: Option<ChunkGenerator>,
+    file: Option<Arc<str>>,
+    day: WorldDay,
+    weather: WorldWeather,
+    /// Whose rules its sky goes by.
+    under: RealmSky,
+    /// The sky at a time of the world's clock, worked out when something is first asked there.
+    sky: Option<(u64, SkyView)>,
+}
+
+impl LandView {
+    fn sky(&mut self, skies: &Skies, now: u64) -> SkyView {
+        match &self.sky {
+            Some((at, sky)) if *at == now => sky.clone(),
+            _ => {
+                let sky = SkyView::at(
+                    &self.day,
+                    &self.weather,
+                    rules(Some(skies), self.under),
+                    now,
+                );
+                self.sky = Some((now, sky.clone()));
+                sky
+            }
+        }
+    }
 }
 
 /// The [`View`], shared with the judge.
@@ -123,6 +161,7 @@ pub(super) struct Judged(pub(super) Arc<Mutex<View>>);
 pub(super) struct ScriptJudge {
     pub(super) host: Arc<Mutex<ScriptHost<Looked>>>,
     pub(super) view: Judged,
+    pub(super) alone: MainAlone,
 }
 
 impl Judge for ScriptJudge {
@@ -133,6 +172,17 @@ impl Judge for ScriptJudge {
             Doing::Placing => Hook::BlocksPlacing,
             Doing::Using => Hook::BlocksUsing,
         };
+        // Of which no script is asked: none would do anything of it there.
+        let realm = RealmId::new(world.number()).unwrap_or_default();
+        if matches!(ask.doing, Doing::Placing) && !self.alone.lets(ask.block, realm) {
+            defer_line(
+                &mut host,
+                String::new(),
+                ask.player.get(),
+                lone::TOLD.to_owned(),
+            );
+            return false;
+        }
         if !host.decides(hook) {
             return true;
         }
@@ -145,11 +195,7 @@ impl Judge for ScriptJudge {
             return false;
         };
         let player = ask.player.get();
-        let at = Pos {
-            x: ask.at.x,
-            y: ask.at.y,
-            z: ask.at.z,
-        };
+        let at = place_of(world, ask.at);
         let event = match ask.doing {
             Doing::Breaking => Event::BlocksBreaking(BlocksBreakingEvent { player, at, block }),
             Doing::Placing => Event::BlocksPlacing(BlocksPlacingEvent { player, at, block }),
@@ -176,11 +222,7 @@ impl Judge for ScriptJudge {
         }
         let mut view = self.view.0.lock().unwrap_or_else(PoisonError::into_inner);
         let player = moving.player.get();
-        let at = Pos {
-            x: moving.at.x,
-            y: moving.at.y,
-            z: moving.at.z,
-        };
+        let at = place_of(world, moving.at);
         let (item, count) = (moving.item.to_owned(), moving.count);
         // Scripts count slots from 1, as their lists.
         let slot = u32::from(moving.slot) + 1;
@@ -236,7 +278,7 @@ impl LetsTouch for ScriptJudge {
         let Some(seen) = creatures.seen(touching.id, &view.creature_kinds) else {
             return true;
         };
-        let (kind, at) = (seen.kind.to_owned(), script_pos(seen.cell));
+        let (kind, at) = (seen.kind.to_owned(), place_of(world, seen.cell));
         let item = (touching.item)
             .and_then(|item| view.items.get(item))
             .map(|item| item.name.clone());
@@ -265,7 +307,7 @@ impl LetsTouch for ScriptJudge {
         let Some(players) = touching.players else {
             return ask_scripts(&mut host, &mut view, beside, (player, true), &event);
         };
-        let others = view.only(players);
+        let others = view.only(beside.world, players);
         let lets = ask_scripts(&mut host, &mut view, beside, (player, true), &event);
         view.players = others;
         lets
@@ -300,7 +342,7 @@ impl LetsDraw for ScriptJudge {
             }),
         };
         // Answered as the ticks go: no request of this frame had the players looked at for it.
-        let others = view.only(&[handling.who]);
+        let others = view.only(world, &[handling.who]);
         let beside = Beside::of(world);
         let lets = ask_scripts(&mut host, &mut view, beside, (player, true), &event);
         view.players = others;
@@ -342,11 +384,11 @@ impl LetsStrike for ScriptJudge {
             projectile,
             item: meeting.item.and_then(|item| view.item_name(item)),
             by,
-            at: script_pos(meeting.at),
+            at: place_of(world, meeting.at),
             player,
             creature,
         });
-        let others = view.only(meeting.players);
+        let others = view.only(world, meeting.players);
         let beside = Beside {
             creatures: Some(creatures),
             ..Beside::of(world)
@@ -445,7 +487,7 @@ impl LetsHandle for ScriptJudge {
             return answer_of(&mut host, &mut view, beside, told, &event);
         };
         // No request of this player had the players looked at in this frame.
-        let others = view.only(&[*who]);
+        let others = view.only(beside.world, &[*who]);
         let answer = answer_of(&mut host, &mut view, beside, told, &event);
         view.players = others;
         answer
@@ -471,12 +513,12 @@ impl LetsHandle for ScriptJudge {
         let event = Event::GroundPickingUp(GroundPickingUpEvent {
             player,
             id: what.id.0,
-            at: script_pos(what.cell),
+            at: place_of(world, what.cell),
             item: what.item.clone(),
             count: what.count,
         });
         // No request of this player had the others looked at: they may be as they were long ago.
-        let others = view.only(&[picking.who]);
+        let others = view.only(world, &[picking.who]);
         let beside = Beside {
             ground: Some(ground),
             ..Beside::of(world)
@@ -497,21 +539,20 @@ impl View {
         }
     }
 
-    /// The only players to be read are `who`, as they are now. Those there were, to be put back.
-    fn only(&mut self, who: &[PlayerNow<'_>]) -> BTreeMap<u32, Seen> {
+    /// The only players to be read are `who`, as they are now, all in `world`. Those there were, to be put back.
+    fn only(&mut self, world: &VoxelWorld, who: &[PlayerNow<'_>]) -> BTreeMap<u32, Seen> {
         let seen = (who.iter())
-            .map(|who| (who.player.get(), self.seen_now(who)))
+            .map(|who| (who.player.get(), self.seen_now(world, who)))
             .collect();
         std::mem::replace(&mut self.players, seen)
     }
 
     /// A player as it is now. No screen is told to be open: it is not looked at.
-    fn seen_now(&self, who: &PlayerNow<'_>) -> Seen {
-        let feet = who.at.0.block();
+    fn seen_now(&self, world: &VoxelWorld, who: &PlayerNow<'_>) -> Seen {
         let at_tick = (self.now, self.next);
         Seen {
             entity: who.entity,
-            feet: Some((feet.x, feet.y, feet.z)),
+            feet: Some(place_of(world, who.at.0.block())),
             slot: who.slot,
             look: (who.input).map_or((0, 0), |input| (input.0.yaw, input.0.pitch)),
             screen: None,
@@ -541,11 +582,7 @@ impl ChangesGives for ScriptJudge {
         };
         let event = ItemsBlockGivesEvent {
             player: giving.breaker.map(|(player, _)| player.get()),
-            at: Pos {
-                x: giving.at.x,
-                y: giving.at.y,
-                z: giving.at.z,
-            },
+            at: place_of(world, giving.at),
             block,
             way: giving.way.name().to_owned(),
             tool: giving.tool.and_then(|tool| view.item_name(tool)),
@@ -585,14 +622,16 @@ impl ChangesLeft for ScriptJudge {
         let event = Event::ItemsCreatureGives(ItemsCreatureGivesEvent {
             id: leaving.id.0,
             kind: leaving.kind.to_owned(),
-            at: script_pos(leaving.cell),
+            at: place_of(world, leaving.cell),
             by: leaving.by.map(|by| by.player.get()),
             item: leaving.with.and_then(|with| view.item_name(with)),
             by_creature: leaving.by_creature.map(|by| by.0),
             gives: view.stacks(drawn),
         });
         // The others may be as they were long ago.
-        let striker = leaving.by.map(|by| (by.player.get(), view.seen_now(&by)));
+        let striker = leaving
+            .by
+            .map(|by| (by.player.get(), view.seen_now(world, &by)));
         let others = std::mem::replace(&mut view.players, striker.into_iter().collect());
         let beside = Beside {
             creatures: Some(creatures),
@@ -640,12 +679,15 @@ fn ask_gives(
     drawn: &mut Drawn,
 ) -> Vec<Carrying> {
     let mut carrying = Vec::new();
+    let realm = beside.realm();
     let Some(mut looked) = lend(view, &mut beside) else {
         return carrying;
     };
     match gone {
         Gone::Block(at, data) => looked.gone = Some((at, data)),
-        Gone::Creature(id, data) => looked.remains.extend(data.map(|data| (id, data))),
+        Gone::Creature(id, data) => {
+            (looked.remains).extend(data.map(|data| (id, (realm, data))));
+        }
     }
     let items = Arc::clone(&view.items);
     let size = |item: &str| Some(u32::from(items.get(items.id_of(item)?)?.max_stack));
@@ -697,6 +739,11 @@ impl<'a> Beside<'a> {
             ground: None,
         }
     }
+
+    /// Which one the world is.
+    fn realm(&self) -> RealmId {
+        RealmId::new(self.world.number()).unwrap_or_default()
+    }
 }
 
 /// What the scripts that are asked something read: `beside` and what `view` holds, both to be given back
@@ -708,58 +755,72 @@ fn lend(view: &mut View, beside: &mut Beside<'_>) -> Option<Looked> {
     } else {
         Arc::default()
     };
-    Some(Looked {
-        // What is being decided holds the messages, and the rest answers nothing.
-        lent: Lent {
-            world: std::mem::take(beside.world),
-            creatures: (beside.creatures.as_deref_mut())
-                .map(std::mem::take)
-                .unwrap_or_default(),
-            ground: (beside.ground.as_deref_mut())
-                .map(std::mem::take)
-                .unwrap_or_default(),
-            ..Lent::default()
+    let (realm, now) = (beside.realm(), view.now);
+    // What is being decided holds the messages, and the rest answers nothing.
+    let lent = Lent {
+        world: std::mem::take(beside.world),
+        creatures: (beside.creatures.as_deref_mut())
+            .map(std::mem::take)
+            .unwrap_or_default(),
+        ground: (beside.ground.as_deref_mut())
+            .map(std::mem::take)
+            .unwrap_or_default(),
+        ..Lent::default()
+    };
+    let land = match view.lands.get_mut(&realm) {
+        Some(seen) => Land {
+            lent,
+            data: seen.data.clone(),
+            networks: seen.networks.clone(),
+            generator: seen.generator.clone(),
+            sky: seen.sky(&view.skies, now),
+            file: seen.file.clone(),
         },
+        None => Land {
+            lent,
+            ..Land::default()
+        },
+    };
+    Some(Looked {
+        lands: Lands::only(realm, land),
+        // Nor these.
+        lists: Lists::default(),
         blocks,
         players: std::mem::take(&mut view.players),
         now: view.now,
         scripted: view.scripted.clone(),
         gauge_names: Arc::clone(&view.gauge_names),
-        sky: view.sky.clone(),
         // Not read while an edit is decided.
         container_slots: Arc::default(),
         items: Arc::clone(&view.items),
         worn: Arc::clone(&view.worn),
-        data: view.data.clone(),
         gone: None,
-        // Nor these.
         reservoirs: Arc::default(),
-        networks: view.networks.clone(),
         matches: Arc::default(),
         creature_kinds,
         remains: BTreeMap::new(),
         recipes: Arc::clone(&view.recipes),
         loot: Arc::clone(&view.loot),
-        generator: view.generator.clone(),
+        realms: Arc::clone(&view.realms),
         modes: Arc::clone(&view.modes),
     })
 }
 
 /// Puts back what [`lend`] lent.
 fn take_back(back: Option<Looked>, view: &mut View, beside: Beside<'_>) {
-    match back {
-        Some(looked) => {
-            *beside.world = looked.lent.world;
-            if let Some(creatures) = beside.creatures {
-                *creatures = looked.lent.creatures;
-            }
-            if let Some(ground) = beside.ground {
-                *ground = looked.lent.ground;
-            }
-            view.players = looked.players;
-        }
-        None => view.lost = true,
+    let back = back.and_then(|looked| Some((looked.lands.into_only()?.lent, looked.players)));
+    let Some((lent, players)) = back else {
+        view.lost = true;
+        return;
+    };
+    *beside.world = lent.world;
+    if let Some(creatures) = beside.creatures {
+        *creatures = lent.creatures;
     }
+    if let Some(ground) = beside.ground {
+        *ground = lent.ground;
+    }
+    view.players = players;
 }
 
 /// Whether the scripts that decide `event` allow it: not either when they could not be asked.
@@ -794,20 +855,82 @@ fn answer_of(
         return Answer::NotAsked;
     }
     if told && !refused.why.is_empty() {
-        let told = PlayersTellCommand {
-            player,
-            text: refused.why,
-            seconds: WHY_SECONDS,
-        };
-        host.defer(Asked {
-            script: refused.script,
-            command: Command::PlayersTell(told),
-            of_a_refusal: true,
-            of_a_change: false,
-            of_a_network: false,
-        });
+        defer_line(host, refused.script, player, refused.why);
     }
     Answer::Refuses
+}
+
+/// Has `player` told `text` once the scripts run, as `script` asking it.
+fn defer_line(host: &mut ScriptHost<Looked>, script: String, player: u32, text: String) {
+    let told = PlayersTellCommand {
+        player,
+        text,
+        seconds: WHY_SECONDS,
+    };
+    host.defer(Asked {
+        script,
+        command: Command::PlayersTell(told),
+        of_a_refusal: true,
+        of_a_change: false,
+        of_a_network: false,
+    });
+}
+
+/// What is looked at of a realm.
+type SeenLand = (
+    Entity,
+    (
+        &'static WorldDay,
+        &'static WorldWeather,
+        Option<&'static RealmSky>,
+    ),
+    Option<&'static BlockData>,
+    Option<&'static BlockUpdates>,
+    Option<&'static ChunkGenerator>,
+    Option<&'static RealmFile>,
+);
+
+/// Has `seen` be what is there of the realms something may be decided in: the main one, and the others when `all`. What is
+/// shared is taken once, the sky again when it changed.
+fn look_at_lands(
+    seen: &mut BTreeMap<RealmId, LandView>,
+    lands: &Realms<'_, '_, SeenLand>,
+    all: bool,
+) {
+    lands.forget_closed(seen);
+    for &realm in &*lands.numbers() {
+        let Some((of, (day, weather, under), data, updates, generator, file)) =
+            (lands.get(realm)).filter(|_| all || realm.is_main())
+        else {
+            continue;
+        };
+        if seen.get(&realm).is_some_and(|view| view.of != of) {
+            seen.remove(&realm);
+        }
+        let view = seen.entry(realm).or_insert_with(|| LandView {
+            of,
+            data: data.cloned().unwrap_or_default(),
+            networks: updates.map_or_else(Networks::default, |updates| updates.networks.clone()),
+            generator: generator.cloned(),
+            file: file.and_then(|file| file.0.clone()),
+            day: day.clone(),
+            weather: weather.clone(),
+            under: under.copied().unwrap_or_default(),
+            sky: None,
+        });
+        if view.day != *day || view.weather != *weather {
+            view.day.clone_from(day);
+            view.weather.clone_from(weather);
+            view.sky = None;
+        }
+    }
+}
+
+/// The names of the realms the packs describe.
+pub(super) fn realm_names(named: Option<&WorldRealms>) -> Arc<[String]> {
+    let packs = named.map(WorldRealms::packs);
+    let names = packs.map(|packs| packs.iter().map(|(name, _)| name.to_owned()).collect());
+    names.unwrap_or_default()
 }
 
 /// Copies what a judge's scripts may read of the players, when this frame has an edit to
@@ -848,23 +971,20 @@ pub(super) fn look(
         Option<Res<'_, Items>>,
         Option<Res<'_, WornItems>>,
     ),
-    (scripted, data, networks, kinds, recipes, tables, generator): (
+    (scripted, kinds, recipes, tables): (
         Option<Res<'_, BlockScripts>>,
-        Option<Main<'_, '_, BlockData>>,
-        Option<Main<'_, '_, Networks>>,
         Option<Res<'_, Kinds>>,
         Option<Res<'_, Recipes>>,
         Option<Res<'_, WorldTables>>,
-        Option<Main<'_, '_, ChunkGenerator>>,
     ),
     (rules, names, modes): (
         Option<Res<'_, GaugeRules>>,
         Option<Res<'_, GaugeNames>>,
         PlayModes<'_>,
     ),
-    (day, weather, skies): (
-        Main<'_, '_, WorldDay>,
-        Main<'_, '_, WorldWeather>,
+    (lands, named, skies): (
+        Realms<'_, '_, SeenLand>,
+        Option<Res<'_, WorldRealms>>,
         Option<Res<'_, Skies>>,
     ),
 ) {
@@ -896,8 +1016,8 @@ pub(super) fn look(
         view.items = Arc::new(items.as_deref().cloned().unwrap_or_default());
         view.worn = worn.map_or_else(Arc::default, |worn| Arc::clone(&worn.0));
         view.scripted = scripted.as_deref().cloned().unwrap_or_default();
-        view.data = data.as_deref().cloned().unwrap_or_default();
-        view.networks = networks.as_deref().cloned().unwrap_or_default();
+        view.realms = realm_names(named.as_deref());
+        view.skies = Arc::new(skies.as_deref().cloned().unwrap_or_default());
         view.gauge_names =
             Arc::new(names.map_or_else(GaugeTable::default, |names| names.0.clone()));
         view.modes = Arc::new(modes.table().clone());
@@ -911,7 +1031,6 @@ pub(super) fn look(
             Arc::new(RecipeIndex::of(&recipes.0))
         });
         view.loot = tables.map_or_else(Arc::default, |tables| Arc::clone(&tables.0));
-        view.generator = generator.as_deref().cloned();
     }
     if view.now != clock.ticks() {
         view.written = Written::default();
@@ -919,7 +1038,7 @@ pub(super) fn look(
     view.data_bytes = (limits.data_bytes, settings.limits.storage_tick_bytes);
     view.now = clock.ticks();
     view.next = next;
-    view.sky = SkyView::at(&day, &weather, skies.as_deref(), view.now);
+    look_at_lands(&mut view.lands, &lands, host.has_realms());
     if !asked {
         return;
     }

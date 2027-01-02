@@ -5,8 +5,8 @@ use game_content::screens::ValueKind;
 use game_protocol::ScreenValue;
 use game_script::Command;
 
+use super::super::screens;
 use super::Present;
-use super::screens;
 use crate::screens::Displays;
 
 impl Present<'_, '_> {

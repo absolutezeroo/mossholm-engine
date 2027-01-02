@@ -16,7 +16,7 @@ use crate::realm::Realms;
 use crate::session::SessionPlayer;
 
 use super::Telling;
-use super::run::{block_pos, script_pos, thousandths};
+use super::run::{block_pos, script_pos_in, thousandths};
 
 /// What flies, in a world that has it.
 #[derive(SystemParam)]
@@ -27,15 +27,16 @@ pub(super) struct ScriptFlights<'w, 's> {
 }
 
 impl ScriptFlights<'_, '_> {
-    /// Launches what `launch` asks, as a blow of `by`. Why not, in words.
+    /// Launches in `realm`, whose blocks are those of `world`, what `launch` asks, as a blow of `by`. Why not, in words.
     pub(super) fn launch(
         &mut self,
         launch: &ProjectilesLaunchCommand,
         by: Option<Attacker>,
-        (world, items): (&VoxelWorld, Option<&Items>),
+        (realm, world): (RealmId, &VoxelWorld),
+        items: Option<&Items>,
     ) -> Result<(), String> {
         let all = (self.flights).sum(|flights| flights.map_or(0, |here| here.count()));
-        let flights = self.flights.get_mut(RealmId::MAIN).flatten();
+        let flights = self.flights.get_mut(realm).flatten();
         let (Some(mut flights), Some(limits)) = (flights, &self.limits) else {
             return Err("nothing flies in this world".to_owned());
         };
@@ -90,20 +91,16 @@ fn middle_of(cell: BlockPos) -> SubBlockPos {
 }
 
 /// A player let go of what it drew, told after what it did before.
-pub(super) fn released(
-    released: On<'_, '_, ItemReleased>,
-    players: Query<'_, '_, &SessionPlayer>,
-    mut telling: Telling<'_, '_>,
-) {
-    let Ok(session) = players.get(released.player) else {
+pub(super) fn released(released: On<'_, '_, ItemReleased>, mut telling: Telling<'_, '_>) {
+    let Some((player, realm)) = telling.who(released.player) else {
         return;
     };
     let event = Event::ItemsReleased(ItemsReleasedEvent {
-        player: session.player.get(),
+        player,
         item: released.item.clone(),
         power: u32::from(released.power),
     });
-    telling.came(event);
+    telling.came(realm, event);
 }
 
 /// A flight met something, told after what happened before.
@@ -121,7 +118,7 @@ pub(super) fn met(
     };
     let (mut block, mut player, mut creature) = (None, None, None);
     match met.what {
-        Hits::Block(cell, _) => block = Some(script_pos(cell)),
+        Hits::Block(cell, _) => block = Some(script_pos_in(met.realm, cell)),
         Hits::Player(entity) => {
             player = (players.get(entity).ok()).map(|session| session.player.get());
         }
@@ -132,12 +129,12 @@ pub(super) fn met(
         projectile: projectile.to_owned(),
         item: (met.item.and_then(|item| items.get(item))).map(|item| item.name.clone()),
         by: met.by.map(PlayerId::get),
-        at: script_pos(met.at.block()),
+        at: script_pos_in(met.realm, met.at.block()),
         block,
         player,
         creature,
         ends: met.ends,
         stack: met.lies.map(|id| id.0),
     });
-    telling.came(event);
+    telling.came(met.realm, event);
 }

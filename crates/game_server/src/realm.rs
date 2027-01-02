@@ -3,24 +3,19 @@
 //!
 //! [`Realms`] gives the state of any open realm: by its number, which a player says ([`InRealm`]), or of each in turn.
 //!
-//! [`Main`] and [`MainMut`] are to a realm's component what `Res` and `ResMut` are to a resource. A system that
-//! asks for a state nobody put in does not start, and the failure is told, as for a missing resource; where the
-//! state may be missing (an app of a test that does not need it), it asks for an `Option` of them. Never Bevy's
-//! `Single` by itself: it skips the system without a word, so a forgotten state would pass for a system with
-//! nothing to do.
+//! Nothing of the game asks for the main one alone by its marker: a state somebody forgot to put in a realm leaves that realm out
+//! of whatever asks for it, which a test of the whole server looks for (`lacks_of_main`).
 
 use std::any::type_name;
-use std::marker::PhantomData;
-use std::ops::{Deref, DerefMut};
 
 use bevy::ecs::component::Mutable;
 use bevy::ecs::resource::IsResource;
-use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_persistence::RealmId;
 
 mod blocks;
 mod follows;
+mod numbers;
 mod open;
 mod shown;
 mod wanted;
@@ -31,17 +26,18 @@ mod tests;
 pub use blocks::RealmBlocks;
 pub(crate) use blocks::plugin;
 pub(crate) use follows::{EachOwn, begins_as_main, differs, follow};
+pub(crate) use numbers::{Numbers, begins_beside_main};
 pub use open::{InRealm, RealmChunk, open_realm};
 pub(crate) use open::{
-    RealmCloses, RealmFile, Realms, Turns, begins_as, close_realm, entity_of, is_kept_open,
-    keeps_open,
+    RealmCloses, RealmFile, Realms, Turns, begins_as, begins_from, close_realm, entity_of,
+    is_kept_open, keeps_open,
 };
 pub(crate) use shown::{LandLeft, LandMark, LandShown, Marked, forgets_with_land};
 pub use wanted::RealmName;
 pub(crate) use wanted::{Wanted, WantedRealms};
 
 /// On the entity of the realm every world has. There is one, made by the first state put in it ([`MainState`]).
-/// Seen by the crate for the signature of [`follow`] alone: a state of the main realm is asked for with [`Main`].
+/// Seen by the crate for the signature of [`follow`] alone: a state is asked for with [`Realms`], by the number of its realm.
 #[derive(Component, Debug)]
 pub(crate) struct MainRealm;
 
@@ -49,64 +45,12 @@ pub(crate) struct MainRealm;
 #[derive(Resource)]
 struct MainRealmEntity(Entity);
 
-/// There since `T` was put in the main realm. A missing resource is a failure, where an entity that is not found
-/// is a system to skip: [`Main`] asks for this first.
-#[derive(Resource)]
-pub(crate) struct InMain<T: Component>(PhantomData<fn() -> T>);
-
-/// A state of the main realm, as `Res` is for a resource.
-#[derive(SystemParam)]
-pub(crate) struct Main<'w, 's, T: Component> {
-    #[system_param(
-        validation_message = "No plugin put this state in the main realm: `init_main`, `insert_main`"
-    )]
-    _there: Res<'w, InMain<T>>,
-    state: Single<'w, 's, Ref<'static, T>, With<MainRealm>>,
-}
-
-impl<T: Component> Deref for Main<'_, '_, T> {
-    type Target = T;
-
-    fn deref(&self) -> &T {
-        &self.state
-    }
-}
-
-/// A state of the main realm, to change, as `ResMut` is for a resource.
-#[derive(SystemParam)]
-pub(crate) struct MainMut<'w, 's, T: Component<Mutability = Mutable>> {
-    #[system_param(
-        validation_message = "No plugin put this state in the main realm: `init_main`, `insert_main`"
-    )]
-    _there: Res<'w, InMain<T>>,
-    state: Single<'w, 's, &'static mut T, With<MainRealm>>,
-}
-
-impl<T: Component<Mutability = Mutable>> MainMut<'_, '_, T> {
-    /// Whether it was put in or changed since the system last ran.
-    pub(crate) fn is_changed(&self) -> bool {
-        self.state.is_changed()
-    }
-
-    /// The state, to lend to who gives it back as it was: it is not marked as changed.
-    pub(crate) fn bypass_change_detection(&mut self) -> &mut T {
-        self.state.bypass_change_detection()
-    }
-}
-
-impl<T: Component<Mutability = Mutable>> Deref for MainMut<'_, '_, T> {
-    type Target = T;
-
-    fn deref(&self) -> &T {
-        &self.state
-    }
-}
-
-impl<T: Component<Mutability = Mutable>> DerefMut for MainMut<'_, '_, T> {
-    fn deref_mut(&mut self) -> &mut T {
-        &mut self.state
-    }
-}
+/// A state of the main realm, for the system of a test.
+#[cfg(test)]
+pub(crate) type Main<'w, 's, T> = Single<'w, 's, &'static T, With<MainRealm>>;
+/// As [`Main`], to change.
+#[cfg(test)]
+pub(crate) type MainMut<'w, 's, T> = Single<'w, 's, &'static mut T, With<MainRealm>>;
 
 /// The state of the main realm outside a system: what an app is built with, and what a test looks at. What
 /// `insert_resource`, `init_resource`, `get_resource` and `get_resource_mut` are to a resource.
@@ -140,7 +84,6 @@ impl MainState for World {
             "`{}` is a resource, which is no state of a realm",
             type_name::<T>()
         );
-        self.insert_resource(InMain::<T>(PhantomData));
         self
     }
 

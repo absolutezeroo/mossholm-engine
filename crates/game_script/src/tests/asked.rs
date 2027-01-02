@@ -23,7 +23,12 @@ fn picking_up(count: u32) -> Event {
     Event::GroundPickingUp(GroundPickingUpEvent {
         player: 7,
         id: u32::MAX,
-        at: Pos { x: 1, y: 2, z: 3 },
+        at: Pos {
+            x: 1,
+            y: 2,
+            z: 3,
+            realm: None,
+        },
         item: "ns:item".to_owned(),
         count,
     })
@@ -52,7 +57,12 @@ fn striking(player: Option<u32>, creature: Option<u32>) -> Event {
         projectile: "ns:dart".to_owned(),
         item: None,
         by: Some(7),
-        at: Pos { x: 1, y: 2, z: 3 },
+        at: Pos {
+            x: 1,
+            y: 2,
+            z: 3,
+            realm: None,
+        },
         player,
         creature,
     })
@@ -263,7 +273,12 @@ fn what_picking_up_costs_is_not_taken_from_what_players_do() {
         player: 7,
         id: 1,
         kind: "ns:kind".to_owned(),
-        at: Pos { x: 1, y: 2, z: 3 },
+        at: Pos {
+            x: 1,
+            y: 2,
+            z: 3,
+            realm: None,
+        },
         item: None,
     });
     for event in [throwing(Some(1)), using] {
@@ -303,7 +318,12 @@ fn refusing_when_nothing_is_asked_is_left_to_the_server() {
     host.push(Event::GroundThrown(GroundThrownEvent {
         player: 7,
         id: 1,
-        at: Pos { x: 1, y: 2, z: 3 },
+        at: Pos {
+            x: 1,
+            y: 2,
+            z: 3,
+            realm: None,
+        },
         item: "ns:item".to_owned(),
         count: 1,
     }));

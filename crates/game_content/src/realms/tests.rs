@@ -49,6 +49,7 @@ fn load_with(
         dangers: &dangers,
         modes: &loaded.modes,
         statuses: &statuses(),
+        scripts: &scripts(),
     };
     let source = RealmSource {
         dir: "content/mymod",
@@ -61,6 +62,14 @@ fn load_with(
         LoadError::Invalid(errors) => errors.iter().map(ToString::to_string).collect(),
         error => vec![error.to_string()],
     })
+}
+
+/// Those of the packs of these tests: one that says `realms: true`, and a block whose script does not hear of them.
+fn scripts() -> RealmScripts {
+    RealmScripts {
+        packs: BTreeSet::from(["mossholm_survival".to_owned()]),
+        lone: BTreeSet::from(["mossholm_survival:oak_door".to_owned()]),
+    }
 }
 
 /// What is wrong with a pack of the one file `text`.
@@ -115,6 +124,7 @@ fn a_realm_says_its_land_and_what_it_changes() {
         inventory: None,
         statuses: Vec::new(),
         changes: RuleSet::default(),
+        guards: Vec::new(),
     };
     assert_eq!(all.get("mymod:void"), Some(&void));
 }
@@ -385,6 +395,46 @@ fn a_realm_lends_what_the_packs_have() {
     assert!(many[0].ends_with("`statuses`: at most 8"), "{many:?}");
 }
 
+/// A pack that guards knows of realms and has a script to guard with, and this one sees to it that it is there.
+#[test]
+fn a_realm_is_guarded_by_packs_that_can() {
+    let guarded =
+        |guards: &str| format!("(generation: empty, arrival: (0, 0, 0), guards: [{guards}])");
+    let one = load(&[("x.ron", &guarded("\"mossholm_survival\""))], &[]).unwrap();
+    assert_eq!(one.get("mymod:x").unwrap().guards, ["mossholm_survival"]);
+    for (guards, why) in [
+        (
+            r#""mymod""#,
+            "`mymod` has no script, or does not say `realms: true`",
+        ),
+        (r#""other""#, "pack `mymod` does not depend on `other`"),
+        (
+            r#""mossholm_survival", "mossholm_survival""#,
+            "`mossholm_survival` twice",
+        ),
+    ] {
+        let wrong = refused(&guarded(guards));
+        assert_eq!(wrong.len(), 1, "{wrong:?}");
+        assert!(wrong[0].ends_with(why), "{wrong:?}");
+    }
+    let many = refused(&guarded(&["\"mossholm_survival\""; 9].join(", ")));
+    assert!(many[0].ends_with("`guards`: at most 8"), "{many:?}");
+}
+
+/// A lock whose script hears nothing of the realm would lock nothing there.
+#[test]
+fn no_layer_is_of_a_block_whose_script_knows_the_main_realm_alone() {
+    let wrong = refused(
+        r#"(generation: flat(top: 10, layers: [(block: "mossholm_survival:oak_door[half=lower]", thick: 1)]))"#,
+    );
+    assert!(
+        wrong
+            .iter()
+            .any(|why| why.contains("its script would hear nothing there")),
+        "{wrong:?}"
+    );
+}
+
 /// Blocks that are free there would be carried out of it.
 #[test]
 fn a_mode_that_gives_for_nothing_needs_a_set_of_slots() {
@@ -407,6 +457,7 @@ fn a_mode_that_gives_for_nothing_needs_a_set_of_slots() {
         dangers: &loaded.rules.dangers,
         modes: &modes,
         statuses: &loaded.rules.statuses,
+        scripts: &RealmScripts::default(),
     };
     let wrong = |mode, set| {
         let changes = changes_of(&manifest, (Some(mode), set, &[]), names);

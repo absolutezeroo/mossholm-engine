@@ -50,9 +50,15 @@ impl Together {
         (Some(together), rest)
     }
 
-    /// Works all of it out without changing anything, or says what cannot be.
+    /// All that it asks, what opened it first: it is made in one realm.
+    pub(super) fn commands(&self) -> impl Iterator<Item = &Asked> {
+        self.open.iter().chain(&self.commands)
+    }
+
+    /// Works all of it out in `realm`, whose blocks `hands` holds, without changing anything, or says what cannot be.
     pub(super) fn plan(
         &self,
+        realm: RealmId,
         registry: &BlockRegistry,
         hands: &mut Hands<'_, '_, '_, '_, '_, '_, '_>,
         writes: &BlockWrites<'_, '_>,
@@ -67,7 +73,7 @@ impl Together {
         let mut plan = Plan {
             open: self.open.as_ref(),
             sets: Vec::new(),
-            changes: Changes::default(),
+            changes: Changes::of(realm),
             about_items: None,
             planned: Planned::default(),
         };
@@ -115,7 +121,7 @@ impl<'c> Plan<'c> {
         (writes, saving): (&BlockWrites<'_, '_>, bool),
         written: &mut (Written, usize),
     ) -> Result<(), String> {
-        let pack = pack_of(&asked.script);
+        let (pack, realm) = (pack_of(&asked.script), self.changes.realm());
         let cells = (hands.world, registry);
         let planned = &mut self.planned;
         match &asked.command {
@@ -127,16 +133,32 @@ impl<'c> Plan<'c> {
             }
             Command::BlocksSetData(set) => {
                 let value = (pack, set.value.as_deref());
-                writes.work_out(planned, cells, block_pos(set.at), value, saving, written)
+                writes.work_out(
+                    planned,
+                    realm,
+                    cells,
+                    block_pos(set.at),
+                    value,
+                    saving,
+                    written,
+                )
             }
             Command::BlocksSetLabel(set) => {
                 let label = label_bytes(&set.lines, set.bar)?;
                 let name = label_name(pack);
                 let value = (name.as_str(), label.as_deref());
-                writes.work_out(planned, cells, block_pos(set.at), value, saving, written)
+                writes.work_out(
+                    planned,
+                    realm,
+                    cells,
+                    block_pos(set.at),
+                    value,
+                    saving,
+                    written,
+                )
             }
             command @ (Command::FluidsPut(_) | Command::FluidsTake(_) | Command::FluidsMove(_)) => {
-                writes.pour(planned, cells, command, saving)
+                writes.pour(planned, realm, cells, command, saving)
             }
             command => {
                 self.about_items = Some(asked);
@@ -156,6 +178,7 @@ impl<'c> Plan<'c> {
         containers: &mut ScriptContainers<'_, '_>,
     ) -> Result<(), Refused<'c>> {
         self.set_blocks(frame, ctx, boxes)?;
+        let realm = self.changes.realm();
         if let Some(last) = self.about_items {
             items::commit(&mut self.changes, inventories, containers).map_err(|why| (last, why))?;
         }
@@ -163,7 +186,7 @@ impl<'c> Plan<'c> {
             self.planned,
             frame,
             ctx.registry,
-            &mut inventories.saves().of_mut(RealmId::MAIN),
+            &mut inventories.saves().of_mut(realm),
         );
         Ok(())
     }

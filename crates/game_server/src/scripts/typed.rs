@@ -14,6 +14,7 @@ use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::commands::{
     AppCommandExt, BASIC, CommandCall, CommandRegistry, CommandResult, Handler, OwnPlayer,
 };
+use crate::realm::InRealm;
 use crate::rights::{Rights, ServerRights};
 use crate::roles::SCRIPTS;
 use crate::schedule::{ServerSet, Step};
@@ -88,10 +89,10 @@ fn register_mod_commands(
         let typed = move |In(call): In<CommandCall>,
                           server: Res<'_, ServerRights>,
                           own: OwnPlayer<'_, '_>,
-                          players: Query<'_, '_, &SessionPlayer>,
+                          players: Query<'_, '_, (&SessionPlayer, &InRealm)>,
                           mut modding: Modding<'_, '_>|
               -> CommandResult {
-            let player = (own.of(&call))
+            let (player, &InRealm(realm)) = (own.of(&call))
                 .and_then(|entity| players.get(entity).ok())
                 .ok_or_else(|| ReplyText::new("mossholm.scripts.no_player", &[]))?;
             let args = match call.args.first() {
@@ -106,7 +107,7 @@ fn register_mod_commands(
                 args,
                 admin,
             };
-            modding.typed(&to, event).map_err(refused)?;
+            modding.typed(&to, realm, event).map_err(refused)?;
             Ok(ReplyText::new("mossholm.scripts.sent", &[&typed_name]))
         };
         match registry.add(spec, || commands.register_system(typed)) {

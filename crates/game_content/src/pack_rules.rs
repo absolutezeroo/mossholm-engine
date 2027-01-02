@@ -32,7 +32,7 @@ use crate::emotes::{EmoteSource, PackEmotes, load_emotes};
 use crate::improvements::{ImprovementSource, read_improvements};
 use crate::loot::{self, LootSource, PackLoot, load_loot};
 use crate::pack::PackManifest;
-use crate::realms::{PackRealms, RealmNames, RealmSource, load_realms};
+use crate::realms::{PackRealms, RealmNames, RealmScripts, RealmSource, load_realms};
 use crate::recipes::{RecipeSource, RecipeTable, load_recipes};
 use crate::renamed::Renames;
 use crate::scripts::{PackScript, ScriptSource, load_scripts};
@@ -338,14 +338,33 @@ fn realms_of(packs: &[PackRules], loaded: &LoadedPacks) -> Result<PackRealms, Lo
             changes: &pack.land_changes,
         })
         .collect();
+    let scripts = realm_scripts(packs, loaded);
     let names = RealmNames {
         registry: &loaded.registry,
         skies: &loaded.skies,
         dangers: &loaded.rules.dangers,
         modes: &loaded.modes,
         statuses: &loaded.rules.statuses,
+        scripts: &scripts,
     };
     load_realms(&sources, names)
+}
+
+/// What the scripts of `packs` know of other realms than the main one.
+fn realm_scripts(packs: &[PackRules], loaded: &LoadedPacks) -> RealmScripts {
+    let knows = |id: &str| loaded.manifest(id).is_some_and(|manifest| manifest.realms);
+    let with_scripts = packs.iter().filter(|pack| !pack.scripts.is_empty());
+    let lone = loaded.rules.scripted.iter().filter(|(_, block)| {
+        let pack = block.script.split(':').next().unwrap_or_default();
+        loaded.manifest(pack).is_some() && !knows(pack)
+    });
+    RealmScripts {
+        packs: with_scripts
+            .map(|pack| pack.id.clone())
+            .filter(|id| knows(id))
+            .collect(),
+        lone: lone.map(|(name, _)| name.clone()).collect(),
+    }
 }
 
 impl Settled {

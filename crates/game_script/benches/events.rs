@@ -30,7 +30,7 @@ impl ScriptWorld for Nowhere {
         None
     }
 
-    fn position(&self, _: u32) -> Option<(i32, i32, i32)> {
+    fn position(&self, _: u32) -> Option<Pos> {
         None
     }
 
@@ -171,8 +171,18 @@ fn a_hundred_events(bencher: divan::Bencher<'_, '_>) {
         for player in 1..=100 {
             host.push(Event::BlocksBroken(BlocksBrokenEvent {
                 player,
-                at: Pos { x: 0, y: 0, z: 0 },
-                origin: Pos { x: 0, y: 0, z: 0 },
+                at: Pos {
+                    x: 0,
+                    y: 0,
+                    z: 0,
+                    realm: None,
+                },
+                origin: Pos {
+                    x: 0,
+                    y: 0,
+                    z: 0,
+                    realm: None,
+                },
                 part: 0,
                 block: "ns:block".to_owned(),
                 was: "ns:block".to_owned(),
@@ -198,8 +208,18 @@ fn one_event(bencher: divan::Bencher<'_, '_>, source: &str) {
     bencher.bench_local(|| {
         host.push(Event::BlocksBroken(BlocksBrokenEvent {
             player: 1,
-            at: Pos { x: 0, y: 0, z: 0 },
-            origin: Pos { x: 0, y: 0, z: 0 },
+            at: Pos {
+                x: 0,
+                y: 0,
+                z: 0,
+                realm: None,
+            },
+            origin: Pos {
+                x: 0,
+                y: 0,
+                z: 0,
+                realm: None,
+            },
             part: 0,
             block: "ns:block".to_owned(),
             was: "ns:block".to_owned(),

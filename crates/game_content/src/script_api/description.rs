@@ -12,6 +12,12 @@ const fn field(name: &'static str, kind: Kind, doc: &'static str) -> Field {
 
 const PLAYER: Field = field("player", Kind::Player, "The player.");
 const AT: Field = field("at", Kind::Pos, "The block's cell.");
+/// Which realm a question or a command without a place is about.
+const REALM: Field = Field {
+    name: "realm",
+    of: Type::Optional(Kind::Realm),
+    doc: "The number of a realm, as the `realm` of a place: the main one when left out.",
+};
 // What every event says of the block of its cell.
 const ORIGIN: Field = field(
     "origin",
@@ -466,6 +472,44 @@ pub const API: &[Module] = &[
                 doc: "A player left. A command naming them is refused from now on.",
                 fields: &[PLAYER],
             },
+            Event {
+                name: "realm_changed",
+                doc: "A player went from one realm to another, whoever sent it: it is there, and the land around it loads. \
+                      Heard by the packs that say `realms: true` alone.",
+                fields: &[
+                    PLAYER,
+                    Field {
+                        name: "from",
+                        of: Type::Optional(Kind::Realm),
+                        doc: "The realm it left, nothing for the main one.",
+                    },
+                    Field {
+                        name: "to",
+                        of: Type::Optional(Kind::Realm),
+                        doc: "The realm it is in, nothing for the main one. `realms.name` says which that is.",
+                    },
+                ],
+            },
+            Event {
+                name: "realm_refused",
+                doc: "A player who was to go to another realm stays where it is, whoever sent it. Heard by the packs that \
+                      say `realms: true` alone.",
+                fields: &[
+                    PLAYER,
+                    field(
+                        "to",
+                        Kind::Text,
+                        "Where it was to go: `pack:name`, `main`, or `back` for where it was before.",
+                    ),
+                    field(
+                        "why",
+                        Kind::Text,
+                        "`there` (it is in that realm), `dead`, `closed` (the realm does not open, or is there no more), \
+                         `slow` (it took too long to), `unsaved` (the world does not save now), `slots` (it has as \
+                         many inventories aside as one may) or `replaced` (it goes to another realm instead).",
+                    ),
+                ],
+            },
         ],
         reads: &[
             Read {
@@ -529,8 +573,24 @@ pub const API: &[Module] = &[
                 name: "teleport",
                 doc: "Moves a player to a cell, its feet in the middle of it. Once the world there \
                   is loaded, one put in blocks is lifted out of them, and one for whom there is \
-                  no room goes to the spawn point.",
+                  no room goes to the spawn point. To another realm, it is asked as with `send`.",
                 takes: &[PLAYER, field("at", Kind::Pos, "The cell.")],
+            },
+            Command {
+                name: "send",
+                doc: "Sends a player to a realm of the packs, where one comes in it. The realm opens first if it is not open, \
+                      and the player plays on meanwhile: `players.on_realm_changed` says that it is there, \
+                      `players.on_realm_refused` that it does not go. What it was at ends, as its screen. Refused for a realm of \
+                      no pack, for a player who is dead, for one that scripts sent just before \
+                      (`realm_passage_cooldown_ms`), and for a pack that does not say `realms: true`.",
+                takes: &[
+                    PLAYER,
+                    field(
+                        "realm",
+                        Kind::Text,
+                        "`pack:name`, `main`, or `back` for where it was before the one it is in.",
+                    ),
+                ],
             },
         ],
     },
@@ -1738,7 +1798,7 @@ pub const API: &[Module] = &[
         experimental: false,
         events: &[Event {
             name: "part",
-            doc: "A part of the day began (the sky's `day.parts`), by time passing or by \
+            doc: "A part of the day began in the main realm (the sky's `day.parts`), by time passing or by \
                   `/time`. Not heard as the server starts, nor for what a script set.",
             fields: &[field(
                 "part",
@@ -1756,14 +1816,14 @@ pub const API: &[Module] = &[
             Read {
                 name: "hour",
                 doc: "The hour of the sky, from 0 to under 24: 18.5 is half past six in the \
-                      evening. 12 under a sky without a day.",
-                takes: &[],
+                      evening. 12 under a sky without a day, and in a realm that is not open.",
+                takes: &[REALM],
                 gives: Type::One(Kind::Amount),
             },
             Read {
                 name: "day",
                 doc: "The day of the world, from 1.",
-                takes: &[],
+                takes: &[REALM],
                 gives: Type::One(Kind::Count),
             },
         ],
@@ -1772,28 +1832,33 @@ pub const API: &[Module] = &[
                 name: "set",
                 doc: "Moves the sky forward to the next such hour: the number of the day never \
                       falls. Refused under a sky without a day. What grows, and `time.now`, \
-                      are not touched.",
-                takes: &[field("hour", Kind::Amount, "From 0 to under 24.")],
+                      are not touched. A realm whose hour is set goes on by itself from there, \
+                      where it followed the main one.",
+                takes: &[field("hour", Kind::Amount, "From 0 to under 24."), REALM],
             },
             Command {
                 name: "set_rate",
                 doc: "Makes the hours pass faster or slower than the sky's file says, until \
                       asked otherwise. Refused under a sky without a day.",
-                takes: &[field(
-                    "times",
-                    Kind::Amount,
-                    "1 is as the file says, 0 stops the sky, 100 at most.",
-                )],
+                takes: &[
+                    field(
+                        "times",
+                        Kind::Amount,
+                        "1 is as the file says, 0 stops the sky, 100 at most.",
+                    ),
+                    REALM,
+                ],
             },
         ],
     },
     Module {
         name: "weather",
-        doc: "The weather of the world's sky (`weathers/<name>.ron`), the same everywhere.",
+        doc: "The weather of the sky (`weathers/<name>.ron`), the same everywhere in a realm. That of the main one is the \
+              others' too, until theirs is set.",
         experimental: false,
         events: &[Event {
             name: "changed",
-            doc: "Another weather is there, by itself or by `/weather`. Not heard as the server \
+            doc: "Another weather is there, in the main realm, by itself or by `/weather`. Not heard as the server \
                   starts, nor for what a script set.",
             fields: &[field("weather", Kind::Weather, "What the weather is now.")],
         }],
@@ -1801,14 +1866,14 @@ pub const API: &[Module] = &[
             Read {
                 name: "current",
                 doc: "The weather there is, nothing under a sky without one.",
-                takes: &[],
+                takes: &[REALM],
                 gives: Type::Optional(Kind::Weather),
             },
             Read {
                 name: "left",
                 doc: "Seconds before that weather ends, nothing when it holds until asked \
                       otherwise.",
-                takes: &[],
+                takes: &[REALM],
                 gives: Type::Optional(Kind::Seconds),
             },
         ],
@@ -1825,12 +1890,13 @@ pub const API: &[Module] = &[
                         doc: "How long it holds, a week at most; until asked otherwise when \
                               left out.",
                     },
+                    REALM,
                 ],
             },
             Command {
                 name: "free",
                 doc: "Lets the weather go on by itself again.",
-                takes: &[],
+                takes: &[REALM],
             },
         ],
     },
@@ -2645,6 +2711,48 @@ pub const API: &[Module] = &[
                 },
             ],
         }],
+    },
+    Module {
+        name: "realms",
+        doc: "The lands beside the main one (`realms/<name>.ron`), each open while it is of use. One has a number, which the \
+              `realm` of a place is: the same each time it opens, and never that of another land. A pack hears of \
+              what happens in them, and reads and changes them, when its `pack.ron` says `realms: true`.",
+        experimental: false,
+        events: &[],
+        reads: &[
+            Read {
+                name: "all",
+                doc: "Every realm the packs describe, `pack:name`, open or not. The main one is none of them.",
+                takes: &[],
+                gives: Type::List(Kind::Text),
+            },
+            Read {
+                name: "numbers",
+                doc: "The numbers of those that are open, the main one apart.",
+                takes: &[],
+                gives: Type::List(Kind::Count),
+            },
+            Read {
+                name: "name",
+                doc: "Which realm a number is: `pack:name`, `main` when it is left out, nothing for one that is not open.",
+                takes: &[REALM],
+                gives: Type::Optional(Kind::Text),
+            },
+            Read {
+                name: "is_open",
+                doc: "Whether that realm is open: what is asked of one that is not gives nothing, and what is asked for \
+                      there is refused. The main one always is.",
+                takes: &[REALM],
+                gives: Type::One(Kind::Flag),
+            },
+            Read {
+                name: "players",
+                doc: "Who is in a realm now, by number.",
+                takes: &[REALM],
+                gives: Type::List(Kind::Player),
+            },
+        ],
+        commands: &[],
     },
     Module {
         name: "modes",

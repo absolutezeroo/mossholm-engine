@@ -5,8 +5,11 @@ use std::ops::RangeInclusive;
 
 use bevy::prelude::Resource;
 use game_content::modes::RuleSet;
+use game_content::pack::is_valid_pack_id;
 use game_sim::TICK_HZ;
 use serde::{Deserialize, Serialize};
+
+use crate::ticks::ticks_of_ms;
 
 /// Default seconds a realm stays open once nobody is in it nor asks for it: who goes out and back finds it.
 pub(crate) const DEFAULT_REALM_IDLE_SECS: u32 = 60;
@@ -20,6 +23,10 @@ pub(crate) const REALMS_OPENING_AT_ONCE_RANGE: RangeInclusive<u32> = 1..=16;
 /// Default MiB of loaded chunks past which no other realm opens: what fourteen players far apart are shown.
 pub(crate) const DEFAULT_REALM_MEMORY_MIB: u32 = 512;
 pub(crate) const REALM_MEMORY_MIB_RANGE: RangeInclusive<u32> = 16..=65_536;
+/// Default milliseconds before the scripts send a player they sent to another realm once more: two of them that send it to and fro
+/// would have the land shown again at each tick.
+pub(crate) const DEFAULT_REALM_PASSAGE_COOLDOWN_MS: u32 = 1000;
+pub(crate) const REALM_PASSAGE_COOLDOWN_MS_RANGE: RangeInclusive<u32> = 100..=60_000;
 /// What a loaded chunk weighs on the server, in KiB: the most that was measured (`perf/budgets.json`).
 const CHUNK_KIB: u32 = 15;
 /// How long before one that the database did not answer for is tried again: a few seconds, as its chunks are.
@@ -36,6 +43,8 @@ pub struct RealmLimits {
     pub chunks_most: usize,
     /// What no realm may change of what a player may do: one that does never opens.
     pub modes_never: RuleSet,
+    /// How long after the scripts sent a player to another realm they may again.
+    pub passage_cooldown_ticks: u32,
 }
 
 /// The setting `realm_modes_never`: rules, by the names a mode's file has for them.
@@ -58,6 +67,25 @@ impl fmt::Display for NeverLent {
     }
 }
 
+/// The setting `realm_guards`: the packs, by id, without which no realm opens.
+#[derive(Resource, Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct RealmGuards(pub(crate) Vec<String>);
+
+impl RealmGuards {
+    /// The first that is no id of a pack.
+    pub(crate) fn wrong(&self) -> Option<&str> {
+        let wrong = self.0.iter().find(|id| !is_valid_pack_id(id));
+        wrong.map(String::as_str)
+    }
+}
+
+impl fmt::Display for RealmGuards {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "[{}]", self.0.join(", "))
+    }
+}
+
 impl RealmLimits {
     /// Those of the settings `realm_idle_secs`, `realms_open_most`, `realms_opening_at_once` and `realm_memory_mib`. Any rule may
     /// be lent.
@@ -70,6 +98,7 @@ impl RealmLimits {
             opening_at_once: size(opening),
             chunks_most: size(memory_mib.saturating_mul(1024) / CHUNK_KIB),
             modes_never: RuleSet::NONE,
+            passage_cooldown_ticks: ticks_of_ms(DEFAULT_REALM_PASSAGE_COOLDOWN_MS),
         }
     }
 

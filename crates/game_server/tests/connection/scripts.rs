@@ -30,6 +30,7 @@ fn with_script(source: &str) -> (Net, [BlockPos; 2]) {
         name: "ns:test".to_owned(),
         source: source.to_owned(),
         data_version: 0,
+        realms: false,
     };
     insert_scripts(&mut net.server, &[script], &[]);
     let (_, feet) = net.server_players()[0];
@@ -984,6 +985,7 @@ fn with_few_commands(commands: usize, scripts: &[(&str, &str)]) -> (Net, BlockPo
             name: name.to_owned(),
             source: source.to_owned(),
             data_version: 0,
+            realms: false,
         })
         .collect();
     insert_scripts(&mut net.server, &scripts, &[]);
@@ -1082,6 +1084,7 @@ fn run_on_disk(path: &Path, source: &str, east: i32) -> (Vec<ModEntry>, BlockId)
         name: "ns:test".to_owned(),
         source: source.to_owned(),
         data_version: 0,
+        realms: false,
     };
     insert_scripts(&mut net.server, &[script], &kept);
     let (_, feet) = net.server_players()[0];
@@ -1298,6 +1301,7 @@ fn an_admin_is_told_of_a_script_that_a_reload_stops() {
         name: "ns:test".to_owned(),
         source: SOURCE.to_owned(),
         data_version: 2,
+        realms: false,
     };
     insert_scripts(&mut net.server, &[newer], &[]);
     let _folder = watch_on_disk(&mut net, SOURCE, 1);
@@ -1479,6 +1483,7 @@ fn what_a_script_asks_of_a_body_is_done_or_refused_with_why() {
         name: "ns:test".to_owned(),
         source,
         data_version: 0,
+        realms: false,
     };
     insert_scripts(&mut net.server, &[script], &[]);
 
@@ -1609,6 +1614,7 @@ fn a_handler_reads_all_that_the_one_before_it_changed() {
         name: "ns:test".to_owned(),
         source,
         data_version: 0,
+        realms: false,
     };
     insert_scripts(&mut net.server, &[script], &[]);
     net.step_until(|net| {
@@ -1679,6 +1685,7 @@ fn a_script_makes_a_creature_and_harms_it_to_death() {
             name: "ns:test".to_owned(),
             source: source.to_owned(),
             data_version: 0,
+            realms: false,
         };
         insert_scripts(&mut net.server, &[script], &[]);
         let (_, feet) = net.server_players()[0];

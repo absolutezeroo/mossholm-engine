@@ -62,6 +62,7 @@ fn what_two_links_ask_in_a_frame_goes_to_the_player_of_each() {
         name: "ns:test".to_owned(),
         source,
         data_version: 0,
+        realms: false,
     };
     insert_scripts(&mut net.server, &[script], &[]);
     // Both stand where players come in.

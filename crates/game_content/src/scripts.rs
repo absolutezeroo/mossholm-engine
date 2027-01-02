@@ -29,6 +29,8 @@ pub struct PackScript {
     pub source: String,
     /// Its pack's `data_version`.
     pub data_version: u32,
+    /// Whether its pack knows of other realms than the main one.
+    pub realms: bool,
 }
 
 /// The scripts of `packs`, in the order given, those of one pack by name.
@@ -61,6 +63,7 @@ pub fn load_scripts<S: AsRef<str>>(
                 name: format!("{}:{stem}", pack.manifest.id),
                 source: text.to_owned(),
                 data_version: pack.manifest.data_version,
+                realms: pack.manifest.realms,
             });
         }
     }
@@ -100,7 +103,8 @@ mod tests {
             [PackScript {
                 name: "ns:rules".to_owned(),
                 source: "print(1)".to_owned(),
-                data_version: 0
+                data_version: 0,
+                realms: false,
             }]
         );
     }

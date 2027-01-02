@@ -38,6 +38,8 @@ pub const MAX_REALM_FILE_BYTES: usize = 16 * 1024;
 /// The most bytes of a land, and of the name of a realm with its pack's: what a world has room to keep.
 pub const MAX_REALM_LAND_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_REALM_NAME_BYTES: usize = 64;
+/// The most packs that guard a realm.
+pub const MAX_GUARDS: usize = 8;
 /// The most layers of a flat land.
 pub const MAX_FLAT_LAYERS: usize = 32;
 
@@ -96,6 +98,10 @@ pub struct RealmFile {
     /// `once`. They go as soon as the player leaves. Realms and items alone give such a status: nothing else does.
     #[serde(default)]
     pub statuses: Vec<String>,
+    /// The packs it does not open without, up to 8, this one or those it depends on: each says `realms: true` and has a script, and
+    /// while one of its scripts is stopped nobody goes there. For what must hold in it, such as locks.
+    #[serde(default)]
+    pub guards: Vec<String>,
 }
 
 /// Where a player who died in a realm comes back.
@@ -332,6 +338,8 @@ pub struct RealmDef {
     pub statuses: Vec<String>,
     /// What its mode and its statuses change of what a player may do.
     pub changes: RuleSet,
+    /// The packs all of whose scripts run while somebody goes there.
+    pub guards: Vec<String>,
 }
 
 impl RealmDef {
@@ -399,6 +407,16 @@ pub struct RealmNames<'a> {
     pub dangers: &'a PackDangers,
     pub modes: &'a ModeTable,
     pub statuses: &'a PackStatuses,
+    pub scripts: &'a RealmScripts,
+}
+
+/// What the scripts of the packs know of realms.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct RealmScripts {
+    /// The packs with a script that say `realms: true`: those that may guard a realm.
+    pub packs: BTreeSet<String>,
+    /// The blocks whose script is of a pack that does not: there is none in any realm but the main one.
+    pub lone: BTreeSet<String>,
 }
 
 /// Every realm of `packs`, every error collected.
@@ -615,6 +633,7 @@ fn judge<'a>(
         mode,
         inventory,
         statuses,
+        guards,
     } = realm;
     let mut wrong = Vec::new();
     if arrival.is_none() && generation == GenerationFile::Empty {
@@ -637,6 +656,11 @@ fn judge<'a>(
             for FlatLayer { block, .. } in &layers {
                 let (name, _) = block.split_once('[').unwrap_or((block, ""));
                 wrong.extend(may_name(pack, "block", name).err());
+                if names.scripts.lone.contains(name) {
+                    wrong.push(format!(
+                        "`{name}`: its script would hear nothing there, its pack does not say `realms: true`"
+                    ));
+                }
             }
             wrong.extend(wrong_layers(top, &layers, names.registry));
             Some(Generation::Flat { top, layers })
@@ -667,6 +691,7 @@ fn judge<'a>(
     if hour.is_some_and(|hour| !(0.0..=24.0).contains(&hour)) {
         wrong.push("`hour`: expected 0 to 24".to_owned());
     }
+    wrong.extend(wrong_guards(pack, &guards, names.scripts));
     let lent = (mode.as_deref(), inventory.as_deref(), &*statuses);
     let changes = match changes_of(pack, lent, names) {
         Ok(changes) => changes,
@@ -690,10 +715,35 @@ fn judge<'a>(
             inventory,
             statuses,
             changes,
+            guards,
         }),
         // Nothing to add when it is its land that is refused.
         _ => Err(wrong.into_iter().map(|why| problem(file, why)).collect()),
     }
+}
+
+/// What is wrong with the `guards` of a realm of `pack`.
+fn wrong_guards(pack: &PackManifest, guards: &[String], scripts: &RealmScripts) -> Vec<String> {
+    let mut wrong = Vec::new();
+    if guards.len() > MAX_GUARDS {
+        wrong.push(format!("`guards`: at most {MAX_GUARDS}"));
+    }
+    for (place, guard) in guards.iter().enumerate() {
+        if *guard != pack.id && !pack.depends.iter().any(|dep| dep.id == *guard) {
+            let id = &pack.id;
+            wrong.push(format!(
+                "`guards`: pack `{id}` does not depend on `{guard}`"
+            ));
+        } else if !scripts.packs.contains(guard) {
+            wrong.push(format!(
+                "`guards`: `{guard}` has no script, or does not say `realms: true`"
+            ));
+        }
+        if guards.iter().take(place).any(|other| other == guard) {
+            wrong.push(format!("`guards`: `{guard}` twice"));
+        }
+    }
+    wrong
 }
 
 /// What a realm of `pack` changes for whoever is in it, by what it lends: a mode, a set of slots and statuses. Or all that is

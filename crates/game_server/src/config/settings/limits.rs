@@ -32,7 +32,7 @@ use crate::mechanisms::{
 use crate::metrics::{MetricsFileSettings, SlowTickSettings};
 use crate::player_interest::PlayerInterestLimits;
 use crate::protected::SafeSpawn;
-use crate::realms::RealmLimits;
+use crate::realms::{RealmGuards, RealmLimits};
 use crate::roles::DefaultRoleFlight;
 use crate::screens::ListLimits;
 use crate::scripts::ScriptSettings;
@@ -503,6 +503,7 @@ impl ServerConfig {
     pub fn realm_limits(&self) -> RealmLimits {
         RealmLimits {
             modes_never: self.realm_modes_never.value.rules().unwrap_or_default(),
+            passage_cooldown_ticks: ticks_of_ms(self.realm_passage_cooldown_ms.value),
             ..RealmLimits::of(
                 self.realm_idle_secs.value,
                 (
@@ -512,6 +513,11 @@ impl ServerConfig {
                 self.realm_memory_mib.value,
             )
         }
+    }
+
+    /// The packs without which no realm opens (validated by `load`).
+    pub fn realm_guards(&self) -> RealmGuards {
+        self.realm_guards.value.clone()
     }
 
     /// How long before a death what harmed is said of it (validated by `load`).

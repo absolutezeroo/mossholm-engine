@@ -73,6 +73,8 @@ pub struct LoadAgain<W: 'static> {
     pub(crate) name: String,
     pub(crate) source: Arc<str>,
     pub(crate) allowed: Vec<String>,
+    /// Its pack knows of other realms than the main one.
+    pub(crate) realms: bool,
     /// Which one it is: the answer to another is not waited for any more.
     pub(crate) number: u64,
 }
@@ -103,7 +105,7 @@ impl<W: ScriptWorld> LoadAgain<W> {
                 &self.limits,
                 &self.name,
                 &self.source,
-                &self.allowed,
+                (&self.allowed, self.realms),
             )
         }))
         .unwrap_or_else(|_| Err("the runtime failed".to_owned()));

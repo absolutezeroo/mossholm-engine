@@ -170,8 +170,6 @@ fn an_opened_world_goes_whole_into_its_app() {
 /// leave it out, and say nothing.
 #[test]
 fn a_realm_that_opens_lacks_nothing_the_main_one_has() {
-    use std::any::TypeId;
-
     let worlds = TempDir::new("world-db", "realm");
     let (registry, _) = shipped_content();
     let OpenedStore { mut world, closer } = open(&worlds, &registry);
@@ -192,13 +190,7 @@ fn a_realm_that_opens_lacks_nothing_the_main_one_has() {
 
     let number = RealmId::new(3).unwrap();
     let realm = crate::open_land(app.world_mut(), number, land);
-    // Of the scripts, which know the main realm alone: the areas their packs protect, the networks they read.
-    let of_scripts = [
-        TypeId::of::<crate::protected::Areas>(),
-        TypeId::of::<crate::mechanisms::networks::Networks>(),
-    ];
-    let mut lacks = crate::realm::lacks_of_main(app.world(), realm);
-    lacks.retain(|(state, _)| !of_scripts.contains(state));
+    let lacks = crate::realm::lacks_of_main(app.world(), realm);
     assert!(lacks.is_empty(), "{lacks:?}");
     // And as the world has them.
     let world = app.world();

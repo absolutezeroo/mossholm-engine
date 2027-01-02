@@ -312,10 +312,11 @@ fn how_far_a_blow_puts_the_others_back_reaches_its_limit() {
 #[test]
 fn the_settings_of_the_realms_reach_their_limits() {
     let text = "(realms_open_most: 3, realms_opening_at_once: 4, realm_memory_mib: 30, \
-                realm_idle_secs: 7)";
+                realm_idle_secs: 7, realm_passage_cooldown_ms: 500)";
     let limits = config(Some(text), &[]).realm_limits();
     assert_eq!((limits.open_most, limits.opening_at_once), (3, 4));
     assert_eq!((limits.chunks_most, limits.idle_ticks), (2048, 7 * 30));
+    assert_eq!(limits.passage_cooldown_ticks, 15);
     let usual = config(None, &[]).realm_limits();
     assert_eq!(usual, crate::realms::RealmLimits::default());
 }
@@ -369,4 +370,13 @@ fn realms_may_be_kept_from_changing_rules() {
     let found = errors(Some("(realm_modes_never: [\"fly\", \"flying\"])"), &[]);
     let fields: Vec<_> = found.iter().map(|(field, _)| field.as_str()).collect();
     assert_eq!(fields, ["realm_modes_never"]);
+}
+
+#[test]
+fn the_packs_that_guard_the_realms_are_named_by_their_ids() {
+    let set = config(Some("(realm_guards: [\"locks\", \"claims\"])"), &[]);
+    assert_eq!(set.realm_guards().to_string(), "[locks, claims]");
+    let found = errors(Some("(realm_guards: [\"locks\", \"not an id\"])"), &[]);
+    let fields: Vec<_> = found.iter().map(|(field, _)| field.as_str()).collect();
+    assert_eq!(fields, ["realm_guards"]);
 }

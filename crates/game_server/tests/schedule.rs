@@ -19,6 +19,7 @@ fn server_app() -> App {
         name: "ns:test".to_owned(),
         source: "blocks.on_broken(function() end)".to_owned(),
         data_version: 0,
+        realms: false,
     };
     insert_scripts(&mut app, &[script], &[]);
     app.finish();

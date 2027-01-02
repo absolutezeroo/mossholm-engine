@@ -365,6 +365,8 @@ pub struct ScriptHost<W: 'static> {
     packs: Vec<(String, Pack)>,
     /// The `data_version` of each pack with a script.
     declared: BTreeMap<String, u32>,
+    /// The packs with a script that say they know of other realms than the main one.
+    in_realms: BTreeSet<String>,
     /// Packs one of whose scripts did not load.
     incomplete: BTreeSet<String>,
     /// The timers saved for scripts that are not loaded, by script.
@@ -525,6 +527,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             asked: [0; Asking::ALL.len()],
             packs: Vec::new(),
             declared: BTreeMap::new(),
+            in_realms: BTreeSet::new(),
             incomplete: BTreeSet::new(),
             kept: BTreeMap::new(),
             others: Arc::default(),
@@ -554,7 +557,8 @@ impl<W: ScriptWorld> ScriptHost<W> {
                 why: "its name is not one a script may have".to_owned(),
             });
         }
-        let loaded = Script::load(&self.pre, &self.limits, name, source, &self.allowed);
+        let may = (self.allowed.as_slice(), self.knows_realms(name));
+        let loaded = Script::load(&self.pre, &self.limits, name, source, may);
         let (script, lines) = match loaded {
             Ok(loaded) => loaded,
             Err(why) => {
@@ -586,6 +590,46 @@ impl<W: ScriptWorld> ScriptHost<W> {
     /// Says what `data_version` the pack of the script `script` is of, before it loads.
     pub fn expect_data(&mut self, script: &str, version: u32) {
         self.declared.insert(pack_of(script).to_owned(), version);
+    }
+
+    /// The pack of the script `script` knows of other realms than the main one (`realms: true` of its `pack.ron`), said before it
+    /// loads. To the others they are not there: nothing that happens in one is told to them, and nothing in one is read.
+    pub fn expect_realms(&mut self, script: &str) {
+        self.in_realms.insert(pack_of(script).to_owned());
+    }
+
+    /// Whether the pack of the script `script` does.
+    #[must_use]
+    pub fn knows_realms(&self, script: &str) -> bool {
+        self.in_realms.contains(pack_of(script))
+    }
+
+    /// Whether any does: no other realm is worth lending otherwise.
+    #[must_use]
+    pub fn has_realms(&self) -> bool {
+        !self.in_realms.is_empty()
+    }
+
+    /// The packs of [`Self::knows_realms`].
+    #[must_use]
+    pub fn packs_in_realms(&self) -> &BTreeSet<String> {
+        &self.in_realms
+    }
+
+    /// The packs of [`Self::packs_in_realms`] all of whose scripts are loaded and run: those that keep a realm as they say.
+    #[must_use]
+    pub fn guards(&self) -> BTreeSet<String> {
+        let runs = |pack: &String| {
+            let mut own = (self.scripts.iter())
+                .filter(|hearing| pack_of(&hearing.script.name) == pack)
+                .peekable();
+            own.peek().is_some()
+                && own.all(|hearing| !hearing.script.stopped && hearing.again.is_none())
+        };
+        (self.in_realms.iter())
+            .filter(|pack| !self.incomplete.contains(*pack) && runs(pack))
+            .cloned()
+            .collect()
     }
 
     /// Compares what each pack's data is of with what the pack says, once what was saved is
@@ -762,6 +806,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
         Arc::make_mut(&mut self.others).running.clear();
         self.outbox.clear();
         self.declared.clear();
+        self.in_realms.clear();
         self.incomplete.clear();
         for (_, pack) in &mut self.packs {
             pack.upgrading = false;
@@ -788,6 +833,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             name: hearing.script.name.clone(),
             source: Arc::clone(&hearing.source),
             allowed: self.allowed.clone(),
+            realms: self.knows_realms(&hearing.script.name),
             number: self.loadings,
         })
     }
@@ -855,7 +901,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
                             !matches!(
                                 *queued.event,
                                 Event::TimersFired(_) | Event::StorageUpgrade(_)
-                            ) && script.hears.contains(&queued.event.hook())
+                            ) && script.is_for(&queued.event)
                         })
                         .collect();
                 }
@@ -1000,7 +1046,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
         debug_assert!(decides(hook), "{hook:?} is not known to decide");
         let mut world = Some(world);
         for index in 0..self.scripts.len() {
-            let Some(script) = self.hearer(index, hook) else {
+            let Some(script) = self.hearer(index, event) else {
                 continue;
             };
             let not_asked = self.is_spent_on(hook)
@@ -1054,7 +1100,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
         // The stacks that carry something: no script is told of them, but they count.
         let mut carrying = 0_u32;
         for index in 0..self.scripts.len() {
-            let Some(script) = self.hearer(index, hook) else {
+            let Some(script) = self.hearer(index, &giving) else {
                 continue;
             };
             if let Some(told) = giving.gives() {
@@ -1098,10 +1144,10 @@ impl<W: ScriptWorld> ScriptHost<W> {
         (world, gives)
     }
 
-    /// The name of the script at `index`, if it hears `hook`.
-    fn hearer(&self, index: usize, hook: Hook) -> Option<String> {
+    /// The name of the script at `index`, if it is asked about `event`.
+    fn hearer(&self, index: usize, event: &Event) -> Option<String> {
         let script = &self.scripts.get(index)?.script;
-        script.hears.contains(&hook).then(|| script.name.clone())
+        script.is_for(event).then(|| script.name.clone())
     }
 
     /// The steps that questions such as `hook` spent since the last run.
@@ -1396,7 +1442,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
         let place = self.pushed;
         self.pushed = self.pushed.wrapping_add(1);
         for hearing in &mut self.scripts {
-            if hearing.script.stopped || !hearing.script.hears.contains(&hook) {
+            if hearing.script.stopped || !hearing.script.is_for(&event) {
                 continue;
             }
             hearing.counts.received = hearing.counts.received.saturating_add(1);
@@ -1446,7 +1492,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
         self.pushed = self.pushed.wrapping_add(1);
         for hearing in &mut self.scripts {
             let script = &hearing.script;
-            if script.name != name || script.stopped || !script.hears.contains(&hook) {
+            if script.name != name || script.stopped || !script.is_for(&event) {
                 continue;
             }
             hearing.counts.received = hearing.counts.received.saturating_add(1);

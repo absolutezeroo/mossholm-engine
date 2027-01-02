@@ -552,8 +552,7 @@ fn land_them(
                     struck
                 }
                 Met::Creature(id) => {
-                    // The scripts are asked of those of the main realm alone.
-                    let judge = judge.as_deref_mut().filter(|_| realm == RealmId::MAIN);
+                    let judge = judge.as_deref_mut();
                     let struck = strikes_creature(
                         world,
                         (&mut creatures, kinds, judge),

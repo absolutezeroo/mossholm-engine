@@ -2,7 +2,7 @@
 //! has cost. The new ones are read and compiled off the tick, then take over from the old ones:
 //! what the packs keep, their timers and the areas stay.
 
-use crate::realm::MainMut;
+use crate::realm::Realms;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
@@ -12,17 +12,20 @@ use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
 use game_content::scripts::{PackScript, ScriptSource};
+use game_persistence::RealmId;
 use game_script::{
     CommandsTypedEvent, Event, Guest, Hook, Limits, ScriptHost, ScriptStats, Stored,
 };
-use game_sim::Items;
+use game_sim::{Blocks, Items};
 
 use super::log::say_stopped;
+use super::lone::MainAlone;
 use super::tell::Lines;
 use super::world::Looked;
 use super::{Happened, Heard, ModCommands, ScriptSettings, Scripts};
 use crate::creatures::{Kinds, KnownCreatures};
 use crate::edit::FrameEdits;
+use crate::mechanisms::BlockScripts;
 use crate::screens::{Displays, Lists};
 
 /// Where the scripts are read from: the content folder and the packs loaded, in load order.
@@ -35,6 +38,7 @@ struct Folders {
 /// New scripts, and what loading them said: a script's name, its lines or why it is left out.
 struct Built {
     host: ScriptHost<Looked>,
+    scripts: Vec<PackScript>,
     said: Vec<(String, Result<Vec<String>, String>)>,
 }
 
@@ -103,7 +107,7 @@ pub(crate) struct Modding<'w, 's> {
     reload: Option<ResMut<'w, Reload>>,
     settings: Option<Res<'w, ScriptSettings>>,
     heard: Option<ResMut<'w, Heard>>,
-    frame: Option<MainMut<'w, 's, FrameEdits>>,
+    frames: Realms<'w, 's, Option<&'static mut FrameEdits>>,
 }
 
 impl Modding<'_, '_> {
@@ -122,9 +126,14 @@ impl Modding<'_, '_> {
         Ok(())
     }
 
-    /// Has the script `script` hear, after what happened before, that a player typed one of its
+    /// Has the script `script` hear, after what happened before, that a player, in `realm`, typed one of its
     /// commands.
-    pub(crate) fn typed(&mut self, script: &str, event: CommandsTypedEvent) -> Result<(), Unable> {
+    pub(crate) fn typed(
+        &mut self,
+        script: &str,
+        realm: RealmId,
+        event: CommandsTypedEvent,
+    ) -> Result<(), Unable> {
         let (Some(scripts), Some(heard)) = (&mut self.scripts, &mut self.heard) else {
             return Err(Unable::NoScripts);
         };
@@ -132,8 +141,8 @@ impl Modding<'_, '_> {
         if !host.listens(script, Hook::CommandsTyped) {
             return Err(Unable::Stopped);
         }
-        if let Some(frame) = &mut self.frame {
-            heard.take_deeds(frame);
+        if let Some(mut frame) = self.frames.get_mut(realm).flatten() {
+            heard.take_deeds(realm, &mut frame);
         }
         let event = Event::CommandsTyped(event);
         heard.0.push(Happened::Told(script.to_owned(), event));
@@ -213,15 +222,24 @@ fn build(folders: &Folders, limits: Limits, experimental: bool) -> anyhow::Resul
     let guest = Guest::compile()?;
     let allowed = super::allowed_experimental(experimental);
     let mut host = ScriptHost::new(&guest, limits, &allowed)?;
-    let said = scripts
-        .into_iter()
+    let said = (scripts.iter())
         .map(|script| {
             host.expect_data(&script.name, script.data_version);
+            if script.realms {
+                host.expect_realms(&script.name);
+            }
             let loaded = host.load(&script.name, &script.source);
-            (script.name, loaded.map_err(|error| error.to_string()))
+            (
+                script.name.clone(),
+                loaded.map_err(|error| error.to_string()),
+            )
         })
         .collect();
-    Ok(Mutex::new(Built { host, said }))
+    Ok(Mutex::new(Built {
+        host,
+        scripts,
+        said,
+    }))
 }
 
 /// The scripts of `folders` as they are on disk now.
@@ -261,6 +279,11 @@ pub(super) fn finish(
     mut mods: ResMut<'_, ModCommands>,
     settings: Res<'_, ScriptSettings>,
     (kinds, items): (Option<ResMut<'_, Kinds>>, Option<Res<'_, Items>>),
+    (blocks, scripted, alone): (
+        Res<'_, Blocks>,
+        Option<Res<'_, BlockScripts>>,
+        Res<'_, MainAlone>,
+    ),
     (mut lists, mut lines): (ResMut<'_, Lists>, ResMut<'_, Lines>),
     mut told: Query<'_, '_, &mut KnownCreatures>,
     mut displays: Query<'_, '_, &mut Displays>,
@@ -273,7 +296,11 @@ pub(super) fn finish(
         return;
     };
     reload.building = None;
-    let Built { mut host, said } = match built {
+    let Built {
+        mut host,
+        scripts: read,
+        said,
+    } = match built {
         Ok(built) => built.into_inner().unwrap_or_else(PoisonError::into_inner),
         Err(error) => {
             warn!("the scripts are not loaded again, the old ones run on: {error:#}");
@@ -296,6 +323,9 @@ pub(super) fn finish(
         say_stopped(&failure, &mut lines);
     }
     mods.0 = host.commands();
+    if let Some(scripted) = scripted {
+        alone.set(&blocks, &scripted, &read);
+    }
     // Who filled them knows of them no more: a source that stayed would show what nothing keeps true.
     for pack in &reload.folders.packs {
         lists.drop_pack(pack);

@@ -80,7 +80,7 @@ use crate::inventory::StackData;
 use crate::inventory::{Inventory, SelectedSlot};
 use crate::lying::Lying;
 use crate::protected::SafePlaces;
-use crate::realm::{InRealm, RealmBlocks, Realms, Turns};
+use crate::realm::{InRealm, Numbers, RealmBlocks, Realms, Turns};
 use crate::round_robin::round_robin;
 use crate::schedule::{ServerSet, Step};
 use crate::session::SessionPlayer;
@@ -402,8 +402,8 @@ pub struct Creatures {
     now: u64,
     /// The world's clock at the last of them.
     clock: u64,
-    /// The number the next one gets.
-    next: u32,
+    /// The number the next one gets is counted with those of the other realms.
+    numbers: Numbers,
     /// The last one stepped: the turn of the others comes after it.
     stepped: Option<CreatureId>,
     /// What the clients are to be told: the state of these, and that those are no more.
@@ -547,9 +547,8 @@ impl Creatures {
 
     /// One more, as `comes` says, that has `needs` and waits for a player. `None`: no number is left for it.
     fn put(&mut self, (kind, needs): (KindId, GaugesHeld), comes: Comes) -> Option<CreatureId> {
-        let number = CreatureId(self.next);
         // Once around after 4 billion: never one of the same number as another that is there.
-        self.next = self.next.wrapping_add(1);
+        let number = CreatureId(self.numbers.give_around());
         if self.all.contains_key(&number) {
             return None;
         }
@@ -1188,7 +1187,7 @@ impl Creatures {
         self.renews.extend(has);
         for news in told {
             let cell = creature.state.pos.block();
-            let deed = CreatureDeed::of(news, (id, cell), kind);
+            let deed = CreatureDeed::of(news, (self.kept.realm, id, cell), kind);
             self.news.extend(deed.map(CreatureNews::Deed));
         }
         if let Some(asked) = asks {

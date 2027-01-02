@@ -124,7 +124,7 @@ pub use unload::{
     ChunkResidency, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
     DEFAULT_UNLOAD_DELAY_TICKS, MAX_MODIFIED_CHUNKS, MAX_UNLOAD_DELAY_TICKS, ModifiedCaps,
 };
-pub(crate) use unload::{LoadedChunks, RealmChunks, RealmChunksItem, unload_idle_chunks};
+pub(crate) use unload::{RealmChunks, RealmChunksItem, unload_idle_chunks};
 
 /// Every loaded chunk as its `ChunkData` message (at its latest revision), keyed by its
 /// position, built once and cloned for each client (AGENTS.md: serialize each chunk once per

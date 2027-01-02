@@ -15,7 +15,7 @@ use game_sim::{Items, VoxelWorld};
 use game_voxel::{BlockPos, ItemTypeId};
 
 use super::containers::ScriptContainers;
-use super::run::{Present, script_pos};
+use super::run::{Present, script_pos_in};
 use crate::inventory::{Better, Bettered, Changes, ItemSystem, label_name, write_label};
 
 /// What changing items takes.
@@ -24,6 +24,7 @@ pub(super) struct Hands<'a, 'w, 's, 'cw, 'cs, 'pw, 'ps> {
     pub(super) inventories: &'a mut ItemSystem<'w, 's>,
     pub(super) containers: &'a mut ScriptContainers<'cw, 'cs>,
     pub(super) present: &'a Present<'pw, 'ps>,
+    /// The blocks of the realm that the changes are of.
     pub(super) world: &'a VoxelWorld,
 }
 
@@ -289,7 +290,7 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
             }
             Command::GroundGive(give) => {
                 let player = self.present.living(give.player)?;
-                let to = self.present.waist(player)?;
+                let to = self.present.waist(player, changes.realm())?;
                 (self.inventories)
                     .give_lying(changes, give.id, (player, to), give.count)
                     .map_err(str::to_owned)
@@ -310,6 +311,7 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
             Command::GroundEjectPlayer(eject) => {
                 let player = self.present.living(eject.player)?;
                 let what = (from_one(eject.slot)?, eject.count);
+                self.present.stands_in(player, changes.realm())?;
                 let to = self.open_cell(eject.to)?;
                 (self.inventories)
                     .eject_player(changes, player, what, to)
@@ -385,7 +387,7 @@ pub(super) fn bettered_event(bettered: Bettered) -> Event {
     let Bettered { at, item, how } = bettered;
     let (player, cell) = match at.owner {
         ItemOwner::Player(player) | ItemOwner::Aside(player, _) => (Some(player.get()), None),
-        ItemOwner::Block(_, cell) => (None, Some(script_pos(cell))),
+        ItemOwner::Block(realm, cell) => (None, Some(script_pos_in(realm, cell))),
         // Nothing betters a stack inside another, nor one that lies.
         ItemOwner::Item(_) | ItemOwner::Lying(..) => (None, None),
     };

@@ -1,7 +1,7 @@
 //! What scripts ask of the creatures, and what they hear of them. The creatures are lent to the scripts'
 //! reads for the length of a run, and come back before a command is made.
 
-use crate::realm::{MainMut, Realms};
+use crate::realm::Realms;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -26,49 +26,55 @@ use crate::inventory::StackData;
 use crate::protected::{Areas, NearSpawn};
 
 use super::Telling;
-use super::run::{block_pos, duration, script_pos, thousandths};
+use super::run::{block_pos, duration, script_pos_in, thousandths};
 
 /// The creatures of a world that has them.
 #[derive(SystemParam)]
 pub(super) struct ScriptCreatures<'w, 's> {
-    /// Of every realm, for how many there may be in all.
     creatures: Realms<'w, 's, Option<&'static mut Creatures>>,
     kinds: Option<Res<'w, Kinds>>,
     limits: Option<Res<'w, CreatureLimits>>,
     harms: Option<Res<'w, BodyRules>>,
     near_spawn: NearSpawn<'w, 's>,
-    remains: Option<MainMut<'w, 's, Remains>>,
+    remains: Option<ResMut<'w, Remains>>,
     /// The kinds the reads look at: copied once, their names and rules never change.
     read: Local<'s, Option<Arc<Kinds>>>,
 }
 
 /// What a command about a creature is judged in.
 pub(super) struct Ground<'a> {
+    pub realm: RealmId,
+    /// The blocks of that one, as the areas are its.
     pub world: &'a VoxelWorld,
     pub blocks: &'a Blocks,
     pub bodies: &'a Bodies,
-    pub areas: &'a Areas,
+    pub areas: Option<&'a Areas>,
     /// Whether what comes of it can be saved.
     pub saving: bool,
 }
 
 impl ScriptCreatures<'_, '_> {
-    /// Those of the main realm, the only ones scripts know.
-    fn main(&mut self) -> Option<Mut<'_, Creatures>> {
-        self.creatures.get_mut(RealmId::MAIN).flatten()
-    }
-
-    /// Moved out for the scripts to read: none in a world without creatures.
-    pub(super) fn lend(&mut self) -> Creatures {
-        (self.main()).map_or_else(Creatures::default, |mut creatures| {
+    /// Those of `realm`, moved out for the scripts to read: none in a world without creatures.
+    pub(super) fn lend(&mut self, realm: RealmId) -> Creatures {
+        let creatures = self.creatures.get_mut(realm).flatten();
+        creatures.map_or_else(Creatures::default, |mut creatures| {
             std::mem::take(creatures.bypass_change_detection())
         })
     }
 
-    pub(super) fn give_back(&mut self, lent: Creatures) {
-        if let Some(mut creatures) = self.main() {
+    pub(super) fn give_back(&mut self, realm: RealmId, lent: Creatures) {
+        if let Some(mut creatures) = self.creatures.get_mut(realm).flatten() {
             *creatures.bypass_change_detection() = lent;
         }
+    }
+
+    /// The realm the creature `id` is in, if it is there.
+    pub(super) fn realm_of(&self, id: u32) -> Option<RealmId> {
+        let is_in = |&realm: &RealmId| {
+            let creatures = self.creatures.get(realm).flatten();
+            creatures.is_some_and(|creatures| creatures.feet(CreatureId(id)).is_some())
+        };
+        self.creatures.numbers().iter().copied().find(is_in)
     }
 
     /// Drops what the dead kept once no script has yet to hear of them: `unheard` names the others, and is
@@ -83,7 +89,7 @@ impl ScriptCreatures<'_, '_> {
     }
 
     /// What the dead kept, for the reads of this run.
-    pub(super) fn remains(&self) -> BTreeMap<CreatureId, StackData> {
+    pub(super) fn remains(&self) -> BTreeMap<CreatureId, (RealmId, StackData)> {
         (self.remains.as_ref()).map_or_else(BTreeMap::new, |remains| remains.0.clone())
     }
 
@@ -106,7 +112,7 @@ impl ScriptCreatures<'_, '_> {
             return Err("what comes of it could not be saved".to_owned());
         }
         let all = (self.creatures).sum(|creatures| creatures.map_or(0, |here| here.counts().0));
-        let creatures = self.creatures.get_mut(RealmId::MAIN).flatten();
+        let creatures = self.creatures.get_mut(ground.realm).flatten();
         let (Some(mut creatures), Some(kinds)) = (creatures, &self.kinds) else {
             return Err("this world has no creatures".to_owned());
         };
@@ -128,7 +134,7 @@ impl ScriptCreatures<'_, '_> {
                     Event::CreaturesMade(CreaturesMadeEvent {
                         id: id.0,
                         kind: seen.kind.to_owned(),
-                        at: script_pos(seen.cell),
+                        at: script_pos_in(ground.realm, seen.cell),
                         tag: spawn.tag.clone(),
                     })
                 });
@@ -190,7 +196,8 @@ impl ScriptCreatures<'_, '_> {
                 let id = CreatureId(harm.id);
                 let seen = creatures.seen(id, kinds);
                 let safe = |cell| {
-                    self.near_spawn.holds(RealmId::MAIN, cell) || ground.areas.harmless(cell)
+                    self.near_spawn.holds(ground.realm, cell)
+                        || ground.areas.is_some_and(|areas| areas.harmless(cell))
                 };
                 if seen.is_some_and(|seen| safe(seen.cell)) {
                     return Err("nothing harms where it is".to_owned());
@@ -220,11 +227,11 @@ pub(super) fn creature_came(came: On<'_, '_, CreatureCame>, mut telling: Telling
     let event = Event::CreaturesCame(CreaturesCameEvent {
         id: came.id.0,
         kind: came.kind.clone(),
-        at: script_pos(came.cell),
+        at: script_pos_in(came.realm, came.cell),
         how: how.to_owned(),
         was,
     });
-    telling.came(event);
+    telling.came(came.realm, event);
 }
 
 /// One was harmed and lives, told after what happened before.
@@ -232,12 +239,12 @@ pub(super) fn creature_harmed(harmed: On<'_, '_, CreatureHarmed>, mut telling: T
     let event = Event::CreaturesHarmed(CreaturesHarmedEvent {
         id: harmed.id.0,
         kind: harmed.kind.clone(),
-        at: script_pos(harmed.cell),
+        at: script_pos_in(harmed.realm, harmed.cell),
         harm: harmed.harm.clone(),
         by: harmed.by.map(PlayerId::get),
         by_creature: harmed.by_creature.map(|id| id.0),
     });
-    telling.came(event);
+    telling.came(harmed.realm, event);
 }
 
 /// One began a told deed, or what became of it.
@@ -245,34 +252,34 @@ pub(super) fn creature_deed(deed: On<'_, '_, CreatureDeed>, mut telling: Telling
     let event = Event::CreaturesDeed(CreaturesDeedEvent {
         id: deed.id.0,
         kind: deed.kind.clone(),
-        at: script_pos(deed.cell),
+        at: script_pos_in(deed.realm, deed.cell),
         deed: deed.deed.clone(),
         phase: deed.phase.name().to_owned(),
         player: deed.player.map(PlayerId::get),
         other: deed.other.map(|id| id.0),
     });
-    telling.came(event);
+    telling.came(deed.realm, event);
 }
 
 /// One died, told after what happened before.
 pub(super) fn creature_died(
     died: On<'_, '_, CreatureDied>,
     items: Option<Res<'_, Items>>,
-    mut remains: MainMut<'_, '_, Remains>,
+    mut remains: ResMut<'_, Remains>,
     mut telling: Telling<'_, '_>,
 ) {
     if let Some(data) = &died.data {
-        remains.0.insert(died.id, data.clone());
+        remains.0.insert(died.id, (died.realm, data.clone()));
     }
     let event = Event::CreaturesDied(CreaturesDiedEvent {
         id: died.id.0,
         kind: died.kind.clone(),
-        at: script_pos(died.cell),
+        at: script_pos_in(died.realm, died.cell),
         by: died.by.map(PlayerId::get),
         item: item_name(items.as_deref(), died.with),
         by_creature: died.by_creature.map(|id| id.0),
     });
-    telling.came(event);
+    telling.came(died.realm, event);
 }
 
 /// A player used something on one, told after what it did before.
@@ -285,11 +292,11 @@ pub(super) fn creature_used(
         player: used.player.get(),
         id: used.id.0,
         kind: used.kind.clone(),
-        at: script_pos(used.cell),
+        at: script_pos_in(used.realm, used.cell),
         item: item_name(items.as_deref(), used.item),
         taken: used.taken,
     });
-    telling.came(event);
+    telling.came(used.realm, event);
 }
 
 fn item_name(items: Option<&Items>, item: Option<ItemTypeId>) -> Option<String> {

@@ -87,6 +87,7 @@ fn a_script_hears_what_is_thrown_then_picked_up() {
             end)"#
             .to_owned(),
         data_version: 0,
+        realms: false,
     };
     let temp = TempDir::new("thrown-heard");
     let path = temp.path().join("world.sqlite");
@@ -195,6 +196,7 @@ fn a_script_changes_what_a_broken_block_gives() {
             end)"#
         ),
         data_version: 0,
+        realms: false,
     };
     let temp = TempDir::new("block-gives-more");
     let path = temp.path().join("world.sqlite");
@@ -251,6 +253,7 @@ fn what_a_script_adds_to_a_block_carries_its_data() {
             blocks.on_broken(function(event) read(event.player) end)"#
         ),
         data_version: 0,
+        realms: false,
     };
     let said = |net: &Net| {
         let received = &net.client.world().resource::<Received>().messages;

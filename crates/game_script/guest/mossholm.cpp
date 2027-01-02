@@ -130,7 +130,7 @@ int place(lua_State* L, int index) {
 mossholm_script_api_types_pos_t position(lua_State* L, int index) {
     index = place(L, index);
     if (lua_type(L, index) != LUA_TTABLE)
-        luaL_error(L, "a position is a table { x, y, z }");
+        luaL_error(L, "a position is a table { x, y, z, realm? }");
     mossholm_script_api_types_pos_t at;
     const char* names[3] = {"x", "y", "z"};
     int32_t* fields[3] = {&at.x, &at.y, &at.z};
@@ -139,7 +139,22 @@ mossholm_script_api_types_pos_t position(lua_State* L, int index) {
         *fields[i] = static_cast<int32_t>(whole(L, -1, INT32_MIN, INT32_MAX, names[i]));
         lua_pop(L, 1);
     }
+    lua_rawgetfield(L, index, "realm");
+    at.realm.is_some = !lua_isnil(L, -1);
+    at.realm.val = at.realm.is_some
+                       ? static_cast<uint32_t>(whole(L, -1, 1, UINT32_MAX, "the realm of a position"))
+                       : 0;
+    lua_pop(L, 1);
     return at;
+}
+
+// The number of the realm at `index`, into `number`: whether one is said, the main one being meant else.
+bool realm_number(lua_State* L, int index, uint32_t* number) {
+    *number = 0;
+    if (lua_isnoneornil(L, index))
+        return false;
+    *number = static_cast<uint32_t>(whole(L, index, 1, UINT32_MAX, "a realm"));
+    return true;
 }
 
 uint32_t player(lua_State* L, int index) {
@@ -162,13 +177,18 @@ mod_string_t name(lua_State* L, int index) {
 }
 
 void push_position(lua_State* L, const mossholm_script_api_types_pos_t& at) {
-    lua_createtable(L, 0, 3);
+    lua_createtable(L, 0, at.realm.is_some ? 4 : 3);
     lua_pushinteger(L, at.x);
     lua_setfield(L, -2, "x");
     lua_pushinteger(L, at.y);
     lua_setfield(L, -2, "y");
     lua_pushinteger(L, at.z);
     lua_setfield(L, -2, "z");
+    if (at.realm.is_some) {
+        // Over 2^31: a number of the VM holds it exactly, a signed integer would not.
+        lua_pushnumber(L, at.realm.val);
+        lua_setfield(L, -2, "realm");
+    }
     lua_setreadonly(L, -1, true);
 }
 
@@ -599,8 +619,9 @@ std::string stack_of_player(uint32_t who, uint32_t slot) {
 }
 
 template <typename Pos> std::string stack_of_cell(const Pos& at, uint32_t slot) {
-    return "c" + std::to_string(at.x) + "," + std::to_string(at.y) + "," + std::to_string(at.z) +
-           ":" + std::to_string(slot);
+    const std::string realm = at.realm.is_some ? std::to_string(at.realm.val) + "/" : "";
+    return "c" + realm + std::to_string(at.x) + "," + std::to_string(at.y) + "," +
+           std::to_string(at.z) + ":" + std::to_string(slot);
 }
 
 // Pushes what `kept` holds, `nil` for nothing.
@@ -732,6 +753,8 @@ int blocks_get_box(lua_State* L) {
     reading(L);
     mossholm_script_api_blocks_pos_t first = position(L, 1);
     mossholm_script_api_blocks_pos_t second = position(L, 2);
+    if (first.realm.is_some != second.realm.is_some || first.realm.val != second.realm.val)
+        luaL_error(L, "a box is in one realm");
     const int64_t sides[3] = {int64_t{first.x} - second.x, int64_t{first.y} - second.y,
                               int64_t{first.z} - second.z};
     uint64_t cells = 1;
@@ -929,20 +952,26 @@ int fluids_space(lua_State* L) {
 
 int time_hour(lua_State* L) {
     reading(L);
-    lua_pushnumber(L, mossholm_script_api_time_hour());
+    uint32_t realm;
+    bool other = realm_number(L, 1, &realm);
+    lua_pushnumber(L, mossholm_script_api_time_hour(other ? &realm : nullptr));
     return 1;
 }
 
 int time_day(lua_State* L) {
     reading(L);
-    lua_pushnumber(L, mossholm_script_api_time_day());
+    uint32_t realm;
+    bool other = realm_number(L, 1, &realm);
+    lua_pushnumber(L, mossholm_script_api_time_day(other ? &realm : nullptr));
     return 1;
 }
 
 int weather_current(lua_State* L) {
     reading(L);
+    uint32_t realm;
+    bool other = realm_number(L, 1, &realm);
     mod_string_t found;
-    if (mossholm_script_api_weather_current(&found))
+    if (mossholm_script_api_weather_current(other ? &realm : nullptr, &found))
         push_name(L, &found);
     else
         lua_pushnil(L);
@@ -951,11 +980,66 @@ int weather_current(lua_State* L) {
 
 int weather_left(lua_State* L) {
     reading(L);
+    uint32_t realm;
+    bool other = realm_number(L, 1, &realm);
     double left = 0;
-    if (mossholm_script_api_weather_left(&left))
+    if (mossholm_script_api_weather_left(other ? &realm : nullptr, &left))
         lua_pushnumber(L, left);
     else
         lua_pushnil(L);
+    return 1;
+}
+
+int realms_all(lua_State* L) {
+    reading(L);
+    mod_list_string_t found{};
+    mossholm_script_api_realms_all(&found);
+    lua_createtable(L, static_cast<int>(found.len), 0);
+    for (size_t i = 0; i < found.len; i++) {
+        push_name(L, &found.ptr[i]);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.ptr);
+    return 1;
+}
+
+int realms_numbers(lua_State* L) {
+    reading(L);
+    return list_of_numbers(L, mossholm_script_api_realms_numbers);
+}
+
+int realms_name(lua_State* L) {
+    reading(L);
+    uint32_t realm;
+    bool other = realm_number(L, 1, &realm);
+    mod_string_t found;
+    if (mossholm_script_api_realms_name(other ? &realm : nullptr, &found))
+        push_name(L, &found);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int realms_is_open(lua_State* L) {
+    reading(L);
+    uint32_t realm;
+    bool other = realm_number(L, 1, &realm);
+    lua_pushboolean(L, mossholm_script_api_realms_is_open(other ? &realm : nullptr));
+    return 1;
+}
+
+int realms_players(lua_State* L) {
+    reading(L);
+    uint32_t realm;
+    bool other = realm_number(L, 1, &realm);
+    mossholm_script_api_realms_list_player_t found{};
+    mossholm_script_api_realms_players(other ? &realm : nullptr, &found);
+    lua_createtable(L, static_cast<int>(found.len), 0);
+    for (size_t i = 0; i < found.len; i++) {
+        lua_pushnumber(L, static_cast<double>(found.ptr[i]));
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.ptr);
     return 1;
 }
 
@@ -1607,6 +1691,14 @@ int players_teleport(lua_State* L) {
     return 0;
 }
 
+int players_send(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_PLAYERS_SEND);
+    out.val.players_send.player = player(L, 1);
+    out.val.players_send.realm = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
 int mods_has(lua_State* L) {
     reading(L);
     mod_string_t script_name = borrowed(L, 1);
@@ -2250,6 +2342,7 @@ int fluids_move(lua_State* L) {
 int time_set(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_TIME_SET);
     out.val.time_set.hour = amount(L, 1);
+    out.val.time_set.realm.is_some = realm_number(L, 2, &out.val.time_set.realm.val);
     asked.push_back(out);
     return 0;
 }
@@ -2257,6 +2350,7 @@ int time_set(lua_State* L) {
 int time_set_rate(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_TIME_SET_RATE);
     out.val.time_set_rate.times = amount(L, 1);
+    out.val.time_set_rate.realm.is_some = realm_number(L, 2, &out.val.time_set_rate.realm.val);
     asked.push_back(out);
     return 0;
 }
@@ -2267,13 +2361,16 @@ int weather_set(lua_State* L) {
     out.val.weather_set.seconds.is_some = timed;
     if (timed)
         out.val.weather_set.seconds.val = amount(L, 2);
+    out.val.weather_set.realm.is_some = realm_number(L, 3, &out.val.weather_set.realm.val);
     out.val.weather_set.weather = name(L, 1);
     asked.push_back(out);
     return 0;
 }
 
 int weather_free(lua_State* L) {
-    asked.push_back(command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_WEATHER_FREE));
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_WEATHER_FREE);
+    out.val.weather_free.realm.is_some = realm_number(L, 1, &out.val.weather_free.realm.val);
+    asked.push_back(out);
     return 0;
 }
 
@@ -3055,7 +3152,9 @@ const std::vector<Module>& modules() {
           {"set_label", blocks_set_label}}},
         {"players",
          {{"on_joined", MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_JOINED},
-          {"on_left", MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_LEFT}},
+          {"on_left", MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_LEFT},
+          {"on_realm_changed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_REALM_CHANGED},
+          {"on_realm_refused", MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_REALM_REFUSED}},
          {{"position", players_position},
           {"all", players_all},
           {"held", players_held},
@@ -3063,6 +3162,7 @@ const std::vector<Module>& modules() {
           {"pitch", players_pitch},
           {"slot", players_slot},
           {"teleport", players_teleport},
+          {"send", players_send},
           {"tell", players_tell}}},
         {"items",
          {{"on_used", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_USED},
@@ -3257,6 +3357,13 @@ const std::vector<Module>& modules() {
          {{"on_typed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_COMMANDS_TYPED}},
          {{"add", commands_add}}},
         {"server", {{"on_refused", MOSSHOLM_SCRIPT_API_TYPES_HOOK_SERVER_REFUSED}}, {}},
+        {"realms",
+         {},
+         {{"all", realms_all},
+          {"numbers", realms_numbers},
+          {"name", realms_name},
+          {"is_open", realms_is_open},
+          {"players", realms_players}}},
         {"modes",
          {{"on_changed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_MODES_CHANGED}},
          {{"of", modes_of}, {"rule", modes_rule}, {"all", modes_all}, {"set", modes_set}}},
@@ -3529,6 +3636,29 @@ extern "C" bool exports_mod_players_left(mod_players_left_event_t* e, mod_list_c
                                          mod_string_t* err) {
     event(e->player);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_LEFT, ret, err);
+}
+
+extern "C" bool exports_mod_players_realm_changed(mod_players_realm_changed_event_t* e,
+                                                  mod_list_command_t* ret, mod_string_t* err) {
+    event(e->player);
+    if (e->from.is_some) {
+        lua_pushnumber(script, static_cast<double>(e->from.val));
+        lua_setfield(script, -2, "from");
+    }
+    if (e->to.is_some) {
+        lua_pushnumber(script, static_cast<double>(e->to.val));
+        lua_setfield(script, -2, "to");
+    }
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_REALM_CHANGED, ret, err);
+}
+
+extern "C" bool exports_mod_players_realm_refused(mod_players_realm_refused_event_t* e,
+                                                  mod_list_command_t* ret, mod_string_t* err) {
+    event(e->player);
+    word("to", e->to);
+    word("why", e->why);
+    mossholm_script_api_types_players_realm_refused_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_REALM_REFUSED, ret, err);
 }
 
 extern "C" bool exports_mod_screens_pressed(mod_screens_pressed_event_t* e, mod_list_command_t* ret,

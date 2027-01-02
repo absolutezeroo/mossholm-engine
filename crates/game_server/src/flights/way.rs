@@ -140,17 +140,10 @@ pub(super) fn fly(
             continue;
         }
         let with = (&mut items, &mut players, &mut commands);
-        // The scripts are asked and told of the main realm alone.
-        let mut nobody = (None, None);
-        let judges = if realm == RealmId::MAIN {
-            &mut judges
-        } else {
-            &mut nobody
-        };
         fly_in(
             (land, realm),
             &by,
-            (safe.of(realm), judges),
+            (safe.of(realm), &mut judges),
             with,
             &mut room,
         );
@@ -275,8 +268,9 @@ fn fly_in(
         };
         let launch = flies.launch;
         let lies = end.and_then(|(at, _, ends)| put_down(items, &world, flies, (at, ends?)));
-        for (at, what, ends) in told.into_iter().filter(|_| realm == RealmId::MAIN) {
+        for (at, what, ends) in told {
             commands.trigger(FlightMetSomething {
+                realm,
                 projectile: launch.projectile,
                 item: launch.item,
                 by: launch.by.map(|by| by.player),

@@ -40,7 +40,6 @@ use crate::rights::edit_rights;
 use crate::rights::{Rights, ServerRights};
 use crate::session::{Placing, SessionPlayer};
 use crate::ticks::is_ahead;
-use game_persistence::RealmId;
 
 /// Ticks between two uses of a player answered: one asked sooner waits.
 const BETWEEN_TOUCHES: u32 = TICK_HZ / 5;
@@ -347,8 +346,7 @@ pub(crate) fn answer_touches(
                 harm: None,
                 players: None,
             };
-            // The scripts are asked of those of the main realm alone.
-            let judge = (judge.as_mut()).filter(|_| is_told && realm == RealmId::MAIN);
+            let judge = judge.as_mut().filter(|_| is_told);
             let lets = judge.is_none_or(|judge| judge.lets(world, creatures, &touching));
             lets.then_some(done).ok_or("a script refuses it")
         });
@@ -396,8 +394,9 @@ pub(crate) fn answer_touches(
                     action.used = action.used.wrapping_add(1);
                 }
                 let asked = taken || kind.is_some_and(|kind| kind.is_used_with(item));
-                if let Some(seen) = used.filter(|_| asked && realm == RealmId::MAIN) {
+                if let Some(seen) = used.filter(|_| asked) {
                     commands.trigger(CreatureUsed {
+                        realm,
                         player: by,
                         id,
                         kind: seen.kind.to_owned(),

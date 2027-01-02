@@ -7,5 +7,7 @@
     api_version: 1,
     // `scripts/visits.luau` brings older data to this.
     data_version: 1,
+    // Its scripts take a place whole, with its realm: a lock locks wherever it is put (`scripts/lock.luau`).
+    realms: true,
     depends: [(id: "mossholm", version: "^0.1")],
 )

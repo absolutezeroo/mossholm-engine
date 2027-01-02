@@ -1,0 +1,25 @@
+// The arena stays as it is, and the same cell of the world is anybody's.
+[
+    Joined(1),
+    Joined(2),
+    Opens(realm: 1, name: "examples_realms:arena"),
+    Opens(realm: 2, name: "examples_realms:quarry"),
+    Typed(player: 1, name: "duel"),
+    Asks(["players.send"]),
+    Goes(player: 1, to: 1),
+    // Nobody is there yet to be told.
+    Asks([]),
+    Goes(player: 2, to: 1),
+    Asks(["players.tell"]),
+    In(1),
+    Breaking(player: 1, at: (0, 0, 0), block: "mossholm_survival:red_sandstone", refused: true),
+    Placing(player: 2, at: (0, 1, 0), block: "mossholm_survival:stone", refused: true),
+    In(2),
+    Breaking(player: 1, at: (0, 0, 0), block: "mossholm_survival:stone", refused: false),
+    In(0),
+    Breaking(player: 1, at: (0, 0, 0), block: "mossholm_survival:stone", refused: false),
+    // From there it leads back.
+    Typed(player: 1, name: "duel"),
+    Goes(player: 1, to: 0),
+    Asks(["players.send"]),
+]

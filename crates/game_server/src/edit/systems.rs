@@ -436,8 +436,7 @@ pub(crate) fn apply_edit_requests(
                 asked_at,
                 unmet: means.unmet(),
                 areas,
-                // The scripts hear of the main realm alone.
-                judge: (judge.0.as_deref_mut()).filter(|_| realm == RealmId::MAIN),
+                judge: judge.0.as_deref_mut(),
                 holds: Some(&mut holds),
                 limiter: &mut limiter,
             };

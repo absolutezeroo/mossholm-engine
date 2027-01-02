@@ -267,11 +267,16 @@ pub(crate) struct Changes {
 
 impl Changes {
     /// As the default, of `realm`.
-    pub(super) fn of(realm: RealmId) -> Self {
+    pub(crate) fn of(realm: RealmId) -> Self {
         Self {
             realm,
             ..Self::default()
         }
+    }
+
+    /// The realm whose containers and ground they change.
+    pub(crate) fn realm(&self) -> RealmId {
+        self.realm
     }
 
     /// Whether what is asked from now on is told to no script: it follows from what one was told.

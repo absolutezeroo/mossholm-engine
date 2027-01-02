@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bevy::prelude::{Commands, Component, DetectChangesMut as _, Event};
+use bevy::prelude::{Commands, DetectChangesMut as _, Event, Resource};
 use game_persistence::{MAX_CREATURE_DATA_LEN, MAX_TRUST, RealmId};
 use game_protocol::{CreatureId, PlayerId};
 use game_voxel::{BlockPos, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
@@ -35,6 +35,7 @@ pub(crate) struct SeenCreature<'a> {
 /// One died: it is in the world no more.
 #[derive(Event, Debug)]
 pub(crate) struct CreatureDied {
+    pub realm: RealmId,
     pub id: CreatureId,
     pub kind: String,
     pub cell: BlockPos,
@@ -51,6 +52,7 @@ pub(crate) struct CreatureDied {
 /// One began a told deed, or what became of it.
 #[derive(Event, Clone, PartialEq, Debug)]
 pub(crate) struct CreatureDeed {
+    pub realm: RealmId,
     pub id: CreatureId,
     pub kind: String,
     pub cell: BlockPos,
@@ -75,6 +77,7 @@ pub(crate) enum DeedAbout {
 /// A harm took from one, and it lives.
 #[derive(Event, Clone, PartialEq, Debug)]
 pub(crate) struct CreatureHarmed {
+    pub realm: RealmId,
     pub id: CreatureId,
     pub kind: String,
     pub cell: BlockPos,
@@ -104,6 +107,7 @@ pub(crate) enum Came {
 /// One appeared.
 #[derive(Event, Clone, PartialEq, Debug)]
 pub(crate) struct CreatureCame {
+    pub realm: RealmId,
     pub id: CreatureId,
     pub kind: String,
     pub cell: BlockPos,
@@ -111,14 +115,15 @@ pub(crate) struct CreatureCame {
 }
 
 impl CreatureDeed {
-    /// `news` of the creature `id` of the kind `kind`, that stands in `cell`.
+    /// `news` of the creature `id` of the kind `kind`, that stands in `cell` of `realm`.
     pub(super) fn of(
         news: DeedNews,
-        (id, cell): (CreatureId, BlockPos),
+        (realm, id, cell): (RealmId, CreatureId, BlockPos),
         kind: &Kind,
     ) -> Option<Self> {
         let deed = kind.rules.does.get(news.deed)?;
         Some(Self {
+            realm,
             id,
             kind: kind.name.as_str().to_owned(),
             cell,
@@ -138,8 +143,8 @@ pub(super) enum CreatureNews {
     Came(CreatureCame),
 }
 
-/// Has the scripts hear, of the main realm alone, who appeared, what became of the told deeds and who was harmed, whenever it was: at the
-/// tick's turn of the creatures.
+/// Has the scripts hear who appeared, what became of the told deeds and who was harmed, whenever it was: at the tick's turn
+/// of the creatures, realm by realm.
 pub(super) fn report_to_scripts(
     mut realms: Realms<'_, '_, &'static mut Creatures>,
     mut commands: Commands<'_, '_>,
@@ -150,7 +155,6 @@ pub(super) fn report_to_scripts(
         };
         for news in creatures.bypass_change_detection().news.drain(..) {
             match news {
-                _ if realm != RealmId::MAIN => {}
                 CreatureNews::Deed(deed) => commands.trigger(deed),
                 CreatureNews::Harmed(harmed) => commands.trigger(harmed),
                 CreatureNews::Came(came) => commands.trigger(came),
@@ -159,14 +163,15 @@ pub(super) fn report_to_scripts(
     }
 }
 
-/// What the creatures that died kept for their mods, until the scripts have heard of the death: read by
+/// What the creatures that died kept for their mods, and the realm they died in, until the scripts have heard of the death: read by
 /// the handlers that hear of it. Only a world with scripts has it, so that nothing piles up without them.
-#[derive(Component, Default, Debug)]
-pub(crate) struct Remains(pub(crate) BTreeMap<CreatureId, StackData>);
+#[derive(Resource, Default, Debug)]
+pub(crate) struct Remains(pub(crate) BTreeMap<CreatureId, (RealmId, StackData)>);
 
 /// A player used an item, or an empty hand, on one, and nothing kept it from doing so.
 #[derive(Event, Debug)]
 pub(crate) struct CreatureUsed {
+    pub realm: RealmId,
     pub player: PlayerId,
     pub id: CreatureId,
     pub kind: String,
@@ -190,6 +195,7 @@ impl Creatures {
             return;
         };
         self.news.push(CreatureNews::Came(CreatureCame {
+            realm: self.kept.realm,
             id,
             kind: kind.name.as_str().to_owned(),
             cell: creature.state.pos.block(),

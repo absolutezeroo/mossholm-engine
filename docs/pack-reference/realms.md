@@ -29,6 +29,7 @@ say is as the world has it, then and later.
 | `mode` | text | allowed | The mode players are in there, `pack:name`: a file of `rules/modes/` of this pack or of one it depends on. Their own stays theirs, and they are in it again once they leave. Without it, they keep their own. `realm_modes_never` of `server.ron` may refuse what it lets them do. |
 | `inventory` | text | allowed | The set of slots they hold there, `pack:name`, whatever their mode: what they held is put aside until they leave, and what they held there waits for them. Realms and modes that write the same one share it. Without it, that of their mode. A `mode` that gives things for nothing (`free_blocks`, `free_items`, `catalogue`) needs one, here or its own. |
 | `statuses` | list of text | allowed | The statuses they have there, `pack:name`, up to 8, each a file of `rules/statuses/` without `lasts_s`, moving no gauge at `once`. They go as soon as the player leaves. Realms and items alone give such a status: nothing else does. |
+| `guards` | list of text | allowed | The packs it does not open without, up to 8, this one or those it depends on: each says `realms: true` and has a script, and while one of its scripts is stopped nobody goes there. For what must hold in it, such as locks. |
 
 ## GenerationFile
 

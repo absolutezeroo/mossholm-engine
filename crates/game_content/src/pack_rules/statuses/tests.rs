@@ -435,6 +435,7 @@ fn a_realm_gives_what_it_alone_decides_of() {
             dangers: &loaded.rules.dangers,
             modes: &loaded.modes,
             statuses: &loaded.rules.statuses,
+            scripts: &crate::realms::RealmScripts::default(),
         };
         let realms = crate::realms::load_realms(&[source], names).unwrap();
         let found = given_by_realms(&realms, &loaded);

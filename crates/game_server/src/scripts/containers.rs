@@ -1,20 +1,23 @@
 //! The containers as scripts ask for them, read them and change them. Their stacks are read
 //! from the world when first needed: a script asks, and is told once they are there.
 
-use crate::realm::MainMut;
+use crate::realm::Realms;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::screens::SlotHolder;
-use game_script::{ContainersLoadedEvent, Event, Pos, ServerRefusedEvent};
+use game_persistence::RealmId;
+use game_script::{ContainersLoadedEvent, Event, ServerRefusedEvent};
 use game_sim::VoxelWorld;
 use game_voxel::{BlockId, BlockPos};
 
 use crate::inventory::{Changes, ContainerBlocks, ContainerSlots, Containers, Takes};
 use crate::mechanisms::BlockWorks;
 use crate::screens::PackScreens;
+
+use super::run::script_pos_in;
 
 /// Cells scripts wait for at once.
 const MAX_WAITING: usize = 64;
@@ -25,14 +28,14 @@ pub(super) type BlockSlots = Arc<BTreeMap<BlockId, u16>>;
 /// A cell a script waits for.
 pub(super) struct Waiting {
     script: String,
-    cell: BlockPos,
+    cell: (RealmId, BlockPos),
     /// Asked by a handler of refusals, which is told of none of its own.
     of_a_refusal: bool,
 }
 
 #[derive(SystemParam)]
 pub(super) struct ScriptContainers<'w, 's> {
-    containers: MainMut<'w, 's, Containers>,
+    containers: Realms<'w, 's, &'static mut Containers>,
     blocks: Res<'w, ContainerBlocks>,
     screens: Res<'w, PackScreens>,
     works: Option<Res<'w, BlockWorks>>,
@@ -46,13 +49,11 @@ impl ScriptContainers<'_, '_> {
         let mut news = Vec::new();
         let containers = &self.containers;
         self.waiting.retain(|waiting| {
-            let cell = waiting.cell;
-            let at = Pos {
-                x: cell.x,
-                y: cell.y,
-                z: cell.z,
-            };
-            let event = match containers.reading(cell) {
+            let (realm, cell) = waiting.cell;
+            let at = script_pos_in(realm, cell);
+            // One whose realm closed is read no more.
+            let reading = (containers.get(realm)).and_then(|containers| containers.reading(cell));
+            let event = match reading {
                 Some(true) => return true,
                 Some(false) => Event::ContainersLoaded(ContainersLoadedEvent { at }),
                 None if waiting.of_a_refusal => return false,
@@ -87,41 +88,47 @@ impl ScriptContainers<'_, '_> {
         &self.slots
     }
 
-    /// What is held, moved out while the scripts read it: [`Self::give_back`].
-    pub fn lend(&mut self) -> Containers {
-        std::mem::take(self.containers.bypass_change_detection())
+    /// What is held in `realm`, moved out while the scripts read it: [`Self::give_back`].
+    pub fn lend(&mut self, realm: RealmId) -> Containers {
+        let containers = self.containers.get_mut(realm);
+        containers.map_or_else(Containers::default, |mut containers| {
+            std::mem::take(containers.bypass_change_detection())
+        })
     }
 
-    pub fn give_back(&mut self, lent: Containers) {
-        *self.containers.bypass_change_detection() = lent;
+    pub fn give_back(&mut self, realm: RealmId, lent: Containers) {
+        if let Some(mut containers) = self.containers.get_mut(realm) {
+            *containers.bypass_change_detection() = lent;
+        }
     }
 
-    /// Asks for the stacks of `cell`, `script` being told once they are read.
+    /// Asks for the stacks of `cell` of `realm`, whose blocks are those of `world`, `script` being told once they are read.
     pub fn load(
         &mut self,
         script: &str,
-        cell: BlockPos,
+        (realm, cell): (RealmId, BlockPos),
         of_a_refusal: bool,
         world: &VoxelWorld,
     ) -> Result<(), &'static str> {
         self.slot_count(cell, world)?;
-        let asked = |waiting: &Waiting| waiting.cell == cell && waiting.script == script;
+        let asked = |waiting: &Waiting| waiting.cell == (realm, cell) && waiting.script == script;
         if self.waiting.iter().any(asked) {
             return Ok(());
         }
         if self.waiting.len() >= MAX_WAITING {
             return Err("too many containers are being read");
         }
-        self.containers.want(cell);
+        let containers = self.containers.get_mut(realm);
+        containers.ok_or("no container there")?.want(cell);
         self.waiting.push(Waiting {
             script: script.to_owned(),
-            cell,
+            cell: (realm, cell),
             of_a_refusal,
         });
         Ok(())
     }
 
-    /// Works `ask` on the copy `changes` holds of the container of `cell`, whose stacks have to
+    /// Works `ask` on the copy `changes` holds of the container of `cell`, in the realm they are of, whose stacks have to
     /// be read: [`Self::commit`] makes it so.
     pub fn with(
         &mut self,
@@ -133,7 +140,9 @@ impl ScriptContainers<'_, '_> {
         let slots = self.slot_count(cell, world)?;
         let screen = (world.cell(cell)).and_then(|held| self.blocks.screen_of(held.first));
         let takes = Takes::of(self.works.as_deref(), screen);
-        let held = (self.containers.get(cell)).ok_or("its stacks are not read: load it first")?;
+        let held = self.containers.get(changes.realm());
+        let held = (held.and_then(|containers| containers.get(cell)))
+            .ok_or("its stacks are not read: load it first")?;
         let mut copy = changes.lend_container(cell, held);
         let done = ask(
             ContainerSlots {
@@ -150,8 +159,16 @@ impl ScriptContainers<'_, '_> {
 
     /// Makes the containers of `changes` what they hold of them.
     pub fn commit(&mut self, changes: &mut Changes) {
-        for (cell, copy) in changes.take_containers() {
-            if let Some(inventory) = self.containers.get_mut(cell) {
+        let copies = changes.take_containers();
+        // Looked at first: a mutable access marks them changed.
+        if copies.is_empty() {
+            return;
+        }
+        let Some(mut containers) = self.containers.get_mut(changes.realm()) else {
+            return;
+        };
+        for (cell, copy) in copies {
+            if let Some(inventory) = containers.get_mut(cell) {
                 inventory.take_on(copy);
             }
         }

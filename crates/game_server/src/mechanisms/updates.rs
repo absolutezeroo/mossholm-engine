@@ -288,6 +288,14 @@ impl SupportCatchUp {
 }
 
 impl BlockUpdates {
+    /// None yet, of another realm: its networks are counted with these.
+    pub(crate) fn beside(&self) -> Self {
+        Self {
+            networks: self.networks.beside(),
+            ..Self::default()
+        }
+    }
+
     /// The block at `pos` changed: queue the cells its change may leave without a support, and
     /// itself when it is one that falls.
     pub(crate) fn changed(&mut self, world: &VoxelWorld, registry: &BlockRegistry, pos: BlockPos) {

@@ -13,7 +13,12 @@ fn giving(gives: &[(&str, u32)]) -> ItemsBlockGivesEvent {
     });
     ItemsBlockGivesEvent {
         player: Some(7),
-        at: Pos { x: 4, y: 0, z: -4 },
+        at: Pos {
+            x: 4,
+            y: 0,
+            z: -4,
+            realm: None,
+        },
         block: "ns:block".to_owned(),
         way: "broken".to_owned(),
         tool: Some("ns:tool".to_owned()),
@@ -360,7 +365,12 @@ fn a_script_changes_what_a_creature_leaves() {
         Event::ItemsCreatureGives(ItemsCreatureGivesEvent {
             id: 9,
             kind: "ns:beast".to_owned(),
-            at: Pos { x: 1, y: 2, z: 3 },
+            at: Pos {
+                x: 1,
+                y: 2,
+                z: 3,
+                realm: None,
+            },
             by: Some(7),
             item: Some("ns:tool".to_owned()),
             by_creature: None,

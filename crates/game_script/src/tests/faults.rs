@@ -258,7 +258,12 @@ fn the_queue_of_a_script_that_is_not_there_yet_is_bounded() {
 fn a_script_that_decides_and_loses_its_instance_stays_closed() {
     let placing = Event::BlocksPlacing(BlocksPlacingEvent {
         player: 7,
-        at: Pos { x: 4, y: 0, z: -4 },
+        at: Pos {
+            x: 4,
+            y: 0,
+            z: -4,
+            realm: None,
+        },
         block: "ns:block".to_owned(),
     });
     let mut host = loaded(&format!(

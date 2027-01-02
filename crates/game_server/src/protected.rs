@@ -16,13 +16,15 @@ use game_persistence::RealmId;
 use game_protocol::PlayerId;
 use game_voxel::{BlockPos, SubBlockPos};
 
-use crate::realm::Realms;
+use crate::realm::{MainState as _, Realms, begins_from};
 use crate::world::SpawnPoint;
 
 /// The players one area lists, at most.
 pub(crate) const MAX_ALLOWED: usize = 64;
-/// The first byte of a saved area: what it means never changes.
+/// The first byte of a saved area: what it means never changes. One of another realm than the main one has its number after
+/// the two first bytes.
 const FORMAT: u8 = 1;
+const FORMAT_IN_REALM: u8 = 2;
 /// What the second byte of a saved area says, a bit each.
 const USABLE: u8 = 1;
 const HARMLESS: u8 = 1 << 1;
@@ -104,10 +106,16 @@ impl Area {
         .all(|(min, at, max)| min <= at.saturating_add(reach) && max >= at.saturating_sub(reach))
     }
 
-    pub(crate) fn encode(&self) -> Vec<u8> {
+    /// As it is saved, `realm` being the one it is in.
+    pub(crate) fn encode(&self, realm: RealmId) -> Vec<u8> {
         let says = |what: bool, bit: u8| if what { bit } else { 0 };
         let rules = says(self.usable, USABLE) | says(self.harmless, HARMLESS);
-        let mut saved = vec![FORMAT, rules];
+        let mut saved = if realm.is_main() {
+            vec![FORMAT, rules]
+        } else {
+            let [a, b, c, d] = realm.get().to_le_bytes();
+            vec![FORMAT_IN_REALM, rules, a, b, c, d]
+        };
         let (min, max) = (self.min, self.max);
         for side in [min.0, min.1, min.2, max.0, max.1, max.2] {
             saved.extend_from_slice(&side.to_le_bytes());
@@ -118,31 +126,39 @@ impl Area {
         saved
     }
 
-    fn decode(saved: &[u8]) -> Option<Self> {
+    /// The realm it is in, and what it is.
+    fn decode(saved: &[u8]) -> Option<(RealmId, Self)> {
         let (&[format, rules], rest) = saved.split_first_chunk::<2>()?;
+        let (realm, rest) = match format {
+            FORMAT => (RealmId::MAIN, rest),
+            FORMAT_IN_REALM => {
+                let (number, rest) = rest.split_first_chunk::<4>()?;
+                let realm = RealmId::new(u32::from_le_bytes(*number))?;
+                // It has one way to be written.
+                (Some(realm).filter(|realm| !realm.is_main())?, rest)
+            }
+            _ => return None,
+        };
         let (sides, players) = rest.split_first_chunk::<24>()?;
         let sides = sides.as_chunks::<4>().0;
         let side = |at: usize| sides.get(at).copied().map(i32::from_le_bytes);
         let (players, left) = players.as_chunks::<4>();
-        if format != FORMAT
-            || rules & !(USABLE | HARMLESS) != 0
-            || !left.is_empty()
-            || players.len() > MAX_ALLOWED
-        {
+        if rules & !(USABLE | HARMLESS) != 0 || !left.is_empty() || players.len() > MAX_ALLOWED {
             return None;
         }
-        Some(Self {
+        let area = Self {
             min: (side(0)?, side(1)?, side(2)?),
             max: (side(3)?, side(4)?, side(5)?),
             allowed: players.iter().copied().map(u32::from_le_bytes).collect(),
             usable: rules & USABLE != 0,
             harmless: rules & HARMLESS != 0,
-        })
+        };
+        Some((realm, area))
     }
 }
 
-/// The protected areas, by pack and name.
-#[derive(Component, Default)]
+/// The protected areas of a realm, by pack and name.
+#[derive(Component, Clone, Default)]
 pub(crate) struct Areas(BTreeMap<(String, String), Area>);
 
 impl Areas {
@@ -164,15 +180,10 @@ impl Areas {
         self.0.remove(&key).is_some()
     }
 
-    /// Takes a saved area, at start-up. One that cannot be read is left out, and said so: the
-    /// server still starts.
-    pub(crate) fn restore(&mut self, pack: &str, name: &str, saved: &[u8]) {
-        match Area::decode(saved) {
-            Some(area) => {
-                self.0.insert((pack.to_owned(), name.to_owned()), area);
-            }
-            None => error!(pack, "a protected area cannot be read: it protects nothing"),
-        }
+    /// How many `pack` protects, one of that `name` apart.
+    fn others(&self, pack: &str, name: &str) -> usize {
+        let other = |(of, named): &&(String, String)| of == pack && named != name;
+        self.0.keys().filter(other).count()
     }
 
     /// Whether `player` may not act on the cell `at`: `using` what is there, else breaking or
@@ -205,6 +216,89 @@ impl Areas {
     /// Whether nothing harms a player whose feet are in the cell `at`.
     pub(crate) fn harmless(&self, at: BlockPos) -> bool {
         self.0.values().any(|area| area.harmless && area.holds(at))
+    }
+}
+
+/// The areas of every realm, those that are not open included: each has its own again as it opens ([`begin_areas`]). A name is a
+/// pack's whatever the realm.
+#[derive(Resource, Default)]
+pub(crate) struct AllAreas(BTreeMap<RealmId, Areas>);
+
+impl AllAreas {
+    /// Takes a saved area, at start-up. One that cannot be read is left out, and said so: the
+    /// server still starts.
+    pub(crate) fn restore(&mut self, pack: &str, name: &str, saved: &[u8]) {
+        let Some((realm, area)) = Area::decode(saved) else {
+            error!(pack, "a protected area cannot be read: it protects nothing");
+            return;
+        };
+        let areas = &mut self.0.entry(realm).or_default().0;
+        areas.insert((pack.to_owned(), name.to_owned()), area);
+    }
+}
+
+/// The server has `all` the areas, and each realm its own, from the moment it opens.
+pub(crate) fn begin_areas(world: &mut World, all: AllAreas) {
+    let of = |all: &AllAreas, realm| all.0.get(&realm).cloned().unwrap_or_default();
+    world.insert_main(of(&all, RealmId::MAIN));
+    world.insert_resource(all);
+    begins_from::<Areas, AllAreas>(world, of);
+}
+
+/// What changes the areas, in the realm they are of and in what is kept of all.
+#[derive(SystemParam)]
+pub(crate) struct ChangesAreas<'w, 's> {
+    all: ResMut<'w, AllAreas>,
+    realms: Realms<'w, 's, &'static mut Areas>,
+}
+
+impl ChangesAreas<'_, '_> {
+    /// The areas of `realm`, if it is open.
+    pub(crate) fn of(&self, realm: RealmId) -> Option<&Areas> {
+        self.realms.get(realm)
+    }
+
+    /// Protects `area` of `realm` under the name `name` of `pack`, in place of any of that name wherever it was. `false`, with
+    /// nothing changed, when the pack protects `limit` areas already.
+    pub(crate) fn protect(
+        &mut self,
+        limit: usize,
+        realm: RealmId,
+        (pack, name): (&str, &str),
+        area: Area,
+    ) -> bool {
+        let elsewhere = (self.all.0.iter()).filter(|(of, _)| **of != realm);
+        let elsewhere: usize = elsewhere.map(|(_, areas)| areas.others(pack, name)).sum();
+        let room = limit.saturating_sub(elsewhere);
+        let there = self.all.0.entry(realm).or_default();
+        // One of that name that is elsewhere leaves its place to this one.
+        if !there.protect(room, pack, name, area.clone()) {
+            return false;
+        }
+        self.release_but(pack, name, Some(realm));
+        if let Some(mut areas) = self.realms.get_mut(realm) {
+            areas.protect(usize::MAX, pack, name, area);
+        }
+        true
+    }
+
+    /// Whether there was an area of that name to release.
+    pub(crate) fn release(&mut self, pack: &str, name: &str) -> bool {
+        self.release_but(pack, name, None)
+    }
+
+    /// Releases the area of that name, unless it is in `keeps`.
+    fn release_but(&mut self, pack: &str, name: &str, keeps: Option<RealmId>) -> bool {
+        let others = self.all.0.iter_mut().filter(|(of, _)| Some(**of) != keeps);
+        let mut found = others.filter_map(|(of, areas)| areas.release(pack, name).then_some(*of));
+        let Some(realm) = found.next() else {
+            return false;
+        };
+        drop(found);
+        if let Some(mut areas) = self.realms.get_mut(realm) {
+            areas.release(pack, name);
+        }
+        true
     }
 }
 
@@ -294,6 +388,8 @@ impl SafeIn<'_> {
 
 #[cfg(test)]
 mod tests {
+    use bevy::ecs::system::RunSystemOnce as _;
+
     use super::*;
 
     /// Asked of the areas around a place, the answer is the one all of them give.
@@ -354,7 +450,11 @@ mod tests {
             harmless: true,
         };
         let safe = Area::new(BlockPos::new(0, 0, 0), corner, &[], rules);
-        assert_eq!(Area::decode(&safe.encode()), Some(safe.clone()));
+        let (main, other) = (RealmId::MAIN, RealmId::new(7).unwrap());
+        for realm in [main, other] {
+            let read = Area::decode(&safe.encode(realm));
+            assert_eq!(read, Some((realm, safe.clone())));
+        }
         let mut areas = Areas::default();
         assert!(areas.protect(2, "ns", "home", area(&[], true)));
         assert!(!areas.harmless(corner));
@@ -391,32 +491,59 @@ mod tests {
         assert!(areas.forbids(None, inside, false));
     }
 
+    /// Wherever they are: a name is a pack's in every realm, and a realm that opens has those it had.
     #[test]
     fn a_pack_protects_so_many_areas_and_no_other_pack_releases_them() {
-        let mut areas = Areas::default();
-        assert!(areas.protect(1, "ns", "a", area(&[], false)));
-        assert!(!areas.protect(1, "ns", "b", area(&[], false)));
-        assert!(
-            areas.protect(1, "ns", "a", area(&[1], false)),
-            "the same name again"
-        );
-        assert!(areas.protect(1, "other", "b", area(&[], false)));
-        assert!(!areas.release("other", "a"));
+        let (main, other) = (RealmId::MAIN, RealmId::new(7).unwrap());
+        let inside = BlockPos::new(0, 1, 0);
+        let mut world = World::new();
+        begin_areas(&mut world, AllAreas::default());
+        let changes = move |mut areas: ChangesAreas<'_, '_>| {
+            assert!(areas.protect(1, main, ("ns", "a"), area(&[], false)));
+            assert!(!areas.protect(1, main, ("ns", "b"), area(&[], false)));
+            assert!(!areas.protect(1, other, ("ns", "b"), area(&[], false)));
+            assert!(
+                areas.protect(1, main, ("ns", "a"), area(&[1], false)),
+                "the same name again"
+            );
+            assert!(areas.protect(1, main, ("other", "b"), area(&[], false)));
+            assert!(!areas.release("other", "a"));
+            assert!(areas.release("other", "b"));
+            assert!(areas.of(main).unwrap().forbids(None, inside, false));
+            assert!(
+                areas.protect(1, other, ("ns", "a"), area(&[], false)),
+                "it goes there"
+            );
+            assert!(!areas.of(main).unwrap().forbids(None, inside, false));
+        };
+        world.run_system_once(changes).unwrap();
+        let opened = crate::realm::open_realm(&mut world, other);
+        let areas = world.get::<Areas>(opened).unwrap();
+        assert!(areas.forbids(None, inside, false));
+        let released = world.run_system_once(|mut areas: ChangesAreas<'_, '_>| {
+            (areas.release("ns", "a"), areas.release("ns", "a"))
+        });
+        assert_eq!(released.unwrap(), (true, false));
+        let areas = world.get::<Areas>(opened).unwrap();
+        assert!(!areas.forbids(None, inside, false));
     }
 
     #[test]
     fn a_saved_area_is_read_back_and_a_damaged_one_left_out() {
         let kept = area(&[3, 9], true);
-        let saved = kept.encode();
-        assert_eq!(Area::decode(&saved), Some(kept));
+        let saved = kept.encode(RealmId::MAIN);
+        assert_eq!(Area::decode(&saved), Some((RealmId::MAIN, kept)));
         let mut unknown = saved.clone();
         unknown[1] = 4;
         let cut = [&saved[..saved.len() - 1], &saved[..20], &[2, 0][..], &[]];
         for damaged in cut.into_iter().chain([&unknown[..]]) {
             assert_eq!(Area::decode(damaged), None, "{damaged:?}");
         }
-        let mut areas = Areas::default();
+        // The main realm is never written as another one.
+        let main = [&[FORMAT_IN_REALM, 1, 0, 0, 0, 0][..], &saved[2..]].concat();
+        assert_eq!(Area::decode(&main), None);
+        let mut areas = AllAreas::default();
         areas.restore("ns", "a", &saved[..10]);
-        assert!(!areas.forbids(None, BlockPos::new(0, 1, 0), false));
+        assert!(areas.0.is_empty());
     }
 }

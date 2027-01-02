@@ -63,4 +63,17 @@
     Left(3),
     Joined(3),
     Breaking(player: 3, at: (0, 0, 0), block: "examples:strongbox", refused: true),
+
+    // The same numbers in another realm are another place: a lock there is its own, and leaves the one here alone.
+    Opens(realm: 1, name: "mymod:depths"),
+    In(1),
+    Using(player: 1, at: (0, 0, 0), block: "examples:strongbox", refused: false),
+    Placed(player: 1, at: (0, 0, 0), block: "examples:strongbox"),
+    Using(player: 1, at: (0, 0, 0), block: "examples:strongbox", refused: false),
+    Using(player: 2, at: (0, 0, 0), block: "examples:strongbox", refused: true),
+    Putting(player: 2, at: (0, 0, 0), item: "examples:coin", refused: true),
+    Broken(player: 1, at: (0, 0, 0), block: "examples:strongbox"),
+    In(0),
+    Using(player: 1, at: (0, 0, 0), block: "examples:strongbox", refused: true),
+    Using(player: 2, at: (0, 0, 0), block: "examples:strongbox", refused: false),
 ]

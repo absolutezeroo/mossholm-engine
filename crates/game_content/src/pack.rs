@@ -44,6 +44,11 @@ pub struct PackManifest {
     /// `storage.on_upgrade` then brings a world's data to it. 0 for a pack that says none.
     #[serde(default)]
     pub data_version: u32,
+    /// Whether this pack's scripts know that a world has other lands than its main one (ADR 0109): a place then says its `realm`, and
+    /// a script that keeps something by its place keeps it with that. Without it they hear of the main land alone: nothing they do
+    /// nor protect is elsewhere, and a block that names one of their scripts is placed nowhere else.
+    #[serde(default)]
+    pub realms: bool,
     /// The packs it needs, each in a range of versions.
     #[serde(default)]
     pub depends: Vec<Dependency>,

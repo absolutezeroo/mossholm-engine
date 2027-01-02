@@ -88,7 +88,7 @@ impl Creatures {
         let (chunk, kind) = (creature.chunk, creature.kind);
         let cell = feet.block();
         let left = (creature.mind.cut_short(&from.rules))
-            .and_then(|news| CreatureDeed::of(news, (id, cell), from));
+            .and_then(|news| CreatureDeed::of(news, (self.kept.realm, id, cell), from));
         let had_row = creature.row.is_some();
         let Some(grown) = self.put((kind_into, needs), comes) else {
             return;

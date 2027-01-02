@@ -239,6 +239,7 @@ fn a_script_hears_how_often_a_recipe_was_made() {
         end)"#
             .to_owned(),
         data_version: 0,
+        realms: false,
     };
 
     let mut pair = Pair::open(&mut case, None, |net| {
@@ -285,6 +286,7 @@ fn a_script_refuses_a_recipe_before_anything_is_taken() {
             end)"#
         ),
         data_version: 0,
+        realms: false,
     };
 
     let mut pair = Pair::open(&mut case, None, |net| {

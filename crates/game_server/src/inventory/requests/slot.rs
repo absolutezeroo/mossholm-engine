@@ -182,8 +182,6 @@ impl SlotActions<'_, '_> {
         let Some(would) = items.would_move(player, action, screen, container) else {
             return false;
         };
-        // The scripts are asked of the cells of the main realm alone.
-        let edits = edits.filter(|_| realm == RealmId::MAIN);
         if let (Some(judge), Some(cell)) = (edits, at) {
             for change in &would.slots {
                 let moving = Moving {

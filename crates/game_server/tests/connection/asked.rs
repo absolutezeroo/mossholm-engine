@@ -17,6 +17,7 @@ fn script(source: String) -> PackScript {
         name: "ns:test".to_owned(),
         source,
         data_version: 0,
+        realms: false,
     }
 }
 

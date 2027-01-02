@@ -859,6 +859,8 @@ lie down and get up: no leg jumps to the other side half way. A crow, a gull, a 
     enough? The arena: night, a flat floor, your slots empty, higher jumps, a wall at 64 blocks: is it clear that the land ends there, or should it be shown? Die there: you
     come back on its floor. `/realm back`: where you stood, with all you held. `/realm quarry`: goats and agaves. Leave the world from there and come back: you are still there. No
     block, creature, sound or sky of the land left should show in the other, not even for a moment; look far away too, with the far view turned up.
+15r. **Scripts in the realms** (ADR 0109), its tests not run yet. The same world with the pack `examples` too: `/duel` leads to the arena and back without a right; nothing of its floor breaks, and
+    you are told why. In the quarry, put a strongbox of `examples` down where one is in the world too, at the same numbers: each locks by itself. `cargo xtask mod-test examples` and `cargo xtask mod-test examples_realms`.
 
 ## Stopping (5 minutes)
 

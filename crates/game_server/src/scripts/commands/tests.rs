@@ -4,15 +4,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use game_content::script_api::API;
+use game_persistence::RealmId;
 use game_script::{
     Event, Guest, Limits, ModsSendCommand, PlayersJoinedEvent, ScriptHost, made_together,
 };
 
-use super::super::sky::SkyView;
-use super::super::world::{Lent, Looked};
+use super::super::world::{Land, Lands, Looked};
 use super::*;
 use crate::mechanisms::BlockScripts;
-use crate::mechanisms::networks::Networks;
+use crate::screens::Lists;
 
 /// Each call, and what is known of what it asks: what its refusal tells, what it costs when not 1, whether it
 /// changes stacks, whose inventory or gauges it changes, whether it changes the sky, and whether its call is
@@ -24,6 +24,7 @@ const COMMANDS: &[(&str, &str)] = &[
     (r#"blocks.refuse("why")"#, ""),
     (r#"players.tell(p, "text", 8)"#, "player=7"),
     ("players.teleport(p, at)", "player=7 at=1,2,3"),
+    (r#"players.send(p, "ns:r")"#, "player=7 name=ns:r"),
     (
         r#"items.give(p, "ns:a", 2)"#,
         "player=7 name=ns:a count=2 stacks holds=7",
@@ -291,26 +292,24 @@ fn name(call: &str) -> String {
 /// What scripts read of a world where nothing is.
 fn empty_world() -> Looked {
     Looked {
-        lent: Lent::default(),
+        lands: Lands::only(RealmId::MAIN, Land::default()),
+        lists: Lists::default(),
         blocks: Arc::new(game_content::test_support::shipped().registry),
         players: BTreeMap::new(),
         now: 0,
         scripted: BlockScripts::default(),
         gauge_names: Arc::default(),
-        sky: SkyView::default(),
         container_slots: Arc::default(),
         items: Arc::default(),
         worn: Arc::default(),
-        data: crate::world::BlockData::default(),
         gone: None,
         reservoirs: Arc::default(),
-        networks: Networks::default(),
         matches: Arc::default(),
         remains: BTreeMap::new(),
         creature_kinds: Arc::default(),
         recipes: Arc::default(),
         loot: Arc::default(),
-        generator: None,
+        realms: Arc::default(),
         modes: Arc::default(),
     }
 }

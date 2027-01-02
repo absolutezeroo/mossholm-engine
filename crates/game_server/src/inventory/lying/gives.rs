@@ -102,8 +102,7 @@ pub(crate) fn give_blocks(
     let mut room = MADE_PER_TICK;
     for realm in turns.of(&realms) {
         if let Some(land) = realms.get_mut(realm) {
-            // The scripts hear of the main realm alone.
-            let judge = judge.as_deref_mut().filter(|_| realm == RealmId::MAIN);
+            let judge = judge.as_deref_mut();
             give_in(
                 (land, realm),
                 &by,
