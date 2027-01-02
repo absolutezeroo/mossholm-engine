@@ -121,6 +121,8 @@ item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
   new one, look for what a piece of another, turned (`model`, `uv`), or one image for six faces can do.
 - **Furniture** (`art/home.py`): what the block is called comes before what Faithful drew (a chest is no barrel); legs, a lid, a lock, in the oak of our planks. Straps of
   pale iron are prison bars: dark iron. A tool on wood needs a dark handle and its shade (`Work.hung`). Books are worn leather, never pure hues. Show it in a room.
+- **What sells or counts** (`art/stalls.py`): say what it does (an awning, a window with a grille, a coin slot, tally marks), never one plate in other tints. A block that faces no way has one picture for
+  its four sides: what reaches a corner is the same at both, and the top goes on from each side.
 - **Quarried blocks, metals** (`art/quarry.py`): a bedded stone is flat worn slabs; long level strokes alone are planks, in a warm hue above all. Metals differ by how they are
   worked (brushed, polished, hammered), not by hue alone. Crystals stand, two sides and a ridge each; facets strewn anyhow are a zebra. Pick the evenest of sixty seeds.
 - **What grows** (`growth.py`, `art/sea.py`): round limbs that taper, the near ones laid last, each rim darker than what is behind. A block whose look has `random_rotation`

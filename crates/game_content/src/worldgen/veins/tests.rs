@@ -138,6 +138,44 @@ fn each_rule_names_its_field() {
             refused(|v| v.biomes = vec!["test:none".into()]),
         ),
         ("where", refused(|v| v.mask = Some("test:none".into()))),
+        (
+            "shells[0].block",
+            refused(|v| v.shells = shells(&[("test:none", 1.0)])),
+        ),
+        (
+            "shells[1].block",
+            refused(|v| v.shells = shells(&[(CRUST, 0.5), ("mossholm_survival:torch", 0.5)])),
+        ),
+        ("shells", refused(|v| v.shells = shells(&[(CRUST, 0.4)]))),
+        ("shells", refused(|v| v.shells = shells(&[(CRUST, 0.5); 5]))),
+        // Nothing would be left for the block: 2.5 at the most.
+        (
+            "radius",
+            refused(|v| v.shells = shells(&[(CRUST, 1.5), (CRUST, 1.0)])),
+        ),
+        ("hollow.lining", refused(|v| v.hollow = hollow(nan, None))),
+        (
+            "fill",
+            refused(|v| {
+                v.hollow = hollow(1.0, None);
+                v.fill = 0.9;
+            }),
+        ),
+        (
+            "radius",
+            refused(|v| {
+                v.shells = shells(&[(CRUST, 1.5)]);
+                v.hollow = hollow(1.0, None);
+            }),
+        ),
+        (
+            "hollow.floor.block",
+            refused(|v| v.hollow = hollow(1.0, Some(("test:none", 0.5)))),
+        ),
+        (
+            "hollow.floor.chance",
+            refused(|v| v.hollow = hollow(1.0, Some((CRUST, 0.0)))),
+        ),
         // It waits for where the fluid goes, which the rock does not.
         (
             "where",
@@ -147,6 +185,46 @@ fn each_rule_names_its_field() {
     for (field, found) in cases {
         assert_eq!(found, [format!("veins[0].{field}")]);
     }
+}
+
+const CRUST: &str = "mossholm_survival:calcite";
+
+fn shells(all: &[(&str, f32)]) -> Vec<VeinShell> {
+    let shell = |&(block, thick): &(&str, f32)| VeinShell {
+        block: block.into(),
+        thick,
+    };
+    all.iter().map(shell).collect()
+}
+
+fn hollow(lining: f32, floor: Option<(&str, f32)>) -> Option<VeinHollow> {
+    let floor = floor.map(|(block, chance)| VeinFloor {
+        block: block.into(),
+        chance,
+    });
+    Some(VeinHollow { lining, floor })
+}
+
+/// Shells, a wall, and what stands inside, in the words of a pack.
+#[test]
+fn a_hollow_vein_loads() {
+    let text = r#"(
+        salt: "test:hollows",
+        block: "mossholm_survival:amethyst_block",
+        cell: 32,
+        chance: 0.5,
+        heights: level([(at: 0, share: 1.0)]),
+        length: (min: 0, max: 4),
+        radius: (min: 3.0, max: 5.0),
+        shells: [(block: "mossholm_survival:calcite", thick: 1.0)],
+        hollow: Some((lining: 1.2, floor: Some((block: "mossholm_survival:crystal_bud[stage=3]", chance: 0.3)))),
+    )"#;
+    let vein: VeinSettings = parse_ron(text).unwrap();
+    assert_eq!(
+        vein.hollow,
+        hollow(1.2, Some(("mossholm_survival:crystal_bud[stage=3]", 0.3)))
+    );
+    assert_eq!(paths(&land(vec![vein])), [""; 0]);
 }
 
 fn heights(points: &[(i32, f32)]) -> VeinHeights {

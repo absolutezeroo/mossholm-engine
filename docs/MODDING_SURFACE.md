@@ -348,6 +348,10 @@ What is written here was read in the two references and in the code on 2026-12-3
   is a field too (`course(distance)`, `level`, `width`, `mouth`), and `course_relief` is what it makes of the land. The courses say what they
   begin with (`heads`, each with its `where`), the pools that no river feeds (`pools`), the mouths in several arms (`mouths`) and how
   slow rivers wind (`meander`).
+  Each kind of cave and of pool is where a field says (`where`), a region opens where another does (`also`), and a biome of the caves is
+  under some biomes (`within`) or in some `provinces`. A vein has `shells`, and may be `hollow` with what stands on its floor.
+  A pack that takes away a province or a biome that the caves name takes away the cave biome too (`caves: disable`), and writes
+  over the field that reads the province: the land is refused otherwise, by name.
 - **Other packs**: a fragment adds, replaces and disables by name or by salt. A biome says the groups it is in (`tags`), and whatever
   lists biomes on the server takes `"#ns:tag"`: surface rules, veins, scatters, placements, where creatures come from, the `when` of what
   is given. A biome of another pack so gets what was made for its kind. Ambiences, particles and skies name theirs one by one, and a biome of

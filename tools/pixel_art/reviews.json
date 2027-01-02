@@ -225,6 +225,20 @@
       "rounds": 1,
       "rules": 3
     },
+    "booth_side": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "b1081ea53dfb85c8bbc45075daf2db4db6a3c85ed5f56207b85dad69860903d2",
+      "rounds": 1,
+      "rules": 5
+    },
+    "booth_top": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "d47ae38706870bbbf8f3c6ad7915f393322a25100e95aaccc1aeb17e14a51999",
+      "rounds": 1,
+      "rules": 5
+    },
     "bouncer": {
       "notes": "Was two flat tones and a grey bar: a round light, a seam that bends with the ball.",
       "picture": "235800355b0816a107c569e2ce1eb96ad556b6f9102fdfd9ac82bd4e76a923b4"
@@ -324,6 +338,13 @@
       "notes": "The joints of the planks had slipped, then the planks ran out of the rim: three grids, planks cut at the rim.",
       "picture": "4c21d188384def5c327969f650134d76cd83ee91c9c64eecac5029364f1426ee"
     },
+    "cable": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "911d5abe80c1c49d8c52dbb975a6455da10e21e4de87ed93d97a11fa9d7bcedb",
+      "rounds": 1,
+      "rules": 5
+    },
     "calcite": {
       "notes": "Calcite and its ores; the light is fainter on a rock this pale. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
       "picture": "c038ee1efbd65af3d9a01d093044dc28fe50c419ba8ef731213f218bf3dbbe46",
@@ -371,6 +392,13 @@
       "picture": "07d075d7cd1bed2056249b303678763790a8d5ba8437faaa97eea356f8c4c4b3",
       "rounds": 1,
       "rules": 3
+    },
+    "charm": {
+      "notes": "Coin, ticket and charm told apart in white and in a slot; beside the key and the ring of the pack, the same gold and the same green stone. Chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "e4eacc790d49a70588b687d86943dc79701bb0ad9b47ce66a0f3b4f603c8aaf4",
+      "rounds": 1,
+      "rules": 5
     },
     "cherry_leaves": {
       "notes": "Seen large, 8 by 8, in a small place, and on real trees from afar and from below (trees.py). Mended: leaves turned by quarters made a tartan and none was known; a dark line parts them now; rows without leaves at the edges made a grid; spruce was a stain, then a fir of needles; the flowers of the cherry had no petals, then thick outlines; on a tree all glittered, tones closer. inconsistent_density, meant: a leaf is whole and known, larger than Faithful's crumbs. lost_at_distance, meant: needles melt into one dark green from afar, as a fir does. Left: jungle and dark oak have fewer holes than Faithful's.",
@@ -527,6 +555,13 @@
       "picture": "d9a11b8513970904abdf1294f08014de4868ac23aadd959665d58be9da6f7840",
       "rounds": 1,
       "rules": 3
+    },
+    "coin": {
+      "notes": "Coin, ticket and charm told apart in white and in a slot; beside the key and the ring of the pack, the same gold and the same green stone. Chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "816ccac705a162043bc29f7a98360b2e04b4708eda4e6e42ede60a881c053f8d",
+      "rounds": 1,
+      "rules": 5
     },
     "comparator": {
       "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
@@ -947,6 +982,20 @@
       "rounds": 1,
       "rules": 3
     },
+    "gallery_side": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "29a912735fa391c5ec8bb2f5f0e5df5da08c7bfdc281ffa541dcf1c2528cf20a",
+      "rounds": 1,
+      "rules": 5
+    },
+    "gallery_top": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "0478e0014673d8df89bb9847e27992b8af33b7062b519296dfbf6fffca4785cc",
+      "rounds": 1,
+      "rules": 5
+    },
     "glass": {
       "notes": "Seen on its sheet and in a room in Python: its holes are clean and it is known in white; cords, flame and glints mended.",
       "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
@@ -1251,6 +1300,20 @@
       "notes": "Thin and dull before: the gold of the ingot, a light along the stem, two thick teeth.",
       "picture": "25e540199c1419d220737e460d1065ffd1d3a9d31812a105b6b7787b71bc03fd"
     },
+    "kiosk_side": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "998d2a3bce24437124560f8fac79a8961a72a4565e9f4bf47f87f106bbd4a877",
+      "rounds": 1,
+      "rules": 5
+    },
+    "kiosk_top": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "39b60ff831bacd57364b07b5e7a200c915c4c24da2a1f39dfcb57964df4b957f",
+      "rounds": 1,
+      "rules": 5
+    },
     "ladder": {
       "notes": "Seen on its sheet and in a room in Python: its holes are clean and it is known in white; cords, flame and glints mended.",
       "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
@@ -1327,6 +1390,48 @@
       "picture": "7dbb76dd80fb1b11879ceb0ff749de513482b3c6ccfc33693a2f11dad0344aec",
       "rounds": 1,
       "rules": 3
+    },
+    "mark_kiosk_bottom": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "256cf7e4110ff88d4ecc88df0c0c5c7e043b78ca9cd350712d401dd5fef289cb",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mark_kiosk_side": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "dae6447a62c55006e1ac0565e33b0233390b832b6d146fbeb9c44f204c79f6f6",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mark_kiosk_top": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "f4affbe4b1bffaaf59e2888cd626376888e3e8f69eaf3cb835214b99c7c553fe",
+      "rounds": 1,
+      "rules": 5
+    },
+    "market_side": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "c6169b7cdd706d95ca71e7c0bf56ad02c8f56626b49d5aafcb83dabac949d272",
+      "rounds": 1,
+      "rules": 5
+    },
+    "market_top": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "30c174458421e903372fd86ed654cfaf36aceef1899ff8ba23db9e38325c1283",
+      "rounds": 1,
+      "rules": 5
+    },
+    "meter": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "4862656f0614a0ecf40c326ea578678138fdd6616992cfad7a8a3038ccdb3071",
+      "rounds": 1,
+      "rules": 5
     },
     "milk_bucket": {
       "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
@@ -1708,6 +1813,20 @@
       "notes": "Was three flat bands: a curve, a light that follows it, a lip and a turned handle.",
       "picture": "cb85cb408e1bdc31d3dc31619777425f83649950039f7706fac0a9147c56b316"
     },
+    "post_side": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "963b0719e1af95eaa98b338ad0753332e35631489c6fc82223e9fd0012ecc89f",
+      "rounds": 1,
+      "rules": 5
+    },
+    "post_top": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "5af8097b043c20cf1b27a2a0dfbd5ec37c36039e154ddd4f470309e37d178195",
+      "rounds": 1,
+      "rules": 5
+    },
     "potion_of_feather_fall": {
       "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
       "once": "the owner saw every one beside the old and chose which to keep",
@@ -1903,6 +2022,34 @@
       "notes": "A band with a lit and a dark side, a cut gem with facets; told at slot size.",
       "picture": "2bbc67139737168523f2c1f3f08e8191ea3b620294eeca7960bfdb93fa80ede2"
     },
+    "riveted_lock": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "13a7dae422593037ef77398cbb858c816e5d1e61789adb129e275e7965c25066",
+      "rounds": 1,
+      "rules": 5
+    },
+    "riveted_plate": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "d139cb4e8593a20f1a339405193b94edc2d76bae2f9f3b2ed78ea95081336361",
+      "rounds": 1,
+      "rules": 5
+    },
+    "rollers_side": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "5b8617f93fb60d501cb82dd5e4ae5b58bca1b9e04efa751bf525353d61f1fce0",
+      "rounds": 1,
+      "rules": 5
+    },
+    "rollers_top": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "5a8a9cdb1bb993e01ac7b69d7a3367bac24a0b11fe7862ad27686219f180f654",
+      "rounds": 1,
+      "rules": 5
+    },
     "salmon": {
       "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
       "once": "the owner saw every one beside the old and chose which to keep",
@@ -2043,6 +2190,27 @@
       "notes": "First one was speckled and its point straight on one side: longer grain, a point that tapers on both, pale where cut.",
       "picture": "e2b652ca671d3ff9947be5509a9f8c745e99bc0ef8c836f5a742482a6a3faf1f"
     },
+    "stall_bottom": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "256cf7e4110ff88d4ecc88df0c0c5c7e043b78ca9cd350712d401dd5fef289cb",
+      "rounds": 1,
+      "rules": 5
+    },
+    "stall_side": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "c24ed2e1d0d1e2d2b778c22612976cc7c95d67ced7b6e9e68736ad4656685d57",
+      "rounds": 1,
+      "rules": 5
+    },
+    "stall_top": {
+      "notes": "Each is known without its name: awnings, a window with a grille, pictures in frames, a coin slot, tally marks, copper that goes on in the next block, a dial, rollers, a brass lock. Stripes meet at the corners and over the top. Looked at in volume as well, and chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "ae084967ad859d2f4c43274138d2f50e3e55b7b15992f3b80ea025302066f754",
+      "rounds": 1,
+      "rules": 5
+    },
     "stick": {
       "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
       "once": "the owner saw every one beside the old and chose which to keep",
@@ -2136,6 +2304,13 @@
       "picture": "ac539badcee3687b91ab71413d6f1dceb013ef0a6a4cbd86aa3b8a3dc1613800",
       "rounds": 1,
       "rules": 3
+    },
+    "ticket": {
+      "notes": "Coin, ticket and charm told apart in white and in a slot; beside the key and the ring of the pack, the same gold and the same green stone. Chosen by the owner.",
+      "once": "Right at first for the owner, who said yes to the board of all of them in volume; mended twice before it was shown",
+      "picture": "423621e5b541b0fc06b3f5503007e0cc149bb208418094fd53fa1ec93db66090",
+      "rounds": 1,
+      "rules": 5
     },
     "torch": {
       "notes": "Seen on its sheet and in a room in Python: its holes are clean and it is known in white; cords, flame and glints mended.",

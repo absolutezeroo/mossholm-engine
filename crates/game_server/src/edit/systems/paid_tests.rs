@@ -521,7 +521,7 @@ fn a_block_placed_with_its_data_follows_what_was_there() {
     let mut table = BlockData::default();
     let mut saves = bench.app.world_mut().resource_mut::<ChunkSaves>();
     table.set(ABOVE, kind, Some(old.clone()), &mut saves);
-    bench.app.insert_resource(table);
+    bench.app.insert_main(table);
     let carried = |left| {
         let data = new.clone();
         HandStock(Some(Carried { block, left, data }))
@@ -552,7 +552,7 @@ fn a_block_placed_with_its_data_follows_what_was_there() {
         .collect();
     assert_eq!(gone, [(ABOVE, old)]);
     let world = bench.app.world();
-    let kept = (world.resource::<BlockData>()).get(
+    let kept = (world.main_state::<BlockData>().unwrap()).get(
         world.main_state::<RealmBlocks>().unwrap(),
         &bench.packs.registry,
         ABOVE,

@@ -606,6 +606,11 @@ the bend appear as the belt beside is laid, and go when it is broken? Do the sea
 the box)? Held and in a slot, it is straight. Carried through a bend, one is still pushed straight along the new way: does it bother? The fan and the lamp of resin (`tools/pixel_art/art/movers.py`): does the
 fan turn, do the lamps breathe each in its own time? To go back: revert "Draw belts that turn, the fan and the lamp of resin".
 
+**The blocks of the packs `examples` and `examples_bank` each have a drawing** (`tools/pixel_art/art/stalls.py`), chosen by the owner in Python (`target/examples/avant-apres.png`), where the door was not shown.
+In the game, in a world with the pack `examples_bank`: put a stall, a market, a booth, a gallery, a kiosk, a mark kiosk and a post side by side: is each known from ten blocks? A row of cables with a meter in it: does
+the copper go on from block to block? Rollers in a line, in a bend, and fed by a belt: do they lie across the way they carry, and do the rails look right? The iron door, shut and open: two bands across each
+half, the lock on the lower one; its edge, three sixteenths thick? The charm, the coin and the ticket, in a slot and in the hand. To go back: revert "Draw the blocks of the example packs".
+
 **How the animals move** (`tools/animation/`, `tools/creature_models/stage.py`), their gaits made again and `fidgets` in the client; neither built nor seen in
 the game yet. Films are made by `python tools/creature_models/stage.py film wolf` (`target/creature_models/film_*.gif`, at their speed and at a quarter of it). In the game:
 walk beside a cow, a wolf, a horse, a hen: do their feet stay where they are put, large ones and small ones? Strike a stag, a rabbit, a boar: do they

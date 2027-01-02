@@ -850,7 +850,7 @@ pub(super) fn look(
     ),
     (scripted, data, networks, kinds, recipes, tables, generator): (
         Option<Res<'_, BlockScripts>>,
-        Option<Res<'_, BlockData>>,
+        Option<Main<'_, '_, BlockData>>,
         Option<Res<'_, Networks>>,
         Option<Res<'_, Kinds>>,
         Option<Res<'_, Recipes>>,

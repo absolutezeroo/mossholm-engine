@@ -307,7 +307,7 @@ pub(super) fn run_scripts(
     (items, scripted, mut writes, networks): (
         Option<Res<'_, Items>>,
         Option<Res<'_, BlockScripts>>,
-        BlockWrites<'_>,
+        BlockWrites<'_, '_>,
         Option<Res<'_, Networks>>,
     ),
     mut present: Present<'_, '_>,

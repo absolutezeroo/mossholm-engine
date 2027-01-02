@@ -8,6 +8,7 @@
         biomes: [
             "mossholm_survival:mossy_caves",
             "mossholm_survival:dripstone_caves",
+            "mossholm_survival:karst_caves",
         ],
         on: ["#pasture", "#rock"],
         under_sky: false,

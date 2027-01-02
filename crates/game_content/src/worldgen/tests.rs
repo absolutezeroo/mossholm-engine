@@ -547,6 +547,7 @@ fn a_biome_of_the_sea_is_bounded() {
         s.biomes.retain(BiomeSettings::is_of_the_land);
         s.biomes[1].depth = Some(Span { min: 1, max: 1024 });
         s.features = FeatureSettings::default();
+        s.caves = None;
         assert_eq!(validate_worldgen(&s, &registry()), []);
         change(&mut s);
         let errors = validate_worldgen(&s, &registry());
@@ -893,9 +894,11 @@ fn an_unknown_floor_field_is_rejected_with_position() {
 fn empty_biome_table_is_rejected() {
     let mut s = unweighed();
     s.biomes.clear();
-    // What names a biome is reported too without them: the placements, the surface rules, the veins.
+    // What names a biome is reported too without them: the placements, the surface rules, the veins,
+    // the caves.
     s.features = FeatureSettings::default();
     s.surface.clear();
+    s.caves = None;
     s.veins.clear();
     assert_eq!(
         validate_worldgen(&s, &registry()),
