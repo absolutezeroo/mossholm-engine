@@ -9,7 +9,7 @@ use game_voxel::{BlockRegistry, WORLD_MAX_Y, WORLD_MIN_Y};
 use serde::Deserialize;
 
 use super::fields::{FieldGraph, MAX_FIELD_OCTAVES};
-use super::{BiomeSettings, GroundLayer};
+use super::{BiomeSettings, GroundLayer, by_priority};
 use crate::ContentError;
 use game_voxel::registry::is_valid_name;
 
@@ -61,13 +61,7 @@ pub struct SurfaceRule {
 /// The rules in the order they are asked: the first that applies wins.
 #[must_use]
 pub fn surface_order(rules: &[SurfaceRule]) -> Vec<&SurfaceRule> {
-    let mut order: Vec<&SurfaceRule> = rules.iter().collect();
-    order.sort_by(|a, b| {
-        b.priority
-            .cmp(&a.priority)
-            .then_with(|| a.name.cmp(&b.name))
-    });
-    order
+    by_priority(rules, |rule| (rule.priority, &rule.name))
 }
 
 /// Pushes every violation of the rules; `graph` is the settings' own, `None` when it is refused
@@ -142,13 +136,8 @@ pub(super) fn validate(
             let (Some(field), Some(graph)) = (field, graph) else {
                 continue;
             };
-            match graph.field(field) {
-                Some(node) => octaves += graph.octaves_behind(&[node]),
-                None => errors.push(ContentError::UnknownName {
-                    at: at(what),
-                    kind: "field",
-                    name: field.clone(),
-                }),
+            if let Some(node) = super::validate::check_field(errors, at(what), field, graph) {
+                octaves += graph.octaves_behind(&[node]);
             }
         }
         let before = errors.len();

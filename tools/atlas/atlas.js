@@ -88,10 +88,20 @@ async function load(t) {
 }
 function marker(a,b,color,label) {
  const [u,v]=screen(a+.5,b+.5);
- ctx.fillStyle=color;ctx.strokeStyle='#142e2e';ctx.lineWidth=2;
- ctx.beginPath();ctx.arc(u,v,6,0,Math.PI*2);ctx.fill();ctx.stroke();
+ ctx.fillStyle=color;ctx.strokeStyle='#07141b';ctx.lineWidth=2;
+ // Stepped lozenge, like the centre of the pack's flourish.
+ ctx.fillStyle='#07141b';
+ for(let i=-4;i<=4;i++) {
+   const half=2*(4-Math.abs(i));
+   ctx.fillRect(Math.round(u)-half-1,Math.round(v)+2*i-1,2*half+3,4);
+ }
+ ctx.fillStyle=color;
+ for(let i=-3;i<=3;i++) {
+   const half=2*(3-Math.abs(i));
+   ctx.fillRect(Math.round(u)-half,Math.round(v)+2*i,half*2+1,2);
+ }
  if(label){
-   ctx.font='bold 12px system-ui';ctx.lineWidth=3;
+   ctx.font='15px "Fira Mono", monospace';ctx.lineWidth=3;
    ctx.strokeText(label,u+10,v+4);ctx.fillText(label,u+10,v+4);
  }
 }
@@ -129,10 +139,10 @@ function draw() {
    for(let a=Math.floor((x-w*unit/2)/32)*32;a<x+w*unit/2;a+=32)ctx.fillRect(Math.round(screen(a,0)[0]),0,1,h);
    for(let b=Math.floor((z-h*unit/2)/32)*32;b<z+h*unit/2;b+=32)ctx.fillRect(0,Math.round(screen(0,b)[1]),w,1);
  }
- for(const p of mouths)marker(p.x,p.z,'#ffb070','');
- for(const p of pins)marker(p.x,p.z,'#fff1c5',p.name);
- if(selected)marker(selected.x,selected.z,'#ffdb68','');
- ctx.fillStyle='#fff';ctx.shadowColor='#17212a';ctx.shadowBlur=2;
+ for(const p of mouths)marker(p.x,p.z,'#ffa68f','');
+ for(const p of pins)marker(p.x,p.z,'#fff1cf',p.name);
+ if(selected)marker(selected.x,selected.z,'#ffdd9c','');
+ ctx.fillStyle='#fff1cf';ctx.shadowColor='#07141b';ctx.shadowBlur=2;
  ctx.fillRect(w/2-7,h/2,15,1);ctx.fillRect(w/2,h/2-7,1,15);ctx.shadowBlur=0;
  const len=2**Math.floor(Math.log2(Math.min(110,w/5)*unit));
  $('scale').textContent=len+' blocks';$('scale').style.width=len/unit+'px';
@@ -315,6 +325,13 @@ function controls(){
    if(e.key==='Escape')closeCard();
  };
  window.onresize=schedule;
+ document.fonts?.ready.then(schedule);
+ document.addEventListener?.('keydown', e=>{
+   if(e.key==='Escape') {
+     document.querySelector('aside').classList.remove('open');
+     closeCard();
+   }
+ });
 }
 async function start(){
  meta=await (await request('/meta')).json();

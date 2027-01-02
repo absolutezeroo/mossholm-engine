@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use game_voxel::WORLD_HALF_EXTENT;
 
-use super::{Courses, heads::away};
+use super::{Courses, segment::away};
 
 /// Side of a square of the index, in blocks.
 const CELL: i32 = 128;
@@ -59,7 +59,7 @@ impl Taken {
             let (from, to) = (&reach.from, &reach.to);
             taken.add((from.x, from.z), (to.x, to.z), half, system(from.node));
         }
-        for pool in courses.pools() {
+        for pool in courses.pools().iter().chain(courses.lone_pools()) {
             let middle = (pool.x, pool.z);
             taken.add(middle, middle, pool.radius, system(pool.node));
         }
