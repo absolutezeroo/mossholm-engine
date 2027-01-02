@@ -475,8 +475,8 @@ def fish_ways(a, wave):
     flop = lambda length, k: bends(length, 12 * k, 20 * k, 26 * k, roll=84, turns=2, lift=down, steps=24)
     clips = [("idle", 4.0, bends(4.0, 2, 6, 10, turns=2, steps=32)), ("walk", 0.9, flop(0.9, 1.0)), ("run", 0.7, flop(0.7, 1.2)),
              ("swim", beat, bends(beat, -6, 13, 24)), ("tread", 2.0, bends(2.0, 2.5, 7, 12, steps=20))]
-    if a.name == "trout" and getattr(a, "tried", False):
-        # On trial: a few strokes, then it goes on by what they gave it, straight, its fins held out.
+    if a.name == "trout":
+        # A few strokes, then it goes on by what they gave it, straight, its fins held out.
         long, strokes = 4 * beat, lambda u: 0.14 + 1.06 * (0.5 - 0.5 * math.cos(u - 0.2)) ** 1.5
         way = lambda most, late, u: most * strokes(u - late / 4) * math.sin(4 * u - late)
         spurts = {"body": {"rotation": wave(long, lambda u: (0, way(-6, 0.0, u), 1.5 * math.sin(u)), 64), "position": wave(long, lambda u: (0, 0.14 * math.sin(u), 0), 64)},

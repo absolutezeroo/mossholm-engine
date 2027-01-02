@@ -41,7 +41,7 @@ HOP = Gait("hop", {(False, "r"): 0.0, (False, "l"): 0.0}, 0.34, True, 0.36, 32)
 LEAP = replace(HOP, name="leap", duty=0.28, lift=0.42, swings=36)
 
 
-# Those of the animals on trial (`TRIED`, `behaviors.py`): their feet go on past where they leave, and come back to where they land.
+# Those of the wolf, the stag and the bear: their feet go on past where they leave, and come back to where they land.
 # A bear goes nearly by sides, both feet of one and then both of the other.
 SIDES = Gait("sides", _by(0.0, 0.5, 0.17, 0.67), 0.64, False, 0.13, 29, 2.2, 0.7)
 STEPS = replace(WALK, name="walk", lift=0.17, throws=2.2, softly=0.8)

@@ -4,6 +4,7 @@ import os
 import re
 import sys
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -133,17 +134,17 @@ class Curves(unittest.TestCase):
         self.assertLess(np.abs(np.diff(out)).max(), 0.25)
 
 
-class OnTrial(unittest.TestCase):
+class Ways(unittest.TestCase):
     def test_what_is_on_trial_is_asked_for(self):
-        beasts = {b.name: b for b in C.every_beast() if b.name in behaviors.TRIED}
-        for name, beast in beasts.items():
-            self.assertEqual(behaviors.of(beast), behaviors.manner(name))
+        beast = next(b for b in C.every_beast() if b.name == "cow")
+        with mock.patch.dict(behaviors.TRIED, {"cow": behaviors.DOG}):
+            self.assertEqual(behaviors.of(beast), behaviors.manner("cow"))
             beast.tried = True
-            self.assertIs(behaviors.of(beast), behaviors.TRIED[name])
+            self.assertIs(behaviors.of(beast), behaviors.DOG)
 
     def test_a_run_is_in_step_with_its_walk(self):
         for name in ("stag", "bear"):
-            how = behaviors.TRIED[name]
+            how = behaviors.MANNERS[name]
             walk, run = (gaits._middles(one) for one in (how.walk, how.run))
             together = sum((walk[leg] / run[leg]).real for leg in walk)
             # Later by any other tenth, its feet are not more with those of the walk.
@@ -152,7 +153,7 @@ class OnTrial(unittest.TestCase):
                 self.assertGreaterEqual(together + 1e-9, sum((walk[leg] / other[leg]).real for leg in walk), name)
 
     def test_a_weight_has_no_corner(self):
-        how = behaviors.TRIED["bear"]
+        how = behaviors.MANNERS["bear"]
         said_ = body_motion.rounds(how.run, how.runs, 0.7, 14.0)
         high = np.array([said_(k / 240)["y"] for k in range(240)])
         push = np.roll(high, -1) - 2 * high + np.roll(high, 1)

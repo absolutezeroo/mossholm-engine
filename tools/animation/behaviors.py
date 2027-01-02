@@ -54,20 +54,20 @@ BIRD = Manner(walk=gaits.STRIDE, walks=_struts, run=gaits.DASH, runs=replace(_st
 LITTLE_BIRD = Manner(walk=gaits.HOP, walks=Style(bounce=0.9, nod=0.0, leap=1.6), run=gaits.LEAP, runs=Style(bounce=1.1, nod=0.0, leap=2.4), does=("look", "preen"))
 
 MANNERS = {
-    "wolf": DOG, "fox": replace(DOG, hurried=1.05), "arctic_fox": DOG, "bramblehound": replace(DOG, runs=replace(_supple, flex=8.0, bounce=1.2)),
+    "fox": replace(DOG, hurried=1.05), "arctic_fox": DOG, "bramblehound": replace(DOG, runs=replace(_supple, flex=8.0, bounce=1.2)),
     "lynx": CAT, "cow": HERD, "bull": replace(HERD, walks=replace(_heavy, sway=0.95, roll=3.2, head=-4.0), does=("swish", "shake", "paw", "shift")),
     "moose": replace(DEER, run=gaits.TROT, runs=replace(_trots, bounce=1.1, leap=0.8, nod=3.0, head=4.0), walks=replace(_light, bounce=0.6), does=("shake", "sniff", "shift")),
-    "stag": DEER, "doe": DEER, "roe": DEER, "roebuck": DEER, "reindeer": replace(DEER, run=gaits.TROT, runs=replace(_trots, bounce=1.0, leap=1.0)),
+    "doe": DEER, "roe": DEER, "roebuck": DEER, "reindeer": replace(DEER, run=gaits.TROT, runs=replace(_trots, bounce=1.0, leap=1.0)),
     "elder": replace(DEER, walks=replace(_heavy, sway=0.6, roll=1.6), run=gaits.CANTER, runs=replace(_lumber, leap=0.6), does=("shake", "shift")),
     "horse": HORSE, "donkey": replace(HORSE, hurried=1.08), "pack_donkey": replace(HORSE, hurried=1.08, runs=replace(HORSE.runs, leap=0.4)),
     "sheep": FLOCK, "ram": replace(FLOCK, does=("shake", "paw", "sniff")), "sheep_shorn": FLOCK, "ram_shorn": replace(FLOCK, does=("shake", "paw", "sniff")),
     "goat": FLOCK, "ibex": FLOCK, "ibex_doe": FLOCK, "pig": replace(BOAR, walk=gaits.AMBLE, walks=replace(_low, sway=0.6)), "boar": BOAR,
-    "bear": BEAR, "polar_bear": BEAR, "stonehide": replace(BEAR, run=gaits.TROT, runs=replace(_lumber, flex=0.0, leap=0.0), does=("sniff", "shake")),
+    "polar_bear": BEAR, "stonehide": replace(BEAR, run=gaits.TROT, runs=replace(_lumber, flex=0.0, leap=0.0), does=("sniff", "shake")),
     "thornback": replace(WADDLE, run=gaits.TROT), "badger": WADDLE, "hedgehog": WADDLE, "beaver": replace(WADDLE, run=gaits.BOUND, runs=replace(_hops, flex=6.0, leap=0.5)),
     "raccoon": replace(SMALL, run=gaits.BOUND), "marmot": SMALL, "rat": SMALL, "mouse": SMALL, "otter": replace(SMALL, runs=replace(_hops, flex=16.0)),
     "squirrel": HOPPER, "rabbit": HOPPER, "salamander": Manner(walk=replace(gaits.TROT, lift=0.3, swings=34), walks=replace(_low, yaw=14.0, nod=0.0), run=gaits.TROT,
                                                                   runs=replace(_trots, yaw=16.0), does=("look",)),
-    "songbird": LITTLE_BIRD, "woodpecker": LITTLE_BIRD, "crow": BIRD, "gull": BIRD, "hen": BIRD, "rooster": replace(BIRD, does=("look", "scratch", "preen")),
+    "songbird": LITTLE_BIRD, "woodpecker": LITTLE_BIRD, "crow": BIRD, "gull": BIRD, "rooster": replace(BIRD, does=("look", "scratch", "preen")),
     "duck": replace(BIRD, walks=replace(_struts, sway=0.9, roll=6.0), does=("look", "preen")), "heron": replace(BIRD, hurried=0.8, does=("look", "preen")),
     "eagle": replace(BIRD, walks=replace(_struts, sway=0.7, roll=5.0), does=("look", "preen")), "owl": replace(BIRD, does=("look", "preen")),
 }
@@ -80,9 +80,8 @@ YOUNG["chick"] = "hen"
 GROWN = {"moose_cow", "snowy_owl"}
 
 
-# The motions on trial, by the animals' own names: `tools/creature_models/studio.py` shows them beside those of the pack, and nothing installs them. One
-# that is approved goes into `MANNERS`, and out of here.
-TRIED = {
+# Those that go as no other does.
+MANNERS |= {
     # At a trot its back is a level line, its head no higher, and nothing of it is lost up and down; it runs with all its back.
     "wolf": replace(DOG, walk=gaits.TROTS, walks=Style(bounce=0.6, sway=0.15, roll=1.4, yaw=4.5, twist=3.5, arch=0.01, nod=1.2, head=-7.0, steady=0.95, gaze=0.7, gives=0.85, waves=4),
                     run=gaits.COURSE, runs=Style(bounce=0.8, sway=0.05, roll=0.8, flex=15.0, arch=0.4, nod=3.0, head=-8.0, leap=1.1, sink=0.02, steady=0.9, gaze=0.6, gives=0.85, thrown=1.0, waves=3),
@@ -97,14 +96,17 @@ TRIED = {
                     hurried=0.78, rushed=0.78, leap=leaps.Leap(rears=12, dives=5, tucks=0.34, trails=0.32, gives=0.3, bends=5, rolls=0.6), flows=True),
 }
 # Its feet are picked up and folded, and set down without a sound; its head, as before, stays behind and then is thrown forward.
-TRIED["hen"] = replace(BIRD, walk=replace(gaits.STRIDE, lift=0.23, throws=1.6, softly=0.5), walks=replace(_struts, bounce=0.45, sway=0.55, roll=3.6, waves=3),
-                       run=replace(gaits.DASH, lift=0.34, throws=1.6, softly=0.2), runs=replace(_struts, bounce=0.7, sway=0.7, roll=5.0, leap=0.5, head=-8.0, waves=3, thrown=1.0), flows=True)
+MANNERS["hen"] = replace(BIRD, walk=replace(gaits.STRIDE, lift=0.23, throws=1.6, softly=0.5), walks=replace(_struts, bounce=0.45, sway=0.55, roll=3.6, waves=3),
+                         run=replace(gaits.DASH, lift=0.34, throws=1.6, softly=0.2), runs=replace(_struts, bounce=0.7, sway=0.7, roll=5.0, leap=0.5, head=-8.0, waves=3, thrown=1.0), flows=True)
 # When the walk of each begins, and how much later than in step with it its run does: where its feet slide the least as it sets off and as it goes from
 # one to the other (measured over sixteen moments of each, `feel.passage`).
 BEGINS = {"wolf": (0.06, 0.125), "stag": (0.0, 0.0), "bear": (0.25, 0.0), "hen": (0.0, 0.0)}
-for _name, _how in TRIED.items():
-    _walk = gaits.begun(_how.walk, BEGINS[_name][0])
-    TRIED[_name] = replace(_how, walk=_walk, run=gaits.begun(gaits.in_step(_how.run, _walk), BEGINS[_name][1]))
+for _name, (_first, _later) in BEGINS.items():
+    _walk = gaits.begun(MANNERS[_name].walk, _first)
+    MANNERS[_name] = replace(MANNERS[_name], walk=_walk, run=gaits.begun(gaits.in_step(MANNERS[_name].run, _walk), _later))
+# The motions on trial, by the animals' own names: `tools/creature_models/studio.py` shows them beside those of the pack, and nothing installs them. One
+# that is approved goes into `MANNERS`, and out of here.
+TRIED = {}
 
 
 def manner(name):
@@ -120,8 +122,8 @@ def manner(name):
 
 for _name in ("wolf_pup", "bear_cub"):
     # They play what their elders play, by the same look: they have to have the clips. On legs too short to be thrown as far.
-    _leap = TRIED[YOUNG[_name]].leap
-    TRIED[_name] = replace(manner(_name), leap=replace(_leap, trails=0.45 * _leap.trails, tucks=0.7 * _leap.tucks, rolls=0.4))
+    _leap = MANNERS[YOUNG[_name]].leap
+    MANNERS[_name] = replace(manner(_name), leap=replace(_leap, trails=0.45 * _leap.trails, tucks=0.7 * _leap.tucks, rolls=0.4))
 
 
 def of(beast):

@@ -57,25 +57,24 @@ mend it ("Feet held by the client" below).
 | 9 Uneven ground | Studied, below; not written |
 | 10 Studio | Done: `studio.py` |
 | 11 Validation | Done: the runtime at 30, 60, 120, 144 and varying frames a second; its constants are compared to the game's by `test_runtime.py` |
-| 12 The others | Waits for the owner's word on the pilots |
+| 12 The others | The pilots are in the pack; the others not begun |
 
 ## On trial, and how it enters the pack
 
-**The owner said yes on 2027-01-02** to the motions of the wolf, the stag, the bear, the hen and the trout, and that the models of the animals are being made again. So nothing is
-installed on the bodies there are: each motion goes in with the new body of its animal, by the steps below, in one commit. Tried on the three sculpted studies of `tools/model-studio`
-(the two branches merge without a conflict): they wear the walk, the run and the leaps as they are, and nothing is measured wrong.
+**The owner said yes on 2027-01-02** to the motions of the wolf, the stag, the bear, the hen and the trout, to go in with their new bodies. **They are in the pack since that day**, on the
+carved bodies (`model-studio.md`), with the young that go as their elders (`wolf_pup`, `bear_cub`, `chick`), and the three leap clips in the looks of the wolf, the stag and the bear. Where the
+table above says "on trial", read "for those five".
 
-The motions are in `TRIED` (`behaviors.py`), `snap` (`blows.py`) and `spurts` (`waters.py`); `studio.py` alone asks for them (`beast.tried`), so that `gallery.py install` and the 88
-animals of the pack are as they were. Once the owner has said yes to one:
+`TRIED` (`behaviors.py`) is empty and waits for the next ones; `studio.py` alone asks for it (`beast.tried`). Once the owner has said yes to one:
 
-1. Move its entry from `TRIED` into `MANNERS`; take the `tried` of its blow or of its swim away. Its young go as their elders: look at them too.
+1. Move its entry from `TRIED` into `MANNERS`; Its young go as their elders: look at them too.
 2. Add to `plays` of its look: `jump_start: (clip: "jump_start")`, `fall: (clip: "fall")`, `land: (clip: "land")`. A look `based_on` it takes them too, and its model must then have
    the clips (`wolf_pup`, `bear_cub`) or its look say `without`.
 3. `stage.py sheet`, `seen`, `gallery.py sheet`, `install`.
 
 ## What the clips ask of a model
 
-For the model studio (`model-studio.md` on its branch), whose bodies will wear these clips:
+For the model studio (`model-studio.md`), whose bodies wear these clips:
 
 - **Bones**: `body` (the chest, which carries the fore legs and the neck), `pelvis` (the rear, which carries the hind legs and the tail), `neck`, `head`, `tail`, `tail_end`,
   `flap_r/l`, `lid_r/l`; for each leg `X_s`, `X_bend_s`, `X_low_s`, `X_foot_s`. At most 32 moved in one creature; the wolf has 26.
