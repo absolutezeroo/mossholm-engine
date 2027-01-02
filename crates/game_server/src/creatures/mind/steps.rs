@@ -13,7 +13,7 @@ use super::clings::{Crawl, Perch};
 use super::flight::{has_landed, room_over};
 use super::route::{Route, hold};
 use super::strokes::has_swum;
-use super::{Ask, DeedNews, Doing, Draws, FAILED_REST, LOOKS_EVERY, Mind, Phase};
+use super::{Ask, DeedNews, Doing, Draws, FAILED_REST, LOOKS_EVERY, Mind, Phase, ticks_between};
 use crate::creatures::breeds::BREEDS_WITHIN;
 use crate::creatures::paths::{Goal, aside};
 use crate::creatures::rules::{Deed, Step, Whom};
@@ -342,7 +342,7 @@ impl Mind {
             Act::Looks { next } => {
                 if *next <= ask.now {
                     input.yaw = self.draws.yaw();
-                    *next = ask.now + self.draws.ticks(TURNS_S);
+                    *next = ask.now + ticks_between(&mut self.draws, TURNS_S);
                 }
                 Goes::On
             }
@@ -566,7 +566,8 @@ impl Mind {
             Goes::Done => Begun::Done,
             Goes::Failed => Begun::Failed,
         };
-        let lasting = |draws: &mut Draws, s: &Between| now + draws.ticks((s.least, s.most));
+        let lasting =
+            |draws: &mut Draws, s: &Between| now + ticks_between(draws, (s.least, s.most));
         if step.pace().is_some_and(Pace::swims) && ask.wet == Wet::Dry {
             return Begun::Failed;
         }
@@ -577,7 +578,7 @@ impl Mind {
             Step::LookAround { s } => {
                 let until = lasting(&mut self.draws, s);
                 input.yaw = self.draws.yaw();
-                let next = now + self.draws.ticks(TURNS_S);
+                let next = now + ticks_between(&mut self.draws, TURNS_S);
                 Begun::Acts(Act::Looks { next }, until)
             }
             Step::LookAt { who, s } => {

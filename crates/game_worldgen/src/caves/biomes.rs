@@ -8,6 +8,45 @@ use super::{Biome, CaveChunk, Caves, ColumnDeco, Formation};
 use crate::climate::Climate;
 use crate::column::{COLUMNS, Column, ColumnData};
 use crate::hash;
+use crate::rocks::RockColumn;
+
+/// What a cave biome asks of the land over a cell.
+#[derive(Clone, Copy)]
+pub(crate) struct Above<'a> {
+    pub(crate) climate: &'a Climate,
+    /// The column's top solid block.
+    pub(crate) top: i32,
+    pub(crate) biome: crate::Biome,
+    /// `None` in a world without.
+    pub(crate) province: Option<u8>,
+}
+
+impl<'a> Above<'a> {
+    /// Over block column `i` of a chunk column, `rocks` its own.
+    pub(super) fn of(column: &'a Column, rocks: Option<&RockColumn>, i: usize) -> Self {
+        Self {
+            climate: &column.climate,
+            top: column.height,
+            biome: column.biome,
+            province: rocks.and_then(|rocks| rocks.province(i)),
+        }
+    }
+}
+
+impl Biome {
+    /// Whether it says where it is.
+    fn is_told(&self) -> bool {
+        self.within.is_some() || self.provinces.is_some()
+    }
+
+    fn may_be_under(&self, above: &Above<'_>) -> bool {
+        let biome = usize::from(above.biome.0);
+        let province = above.province;
+        (self.within.as_ref()).is_none_or(|within| within.get(biome) == Some(&true))
+            && (self.provinces.as_ref())
+                .is_none_or(|all| province.is_some_and(|own| all.contains(&own)))
+    }
+}
 
 impl Caves {
     /// The large formations of the chunk at `origin`: each gap of cave air of each
@@ -22,7 +61,7 @@ impl Caves {
         chunk: &CaveChunk,
         field: &[u64],
         origin: BlockPos,
-        columns: &ColumnData,
+        (columns, rocks): (&ColumnData, Option<&RockColumn>),
         blocks: &mut [BlockId],
     ) {
         if self.biomes.iter().all(|biome| biome.formations.is_empty()) {
@@ -44,6 +83,7 @@ impl Caves {
             };
             let (lx, lz) = ((i % side) as i32, (i / side) as i32);
             let (x, z) = (origin.x + lx, origin.z + lz);
+            let above = Above::of(column, rocks, i);
             let mut y = base;
             while y < base + window {
                 if !cave_air(i, y) {
@@ -72,7 +112,7 @@ impl Caves {
                     (ceiling, ceiling_seen, CaveSurface::Ceiling),
                 ] {
                     let Some((formation, radius, height, key)) = seen
-                        .then(|| self.formation_at(column, anchor, x, z, surface))
+                        .then(|| self.formation_at(&above, anchor, x, z, surface))
                         .flatten()
                     else {
                         continue;
@@ -133,13 +173,13 @@ impl Caves {
     /// falls under its chance.
     pub(super) fn formation_at(
         &self,
-        column: &Column,
+        above: &Above<'_>,
         y: i32,
         x: i32,
         z: i32,
         surface: CaveSurface,
     ) -> Option<(&Formation, i32, i32, u64)> {
-        let biome = self.biome_at(column, y)?;
+        let biome = self.biome_at(above, y)?;
         biome
             .formations
             .iter()
@@ -175,7 +215,7 @@ impl Caves {
         chunk: &CaveChunk,
         field: &[u64],
         origin: BlockPos,
-        columns: &ColumnData,
+        (columns, rocks): (&ColumnData, Option<&RockColumn>),
         blocks: &mut [BlockId],
     ) {
         if self
@@ -196,6 +236,7 @@ impl Caves {
                 origin.x + (i % CHUNK_SIZE as usize) as i32,
                 origin.z + (i / CHUNK_SIZE as usize) as i32,
             );
+            let above = Above::of(column, rocks, i);
             let air = |y: i32| {
                 let bit = y - base;
                 (0..window).contains(&bit) && bits >> bit & 1 != 0
@@ -228,12 +269,12 @@ impl Caves {
                     i32::MAX / 2
                 };
                 let hang = ceiling_seen
-                    .then(|| self.column_at(column, ceiling, x, z, CaveSurface::Ceiling))
+                    .then(|| self.column_at(&above, ceiling, x, z, CaveSurface::Ceiling))
                     .flatten()
                     .map(|(deco, length)| (deco.top, length.min(gap)));
                 let hung = hang.map_or(0, |(_, length)| length);
                 let rise = floor_seen
-                    .then(|| self.column_at(column, floor, x, z, CaveSurface::Floor))
+                    .then(|| self.column_at(&above, floor, x, z, CaveSurface::Floor))
                     .flatten()
                     .map(|(deco, length)| (deco.bottom, length.min(gap - hung)));
                 // Into the air the formations left.
@@ -267,13 +308,13 @@ impl Caves {
     /// length: the first of its columns from that surface whose hash falls under its chance.
     pub(super) fn column_at(
         &self,
-        column: &Column,
+        above: &Above<'_>,
         y: i32,
         x: i32,
         z: i32,
         surface: CaveSurface,
     ) -> Option<(&ColumnDeco, i32)> {
-        let biome = self.biome_at(column, y)?;
+        let biome = self.biome_at(above, y)?;
         biome
             .columns
             .iter()
@@ -290,30 +331,41 @@ impl Caves {
             })
     }
 
-    /// The cave biome of cell `y` of `column`: the nearest climate point among the biomes whose
-    /// depth window (below the column's top) holds it; on a tie, the first listed.
-    pub(super) fn biome_at(&self, column: &Column, y: i32) -> Option<&Biome> {
-        self.biomes
-            .get(self.biome_index(&column.climate, column.height, y)?)
+    /// The cave biome of cell `y` of `column`: the nearest climate point among the biomes that
+    /// may be under that land and whose depth window (below the column's top) holds it, those that say where they are
+    /// before the others; on a tie, the first listed.
+    pub(super) fn biome_at(&self, above: &Above<'_>, y: i32) -> Option<&Biome> {
+        self.biomes.get(self.biome_index(above, y)?)
     }
 
-    /// [`Self::biome_at`] by its index in the settings' table, for a column of that `climate`
-    /// whose top solid block is at `top`.
-    pub(crate) fn biome_index(&self, climate: &Climate, top: i32, y: i32) -> Option<usize> {
-        let depth = top - y;
-        let (t, h) = (climate.temperature, climate.humidity);
-        let mut best: Option<(f32, usize)> = None;
+    /// Whether a biome asks for that of the land, and for the province.
+    pub(crate) fn ask(&self) -> (bool, bool) {
+        let any = |asks: fn(&Biome) -> bool| self.biomes.iter().any(asks);
+        (
+            any(|biome| biome.within.is_some()),
+            any(|biome| biome.provinces.is_some()),
+        )
+    }
+
+    /// [`Self::biome_at`] by its index in the settings' table.
+    pub(crate) fn biome_index(&self, above: &Above<'_>, y: i32) -> Option<usize> {
+        let depth = above.top - y;
+        let (t, h) = (above.climate.temperature, above.climate.humidity);
+        // Whether it says where it is, how far its climate is, which it is.
+        let mut best: Option<(bool, f32, usize)> = None;
         for (i, biome) in self.biomes.iter().enumerate() {
-            if !(biome.depth.0..=biome.depth.1).contains(&depth) {
+            if !(biome.depth.0..=biome.depth.1).contains(&depth) || !biome.may_be_under(above) {
                 continue;
             }
             let (dt, dh) = (biome.climate.0 - t, biome.climate.1 - h);
-            let distance = dt * dt + dh * dh;
-            if best.is_none_or(|(nearest, _)| distance < nearest) {
-                best = Some((distance, i));
+            let (is_told, distance) = (biome.is_told(), dt * dt + dh * dh);
+            if best.is_none_or(|(told, nearest, _)| {
+                (is_told && !told) || (is_told == told && distance < nearest)
+            }) {
+                best = Some((is_told, distance, i));
             }
         }
-        best.map(|(_, i)| i)
+        best.map(|(_, _, i)| i)
     }
 
     /// What `biome` puts on cell `(x, y, z)` of a cave `surface`: a scatter's block where its

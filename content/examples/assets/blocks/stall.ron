@@ -1,5 +1,5 @@
-// Appearance of `examples:stall`: a plate painted in the colour it has on maps.
+// Appearance of `examples:stall`: a counter with tickets and coins under an awning, the same from its four sides, for it
+// faces no way.
 (
-    textures: all("painted_plate"),
-    tint: (faces: [up, down, north, south, east, west], color: "#c8963c"),
+    textures: top_bottom_side(top: "stall_top", bottom: "stall_bottom", side: "stall_side"),
 )
