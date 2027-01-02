@@ -2,6 +2,10 @@
 import math
 import random
 
+import numpy as np
+
+import relief as R
+from drawing.face import Face, cut, merged, over, picture, small, strokes
 from items import rod
 from tiling import Tile
 
@@ -181,3 +185,39 @@ def rings(tones, bark, widths, centre=(16, 16), cracks=(), seed=1, border=2, rou
             x, y = int(centre[0] + math.cos(math.radians(angle)) * i / 2), int(centre[1] + math.sin(math.radians(angle)) * i / 2)
             tile.put(x, y, shift)
     return tile
+
+
+def plated(tones, seed=1, many=4, parted=1, sway=1.5, shares=(15, 17, 28, 27, 13)):
+    """Ridges that run up the trunk, deep furrows between, each ridge broken aslant into plates that overhang."""
+    face = Face(seed).ridges(many, sway, parted=parted).rough(0.16, 0.7)
+    at = face.toned(shares, steep=0.8, hollow=0.9)
+    return picture(strokes(strokes(at, seed, 9, (3, 7), 90, 1, slack=6), seed + 1, 6, (2, 5), 90, -1, slack=6), tones)
+
+
+def sawn(heart, bark, seed=1, off=(1.2, -0.8), every=2.6, rim=3.0):
+    """The end of a log: its heart is off the middle, its rings wider on one side, two or three checks run out from it, and its bark is that of its side. `heart`: five tones,
+    the first for the dark line under the bark; `bark`: those of `plated`."""
+    dx, dy = R._X - 16 - off[0], R._Y - 16 - off[1]
+    wave = R.rough(seed, 5.0)
+    square = (np.abs(R._X - 16) ** 5 + np.abs(R._Y - 16) ** 5) ** 0.2
+    round_ = np.hypot(dx, dy) * (1 + 0.05 * np.cos(np.arctan2(dy, dx) - 0.6))
+    # Round at the heart, and squarer as they come near the sides of the block.
+    far = round_ + (square - round_) * np.clip(square / 16, 0, 1) ** 2 + 0.55 * wave
+    at = np.digitize(small(np.sin(2 * np.pi * far / every)), (-0.35, 0.45)) + 1
+    at = np.where(small(far) < 1.5, 1, at)
+    at[small(far) > 11.2] -= (small(R.rough(seed + 3, 2.0)) > 0.3)[small(far) > 11.2].astype(int)
+    checks = Face(seed)
+    dice = checks._dice("checks")
+    paths = []
+    for k in range(3):
+        way = 2.1 * k + dice.uniform(0, 1.2)
+        long = dice.uniform(6, 10.5)
+        paths.append([(16 + off[0] + long * t * np.cos(way + 0.12 * t), 16 + off[1] + long * t * np.sin(way + 0.12 * t)) for t in (0.1, 0.4, 0.7, 1.0)])
+    at = np.where(small(R.cracks(paths, 0.55)) > 0.42, 0, at)
+    image = picture(merged(np.clip(at, 0, 3), 2), heart[1:5])
+    edge = small(np.minimum(np.minimum(R._X, 32 - R._X), np.minimum(R._Y, 32 - R._Y)) + 0.7 * R.rough(seed + 5, 1.6))
+    bark_ = edge < rim
+    light = R.rough(seed + 7, 1.2)
+    over(image, cut(small(light) + 0.4 * edge, bark_, (30, 40, 30)), bark[:3], bark_)
+    inner = (edge >= rim) & (edge < rim + 1)
+    return over(image, np.zeros((32, 32), int), heart[:1], inner)

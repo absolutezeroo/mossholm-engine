@@ -1,0 +1,7 @@
+// Block `mossholm_survival:calcite_bricks`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Courses of dressed `calcite`.
+// `color` is only the map colour; the in-game look is in assets/blocks/calcite_bricks.ron.
+(
+    color: (213, 214, 208), tags: ["mossholm_survival:masonry"],
+    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
+)
