@@ -45,6 +45,9 @@ pub const MAX_CAVE_TAPER: i32 = 256;
 /// octave at about 400 lattice nodes): the work bound of a pack, about three times a dense
 /// set of every kind.
 pub const MAX_CAVE_OCTAVES: u32 = 32;
+/// The most noise octaves behind every `where` and `also` of the caves together: a chunk column asks each at the
+/// corners of squares of 16 blocks.
+pub const MAX_CAVE_FIELD_OCTAVES: u32 = 192;
 // The validation messages spell these bounds out (`&'static str`): changing a constant must
 // change its message too.
 const _: () = assert!(
@@ -52,6 +55,7 @@ const _: () = assert!(
         && MAX_CAVE_CLEARANCE == 64
         && MAX_CAVE_TAPER == 256
         && MAX_CAVE_OCTAVES == 32
+        && MAX_CAVE_FIELD_OCTAVES == 192
 );
 
 /// `caves: (band: (..), region: .., terms: [..])`; left out, no cave is carved.
@@ -403,6 +407,31 @@ pub(super) fn validate_caves(
         entrances::validate(entrances, errors);
     }
     pools::validate(&caves.pools, land.graph, registry, errors);
+    check_told(caves, land.graph, errors);
+}
+
+/// What the conditions ask together: each asks its own field, and is counted for it.
+fn check_told(caves: &CaveSettings, graph: Option<&FieldGraph>, errors: &mut Vec<ContentError>) {
+    let Some(graph) = graph else {
+        return;
+    };
+    let told = caves.terms.iter().filter_map(CaveTerm::mask);
+    let told = told.chain(
+        caves
+            .region
+            .iter()
+            .filter_map(|region| region.also.as_ref()),
+    );
+    let told = told.chain(caves.pools.iter().filter_map(|pool| pool.mask.as_ref()));
+    let nodes = told.filter_map(|name| graph.field(name));
+    let octaves: u32 = nodes.map(|node| graph.octaves_behind(&[node])).sum();
+    if octaves > MAX_CAVE_FIELD_OCTAVES {
+        push(
+            errors,
+            "caves".into(),
+            "at most 192 noise octaves in all behind the fields of `where` and `also`",
+        );
+    }
 }
 
 fn push(errors: &mut Vec<ContentError>, at: String, expected: &'static str) {

@@ -64,7 +64,7 @@ use pools::Pools;
 /// The caves of a generator, resolved.
 pub(crate) struct Caves {
     seed: u64,
-    /// Cave biomes; none: bare rock, and no cell outside a chunk matters.
+    /// Cave biomes; none: bare rock, and no cell outside a chunk matters to them.
     biomes: Box<[Biome]>,
     bottom: i32,
     clearance: i32,
@@ -75,6 +75,8 @@ pub(crate) struct Caves {
     entrances: Option<Entrances>,
     /// Still fluid in the caves; `None`: they are dry.
     pools: Option<Pools>,
+    /// As [`Self::see`].
+    sight: i32,
 }
 
 /// Where caves are, seen from above.
@@ -105,7 +107,7 @@ pub(crate) struct Carved<'a> {
 
 impl Carved<'_> {
     /// Whether the cell at height `y` of block column `i` is cave air, seen no farther over and under the chunk than
-    /// the caves' biomes reach: past it, no.
+    /// [`Caves::reach`]: past it, no.
     pub(crate) fn is_air(&self, i: usize, y: i32) -> bool {
         let bit = y - self.base;
         (0..64).contains(&bit) && self.field.get(i).is_some_and(|bits| bits >> bit & 1 != 0)
@@ -368,6 +370,7 @@ impl Caves {
             terms,
             entrances: settings.entrances.as_ref().map(Entrances::new),
             pools: None,
+            sight: 0,
         }
     }
 
@@ -422,7 +425,13 @@ impl Caves {
         }
     }
 
-    /// How far a chunk reads its caves above and below itself: none without cave biomes, one
+    /// Has every chunk read its caves `sight` cells above and below itself at the least (16 at most), for what is laid in
+    /// the rock after them.
+    pub(crate) fn see(&mut self, sight: i32) {
+        self.sight = sight.clamp(0, 16);
+    }
+
+    /// How far a chunk reads its caves above and below itself: [`Self::see`]'s without cave biomes, one
     /// cell for floors and ceilings, the longest stack for columns, and the tallest formation
     /// plus two for formations (at most 10 and 8: within the field's 64 bits).
     ///
@@ -437,7 +446,7 @@ impl Caves {
     /// end is out of sight is at least its height, so the cone is never cut there.
     fn reach(&self) -> i32 {
         if self.biomes.is_empty() {
-            return 0;
+            return self.sight;
         }
         let reach = self
             .biomes
@@ -452,7 +461,7 @@ impl Caves {
             })
             .max()
             .unwrap_or(0);
-        reach.clamp(1, 16)
+        reach.clamp(1, 16).max(self.sight)
     }
 
     /// Whether fluid lies in some of them.
@@ -480,8 +489,7 @@ impl Caves {
         &self,
         chunk: &CaveChunk,
         origin: BlockPos,
-        columns: &ColumnData,
-        rocks: Option<&RockColumn>,
+        (columns, rocks): (&ColumnData, Option<&RockColumn>),
         beside: Option<&[Beside]>,
         blocks: &mut [BlockId],
         skip_closed: bool,

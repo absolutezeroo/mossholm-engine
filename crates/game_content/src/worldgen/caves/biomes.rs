@@ -328,7 +328,7 @@ pub(super) fn validate(
     let mut names = BTreeSet::new();
     for (i, biome) in biomes.iter().enumerate() {
         let at = |what: &str| format!("caves.biomes[{i}].{what}");
-        check_places(biome, &at, land, errors);
+        check_places(biome, at, land, errors);
         if !is_valid_name(&biome.name) {
             errors.push(ContentError::InvalidId {
                 at: at("name"),
