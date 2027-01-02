@@ -719,7 +719,10 @@ fn read(file: &str, text: &str) -> Result<RealmFile, ContentError> {
         let message = format!("a file of more than {MAX_REALM_FILE_BYTES} bytes");
         return Err(problem(file, message));
     }
-    parse_ron_with(&ron::Options::default(), text).map_err(|error| ContentError::Parse {
+    // `implicit_some`: a file writes `hour: 12`, not `Some(12)`.
+    let options =
+        ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+    parse_ron_with(&options, text).map_err(|error| ContentError::Parse {
         file: file.to_owned(),
         error,
     })
