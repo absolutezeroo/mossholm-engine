@@ -14,6 +14,23 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 ASSETS = {"/": ("index.html", "text/html"), "/atlas.css": ("atlas.css", "text/css"),
           "/atlas.js": ("atlas.js", "text/javascript")}
+# Only expose the named menu assets. Never turn a URL into a filesystem path.
+GUI = ROOT / "content/mossholm_survival/assets/textures/gui"
+FONT = ROOT / "crates/game_client/assets/fonts/FiraMono-Medium.ttf"
+ART = ("mh_lake", "mh_shell", "mh_page", "mh_logo", "mh_solo", "mh_options",
+       "mh_play", "mh_flourish", "lm_pause")
+BUTTONS = tuple(f"mh_{kind}{state}" for kind in ("action", "soft")
+                for state in ("", "_hover", "_pressed", "_disabled"))
+
+
+def pack_assets(gui, font):
+    assets = {f"/gui/{name}.png": (gui / f"{name}.png", "image/png")
+              for name in ART + BUTTONS}
+    assets["/gui/FiraMono-Medium.ttf"] = (font, "font/ttf")
+    return assets
+
+
+ASSETS.update(pack_assets(GUI, FONT))
 SIDE = 64
 TILE_BYTES = (SIDE + 2) ** 2 * 12
 
@@ -89,7 +106,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", "private, max-age=300" if path.startswith("/gui/")
+                         else "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
         self.end_headers()
@@ -118,6 +137,10 @@ def main():
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--binary", type=Path, help="Reuse a previously built atlas example")
     args = parser.parse_args()
+    missing = [str(file) for file, _ in pack_assets(GUI, FONT).values() if not file.is_file()]
+    if missing:
+        parser.error("Missing Mossholm pack files. Check the repository root and branch.\n"
+                     + "\n".join(missing))
     binary = args.binary.resolve() if args.binary else build()
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         with subprocess.Popen([binary, *args.packs], cwd=ROOT, stdin=subprocess.PIPE,

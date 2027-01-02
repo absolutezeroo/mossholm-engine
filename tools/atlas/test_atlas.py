@@ -59,3 +59,19 @@ class Worldgen(unittest.TestCase):
                     self.assertEqual(engine.fetch(42, x, z, 0)[10], 1)
             finally:
                 worker.terminate()
+
+
+class Clairiere(unittest.TestCase):
+    def test_every_theme_url_is_allowlisted(self):
+        import re
+        import atlas
+
+        source = "\n".join((atlas.HERE / name).read_text(encoding="utf-8")
+                           for name in ("index.html", "atlas.css"))
+        routes = set(re.findall(r'"/gui/[^"]+"', source))
+        self.assertEqual({route.strip('"') for route in routes},
+                         set(atlas.pack_assets(atlas.GUI, atlas.FONT)))
+        for key in ("mh_soft", "mh_action"):
+            for state in ("", "_hover", "_pressed", "_disabled"):
+                self.assertIn(f"/gui/{key}{state}.png", atlas.ASSETS)
+        self.assertNotIn("/gui/../atlas.py", atlas.ASSETS)

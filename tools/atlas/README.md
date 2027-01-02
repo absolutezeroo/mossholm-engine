@@ -80,3 +80,17 @@ of the atlas example and repeat that command. For example in PowerShell
 The integration test compares neighbouring tile halos across x = 0, checks a negative
 coordinate against the exact column and verifies returned cave markers. Also compare
 a seed in the game with the same packs, and check the map after switching seeds.
+
+## Clairière skin
+
+The web host reads the original GUI textures from the survival pack and Fira Mono
+from the game client. The allowlist in atlas.py maps fixed URLs to local files.
+It exposes neither the content directory nor arbitrary filenames. The options menu
+supplies the lake and shell. The pause menu supplies the inspection frame. Button
+states use the action and soft assets from styles.ron. Nine-slice widths and colour
+roles live in atlas.css. If the RON layout changes, check these constants too.
+The original images and font remain in the game repository.
+
+Run the host again after updating the Atlas files. Reload the page to refresh the
+stylesheet. Browser-cached pack images expire after five minutes. A missing required
+asset is reported before the Cargo build.
