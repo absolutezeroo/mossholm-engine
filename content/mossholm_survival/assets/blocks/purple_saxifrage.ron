@@ -7,10 +7,10 @@
     // Not in rows: each a little aside, and turned.
     offset: (sideways: 3, rotate: true),
     model: elements([
-        (from: (6.689, -2.342, 7.524), to: (13.689, 4.658, 7.524), turn: (-65.301, 102.267, 180), about: (10.189, 1.158, 7.524), both_sides: true, shaded: false, faces: { back: (uv: (4.5, 8.5, 11.5, 15.5)) }),
-        (from: (4.255, -2.584, 10.227), to: (11.255, 4.416, 10.227), turn: (-74.531, -6.282, 180), about: (7.755, 0.916, 10.227), both_sides: true, shaded: false, faces: { back: (uv: (4.5, 8.5, 11.5, 15.5)) }),
-        (from: (2.31, -2.385, 8.47), to: (9.31, 4.615, 8.47), turn: (-65.853, -77.9, 180), about: (5.81, 1.115, 8.47), both_sides: true, shaded: false, faces: { back: (uv: (4.5, 8.5, 11.5, 15.5)) }),
-        (from: (4.243, -2.475, 5.775), to: (11.243, 4.525, 5.775), turn: (-78.76, -173.424, 180), about: (7.743, 1.025, 5.775), both_sides: true, shaded: false, faces: { back: (uv: (4.5, 8.5, 11.5, 15.5)) }),
+        (from: (6.689, -2.342, 7.524), to: (13.689, 4.658, 7.524), turn: (-65.301, 102.267, 180), about: (10.189, 1.158, 7.524), both_sides: true, shaded: false, faces: { back: (uv: (8.5, 0, 15.5, 7)) }),
+        (from: (4.255, -2.584, 10.227), to: (11.255, 4.416, 10.227), turn: (-74.531, -6.282, 180), about: (7.755, 0.916, 10.227), both_sides: true, shaded: false, faces: { back: (uv: (8.5, 0, 15.5, 7)) }),
+        (from: (2.31, -2.385, 8.47), to: (9.31, 4.615, 8.47), turn: (-65.853, -77.9, 180), about: (5.81, 1.115, 8.47), both_sides: true, shaded: false, faces: { back: (uv: (8.5, 0, 15.5, 7)) }),
+        (from: (4.243, -2.475, 5.775), to: (11.243, 4.525, 5.775), turn: (-78.76, -173.424, 180), about: (7.743, 1.025, 5.775), both_sides: true, shaded: false, faces: { back: (uv: (8.5, 0, 15.5, 7)) }),
     ]),
     sounds: (set: "plant"),
 )

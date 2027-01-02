@@ -92,6 +92,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     green and not yet the biome's? Do they stop too near (`UNTIL` of `tools/plants/to_pack.py`, 6 chunks)? How many frames a
     second in a plain, against an old world? Break grass by hand (seeds, one time in eight) and with a hoe (itself);
     place a block on grass, then on a flower: the first gives way. Pour water over them. The tab Nature has all 46.
+    Their images were all drawn again (the owner saw the boards, not the game): do the veins of the leaves shimmer from
+    afar? Is the spike of a foxglove, painted and not tinted, the green of its leaves? The fruit of the prickly pear,
+    which hung in the air, stands on its pad.
 11d. **Slopes** (ADR 0008 and ADR 0034, amendments of 2026-12-25). Place `oak_planks_slope` and
     `cobblestone_slope` in a line up a hill: walk, run, jump and sneak up and down, turn on one, walk
     across. Does the view stay smooth? The outline, the cracks, and how the sides are lit.
