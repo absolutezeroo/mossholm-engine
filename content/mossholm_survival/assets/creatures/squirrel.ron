@@ -6,6 +6,10 @@
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.46),
         run: (clip: "run", stride: 1.16),
+        // Up each step of the land, and where it stops there.
+        jump_start: (clip: "jump_start"),
+        fall: (clip: "fall"),
+        land: (clip: "land"),
         // Up a trunk, down it head first, and round it.
         climb: (clip: "climb", stride: 0.5),
     },

@@ -71,39 +71,30 @@ def flights(a, wave):
     level, lift = -g.get("level", 0), g.get("lift", 0)
     names = {b for b, *_ in a.bones}
 
-    tried = getattr(a, "tried", False)
-
     def clip(length, beat, sweep, bend, bob, steps):
         tracks = {}
-        plain = wave
-        if tried:
-            # Down with the weight of the animal on its wings, slower than they come up.
-            goes, steps = lambda u: u + 0.22 * (math.cos(u) - 1), steps + 4
-            beat, sweep, bend = (lambda u, f=f: f(goes(u)) for f in (beat, sweep, bend))
+        # Down with the weight of the animal on its wings, slower than they come up.
+        goes = lambda u: u + 0.22 * (math.cos(u) - 1)
+        beat, sweep, bend = (lambda u, f=f: f(goes(u)) for f in (beat, sweep, bend))
         for side in "rl":
             keys = [spread(a, side, level, beat(u), sweep(u), bend(u), lift) for u in (2 * math.pi * k / steps for k in range(steps + 1))]
             at = [round(length * k / steps, 5) for k in range(steps + 1)]
             tracks[f"wing_{side}"] = {"quat": [(t, k[0]) for t, k in zip(at, keys)], "position": [(t, k[1]) for t, k in zip(at, keys)]}
             tracks[f"hand_{side}"] = {"quat": [(t, k[2]) for t, k in zip(at, keys)], "position": [(t, k[3]) for t, k in zip(at, keys)]}
         rise = g.get("rise", 0)
-        tracks["body"] = {"rotation": [(0, (level, 0, 0)), (length, (level, 0, 0))], "position": wave(length, lambda u: (0, rise + bob * math.sin(u), 0))}
-        if tried:
-            # It is lifted as they go down: lowest in the middle of a stroke, highest as they come up.
-            rides = lambda u: -1.2 * bob * math.sin(goes(u) - 0.35)
-            tracks["body"]["position"] = plain(length, lambda u: (0, rise + rides(u), 0), steps)
+        # It is lifted as they go down: lowest in the middle of a stroke, highest as they come up.
+        rides = lambda u: -1.2 * bob * math.sin(goes(u) - 0.35)
+        tracks["body"] = {"rotation": [(0, (level, 0, 0)), (length, (level, 0, 0))], "position": wave(length, lambda u: (0, rise + rides(u), 0), steps)}
         # Its head stays level, its neck drawn in.
         neck = g.get("neck", 0)
         held = {"head": -level - neck, "neck": neck} if "neck" in names else {"head": -level}
         for bone, turn in held.items():
             if bone in names:
                 tracks[bone] = {"rotation": [(0, (turn, 0, 0)), (length, (turn, 0, 0))]}
-                if bone == "neck":
-                    tracks[bone]["position"] = [(0, g["drawn"]), (length, g["drawn"])]
-        if tried and held:
-            # Its eyes stay where they are as it is carried up and down.
-            bone, at = ("neck", g["drawn"]) if "neck" in names else ("head", (0, 0, 0))
-            if bone in names:
-                tracks[bone]["position"] = plain(length, lambda u: (at[0], at[1] - 0.75 * rides(u), at[2]), steps)
+        # Its eyes stay where they are as it is carried up and down.
+        bone, at = ("neck", g["drawn"]) if "neck" in names else ("head", (0, 0, 0))
+        if bone in names:
+            tracks[bone]["position"] = wave(length, lambda u: (at[0], at[1] - 0.75 * rides(u), at[2]), steps)
         if "tail" in names:
             tracks["tail"] = {"rotation": wave(length, lambda u: (g.get("tail", 0) + 3 * math.sin(u), 0, 0))}
         for name, *_ in a.legs:
@@ -121,9 +112,9 @@ def flights(a, wave):
     middle, wide = (up - down) / 2, (up + down) / 2
     # The hand trails the arm: it hangs behind each stroke, and is drawn back as the wing goes up.
     beats = clip(g["beat"], lambda u: middle + wide * math.cos(u), lambda u: g.get("sweep", 4) + 9 * max(0.0, -math.sin(u)) * -1 + 9,
-                 lambda u: -0.55 * wide * math.cos(u - 0.9) * -1 - (0.6 if tried else 0.35) * wide * max(0.0, -math.sin(u)), g.get("bob", 0.4), 20)
+                 lambda u: -0.55 * wide * math.cos(u - 0.9) * -1 - 0.6 * wide * max(0.0, -math.sin(u)), g.get("bob", 0.4), 24)
     held = g.get("held", 7)
-    glides = clip(3.0, lambda u: held + 1.5 * math.sin(u), lambda u: g.get("sweep", 4) + 1.0 * math.sin(u), lambda u: 4 + 1.5 * math.sin(u + 1), 0.15, 12)
+    glides = clip(3.0, lambda u: held + 1.5 * math.sin(u), lambda u: g.get("sweep", 4) + 1.0 * math.sin(u), lambda u: 4 + 1.5 * math.sin(u + 1), 0.15, 16)
     return [("fly", g["beat"], True, beats), ("glide", 3.0, True, glides)]
 
 
