@@ -173,7 +173,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     `assets/sounds/` and press F3+R. `/sound mossholm_survival:thunder`.
 11p. **Gauges on the screen** (ADR 0086), in a world where blocks are paid for: ten hearts above the left end of the
     block bar; under water, ten bubbles above its right end that empty in fifteen seconds and come back in four,
-    then go. Their pictures are the agent's (`life`, `breath`).
+    then go. Their pictures are `lm_life` and `lm_breath`.
 11q. **Harm and death** (ADR 0086), in the same world: fall from four blocks, half a heart; from twenty-three, dead.
     On a slime block, nothing. Stand on magma, then sneak on it; step in lava; stay under water past the last
     bubble. The death screen: its red, its words, what led to it (hold your breath too long while poisoned, then fall: three lines,
@@ -686,11 +686,11 @@ lie down and get up: no leg jumps to the other side half way. A crow, a gull, a 
     mines and waves without its limbs coming apart.
     F3+R in the game after a change in `assets/animations/`: the player is drawn anew. Try `poise`:
     with `head_most: 10` and `lean: 0` the neck is stiff and the body stays straight.
-    **Menus laid out by files** (ADR 0079): the title, the pause, the loading and saving screens
-    and "Keep this display mode?" are a red book with a cream page, the other menus, the wheel and
-    the console brown on cream, and the inventory a small book; every text is easy to read. A button's
-    words or size changed in `content/mossholm_survival/assets/ui/menus/` show at the next start; a
-    colour in its `assets/ui/theme.ron` too.
+    **Menus laid out by files** (ADR 0079): the title, the pause, the loading and saving screens,
+    "Keep this display mode?", the other menus, the wheel, the console and the inventory are of one look;
+    every text is easy to read. A button's words or size changed in
+    `content/mossholm_survival/assets/ui/menus/` show at the next start; a colour in its
+    `assets/ui/theme.ron` too.
     **The block bar** (`assets/ui/menus/block_bar.ron`): nine places at the bottom, the picked one
     framed, the item's picture in each; it shows the inventory's counts, in creative too, and follows a placement.
     **The world list** (`assets/ui/menus/solo.ron`): Solo is laid out as it was, the rows with their
