@@ -1,10 +1,11 @@
 """The woods: what parts two of them is how they are made, and their colour after. Of each, its boards, its bark and the end of its log.
 
-Oak: four boards, a grain that closes in arches, one knot. Birch: wide boards, nearly plain, short dark flecks; white bark with level
+Oak: four boards, a grain that closes in arches, one knot; brown bark in ridges that break into plates. Birch: wide boards, nearly plain, short dark flecks; white bark with level
 pores. Spruce: six narrow boards full of knots; bark in small scales. Jungle: two very wide boards, long ribbons; smooth bark with
 ribs. Acacia: a grain in waves; bark in lozenges. Dark oak: wide boards, deep coarse grain; bark in thick plates. Cherry: fine, even
 boards with a soft sheen; bark in shining bands that peel. Mangrove: short boards of every length; bark in long strings."""
 import wood
+from materials import Matter
 from palette import timber
 from picture import Picture
 
@@ -15,7 +16,9 @@ def board(base, step=0.03, joint=0.05):
     return timber(base, 3, 3, step, joint)
 
 
-OAK, OAK_BARK = board("#a98a55"), timber("#6c5535", 3, 3, 0.038)
+OAK = board("#a98a55")
+# Redder than its boards: bark that weathers.
+OAK_BARK = Matter(("#1a1011", "#2f1d18", "#4a2f20", "#68472c", "#85603a", "#a17b4c", "#bd9865")).calm(2, 2, 0.052)
 BIRCH, BIRCH_BARK = board("#c8b684", 0.025), ("#3a3836", "#6b6865", "#b4b1ab", "#cfcdc8", "#dcdad5", "#e6e4df", "#efeee9")
 SPRUCE, SPRUCE_BARK = board("#7a5b36", 0.028), timber("#402b18", 3, 3, 0.035)
 JUNGLE, JUNGLE_BARK = board("#a97a56", 0.026), timber("#57471f", 3, 3, 0.035)
@@ -39,8 +42,6 @@ FACES = {
                                                   (5, (30,), 1, "4454", ()), (5, (20,), 0, "44544", ())], seed=19, wave=0.5, calm=0.25),
     "mangrove_planks": lambda: wood.planks(MANGROVE, [(8, (2, 13), 0, "4354435", ()), (8, (7, 25), 0, "5344534", ()), (8, (0, 19), 1, "4543544", ()),
                                                       (8, (10, 28), 0, "3454435", ())], seed=23, wave=0.9, calm=0.1),
-    "oak_log_side": lambda: wood.furrows(OAK_BARK, [(2, 2, 0.1), (8, 1, 0.35), (13, 2, 0.15), (19, 1, 0.3), (24, 2, 0.1), (29, 1, 0.4)], seed=3, ridge="54433", sway=1.7,
-                                         bridges=((3, 9, 5, 4), (20, 22, 5, 4), (14, 2, 5, 4))),
     "birch_log_side": lambda: wood.bands(BIRCH_BARK, seed=5, marks=((3, 4, 6, 1), (20, 8, 5, 1), (9, 13, 4, 1), (24, 17, 7, 1), (2, 20, 3, 1), (13, 23, 6, 1), (28, 27, 4, 1), (6, 29, 5, 1), (17, 1, 3, 1)),
                                          curls=((12, 10, 6), (22, 21, 5), (1, 25, 5))),
     "spruce_log_side": lambda: wood.furrows(SPRUCE_BARK, [(1, 1, 0.1), (6, 1, 0.2), (11, 1, 0.1), (16, 1, 0.2), (21, 1, 0.1), (27, 1, 0.15)], seed=7, ridge="5433", sway=1.0,
@@ -59,7 +60,6 @@ FACES = {
 }
 # The rings from the heart, the heart, the cracks: a wood that grows fast has wide ones.
 ENDS = {
-    "oak": (OAK, OAK_BARK, (2.6, 2.4, 2.0, 2.6, 2.2, 2.6), (15, 17), ((40, 2, 6), (205, 8, 12))),
     "birch": (BIRCH, BIRCH_BARK[1:], (3.4, 3.8, 3.2, 4.0), (17, 16), ()),
     "spruce": (SPRUCE, SPRUCE_BARK, (2.2, 2.0, 2.2, 2.0, 2.0, 2.2, 2.0), (16, 15), ((95, 7, 13),)),
     "jungle": (JUNGLE, JUNGLE_BARK, (5.0, 5.2, 4.8), (16, 17), ()),
@@ -72,7 +72,7 @@ ENDS = {
 
 def end(name):
     tones, bark, widths, centre, cracks = ENDS[name]
-    return lambda: wood.rings((tones[2], tones[3], tones[4], tones[5]), (bark[1], bark[2], bark[3]), widths, centre, cracks, seed=31 + 7 * list(ENDS).index(name)).image()
+    return lambda: wood.rings((tones[2], tones[3], tones[4], tones[5]), (bark[1], bark[2], bark[3]), widths, centre, cracks, seed=38 + 7 * list(ENDS).index(name)).image()
 
 
 def _near(name):
@@ -81,4 +81,7 @@ def _near(name):
 
 
 PICTURES = {name: Picture(f"{BLOCKS}{name}.png", lambda draw=draw: draw().image(), kind="block", beside=_near(name)) for name, draw in FACES.items()} | {
+    "oak_log_side": Picture(f"{BLOCKS}oak_log_side.png", lambda: wood.plated(OAK_BARK, 11, 5, 1, 2.2), kind="block", beside=_near("oak_log_side")),
+    "oak_log_top": Picture(f"{BLOCKS}oak_log_top.png", lambda: wood.sawn((OAK[0], *OAK[2:6]), OAK_BARK, 2), kind="face", beside=(f"{BLOCKS}oak_planks.png", f"{BLOCKS}oak_log_side.png")),
+} | {
     f"{name}_log_top": Picture(f"{BLOCKS}{name}_log_top.png", end(name), kind="face", beside=(f"{BLOCKS}{name}_planks.png", f"{BLOCKS}{name}_log_side.png")) for name in ENDS}

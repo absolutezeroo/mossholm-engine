@@ -4,6 +4,7 @@ The limits come from Faithful 32x and its pack for mods, 969 items and 923 block
 rule accuses at most 7 of a hundred of theirs. Those of a block accuse up to 17 of a hundred, nearly all of them faces
 with a frame or a drawing (doors, machines): such a one is a `face`, which is not asked to go on from block to block."""
 import alike
+import craft
 import numpy as np
 
 import matters
@@ -26,6 +27,10 @@ STAINS = {"ore": 0.22}
 MOST_SLOPE = 1.3
 # The plainest item the owner accepted (an egg) has 0.35.
 MOST_ENLARGED = 0.8
+# Nine in ten of Faithful's items are under each, and nine in ten of their tools far under: 0.07 of crumbs.
+MOST_CRUMBS = 0.12
+MOST_STUTTER = 0.08
+MOST_STACKED = 1.3
 # What is too low, and too high, of each measure of `matters.JUDGED`.
 SAID = {"contrast": ("its tones are closer", "its tones are farther apart"), "marks": ("its marks are smaller", "its marks are larger"),
         "way": ("its marks stand more", "its marks lie more level")}
@@ -108,6 +113,14 @@ def faults(image, kind, name=""):
     if None not in (unlit, inside) and unlit >= inside:
         found.append(Fault("no_volume", "the outline away from the light is not darker than what it holds: no volume", unlit - inside))
     return found
+
+
+def crafted(image):
+    """What a practised hand would go over again in an item."""
+    return [Fault(rule, text.format(value), value) for rule, value, most, text in (
+        ("crumbled", craft.crumbs(image), MOST_CRUMBS, "{:.0%} of it is in patches of one or two pixels: gather them (`tidy.swept`)"),
+        ("stuttering_curve", craft.jagged(image), MOST_STUTTER, "{:.0%} of the steps of its outline go against those beside them"),
+        ("stacked_tones", craft.stacked(image), MOST_STACKED, "{:.1f} pairs of runs in a hundred pixels begin and end together: move one end by a pixel")) if value > most]
 
 
 def warnings(image, name):
