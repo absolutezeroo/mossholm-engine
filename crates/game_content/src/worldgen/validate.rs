@@ -9,10 +9,9 @@ use game_voxel::{
 
 use super::caves::{self, CaveSettings, cave_floor};
 use super::{
-    BiomeClimate, BiomePlace, BiomeSettings, FieldGraph, GroundLayer, MAX_BIOME_DEPTH,
-    MAX_BIOME_TAGS, MAX_BIOMES, MAX_COURSE_RELIEF, MAX_FIELD_OCTAVES, MAX_FLOOR_LAYERS,
-    MAX_GROUND_LAYERS, MAX_OCTAVES, MAX_PLACES, MAX_SURFACE_DEPTH, NoiseSettings, WorldgenSettings,
-    biome_places, courses, features, fields, surface, veins,
+    FieldGraph, GroundLayer, MAX_COURSE_RELIEF, MAX_FLOOR_LAYERS, MAX_GROUND_LAYERS, MAX_OCTAVES,
+    MAX_SURFACE_DEPTH, NoiseSettings, WorldgenSettings, biomes, courses, features, fields, surface,
+    veins,
 };
 use crate::ContentError;
 
@@ -100,9 +99,6 @@ pub fn validate_worldgen(
     let out_of_range = |errors: &mut Vec<ContentError>, at: String, expected: &'static str| {
         errors.push(ContentError::OutOfRange { at, expected });
     };
-    let check_block = |errors: &mut Vec<ContentError>, at: String, name: &str| {
-        check_block(errors, at, name, registry);
-    };
 
     let graph = match settings.field_graph() {
         Ok(graph) => Some(graph),
@@ -111,13 +107,8 @@ pub fn validate_worldgen(
             None
         }
     };
-    // What the land is made of: a block that is refused already is not reported twice.
     let check_ground = |errors: &mut Vec<ContentError>, at: String, name: &String| {
-        let before = errors.len();
-        check_block(errors, at.clone(), name);
-        if errors.len() == before {
-            check_ground(errors, at, name, registry);
-        }
+        check_land_block(errors, at, name, registry);
     };
     let overhang = &settings.shape.overhang;
     check_noise(
@@ -184,133 +175,9 @@ pub fn validate_worldgen(
         }
     }
 
-    if settings.biomes.is_empty() {
-        errors.push(ContentError::EmptyTable("biomes".into()));
-    } else if !settings.biomes.iter().any(BiomeSettings::is_of_the_land) {
-        out_of_range(
-            &mut errors,
-            "biomes".into(),
-            "at least one biome without `depth` nor `place`: the land's",
-        );
-    }
-    if settings.biomes.len() > MAX_BIOMES {
-        errors.push(ContentError::OutOfRange {
-            at: "biomes".into(),
-            expected: "at most 256 biomes",
-        });
-    }
-    let mut names = BTreeSet::new();
-    for (i, biome) in settings.biomes.iter().enumerate() {
-        let at = |what: &str| format!("biomes[{i}].{what}");
-        if !is_valid_name(&biome.name) {
-            errors.push(ContentError::InvalidId {
-                at: at("name"),
-                name: biome.name.clone(),
-            });
-        } else if !names.insert(biome.name.as_str()) {
-            errors.push(ContentError::DuplicateId {
-                at: at("name"),
-                name: biome.name.clone(),
-            });
-        }
-        if biome.tags.len() > MAX_BIOME_TAGS {
-            out_of_range(&mut errors, at("tags"), "at most 16 tags");
-        }
-        let mut tags = BTreeSet::new();
-        for (j, tag) in biome.tags.iter().enumerate() {
-            let (at, name) = (at(&format!("tags[{j}]")), tag.clone());
-            if !is_valid_name(tag) {
-                errors.push(ContentError::InvalidId { at, name });
-            } else if !tags.insert(tag.as_str()) {
-                errors.push(ContentError::DuplicateId { at, name });
-            }
-        }
-        let c = biome.climate;
-        if biome.place.is_some() {
-            if c != BiomeClimate::NOWHERE {
-                out_of_range(
-                    &mut errors,
-                    at("climate"),
-                    "none: a field says where a `place` is",
-                );
-            }
-        } else if ![c.temperature, c.humidity, c.erosion]
-            .iter()
-            .all(|v| v.is_finite())
-        {
-            errors.push(ContentError::OutOfRange {
-                at: at("climate"),
-                expected: "finite numbers",
-            });
-        }
-        if let Some(spread) = c.spread
-            && ![spread.temperature, spread.humidity, spread.erosion]
-                .iter()
-                .all(|v| v.is_finite() && (0.0..=2.0).contains(v))
-        {
-            errors.push(ContentError::OutOfRange {
-                at: at("climate.spread"),
-                expected: "half widths from 0 to 2",
-            });
-        }
-        check_ground(&mut errors, at("top"), &biome.top);
-        check_ground(&mut errors, at("filler"), &biome.filler);
-        check_layers(&mut errors, &at("layers"), &biome.layers, registry);
-        if let Some(shore) = &biome.shore {
-            check_ground(&mut errors, at("shore.block"), &shore.block);
-            if !(0..=64).contains(&shore.depth) {
-                errors.push(ContentError::OutOfRange {
-                    at: at("shore.depth"),
-                    expected: "0 to 64",
-                });
-            }
-        }
-        if let Some(place) = &biome.place {
-            check_place(
-                &mut errors,
-                &at("place"),
-                place,
-                &settings.biomes,
-                graph.as_ref(),
-            );
-            if biome.depth.is_some() {
-                out_of_range(&mut errors, at("depth"), "none: a `place` is on the land");
-            }
-        }
-        if let Some(depth) = biome.depth {
-            if !(1 <= depth.min && depth.min <= depth.max && depth.max <= MAX_BIOME_DEPTH) {
-                out_of_range(&mut errors, at("depth"), "1 <= min <= max <= 1024");
-            }
-            if biome.shore.is_some() {
-                out_of_range(
-                    &mut errors,
-                    at("shore"),
-                    "none: a biome with a `depth` has no shore",
-                );
-            }
-        }
-    }
+    biomes::validate(&settings.biomes, graph.as_ref(), registry, &mut errors);
     if settings.course_relief.len() > MAX_COURSE_RELIEF {
         out_of_range(&mut errors, "course_relief".into(), "at most 64 changes");
-    }
-    let places = biome_places(&settings.biomes);
-    if places.len() > MAX_PLACES {
-        out_of_range(&mut errors, "biomes".into(), "at most 32 with a `place`");
-    }
-    if let Some(graph) = &graph {
-        // Each place asks its own field: counted for each.
-        let octaves = |(_, place): &(usize, &BiomePlace)| {
-            graph
-                .field(&place.mask)
-                .map(|node| graph.octaves_behind(&[node]))
-        };
-        if places.iter().filter_map(octaves).sum::<u32>() > 2 * MAX_FIELD_OCTAVES {
-            out_of_range(
-                &mut errors,
-                "biomes".into(),
-                "at most 96 noise octaves in all behind the places' fields",
-            );
-        }
     }
     if let Some(courses) = &settings.courses {
         courses::validate(courses, graph.as_ref(), registry, &mut errors);
@@ -351,47 +218,18 @@ pub fn validate_worldgen(
     errors
 }
 
-/// What a local place takes over, at `at`: regions of the land there are, and a field.
-fn check_place(
+/// A block the land is made of, by its full name: one the generator may write, and fit for the ground.
+/// What the first refuses is not reported twice.
+pub(super) fn check_land_block(
     errors: &mut Vec<ContentError>,
-    at: &str,
-    place: &BiomePlace,
-    biomes: &[BiomeSettings],
-    graph: Option<&FieldGraph>,
+    at: String,
+    name: &str,
+    registry: &BlockRegistry,
 ) {
-    if !(-1000..=1000).contains(&place.priority) {
-        errors.push(ContentError::OutOfRange {
-            at: format!("{at}.priority"),
-            expected: "-1000 to 1000",
-        });
-    }
-    if place.within.is_empty() {
-        errors.push(ContentError::OutOfRange {
-            at: format!("{at}.within"),
-            expected: "at least one biome of the land",
-        });
-    }
-    for (i, name) in place.within.iter().enumerate() {
-        let at = format!("{at}.within[{i}]");
-        let mut named = biomes
-            .iter()
-            .filter(|biome| biome.is_named(name))
-            .peekable();
-        if named.peek().is_none() {
-            errors.push(ContentError::UnknownName {
-                at,
-                kind: "biome",
-                name: name.clone(),
-            });
-        } else if !named.any(BiomeSettings::is_of_the_land) {
-            errors.push(ContentError::OutOfRange {
-                at,
-                expected: "a biome of the land, without `depth` nor `place`",
-            });
-        }
-    }
-    if let Some(graph) = graph {
-        check_field(errors, format!("{at}.where"), &place.mask, graph);
+    let before = errors.len();
+    check_block(errors, at.clone(), name, registry);
+    if errors.len() == before {
+        check_ground(errors, at, name, registry);
     }
 }
 
@@ -436,12 +274,7 @@ pub(super) fn check_layers(
     }
     let mut all = 1_i32;
     for (i, layer) in layers.iter().enumerate() {
-        let block = format!("{at}[{i}].block");
-        let before = errors.len();
-        check_block(errors, block.clone(), &layer.block, registry);
-        if errors.len() == before {
-            check_ground(errors, block, &layer.block, registry);
-        }
+        check_land_block(errors, format!("{at}[{i}].block"), &layer.block, registry);
         if (1..MAX_SURFACE_DEPTH).contains(&layer.thick) {
             all += layer.thick;
         } else {

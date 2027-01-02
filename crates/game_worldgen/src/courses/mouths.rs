@@ -11,6 +11,7 @@
 use game_content::worldgen::{CourseMouth, FieldGraph};
 
 use super::heads::{COMPASS, Draws, beside};
+use super::segment::nearest;
 use super::taken::{Taken, systems};
 use super::{Courses, Reach};
 use crate::fields::Mask;
@@ -359,16 +360,13 @@ impl Fan {
             let [across, along] = arm.span;
             !outside(p.0, across) && !outside(p.1, along)
         });
-        let mut nearest = f32::INFINITY;
+        let mut least = f32::INFINITY;
         for piece in near.flat_map(|arm| &arm.land) {
             let to = (p.0 - piece.from.0, p.1 - piece.from.1);
-            let by = piece.by;
-            let length2 = (by.0 * by.0 + by.1 * by.1).max(f32::MIN_POSITIVE);
-            let t = ((to.0 * by.0 + to.1 * by.1) / length2).clamp(0.0, 1.0);
-            let away = (to.0 - by.0 * t, to.1 - by.1 * t);
-            nearest = nearest.min(away.0 * away.0 + away.1 * away.1);
+            let (_, away2) = nearest(to, piece.by);
+            least = least.min(away2);
         }
-        let away = nearest.sqrt();
+        let away = least.sqrt();
         if away > felt {
             return f32::NEG_INFINITY;
         }

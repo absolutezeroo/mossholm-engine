@@ -16,6 +16,7 @@ use game_content::worldgen::CourseHead;
 use game_voxel::WORLD_HALF_EXTENT;
 
 use super::basins::Basins;
+use super::segment::away;
 use super::{LEVEL_PARTS, Reach, side_of};
 use crate::fields::Mask;
 use crate::hash;
@@ -253,16 +254,6 @@ pub(super) fn beside((x, z): (i32, i32), way: (f32, f32), blocks: f32) -> (i32, 
 /// From a place to the straight line of a reach, in blocks.
 fn distance(at: (i32, i32), reach: &Reach) -> f32 {
     away(at, (reach.from.x, reach.from.z), (reach.to.x, reach.to.z))
-}
-
-/// From a place to the straight line between two others, in blocks.
-pub(super) fn away((x, z): (i32, i32), from: (i32, i32), end: (i32, i32)) -> f32 {
-    let to = ((x - from.0) as f32, (z - from.1) as f32);
-    let by = ((end.0 - from.0) as f32, (end.1 - from.1) as f32);
-    let length2 = (by.0 * by.0 + by.1 * by.1).max(1.0);
-    let t = ((to.0 * by.0 + to.1 * by.1) / length2).clamp(0.0, 1.0);
-    let away = (to.0 - by.0 * t, to.1 - by.1 * t);
-    (away.0 * away.0 + away.1 * away.1).sqrt()
 }
 
 /// Lobes all around, none like the others: three eighths of a turn from one to the next, so that

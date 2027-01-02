@@ -2,7 +2,6 @@
 //! plain data. `game_worldgen` turns them into a generator; this module only parses and
 //! validates them. Format rationale: ADR 0015, report "Voxel procedural generation design".
 
-use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::BlockRegistry;
@@ -10,6 +9,7 @@ use serde::Deserialize;
 
 use crate::{ContentError, LoadError, ParseError, parse_ron};
 
+mod biomes;
 mod caves;
 mod courses;
 mod features;
@@ -405,25 +405,31 @@ pub struct BiomePlace {
     pub priority: i32,
 }
 
-/// The order of two things of a pack that may want one place, by their priority and their name: the
-/// highest priority first, then the first name, so that the packs' load order never decides.
-fn by_priority(a: (i32, &str), b: (i32, &str)) -> Ordering {
-    b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1))
+/// The things of the packs that may want one place, in the order they are asked. `of` gives the priority
+/// and the name of one: the highest priority first, then the first name, so that the packs' load order
+/// never decides.
+fn by_priority<T>(all: &[T], of: impl Fn(&T) -> (i32, &str)) -> Vec<&T> {
+    let mut order: Vec<&T> = all.iter().collect();
+    order.sort_by(|a, b| {
+        let ((a, a_name), (b, b_name)) = (of(a), of(b));
+        b.cmp(&a).then_with(|| a_name.cmp(b_name))
+    });
+    order
 }
 
 /// The local places in the order they are asked, each with its index in `biomes`: the first that holds a
 /// column has it.
 #[must_use]
 pub fn biome_places(biomes: &[BiomeSettings]) -> Vec<(usize, &BiomePlace)> {
-    let mut places: Vec<(usize, &BiomeSettings, &BiomePlace)> = biomes
+    let places: Vec<(usize, &BiomeSettings, &BiomePlace)> = biomes
         .iter()
         .enumerate()
         .filter_map(|(i, biome)| Some((i, biome, biome.place.as_ref()?)))
         .collect();
-    places.sort_by(|(_, a, own), (_, b, other)| {
-        by_priority((own.priority, &a.name), (other.priority, &b.name))
-    });
-    places.into_iter().map(|(i, _, place)| (i, place)).collect()
+    by_priority(&places, |(_, biome, place)| (place.priority, &biome.name))
+        .into_iter()
+        .map(|&(i, _, place)| (i, place))
+        .collect()
 }
 
 /// One layer of the ground, under the top block.

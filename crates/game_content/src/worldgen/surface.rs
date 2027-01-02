@@ -61,9 +61,7 @@ pub struct SurfaceRule {
 /// The rules in the order they are asked: the first that applies wins.
 #[must_use]
 pub fn surface_order(rules: &[SurfaceRule]) -> Vec<&SurfaceRule> {
-    let mut order: Vec<&SurfaceRule> = rules.iter().collect();
-    order.sort_by(|a, b| by_priority((a.priority, &a.name), (b.priority, &b.name)));
-    order
+    by_priority(rules, |rule| (rule.priority, &rule.name))
 }
 
 /// Pushes every violation of the rules; `graph` is the settings' own, `None` when it is refused

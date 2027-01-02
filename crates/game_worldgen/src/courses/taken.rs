@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use game_voxel::WORLD_HALF_EXTENT;
 
-use super::{Courses, heads::away};
+use super::{Courses, segment::away};
 
 /// Side of a square of the index, in blocks.
 const CELL: i32 = 128;

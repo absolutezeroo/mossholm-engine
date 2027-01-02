@@ -5,7 +5,7 @@ use game_content::worldgen::{
 };
 
 use super::*;
-use crate::courses::heads::away;
+use crate::courses::segment::away;
 use crate::courses::tests as pass;
 use crate::tests::registry;
 use crate::{FieldSampler, WorldGenerator};

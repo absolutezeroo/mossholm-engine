@@ -247,9 +247,7 @@ pub fn course_heads(heads: &[CourseHead]) -> Vec<&CourseHead> {
 /// The kinds of pools that stand alone in the order they are laid: the highest priority first, then by name.
 #[must_use]
 pub fn course_pools(pools: &[CoursePool]) -> Vec<&CoursePool> {
-    let mut order: Vec<&CoursePool> = pools.iter().collect();
-    order.sort_by(|a, b| by_priority((a.priority, &a.name), (b.priority, &b.name)));
-    order
+    by_priority(pools, |pool| (pool.priority, &pool.name))
 }
 
 /// A kind of pool that courses spring from, right upstream of where they begin.
@@ -358,9 +356,7 @@ impl CoursePool {
 /// The kinds of mouths in the order they are tried: the highest priority first, then by name.
 #[must_use]
 pub fn course_mouths(mouths: &[CourseMouth]) -> Vec<&CourseMouth> {
-    let mut order: Vec<&CourseMouth> = mouths.iter().collect();
-    order.sort_by(|a, b| by_priority((a.priority, &a.name), (b.priority, &b.name)));
-    order
+    by_priority(mouths, |mouth| (mouth.priority, &mouth.name))
 }
 
 /// A kind of mouth: the course parts in several arms, each on a tongue of low land it lays in the sea.
