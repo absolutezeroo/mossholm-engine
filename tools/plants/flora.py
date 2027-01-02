@@ -76,10 +76,12 @@ def stem_strip_uv(m):
     if getattr(m, 'strip_uv', None): return m.strip_uv
     w0 = m.a.w
     a2 = Atlas(w0 + 2, m.a.h); a2.im.paste(m.a.im, (0, 0)); a2.px = a2.im.load(); m.a = a2
+    ramp = P.tones(G_STEM)
     for y in range(32):
         t = (31 - y) / 31
-        a2.put(w0, y, paint(*G_STEM, 0.35 + 0.45 * t, 9))
-        a2.put(w0 + 1, y, paint(*G_STEM, 0.15 + 0.35 * t, 9))
+        joint = (31 - y) % 11 == 8  # a knot now and then
+        a2.put(w0, y, P.tone(ramp, 3.0 + 1.6 * t + joint))
+        a2.put(w0 + 1, y, P.tone(ramp, 1.2 + 1.4 * t - joint))
     m.strip_uv = [w0, 0, w0 + 2]
     return m.strip_uv
 
@@ -227,23 +229,28 @@ def dandelion():
     return m
 
 POPPY = ('#6e0b0e', '#f2402a', '#ff8a5c')
+def drawn(a, x0, y0, rows, ramp):
+    """A small thing drawn by hand, each figure a tone of `ramp`."""
+    for y, row in enumerate(rows):
+        for x, k in enumerate(row):
+            if k != ' ':
+                a.put(x0 + x, y0 + y, hex2(ramp[int(k)]) + (255,))
+
+# Paper that was folded in the bud: pale at its rim, creased, black where it holds.
+POPPY_RED = ('#26080e', '#5e0f18', '#971a1d', '#c62a20', '#e5432b', '#f76a48', '#ff9d78')
+POPPY_PETAL = ("  545  ",
+               " 54445 ",
+               "5434345",
+               "4343434",
+               "3433233",
+               " 21012 ",
+               "  000  ")
+
 def poppy():
     m = Model('poppy', 96 + 16 + 7 + 3); nz = Noise(13, 2.5)
     heads = head_points([1, 0, 1], (15, 25), 7, m, 520, nz)
     leaf_sprite(m.a, 96, 0, 16, 32, G_LEAF, Noise(14, 2.6), serrate=True)
-    # papery petal: fan-shaped, dark blotch at the base, a few soft crinkles
-    for y in range(7):
-        t = (6 - y) / 6
-        half = 1.6 + 2.0 * math.sin(math.pi * min(1, 0.25 + 0.75 * (1 - t)) / 1.2)
-        for x in range(7):
-            dx = x - 3
-            if abs(dx) > half: continue
-            if t > 0.85 and abs(dx) < 0.6:
-                col = hex2('#3a0e12') + (255,)      # small soft blotch at the very base
-            else:
-                f = 0.45 + 0.35 * (1 - t) - abs(dx) * 0.04 - dx * 0.05 + (0.06 if (x + y) % 4 == 0 else 0)
-                col = paint(POPPY[0], POPPY[1], f, 10, POPPY[2], 1 - t)
-            m.a.put(112 + x, y, col)
+    drawn(m.a, 112, 0, POPPY_PETAL, POPPY_RED)
     for y in range(3):
         for x in range(3):
             m.a.put(119 + x, y, hex2('#3c4a2a' if (x, y) == (1, 1) else '#22281a') + (255,))

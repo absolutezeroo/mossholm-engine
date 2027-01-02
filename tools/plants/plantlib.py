@@ -20,68 +20,91 @@ class Atlas:
         if x0 <= x < x1 and y0 <= y < y1:
             self.px[x, y] = c
 
-# ---- shapes ------------------------------------------------------------------------------------
+# ---- tones -------------------------------------------------------------------------------------
 GREY = ('#5e5e5e', '#e4e4e4')
+# What a biome tints is multiplied by its green: not plain greys, which could only be lighter or darker, but cold in the shade and warm in the light, as a leaf is.
+LEAFY = ('#3c5664', '#526e72', '#6c877c', '#8aa086', '#acba94', '#d2d4aa', '#f8f0c6')
 
+def tones(ramp):
+    """Seven tones, dark to light, of a pair (dark, light) or of three (dark, light, what the light leans to). A grey pair is what a biome tints."""
+    if all(len({*hex2(c)}) == 1 for c in ramp[:2]):
+        return [hex2(c) + (255,) for c in LEAFY]
+    dark, light = hex2(ramp[0]), hex2(ramp[1])
+    warm = hex2(ramp[2]) if len(ramp) > 2 else light
+    out = [lerp(dark, light, k / 5) for k in range(5)]
+    return [c + (255,) for c in out + [lerp(light, warm, 0.45), lerp(light, warm, 1.0)]]
+
+def tone(ramp, k):
+    return ramp[max(0, min(len(ramp) - 1, int(math.floor(k + 0.5))))]
+
+# ---- shapes ------------------------------------------------------------------------------------
 def blade(a, box, x0, base, h, bend, w0, nz, lo=0.18, hi=0.95, dark=GREY[0], light=GREY[1]):
-    """A pointed blade: w0 px wide at the foot, 1 px near the tip, bent by `bend` px at the
-    tip; darker at the foot, lighter to the tip, the left edge a little lighter."""
+    """A pointed blade of `w0` pixels at its foot and one at its tip, bent by `bend` at the tip: its left edge in the light, its right edge in the shade, so that each is told
+    from the next. `lo` and `hi`: how light it is at its foot and at its tip."""
+    ramp, before = tones((dark, light)), None
     for k in range(h + 1):
         t = k / max(1, h)
-        cx = x0 + bend * t ** 1.7
-        w = max(0.6, w0 * (1 - t) ** 0.8)
-        for i in range(int(math.floor(cx - w / 2)), int(math.ceil(cx + w / 2))):
-            side = (i + 0.5 - cx) / max(w / 2, 0.5)
-            f = lo + (hi - lo) * t ** 0.9 - side * 0.07 + nz(i, base - k) * 0.05
-            a.put(i, base - k, paint(dark, light, f, 11), box)
+        w = max(1, int(round(w0 * (1 - t ** 1.6) + 0.35)))
+        left = int(round(x0 + bend * t ** 1.9 - w / 2))
+        if before is not None:
+            left = max(before - 1, min(before + 1, left))  # a step a row: never torn
+        before = left
+        own = 6 * (lo + (hi - lo) * t ** 0.8)
+        for i in range(w):
+            lit = 0.9 if i == 0 and w > 1 else -1.3 if i == w - 1 and w > 1 else 0.2
+            a.put(left + i, base - k, tone(ramp, own + lit), box)
 
 def leaf_sprite(a, x0, y0, w, h, ramp, nz, serrate=True, round_=False, rib=0.06):
-    """Broad leaf, base at the bottom: soft gradient base -> tip, lit left half."""
+    """A broad leaf, its foot at the bottom: a pale midrib with its shade, veins that leave it in pairs and rise, one half in the light and the other not, an edge that is cut."""
+    ramp, mid = tones(ramp), (w - 1) // 2
     for y in range(h):
-        t = (h - 1 - y) / (h - 1)
+        up = h - 1 - y
+        t = up / (h - 1)
         if round_:
             half = (w / 2 - 0.7) * math.sin(math.pi * min(1, t * 0.95 + 0.05)) ** 0.6
         else:
             half = (w / 2 - 0.9) * math.sin(math.pi * min(1, t ** 0.75)) ** 0.9
-        if t > 0.97: half = 0.6
-        serr = 0.7 if (serrate and y % 3 == 0 and 0.15 < t < 0.92) else 0.0
-        for x in range(w):
-            dx = x - (w - 1) / 2
-            if abs(dx) > half + serr - 0.2: continue
-            side = dx / max(half, 0.5)
-            f = 0.22 + t * 0.42 - side * 0.12 + nz(x * 1.0, y * 0.45) * 0.16
-            if abs(dx) < 0.8: f -= rib
-            a.put(x0 + x, y0 + y, paint(ramp[0], ramp[1], f, 12, ramp[2] if len(ramp) > 2 else None, t))
+        if serrate and 0.12 < t < 0.93 and up % 4 == 1:
+            half += 1  # the teeth, where the veins end
+        half = max(int(round(half)), 0)
+        for x in range(mid - half, mid + half + 1):
+            if not 0 <= x < w:
+                continue
+            dx, far = x - mid, abs(x - mid)
+            k = (3.6 if dx < 0 else 2.6) + 1.1 * (t - 0.4)
+            vein = (up - far) % 4
+            if dx == 0:
+                k = 5.2 if t < 0.9 else 4.4
+            elif dx == 1 and half > 2:
+                k -= 1.2
+            elif vein == 0 and far < half:
+                k += 1.1
+            elif vein == 3 and far < half:
+                k -= 0.7
+            if far == half and half > 1:
+                k += 0.5 if dx < 0 else -0.9
+            a.put(x0 + x, y0 + y, tone(ramp, k))
 
 def frond_sprite(a, x0, y0, w, h, nz, seed=0):
-    """Fern frond (grey): a slightly curved rachis; leaflets alternate left and right, rise at
-    about 35 degrees, taper to a point, longest a third of the way up, lighter at their tips."""
-    r = random.Random(seed)
-    cx = (w - 1) / 2
-    rach = []
-    for y in range(h):
-        t = (h - 1 - y) / (h - 1)
-        x = cx + 1.2 * math.sin(t * 2.4) * (1 if seed % 2 else -1)
-        rach.append((x, y, t))
-    side = 1
-    y = h - 3
-    while y > 1:
-        x, _, t = rach[y]
-        ln = (w / 2 - 0.5) * math.sin(math.pi * (0.1 + 0.9 * t)) ** 0.8 * (1 - 0.45 * t) + r.uniform(-0.4, 0.4)
-        ang = math.radians(32 + 10 * t)
-        dx, dy = side * math.cos(ang), -math.sin(ang)
-        steps = int(ln * 2)
-        for k in range(steps + 1):
-            u = k / max(1, steps)
-            lx, ly = x + dx * k * 0.5, y + dy * k * 0.5
-            f = 0.32 + 0.4 * t + 0.2 * u + (0.05 if side < 0 else -0.03) + nz(lx, ly) * 0.05
-            a.put(x0 + lx, y0 + ly, paint(*GREY, f, 11))
-            if u < 0.55:   # leaflets are 2 px thick near the rachis
-                a.put(x0 + lx, y0 + ly + 1, paint(*GREY, f - 0.1, 11))
-        side = -side
-        y -= 2 if t < 0.7 else 1
-    for (x, y, t) in rach:
-        a.put(x0 + x, y0 + y, paint(*GREY, 0.16 + 0.45 * t, 11))
+    """A fern's frond: a stalk a little bent, leaflets in pairs that rise and taper, the longest a third of the way up; each in the light above and in the shade under, and air
+    between it and the next."""
+    ramp, cx, way = tones(GREY), (w - 1) // 2, 1 if seed % 2 else -1
+    stalk = lambda up: cx + way * int(round(1.1 * math.sin(up / (h - 1) * 2.4)))
+    top = h - 1
+    for n, up in enumerate(range(3, top, 3)):
+        t = up / (h - 1)
+        long = (w / 2 - 0.3) * (min(1, 0.35 + t * 2.4) if t < 0.28 else ((1 - t) / 0.72) ** 0.85)
+        for side in (-1, 1):
+            reach = max(1, int(round(long + (0.5 if (n + (side > 0)) % 2 else -0.2))))
+            for k in range(1, reach + 1):
+                x, y = stalk(up) + side * k, h - 1 - up - int(k * 0.62)
+                own = 3.0 + 1.5 * t + (0.5 if side < 0 else -0.3) + (0.9 if k == reach else 0)
+                if 0 <= x < w and 0 <= y < h:
+                    a.put(x0 + x, y0 + y, tone(ramp, own))
+                    if k < reach * 0.72 and y + 1 < h:
+                        a.put(x0 + x, y0 + y + 1, tone(ramp, own - 1.7))
+    for up in range(h):
+        a.put(x0 + stalk(up), y0 + h - 1 - up, tone(ramp, 2.2 + 2.8 * up / (h - 1)))
 
 # ---- meshes --------------------------------------------------------------------------------------
 def panels(n_panels=3, height=1.0, width=1.0, start=15):
@@ -102,25 +125,28 @@ def ring(uv, n, length, width, elev, start=10, lift=0.01, out=0.03):
     return qs
 
 # ---- plants ----------------------------------------------------------------------------------------
+def tuft(a, p, seed, n, low, high, lean, wide):
+    """Blades on panel `p`: a few behind, dark and short, then those before them, spread from the middle as a tuft opens, each of its own height."""
+    r, box, nz = random.Random(seed), (p * 32, 0, p * 32 + 32, 32), None
+    for k in range(n - 2):
+        x = 4 + 24 * (k + r.uniform(0.2, 0.8)) / (n - 2)
+        blade(a, box, p * 32 + x, 31, int(r.uniform(low * 0.55, (low + high) * 0.42)), (x - 16) * 0.16, r.uniform(*wide) + 0.4, nz, lo=0.1, hi=0.45)
+    places = [3.5 + 25 * (k + 0.5 + r.uniform(-0.28, 0.28)) / n for k in range(n)]
+    for x in sorted(places, key=lambda x: -abs(x - 16 + r.uniform(-5, 5))):
+        out = (x - 16) / 13
+        h = int(r.uniform(low, high) * (1 - 0.25 * abs(out)))
+        blade(a, box, p * 32 + x, 31, h, out * lean + r.uniform(-0.45, 0.45) * lean, r.uniform(*wide), nz, lo=0.3, hi=1.0)
+
 def short_grass():
-    a = Atlas(96, 32); nz = Noise(3, 2.5)
+    a = Atlas(96, 32)
     for p in range(3):
-        r = random.Random(100 + p); box = (p * 32, 0, p * 32 + 32, 32)
-        blades = [(r.uniform(3, 29), r.randint(7, 16), r.uniform(-6, 6), r.uniform(1.5, 2.4)) for _ in range(21)]
-        for i, (x, h, bend, w) in enumerate(sorted(blades, key=lambda b: -b[1])):
-            back = i < 6
-            blade(a, box, p * 32 + x, 31, h, bend, w, nz, lo=0.1 if back else 0.2, hi=0.8 if back else 0.95)
+        tuft(a, p, 100 + p, 9, 8, 17, 5, (1.7, 2.6))
     return a, panels(3, 1.0), True
 
 def tall_grass():
-    a = Atlas(96, 32); nz = Noise(4, 2.5)
+    a = Atlas(96, 32)
     for p in range(3):
-        r = random.Random(200 + p); box = (p * 32, 0, p * 32 + 32, 32)
-        blades = [(r.uniform(4, 28), r.randint(15, 30), r.uniform(-8, 8), r.uniform(2.0, 3.0)) for _ in range(14)]
-        for i, (x, h, bend, w) in enumerate(sorted(blades, key=lambda b: -b[1])):
-            if r.random() < 0.15: bend *= 1.3   # a folded blade now and then
-            back = i < 5
-            blade(a, box, p * 32 + x, 31, h, bend, w, nz, lo=0.08 if back else 0.18, hi=0.8 if back else 0.95)
+        tuft(a, p, 200 + p, 7, 17, 31, 8, (2.2, 3.1))
     return a, panels(3, 1.0), True
 
 def fern():
