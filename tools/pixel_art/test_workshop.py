@@ -9,7 +9,7 @@ import materials
 import studio
 import variants
 import views
-from art import boulders
+from art import boulders, lodes
 from art.forge import HEADS
 from drawing.face import Face, merged, patches, seamed, shaded, strokes
 from palette import to_oklch
@@ -145,6 +145,21 @@ class Boulders(unittest.TestCase):
                 self.assertEqual((32, 32, 4), one.shape)
                 self.assertTrue((one[..., 3] == 255).all())
                 self.assertLessEqual(len({tuple(p) for row in one for p in row}), 16)
+
+
+class Lodes(unittest.TestCase):
+    def test_a_lode_is_met_again_in_the_next_block_and_is_not_one_drawing_in_every_rock(self):
+        inside = lodes.along(lodes.COPPER, 1, 0) > 0
+        self.assertTrue((inside[:, 0] & inside[:, -1]).any())
+        for mineral in lodes.MINERALS:
+            one, two = ((np.asarray(lodes.lode(mineral, rock))[:32] != np.asarray(lodes.ROCKS[rock]().image())).any(-1) for rock in ("stone", "tuff"))
+            self.assertLess((one & two).sum() / (one | two).sum(), 0.7, mineral)
+
+    def test_as_much_of_each_shows_as_of_an_ore(self):
+        for mineral in lodes.MINERALS:
+            rock = np.asarray(lodes.ROCKS["stone"]().image())
+            share = (np.asarray(lodes.lode(mineral))[:32] != rock).any(-1).mean()
+            self.assertTrue(0.15 < share < 0.45, (mineral, share))
 
 
 class Views(unittest.TestCase):

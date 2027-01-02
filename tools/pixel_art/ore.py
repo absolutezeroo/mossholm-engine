@@ -50,21 +50,23 @@ def form(lumps, places, side=32):
     return out
 
 
-def set_in(rock, held, tones, shares, facets, seed=1, gone=None, gleam=None):
+def set_in(rock, held, tones, shares, facets, seed=1, gone=None, gleam=None, host=None, light=None):
     """The picture of `rock`, a tile, with the mineral `held` in it ({pixel: letter}). `tones` and `shares`: as for `relief.toned`, of the
     mineral alone; `facets`: how many across the tile and how much each has a light of its own; `gone`: the tones of what the air
-    made of it, where its letter is `g`, three; `gleam`: the strip of its frames then, the first as it is at rest."""
+    made of it, where its letter is `g`, three; `gleam`: the strip of its frames then, the first as it is at rest;
+    `host`: ({pixel: how light, 0 to 1}, tones) of a paler stone the mineral came with, which lies in the rock and under it; `light`: how light each of its pixels is, when its maker knows its facets."""
     side = rock.side
     there = np.zeros((side, side))
     for x, y in held:
         there[y, x] = 1
-    fine = np.kron(there, np.ones((relief.FINE, relief.FINE)))
-    across, own = facets
-    points = relief.seeds(seed, across)
-    bend = [0.5 * relief.rough(seed + k, 1.5) for k in (1, 2)]
-    hump, which, joint = relief.lumps(points, corners=1.5, bend=bend)
-    light = relief.lit(2.4 * relief.soft(fine, 0.6) + 1.0 * np.minimum(joint, 1.2) + 2.0 * hump, own * np.random.default_rng(seed).uniform(-1, 1, len(points))[which],
-                       0.9, 0.5, 0.0)
+    if light is None:
+        fine = np.kron(there, np.ones((relief.FINE, relief.FINE)))
+        across, own = facets
+        points = relief.seeds(seed, across)
+        bend = [0.5 * relief.rough(seed + k, 1.5) for k in (1, 2)]
+        hump, which, joint = relief.lumps(points, corners=1.5, bend=bend)
+        light = relief.lit(2.4 * relief.soft(fine, 0.6) + 1.0 * np.minimum(joint, 1.2) + 2.0 * hump, own * np.random.default_rng(seed).uniform(-1, 1, len(points))[which],
+                           0.9, 0.5, 0.0)
     at = sorted(held)
     level = np.array([light[y, x] for x, y in at])
     steps = np.digitize(level, np.percentile(level, np.cumsum(shares)[:-1] * 100 / sum(shares)))
@@ -80,6 +82,12 @@ def set_in(rock, held, tones, shares, facets, seed=1, gone=None, gleam=None):
         for x, y in {((x + dx) % side, (y + dy) % side) for x, y in held} - set(held):
             rock.put(x, y, max(0, min(len(rock.tones) - 1, rock.get(x, y) + way)) if way < 0 else rock.get(x, y))
     ground = rock.image()
+    if host:
+        at_host, ramp_host = host
+        under = {((x + dx) % side, (y + dy) % side) for x, y in held for dx, dy in ((1, 1), (0, 1), (1, 0))}
+        for pixel, lit in at_host.items():
+            k = min(len(ramp_host) - 1, int(lit * len(ramp_host)))
+            ground.putpixel(pixel, rgba(ramp_host[max(0, k - (pixel in under))]))
 
     def at_moment(more, sparks=()):
         out = ground.copy()
