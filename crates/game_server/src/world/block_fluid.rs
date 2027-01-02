@@ -42,7 +42,7 @@ struct Kept {
 }
 
 /// The fluids the blocks of the loaded chunks hold. A cell that is not there holds none.
-#[derive(Resource, Default, Debug)]
+#[derive(Component, Default, Debug)]
 pub(crate) struct BlockFluids {
     chunks: BTreeMap<ChunkPos, BTreeMap<LocalPos, Kept>>,
 }

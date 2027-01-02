@@ -114,14 +114,14 @@ pub(super) fn plugin(app: &mut App) {
 
 /// What takes in what the blocks of a loaded chunk keep: for mods, of the work they do alone, and of fluids.
 #[derive(SystemParam)]
-pub(crate) struct BlockDataInputs<'w> {
-    data: Option<ResMut<'w, BlockData>>,
-    work: Option<ResMut<'w, BlockWork>>,
-    fluids: Option<ResMut<'w, BlockFluids>>,
+pub(crate) struct BlockDataInputs<'w, 's> {
+    data: Option<MainMut<'w, 's, BlockData>>,
+    work: Option<MainMut<'w, 's, BlockWork>>,
+    fluids: Option<MainMut<'w, 's, BlockFluids>>,
     blocks: Option<Res<'w, Blocks>>,
 }
 
-impl BlockDataInputs<'_> {
+impl BlockDataInputs<'_, '_> {
     fn arrived(
         &mut self,
         pos: ChunkPos,
@@ -355,7 +355,7 @@ pub(crate) fn collect_generated(
         Option<ResMut<'_, crate::lying::Lying>>,
         Option<ResMut<'_, crate::creatures::Creatures>>,
     ),
-    mut kept: BlockDataInputs<'_>,
+    mut kept: BlockDataInputs<'_, '_>,
 ) {
     let cap = limits.results_per_tick();
     let waiting_borders = mechanisms.clamped().flow.waiting;
