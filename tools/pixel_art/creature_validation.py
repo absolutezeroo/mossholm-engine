@@ -13,6 +13,7 @@ MOST_CUT = 3.0        # how many times as often the coat changes over the edge o
 MOST_COMBED = 1.38    # how much longer its marks run down than across; those that looked like bark had 1.4 to 1.5
 LEAST_LIT = 0.6       # tones between its back and its belly
 MOST_ASKEW = 0.5      # tones between its left and its right
+BOXED = {"up", "down", "north", "south", "east", "west"}
 ENOUGH = 200          # edges, or texels, before a share means something
 
 
@@ -21,6 +22,13 @@ def neighbours(surface):
     at = {(b, f, r, c): i for i, (b, f, (r, c)) in enumerate(zip(surface.box, surface.face, surface.texel))}
     across = [(i, at[b, f, r, c + 1]) for (b, f, r, c), i in at.items() if (b, f, r, c + 1) in at]
     down = [(i, at[b, f, r + 1, c]) for (b, f, r, c), i in at.items() if (b, f, r + 1, c) in at]
+    # A strip of a form goes along the body and not down it: there, down is where the texels go down.
+    laid = np.array([f not in BOXED for f in surface.face])
+    if laid.any():
+        falls = lambda i, j: abs(surface.place[i] - surface.place[j])[1] > 0.55 * np.linalg.norm(surface.place[i] - surface.place[j])
+        both = [(pair, was) for pairs, was in ((across, False), (down, True)) for pair in pairs]
+        goes_down = [bool(falls(*pair)) if laid[pair[0]] else was for pair, was in both]
+        across, down = ([pair for (pair, _), is_down in zip(both, goes_down) if is_down == wanted] for wanted in (False, True))
     cells, over = {}, []
     edge = [i for (b, f, r, c), i in at.items() if sum(k in at for k in ((b, f, r + 1, c), (b, f, r - 1, c), (b, f, r, c + 1), (b, f, r, c - 1))) < 4]
     for i in edge:

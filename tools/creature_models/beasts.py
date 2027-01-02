@@ -8,6 +8,9 @@ Our own shapes: proportions of the real animals, no other game's model or textur
 import math
 import os
 import sys
+from dataclasses import replace
+
+import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pixel_art"))
 import feathers as plumage  # noqa: E402
@@ -31,6 +34,32 @@ class Box:
         assert min(self.w, self.h, self.d) >= 1, name
 
 
+class Hull(Box):
+    """What a bone holds of a form (`modelling.mesh`), as the box around it: what asks how low a belly or a head comes asks this. It is not drawn."""
+
+    def __init__(self, name, bone, points, paint, form):
+        (x0, y0, z0), (x1, y1, z1) = points.min(0), points.max(0)
+        self.name, self.bone, self.paint, self.form = name, bone, paint, form
+        self.b = (x0, x1, y0, y1, z0, z1)
+        self.w, self.h, self.d = (max(1, round(float(far - near))) for near, far in ((x0, x1), (y0, y1), (z0, z1)))
+        self.tilt, self.about, self.grow = (0, 0, 0), None, 0.0
+
+
+class Form:
+    """A mesh that bones hold, and its painter. `limb`: the leg it is, whose skin is a mesh of its own."""
+
+    def __init__(self, name, mesh, paint, limb=False):
+        self.name, self.mesh, self.paint, self.limb = name, mesh, paint, limb
+        # What each bone holds most of: a bone put under it later (an ear's) is that of its hull.
+        most = [max(held, key=held.get) for held in mesh.holds]
+        self.hulls = {bone: Hull(name if len(set(most)) == 1 else f"{name}@{bone}", bone, mesh.points[[m == bone for m in most]], paint, self) for bone in dict.fromkeys(most)}
+
+    def held(self):
+        """Its mesh, held by the bones its hulls hang from now."""
+        now = {bone: hull.bone for bone, hull in self.hulls.items()}
+        return replace(self.mesh, holds=tuple({now.get(b, b): w for b, w in one.items()} for one in self.mesh.holds))
+
+
 class Beast:
     def __init__(self, name, ramps, grain):
         """`grain`: what covers it, unless it has hair of its own in `pelts.py`."""
@@ -38,6 +67,7 @@ class Beast:
         self.bones, self.boxes, self.limbs, self.legs = [("root", None, (0, 0, 0))], [], [], []
         self.gait = {}
         self.lids, self.blinks, self.feet = [], {}, set()
+        self.forms = []
 
     def bone(self, name, parent, at):
         self.bones.append((name, parent, at))
@@ -53,6 +83,30 @@ class Beast:
         self.box(name + "_r", bone, b, paint, tilt, about, grow)
         self.box(name + "_l", other, (-x1, -x0, y0, y1, z0, z1), paint, (tilt[0], -tilt[1], -tilt[2]),
                  about and (-about[0], about[1], about[2]), grow)
+
+    def form(self, name, mesh, paint):
+        """A mesh made of sections (`tools/modelling/`), held by this animal's bones. Said before `skeleton.articulated`."""
+        self.forms.append(Form(name, mesh, paint))
+        self.boxes += self.forms[-1].hulls.values()
+
+    def limb(self, name, side, mesh, joints, half, paint, back=False, parent="body"):
+        """A leg whose skin is a mesh, held by its four bones and no other: `name_side`, `name_bend_side`, `name_low_side`, `foot_name_side`. `joints`: its hip, its middle joint and its
+        ankle; `half`: half its thickness at its middle joint, across and along."""
+        hip, knee, ankle = joints
+        high = self.bone(f"{name}_{side}", parent, tuple(hip))
+        self.bone(f"{name}_bend_{side}", high, tuple(knee))
+        low = self.bone(f"{name}_low_{side}", high, tuple(knee))
+        foot = self.bone(f"foot_{name}_{side}", low, tuple(ankle))
+        form = Form(f"{name}_limb_{side}", mesh, paint, limb=True)
+        self.forms.append(form)
+        # What is asked of a leg is asked of its shaft; its foot has a hull of its own.
+        shaft = Hull(form.name, high, np.array([(hip[0] - half[0], 0.0, ankle[2] - half[1]), (hip[0] + half[0], mesh.points[:, 1].max(), ankle[2] + half[1])]), paint, form)
+        self.limbs.append((shaft, high, f"{name}_bend_{side}", low, knee[1]))
+        for bone, what in ((foot, "sole"), (high, "thigh")):
+            form.hulls[bone].name = f"{name}_{what}_{side}"
+            self.boxes.append(form.hulls[bone])
+        if not any(one[0] == name for one in self.legs):
+            self.legs.append((name, hip[1], knee[1], back))
 
     def leg(self, name, x, z, top, knee, paint, w=3, d=3, back=False, parent="body"):
         """A leg of one piece that bends at `knee`, its foot on the ground."""

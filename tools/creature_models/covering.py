@@ -9,6 +9,7 @@ import numpy as np
 import blocky
 import palette
 from beasts import PLAIN
+from modelling import checks
 
 BASE = 4       # where the colour itself is among its eight tones
 TURNS = 1.75   # tones between what looks up and what looks sideways
@@ -38,6 +39,25 @@ def buried(points, normal, name, others):
         if other != name:
             inside |= (np.abs((points + normal * 0.05 - middle) @ axes.T) < half).all(axis=1)
     return inside
+
+
+def enclosed(points, normals, own, solids, cubes):
+    """(which points are inside another part, how much the parts shut in each), as `buried` and `shut_in` say it of boxes, for an animal that has forms. `solids`: [(form, body, mesh)];
+    `own`: the (form, body) these points are of, which shuts them in too where it is hollow."""
+    hidden, shut = np.zeros(len(points), bool), np.zeros(len(points))
+    for form, body, mesh in solids:
+        if (form, body) != own:
+            hidden |= checks.inside(points + normals * 0.05, mesh)
+    hidden |= buried(points, normals, None, cubes)
+    for far, weight in ((0.9, 0.5), (1.9, 0.3), (3.2, 0.2)):
+        at = points + normals * far
+        near = np.zeros(len(points), bool)
+        for form, body, mesh in solids:
+            near |= checks.inside(at, mesh)
+        for _, (middle, axes, half) in cubes:
+            near |= (np.abs((at - middle) @ axes.T) < half + 0.3).all(axis=1)
+        shut += weight * near
+    return hidden, shut
 
 
 def details(said, part):

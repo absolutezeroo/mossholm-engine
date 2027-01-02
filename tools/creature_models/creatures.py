@@ -34,8 +34,10 @@ from fliers import all_fliers  # noqa: E402
 from flight import flights, perched  # noqa: E402
 from gltf import glb_bytes  # noqa: E402
 from litters import all_litters  # noqa: E402
+from modelling import charts, checks  # noqa: E402
 from monsters import WAITING, all_monsters  # noqa: E402
 from packed import all_packed  # noqa: E402
+from sculpted import all_sculpted  # noqa: E402
 from shorn import all_shorn  # noqa: E402
 from waters import WAYS, all_waters, legged_swims, own_ways  # noqa: E402
 from wilds import all_wilds  # noqa: E402
@@ -59,6 +61,19 @@ class Texel:
         # On a side, the column counted from the front of the animal.
         self.ffront = w - 1 - col if face == "east" else col
         self.front = self.ffront // FINE
+
+
+class Place:
+    """A texel of a form, for its painter. `x`, `y`, `z`, its place at rest; `n`, the way its facet looks, and `soft` the way the body does there; `face`, which of a box's six that is nearest to;
+    `strip`, and the texel's own place on it: `across` and `along`, 0 to 1, and `fcol`, `frow`, `fw`, `fh` in texels; `bone`, what holds it most; `box`, the hull of that."""
+
+    def __init__(self, box, strip, size, col, row, place, n, soft, bone):
+        self.box, self.strip, self.bone, self.n, self.soft = box, strip, bone, n, soft
+        self.fcol, self.frow, (self.fw, self.fh) = col, row, size
+        self.across, self.along = (col + 0.5) / size[0], (row + 0.5) / size[1]
+        self.x, self.y, self.z = map(float, place)
+        k = int(np.argmax(np.abs(n)))
+        self.face = (("west", "east"), ("down", "up"), ("north", "south"))[k][int(n[k] > 0)]
 
 
 def unfolded(b):
@@ -149,6 +164,63 @@ def rounded(said):
     return out
 
 
+def shape(b):
+    """What a box is a part of when it is not a box."""
+    return getattr(b, "form", None)
+
+
+def covered(beast, place, out, solids, cubes, span):
+    """Lays the forms of an animal on its surface, as `spread_out` does its boxes. `solids`: all its closed bodies; `cubes`: its boxes."""
+    low, high = span
+    for form in beast.forms:
+        mesh = form.held()
+        normals, soft, held = mesh.normals(), mesh.soft(), [max(one, key=one.get) for one in mesh.holds]
+        body_of = {k: n for n, facets in enumerate(checks.bodies(mesh)) for k in facets}
+        for strip, at in charts.texels(mesh, FINE).items():
+            U, V = place[form.name, strip]
+            places, softly = at.of(mesh.points), at.of(soft)
+            # The bone that holds the corner it is nearest to.
+            nearest = np.take_along_axis(at.three, at.share.argmax(-1)[..., None], 2)[..., 0]
+            wide, tall = at.size
+            hull = lambda bone: form.hulls.get(bone) or next((h for h in form.hulls.values() if h.bone == bone), next(iter(form.hulls.values())))
+            texel = lambda r, c: Place(hull(held[nearest[r, c]]), strip, at.size, c, r, places[r, c], normals[at.facet[r, c]], softly[r, c], held[nearest[r, c]])
+            said = [[form.paint(texel(r, c)) for c in range(wide)] for r in range(tall)]
+            part = [[anatomy.region(form.name, held[nearest[r, c]], form.limb) for c in range(wide)] for r in range(tall)]
+            usual = [one for line in part for one in line]
+            small = covering.details(said, max(set(usual), key=usual.count))
+            cells = [(r, c) for r in range(tall) for c in range(wide) if at.inside[r, c] and said[r][c][0] != "gone"]
+            if not cells:
+                continue
+            rows, columns = np.array(cells).T
+            points, ways, round_ = places[rows, columns], normals[at.facet[rows, columns]], softly[rows, columns]
+            bodies = np.array([body_of[k] for k in at.facet[rows, columns]])
+            hidden, shut = np.zeros(len(cells), bool), np.zeros(len(cells))
+            for body in set(bodies.tolist()):
+                mine = bodies == body
+                hidden[mine], shut[mine] = covering.enclosed(points[mine], ways[mine], (form.name, body), solids, cubes)
+            for k, (r, c) in enumerate(cells):
+                bone, n = held[nearest[r, c]], ways[k]
+                hull_ = hull(bone)
+                root = next(one[2] for one in beast.bones if one[0] == bone)
+                # A leg, a tail, an ear are round around their length only, as `anatomy.roundness` has it of boxes.
+                way = round_[k] * ((1, 0.25, 1) if part[r][c] in ("leg", "tail", "ear") else 1)
+                way = way / max(np.linalg.norm(way), 1e-9)
+                up = min(max((points[k][1] - low) / (high - low), 0.0), 1.0)
+                out.hidden.append(bool(hidden[k]))
+                out.place.append(points[k]), out.normal.append(n), out.flow.append(anatomy.lies(part[r][c], n, hull_middle(hull_), np.array(root, float)))
+                out.light.append(covering.TURNS * float(way @ anatomy.LIGHT) + covering.TALL * (up - 0.5) - covering.SHUT * shut[k])
+                out.region.append(part[r][c]), out.box.append(form.name), out.pixel.append((U + c, V + r))
+                ramp, shade = said[r][c]
+                out.ramp.append(ramp), out.shade.append(shade), out.drawn.append(ramp in anatomy.DRAWN)
+                out.keeps.append(bool(small[r, c]) or ramp in anatomy.DRAWN or ramp in anatomy.KEPT)
+                out.face.append(strip), out.texel.append((r, c))
+
+
+def hull_middle(hull):
+    x0, x1, y0, y1, z0, z1 = hull.b
+    return np.array(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))
+
+
 def spread_out(beast, boxes, place, joint):
     """The animal as one surface: what each box says of its texels (`beasts.py`), and how light each is by its place: darker
     towards its belly and where two boxes meet, each box as if it were round."""
@@ -159,10 +231,12 @@ def spread_out(beast, boxes, place, joint):
     others = [(b.name, cube(b, joint[b.bone])) for b in boxes if b.name not in lids]
     trunk = [b for b in beast.boxes if b.bone in TRUNK]
     low, high = min(b.b[2] for b in trunk), max(b.b[3] for b in trunk)
+    solids = [(form.name, n, checks.part(mesh, facets)) for form in beast.forms for mesh in [form.held()] for n, facets in enumerate(checks.bodies(mesh))]
+    others = [one for one, b in zip(others, [b for b in boxes if b.name not in lids]) if not shape(b)]
     for b in boxes:
-        U, V = place[b.name]
-        if b.name in lids:
+        if b.name in lids or shape(b):
             continue
+        U, V = place[b.name]
         # Where it hung before its ears and its hips had bones of their own.
         bone, root = getattr(b, "was", (b.bone, joint[b.bone]))
         part = anatomy.region(b.name, bone, b.name in limbs)
@@ -179,8 +253,11 @@ def spread_out(beast, boxes, place, joint):
             if not cells:
                 continue
             points = np.array([turned(at(col, row), b, joint[b.bone]) for row, col in cells])
-            out.hidden += list(covering.buried(points, normal, b.name, others))
-            shut = covering.shut_in(points, normal, b.name, others)
+            hidden, shut = covering.buried(points, normal, b.name, others), covering.shut_in(points, normal, b.name, others)
+            if solids:
+                deep, near = covering.enclosed(points, np.broadcast_to(normal, points.shape), None, solids, ())
+                hidden, shut = hidden | deep, np.minimum(shut + near, 1.0)
+            out.hidden += list(hidden)
             for (row, col), p, dark in zip(cells, points, shut):
                 ramp, shade = said[row][col]
                 up = min(max((p[1] - low) / (high - low), 0.0), 1.0)
@@ -191,6 +268,7 @@ def spread_out(beast, boxes, place, joint):
                 out.ramp.append(ramp), out.shade.append(shade), out.drawn.append(ramp in anatomy.DRAWN)
                 out.keeps.append(bool(small[row, col]) or ramp in anatomy.DRAWN or ramp in anatomy.KEPT)
                 out.face.append(f), out.texel.append((row, col))
+    covered(beast, place, out, solids, others, (low, high))
     out.keeps, out.hidden = np.array(out.keeps, bool), np.array(out.hidden, bool)
     covering.finish(out, beast)
     return out
@@ -227,7 +305,9 @@ def said_eye(box, face, col, row, tw, th):
 
 
 def painted(box, face):
-    """What the painter of a box says of each texel of a face."""
+    """What the painter of a box says of each texel of a face; of a form nothing, for its eyes are boxes."""
+    if shape(box):
+        return [[("", 0.5)]]
     tw, th = face_size(box, face)
     o, u, v, gw, gh = corners(box, face)
     return [[box.paint(Texel(box, face, c, r, tw, th, o + u * gw * (c + 0.5) / tw + v * gh * (r + 0.5) / th)) for c in range(tw)] for r in range(th)]
@@ -508,11 +588,13 @@ def gap(a, b):
 def check(beast, boxes, joint):
     """No box floats, and no two faces that look the same way lie in one place: the card would draw either."""
     cubes = {b.name: cube(b, joint[b.bone]) for b in boxes}
+    of = {b.name: shape(b) for b in boxes}
     reached, left = {boxes[0].name}, {b.name for b in boxes[1:]}
-    while near := {n for n in left if any(gap(cubes[n], cubes[r]) < 0.05 for r in reached)}:
+    # The hulls of one form are one skin, however far apart.
+    while near := {n for n in left if any(of[n] and of[n] is of[r] or gap(cubes[n], cubes[r]) < 0.05 for r in reached)}:
         reached, left = reached | near, left - near
     problems = [f"{n} floats" for n in sorted(left)]
-    flat = [b for b in boxes if b.tilt == (0, 0, 0)]
+    flat = [b for b in boxes if b.tilt == (0, 0, 0) and not shape(b)]
     for i, a in enumerate(flat):
         for b in flat[i + 1:]:
             if a.bone in beast.blinks and b.bone in beast.blinks:
@@ -530,24 +612,19 @@ def build(beast, drawn_on=None):
     """(its models, its pictures, by coat; how far its gaits go; its surface). `drawn_on(surface, picture)`: what to mark on its pictures, to look at."""
     limbs = [l[0] for l in beast.limbs]
     boxes = beast.boxes + limbs
-    order = sorted(boxes, key=lambda b: (-(b.d + b.h), -2 * (b.w + b.d), b.name))
-    width = FINE * (64 if sum(2 * (b.w + b.d) * (b.d + b.h) for b in boxes) < 3000 else 128)
-    place, x, y, row = {}, 0, 0, 0
-    for b in order:
-        w, h = round(FINE * 2 * (b.w + b.d)), round(FINE * (b.d + b.h))
-        assert w <= width, b.name
-        if x + w > width:
-            x, y, row = 0, y + row, 0
-        place[b.name] = (x, y)
-        x, row = x + w, max(row, h)
-    size = (width, 2 ** math.ceil(math.log2(y + row)))
+    whole = [b for b in boxes if not shape(b)]
+    strips = [((form.name, strip), *size) for form in beast.forms for strip, size in charts.sizes(form.mesh, FINE).items()]
+    width = FINE * (64 if sum(2 * (b.w + b.d) * (b.d + b.h) for b in whole) + sum(w * h for _, w, h in strips) / FINE ** 2 < 3000 else 128)
+    place, tall = charts.shelves([(b.name, FINE * 2 * (b.w + b.d), FINE * (b.d + b.h)) for b in whole] + strips, width)
+    size = (width, 2 ** math.ceil(math.log2(tall)))
     joint = {b: np.array(p, float) for b, _, p in beast.bones}
     check(beast, boxes, joint)
     meshes = [(b.name, b.bone, [([list(np.array(p) - joint[b.bone]) for p in ps], uv) for ps, uv, _ in quads(b, place, joint[b.bone])])
-              for b in beast.boxes]
+              for b in beast.boxes if not shape(b)]
     foot = {p: (b, at[1]) for b, p, at in beast.bones if b in beast.feet}
-    skinned = [(l[0].name, [l[1], l[2], l[3], foot[l[3]][0]], limb_quads(l, place, joint[l[1]], foot[l[3]])) for l in beast.limbs]
-    names = [b for b, *_ in beast.bones] + [b.name for b in boxes]
+    skinned = [(l[0].name, [l[1], l[2], l[3], foot[l[3]][0]], limb_quads(l, place, joint[l[1]], foot[l[3]])) for l in beast.limbs if not shape(l[0])]
+    skinned += worn(beast, place)
+    names = [b for b, *_ in beast.bones] + [b.name for b in whole] + [name for name, *_ in skinned[len(limbs):]]
     assert len(names) == len(set(names)), sorted(n for n in names if names.count(n) > 1)
     beast.moves = moves(beast, joint)
     surface = spread_out(beast, boxes, place, joint)
@@ -558,6 +635,20 @@ def build(beast, drawn_on=None):
         drawn_on(surface, skin)
     made, strides = beast.moves.clips, beast.moves.strides
     return {coat: glb_bytes(beast.bones, meshes, skinned, skin, made, set()) for coat, skin in skins.items()}, skins, strides, surface
+
+
+def worn(beast, place):
+    """The skins of an animal's forms, as `glb_bytes` takes them: one for each leg, and one for all the rest, whatever bones hold it."""
+    def skin(name, forms):
+        quads, bones = [], []
+        for form in forms:
+            mesh = form.held()
+            bones += [b for one in mesh.holds for b in one]
+            quads += [(ps, [charts.uv(place[form.name, strip], FINE)(at) for at in uv], held, n) for ps, uv, held, n, strip in mesh.quads()]
+        return name, list(dict.fromkeys(bones)), quads
+    out = [skin(form.name, [form]) for form in beast.forms if form.limb]
+    rest = [form for form in beast.forms if not form.limb]
+    return out + ([skin("hide", rest)] if rest else [])
 
 
 @dataclass
@@ -619,6 +710,11 @@ def shot(path, clip, t, yaw, size, dist, text="", pitch=10, target=None):
 def every_beast():
     all_ = all_beasts() + all_families() + all_wilds() + all_litters() + all_fliers() + all_waters() + all_climbers() + all_shorn() + all_monsters() + all_packed()
     return [skeleton.articulated(beast, Box, painted, FINE) for beast in all_]
+
+
+def studies():
+    """Animals of sections that no pack has: each is beside the one of its name, and moves as it does."""
+    return {f"{beast.name}_study": skeleton.articulated(beast, Box, painted, FINE) for beast in all_sculpted()}
 
 
 def folder(beast):
