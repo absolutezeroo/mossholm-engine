@@ -1,33 +1,10 @@
-"""Charcoal, and bars of metal: each metal cast or forged its own way, in the colours its tools have (`forge.HEADS`)."""
+"""Bars of metal: each metal cast or forged its own way, in the colours its tools have (`forge.HEADS`)."""
 import numpy as np
 
 from art.forge import HEADS, edged
 from drawing import tidy
 from drawing.canvas import Canvas
-from drawing.light import banded, rounded
-from drawing.paths import Limb
-from picture import among, of_parts
-
-CHAR = ("#120e0e", "#241d1b", "#392f2a", "#53463c", "#746557", "#9d8d78", "#cbbda2")
-
-
-def charcoal():
-    """A billet burnt through: the rings of its end, and cracks across it in squares."""
-    canvas = Canvas(32)
-    log = Limb([(10, 21.4), (23.6, 8.6)], (12.4, 11), sawn=True).drawn(canvas)
-    bark = canvas.layer("log", CHAR).paint(log.shape, banded(rounded(log), (-0.05, 0.4, 0.8), first=1))
-    inner = log.shape.shrunk()
-    for k, far in enumerate((5, 9.4, 13.6, 17)):
-        bark.paint(inner & canvas.where(abs(log.far + (0.8 if k % 2 else -0.8) * log.across - far) < 0.55), 0)
-    for across, low, high in ((-0.35, 5, 9.4), (0.2, 9.4, 13.6), (-0.4, 13.6, 17), (0.3, 0, 5)):
-        bark.paint(inner & canvas.where((abs((log.across - across) * log.half) < 0.55) & (log.far > low) & (log.far < high)), 0)
-    edged(bark, lit=1)
-    face = canvas.oval(9.4, 22, 9, 13, turn=45)
-    end = canvas.layer("end", CHAR).paint(face, 4).paint(canvas.oval(9.4, 22, 5.4, 8.4, turn=45).rim(), 2).paint(canvas.oval(9.4, 22, 1.6, 3, turn=45), 2)
-    end.paint(face.edge(-1, 0) | face.edge(0, -1), 5).paint(face.edge(1, 0) | face.edge(0, 1), 1)
-    end.paint(canvas.line((9, 22), (13, 26)) & face, 1)
-    return canvas.shaded_by("end")
-
+from picture import ITEMS, among, of_parts
 
 def bar(canvas, ramp, name, x=0.0, y=0.0, wide=17.0, deep=9.0, high=6.4, slope=2.2):
     """A cast bar seen from above its corner: its top, the long side that faces us, its end in the shade."""
@@ -82,5 +59,4 @@ def gold_ingot():
     return canvas
 
 
-TRY = {make.__name__: make for make in (charcoal, copper_ingot, iron_ingot, gold_ingot)}
-PICTURES = {f"study_{name}": of_parts(make, beside=among("raw_iron", "raw_gold", "coal", "iron_sword", "golden_axe")) for name, make in TRY.items()}
+PICTURES = {make.__name__: of_parts(make, f"{ITEMS}{make.__name__}.png", beside=among("raw_iron", "raw_gold", "coal", "iron_sword", "golden_axe")) for make in (copper_ingot, iron_ingot, gold_ingot)}

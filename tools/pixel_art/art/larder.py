@@ -8,14 +8,11 @@ from drawing.canvas import Canvas
 from drawing.light import banded, inflated, rounded
 from drawing.paths import Limb, smooth, traced
 from drawing.shape import far_from
-from picture import among, of_parts
+from picture import ITEMS, among, of_parts
 from rules import Excuse
 
 # Seven tones: two for the edge, the shade, the plain, the light, the shine, the glint. Shadows turn to plum, lights to yellow.
 RED = ("#2d0a1c", "#5e1028", "#991a2e", "#d02f35", "#ec5a48", "#fb9274", "#ffdcc4")
-GOLDEN = ("#3a1a14", "#70401a", "#a96a1c", "#dc9a26", "#f6c744", "#fde68a", "#fffce2")
-LEAF = ("#10221f", "#1d4329", "#2f6b2f", "#519a3a", "#86c452", "#c3e67f", "#effbc0")
-BARK = ("#211015", "#43221f", "#673a28", "#8c5731", "#b17d45", "#d0a468", "#ecd09a")
 CRUST = ("#33130f", "#65301a", "#96501f", "#c47c2f", "#e2a64b", "#f5cd7d", "#fff0c0")
 FLESH = ("#3a0d22", "#6d1730", "#a3283c", "#cb4249", "#e2695f", "#f29a86", "#ffd3c0")
 FAT = ("#5a2b2c", "#9a5f52", "#cf9a80", "#ecc8a8", "#f9e5cb", "#fff6e4", "#ffffff")
@@ -46,25 +43,6 @@ def bone(canvas, foot, tip, under=None):
     shaft = Limb([foot, tip], (3.4, 3.2), sawn=True).drawn(canvas).shape
     knuckles = [canvas.oval(*(tip + side * s + way * 0.6), 3.6) for s in (1.5, -1.5)]
     return body(canvas, "bone", BONE, shaft | knuckles[0] | knuckles[1], under=under)
-
-
-def apple(ramp=RED, leaf=LEAF):
-    canvas = Canvas(32)
-    fruit = closed(canvas, (16, 11.4), (20.6, 9.2), (26, 11.6), (27, 18), (23.6, 25.4), (19.4, 28), (16, 27), (12.4, 28), (8, 25.2), (4.8, 18), (6, 11.4), (11.2, 9.2))
-    skin = body(canvas, "fruit", ramp, fruit)
-    # The hollow the stalk grows from, and the light its lip takes.
-    skin.paint(canvas.oval(16, 11.6, 7, 3), 2).paint(canvas.oval(16, 11.2, 4, 1.6), 1).paint(canvas.line((13, 13), (18, 13)), 4)
-    skin.paint(canvas.oval(10, 15, 3, 4.6, turn=20), 6)
-    stalk = Limb([(16, 12), (15.8, 8), (18, 4.4)], (1.8, 2, 2.8), sawn=True).drawn(canvas)
-    edged(canvas.layer("stalk", BARK).paint(stalk.shape, 4), lit=3)
-    blade = Limb([(17.4, 8.4), (21, 5), (26.6, 4.6)], (1, 5, 1)).drawn(canvas)
-    green = edged(canvas.layer("leaf", leaf).paint(blade.shape, np.where(blade.across < 0, 4, 3)), lit=2)
-    green.paint(blade.shape.shrunk() & canvas.where(abs(blade.across) < 0.22), 5)
-    return canvas.shaded_by("leaf").shaded_by("stalk", by=-1)
-
-
-def golden_apple():
-    return apple(GOLDEN, ("#3a1a14", "#70401a", "#a96a1c", "#dc9a26", "#f6c744", "#fde68a", "#fffce2"))
 
 
 def grilled(canvas, layer, shape, lines):
@@ -186,17 +164,6 @@ def venison(cooked=False):
     return canvas
 
 
-def bread():
-    canvas = Canvas(32)
-    loaf = closed(canvas, (3.6, 24), (6.6, 17.4), (13.4, 10.4), (20.6, 5), (27, 4), (28.6, 8.6), (24, 15.6), (17, 22.4), (9.4, 27.8), (4.4, 28))
-    crust = body(canvas, "crust", CRUST, loaf)
-    for x, y in ((9.6, 19.6), (15.4, 13.6), (21.4, 8.6)):
-        slash = Limb([(x - 2.2, y - 2.6), (x + 1, y + 0.4), (x + 3, y + 4.4)], (1, 3.6, 1)).drawn(canvas)
-        here = slash.shape & loaf.shrunk()
-        crust.paint(here, np.where(slash.across > 0, 6, 5)).paint(here.moved(-1, 1) - here & loaf.shrunk(), 1)
-    return canvas
-
-
 def egg():
     canvas = Canvas(32)
     shape = closed(canvas, (16, 4), (21.6, 8), (25, 15), (25.2, 21), (21.6, 26.6), (16, 28.4), (10.4, 26.6), (6.8, 21), (7, 15), (10.4, 8))
@@ -204,32 +171,6 @@ def egg():
     shell.paint(canvas.oval(12.4, 12, 3, 5, turn=20), 6)
     for spot in ((19, 13), (15, 20), (20, 22), (11, 24)):
         shell.paint(canvas.pixels(spot, (spot[0] + 1, spot[1])), 2)
-    return canvas
-
-
-def bowl(stew=False):
-    """Turned wood: its wall lit from the left, the rings the chisel left, the dark of its inside."""
-    canvas = Canvas(32)
-    wall = canvas.polygon((2, 13), (30, 13), (27.6, 19.4), (22.4, 25), (9.6, 25), (4.4, 19.4)).trimmed()
-    foot = canvas.box(10, 25, 21, 27)
-    wood = canvas.layer("wall", BARK).paint(wall | foot, np.select([canvas.x < 8, canvas.x < 18, canvas.x < 25], (4, 5, 4), 3)).paint(foot, np.where(canvas.x < 15, 3, 2))
-    wood.shift(wall & canvas.where((canvas.y == 19) | (canvas.y == 23) & (canvas.x > 11)), -1)
-    edged(wood, lit=2)
-    lip = canvas.oval(15.5, 12, 28.4, 9)
-    hollow = canvas.oval(15.5, 12, 25, 6.2)
-    canvas.layer("lip", BARK).paint(lip, np.where(canvas.y > 12, np.where(canvas.x < 18, 6, 5), 4)).paint(lip.edge(0, -1), 2)
-    dark = canvas.layer("hollow", BARK).paint(hollow, 1).paint(hollow & canvas.where(canvas.y > 12), 2).paint(hollow & canvas.where((canvas.y > 13) & (canvas.x > 9)), 3)
-    if stew:
-        soup = hollow.moved(0, 1) & hollow
-        # Of the browns of the bowl and of two more ramps: a stew is one matter with pieces in it, not a heap of colours.
-        broth = canvas.layer("broth", CRUST).paint(soup, 3).paint(soup & canvas.where((canvas.x < 11) & (canvas.y > 12)), 4)
-        for k, (x, y) in enumerate(((10.5, 11), (20.5, 11.4))):
-            cap = canvas.oval(x, y, 7, 5) & canvas.where(canvas.y <= y + 0.8)
-            stem = canvas.box(int(x), int(y) + 1, int(x) + 1, int(y) + 2)
-            piece = canvas.layer(f"mushroom {k}", FAT).paint(cap, 2).paint(cap.shrunk() | cap.edge(0, -1), 3).paint(stem, 4).paint(canvas.oval(x - 1, y - 1, 3, 1.4), 5)
-            piece.paint(cap.edge(1, 0) | cap.edge(0, 1) - stem.moved(0, -1), 1)
-            broth.shift(((cap | stem).moved(0, 1) | (cap | stem).moved(1, 1)) - cap - stem & soup, -1)
-        canvas.layer("herbs", LEAF).paint(canvas.pixels((14, 13), (15, 13), (16, 12), (26, 12), (25, 13)), 4)
     return canvas
 
 
@@ -318,8 +259,9 @@ def _meats(make):
     return {make.__name__: make, f"cooked_{make.__name__}": lambda: make(True)}
 
 
-TRY = {"apple": apple, "golden_apple": golden_apple, "bread": bread, "egg": egg, "bowl": bowl, "mushroom_stew": lambda: bowl(True), "dried_kelp": dried_kelp,
+MAKES = {"egg": egg, "dried_kelp": dried_kelp,
        **_meats(beef), **_meats(pork), **_meats(mutton), **_meats(chicken), **_meats(rabbit_meat), **_meats(venison),
        **{f"{fire}{name}": lambda said=said, fire=fire, name=name: fish(**said, cooked=FIRE[name] if fire else None) for fire in ("", "cooked_") for name, said in FISH.items()}}
-CUT = (Excuse("excessive_palette", "skin, fat, meat and bone: four matters, each with its own tones", most=18),)
-PICTURES = {f"study_{name}": of_parts(make, excused=CUT if name in ("mutton",) else (), beside=among("apple", "bread", "beef", "cooked_chicken", "egg")) for name, make in TRY.items()}
+CUT = (Excuse("excessive_palette", "skin, fat, meat and bone: four matters, each with its own tones", most=17),)
+PICTURES = {name: of_parts(make, f"{ITEMS}{name}.png", excused=CUT if name == "mutton" else (), beside=among(*[other for other in ("apple", "bread", "beef", "cooked_chicken", "egg", "trout") if other != name][:5]))
+            for name, make in MAKES.items()}

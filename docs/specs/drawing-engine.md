@@ -114,10 +114,11 @@ were 10 % of our first family and 13 % of our bows. Curves and banding were alre
 
 ## The other items (2027-01-02, the owner asked for all of them before the crystal)
 
-48 studies: what is eaten and the fish (`art/larder.py`), buckets, flasks and what is gathered (`art/stores.py`), charcoal and bars (`art/smelter.py`); **they wait for the owner**. Bodies are
-blown up inside their outline (`light.inflated`), so that a lobe swells by itself. Each potion has a flask of its own shape, known without its colour.
+42 pictures, in the pack: what is eaten and the fish (`art/larder.py`), buckets, flasks and what is gathered (`art/stores.py`), bars (`art/smelter.py`). Bodies are blown up inside their outline
+(`light.inflated`), so that a lobe swells by itself. Each potion has a flask of its own shape, known without its colour.
 
-**Five were drawn and given up, for what the pack has is better**: the three raw ores and coal (ours were eggs, then pebbles), and leather (a sheet of metal). They stay.
+**Eleven stay in grids**: the raw ores, coal and leather, because what we drew was worse (eggs, pebbles, a sheet of metal); the apples, the bread, the bowls and charcoal because the owner likes
+their forms better. Ours were slimmer and more exact: a familiar thing is wanted round and full.
 
 ## What the first ones taught
 

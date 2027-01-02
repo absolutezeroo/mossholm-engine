@@ -2,14 +2,15 @@
 import numpy as np
 
 from art.forge import CORD, HEADS, LEATHER, RAW, edged
-from art.larder import BARK, BONE, body, closed
+from art.larder import BONE, body, closed
 from drawing import tidy
 from drawing.canvas import Canvas
 from drawing.light import banded, inflated
 from drawing.paths import Limb, smooth, traced
-from picture import among, of_parts
+from picture import ITEMS, among, of_parts
 from rules import Excuse
 
+BARK = ("#211015", "#43221f", "#673a28", "#8c5731", "#b17d45", "#d0a468", "#ecd09a")
 WATER = ("#10224a", "#1b3f83", "#2664b8", "#3f8fdc", "#74bdf0", "#b4e3fa", "#f2fdff")
 LAVA = ("#45100c", "#8a1f0c", "#cc4310", "#f2761b", "#ffac36", "#ffdf73", "#fffbd6")
 MILK = ("#5a5c74", "#9a9eb2", "#c9ccd8", "#e6e7ec", "#f7f6f4", "#ffffff", "#ffffff")
@@ -26,7 +27,7 @@ def bucket(holds=None):
     edged(canvas.layer("hold", BARK).paint(hold, 4), lit=5, dark=2)
     # Seen from a little above, its foot and its hoops bow as its mouth does.
     sag = 2.0 * (1 - ((canvas.x - 15.5) / 12.5) ** 2)
-    wall = canvas.polygon((3.6, 11), (27.4, 11), (24.2, 31), (6.8, 31)) & canvas.where(canvas.y < 28.6 + sag)
+    wall = canvas.polygon((3.6, 11), (27.4, 11), (24.6, 31), (6.4, 31)) & canvas.where(canvas.y < 28.6 + sag)
     wide = (canvas.x - 15.5) / np.maximum(1, 12.6 - (canvas.y - 11) * 0.17)
     tin = canvas.layer("wall", iron).paint(wall, np.select([wide < -0.72, wide < -0.5, wide < -0.16, wide < 0.3, wide < 0.72], (3, 5, 4, 3, 2), 3))
     for y in (17, 24.4):
@@ -147,6 +148,7 @@ def quill():
     dark = canvas.where((abs(grain.far - 9.5) < 2.6) | (abs(grain.far - 18.5) < 2.8) | (abs(grain.far - 28) < 2.6) | (grain.far < 1.6))
     ivory = canvas.layer("ivory", BONE).paint(grain.shape, np.select([grain.across < -0.1, grain.across < 0.45], (5, 4), 3))
     edged(ivory, lit=2, dark=1)
+    tidy.swept(ivory)
     black = ("#0e0b12", "#241d2a", "#3f3546", "#675a6c")
     edged(canvas.layer("bands", black).paint(grain.shape & dark, np.where(grain.across < -0.1, 3, 2)), lit=1)
     canvas["bands"].paint(grain.shape.shrunk() & dark, 2)
@@ -184,6 +186,7 @@ def hay():
         layer = canvas.layer(f"ear {k}", straw).paint(stalk.shape, np.where(stalk.across < 0, 4, 3))
         layer.paint(stalk.shape.shrunk() & canvas.where((stalk.far % 4 < 1.6) & (stalk.far > 9)), 5)
         edged(layer, lit=2, dark=1)
+        tidy.swept(layer, least=4)
         canvas.shaded_by(f"ear {k}", by=-1)
     for k, end in enumerate(((3.4, 24.6), (8.4, 29.4), (5, 28))):
         stalk = Limb([knot, end], (3.4, 4)).drawn(canvas)
@@ -207,8 +210,8 @@ def seeds():
     return canvas
 
 
-TRY = {"bucket": bucket, "water_bucket": lambda: bucket(WATER), "lava_bucket": lambda: bucket(LAVA), "milk_bucket": lambda: bucket(MILK),
+MAKES = {"bucket": bucket, "water_bucket": lambda: bucket(WATER), "lava_bucket": lambda: bucket(LAVA), "milk_bucket": lambda: bucket(MILK),
        "glass_bottle": flask, "honey_bottle": lambda: flask(HONEY, level=15), **{f"potion_of_{name}": lambda said=said: flask(**said) for name, said in POTIONS.items()},
        **{make.__name__: make for make in (stick, feather, quill, shears, hay, seeds)}}
 CLEAR = (Excuse("broken_outline", "an empty flask is seen by its edge alone, whose inner side is measured with the outer"),)
-PICTURES = {f"study_{name}": of_parts(make, excused=CLEAR if name == "glass_bottle" else (), beside=among("apple", "iron_sword", "leather", "bread", "bow")) for name, make in TRY.items()}
+PICTURES = {name: of_parts(make, f"{ITEMS}{name}.png", excused=CLEAR if name == "glass_bottle" else (), beside=among("apple", "iron_sword", "leather", "bread", "bow")) for name, make in MAKES.items()}
