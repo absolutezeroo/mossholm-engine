@@ -11,6 +11,7 @@ mod harms;
 mod holders;
 mod improved;
 mod item_tags;
+mod leads;
 mod renamed;
 mod statuses;
 mod structures;
@@ -217,6 +218,8 @@ pub fn settle(loaded: &mut LoadedPacks, packs: &[PackRules]) -> Result<Settled, 
     let realms = realms_of(packs, loaded).map_err(doing("loading the packs' realms"))?;
     none_of(statuses::given_by_realms(&realms, loaded))
         .map_err(doing("loading the statuses that the packs' realms give"))?;
+    none_of(leads::unknown_leads(loaded, &realms))
+        .map_err(doing("loading where the packs' blocks lead"))?;
 
     let sources: Vec<_> = named(packs, loaded)
         .map(|(pack, manifest)| EmoteSource {

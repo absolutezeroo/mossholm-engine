@@ -24,6 +24,9 @@ pub struct Scenario {
     pub needs_rights: bool,
     /// The mode the run's world starts in, empty for the one its packs propose.
     pub mode: String,
+    /// The packs that world adds to the game, and numbers for the server's settings: the bots checked that they are names.
+    pub packs: Vec<String>,
+    pub settings: Vec<(String, u64)>,
     /// The first bot's client id, the others following it.
     pub first_id: u64,
 }
@@ -62,6 +65,12 @@ impl Scenario {
                 .and_then(Json::as_str)
                 .ok_or("no `mode`")?
                 .to_owned(),
+            packs: (json.get("packs").and_then(Json::as_array))
+                .ok_or("no `packs`")?
+                .iter()
+                .map(|id| Ok(id.as_str().ok_or("packs: not a name")?.to_owned()))
+                .collect::<Result<_>>()?,
+            settings: numbers("settings")?,
             first_id: json
                 .get("first_id")
                 .and_then(Json::as_f64)

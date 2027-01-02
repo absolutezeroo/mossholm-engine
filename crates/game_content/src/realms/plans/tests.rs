@@ -50,13 +50,59 @@ fn a_letter_says_what_differs_from_the_usual_state() {
     let door = |state: &str| block_named(&registry, &format!("mossholm_survival:oak_door{state}"));
     let usual = door("").unwrap();
     assert_eq!(registry.part_of(usual), Some(0));
-    assert_eq!(door("[part=1]"), registry.as_part(usual, 1));
+    assert_eq!(door("[part=1]").ok(), registry.as_part(usual, 1));
     let whole = registry
         .state_key(door("[part=1,open=true]").unwrap())
         .unwrap();
     assert!(whole.contains("open=true,part=1,powered=false"), "{whole}");
-    for wrong in ["[part=7]", "[half=lower]", "[part=1", "[]"] {
-        assert_eq!(door(wrong), None, "{wrong}");
+    for (wrong, why) in [
+        ("[part=7]", "`part` has no value `7`"),
+        ("[half=lower]", "no property `half`"),
+        ("[part=1", "no block"),
+        ("[]", "no block"),
+    ] {
+        let said = door(wrong).unwrap_err();
+        assert!(said.contains(why), "{wrong}: {said}");
+    }
+}
+
+/// Half a block of several cells would go as soon as something beside it changes: a room is laid over all of it, or none.
+#[test]
+fn a_room_is_laid_over_a_whole_block() {
+    let registry = shipped_registry();
+    let read = |lays: &str| {
+        let text = format!(
+            r#"(keys: {{ "S": "mossholm_survival:stone", "d": "mossholm_survival:oak_door",
+                "D": "mossholm_survival:oak_door[part=1]" }},
+            rooms: {{ "way": [["d"], ["D"]], "one": [["S"]], "two": [["S"], ["S"]] }},
+            lays: [(room: "one", at: (9, 64, 9)), (room: "two", at: (8, 64, 8)), {lays}])"#
+        );
+        RealmPlan::read(&text, &registry)
+    };
+    let way = r#"(room: "way", at: (0, 64, 0))"#;
+    read(way).unwrap();
+    read(&format!(r#"{way}, (room: "two", at: (0, 64, 0))"#)).unwrap();
+    read(&format!(r#"(room: "one", at: (0, 65, 0)), {way}"#)).unwrap();
+    read(&format!("{way}, {way}")).unwrap();
+    for half in [64, 65] {
+        let wrong = read(&format!(r#"{way}, (room: "one", at: (0, {half}, 0))"#)).unwrap_err();
+        assert_eq!(wrong.len(), 1, "{wrong:?}");
+        assert!(wrong[0].contains("covers a part of its"), "{wrong:?}");
+    }
+}
+
+/// Of two that say otherwise, none is taken without a word.
+#[test]
+fn a_letter_or_a_room_is_written_once() {
+    let registry = shipped_registry();
+    for text in [
+        r#"(keys: { "S": "mossholm_survival:stone", "S": "mossholm_survival:dirt" },
+            rooms: { "a": [["S"]] }, lays: [(room: "a", at: (0, 64, 0))])"#,
+        r#"(keys: { "S": "mossholm_survival:stone" },
+            rooms: { "a": [["S"]], "a": [["SS"]] }, lays: [(room: "a", at: (0, 64, 0))])"#,
+    ] {
+        let wrong = RealmPlan::read(text, &registry).unwrap_err();
+        assert!(wrong[0].contains("is written twice"), "{wrong:?}");
     }
 }
 

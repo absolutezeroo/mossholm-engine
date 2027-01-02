@@ -613,8 +613,8 @@ pub const API: &[Module] = &[
                 doc: "Sends a player to a realm of the packs, where one comes in it. The realm opens first if it is not open, \
                       and the player plays on meanwhile: `players.on_realm_changed` says that it is there, \
                       `players.on_realm_refused` that it does not go. What it was at ends, as its screen. Refused for a realm of \
-                      no pack, for a player who is dead, for one that scripts sent just before \
-                      (`realm_passage_cooldown_ms`), and for a pack that does not say `realms: true`.",
+                      no pack, for a player who is dead, for one that a script or a block sent just \
+                      before (`realm_passage_cooldown_ms`), and for a pack that does not say `realms: true`.",
                 takes: &[
                     PLAYER,
                     field(

@@ -19,6 +19,7 @@ fn asked(name: &str, key: &str, land: &[u8]) -> NewRealm {
         made: 70,
         ends: None,
         members: None,
+        belongs_to: None,
         may_make: true,
     }
 }
@@ -110,6 +111,38 @@ fn a_realm_that_ends_is_not_opened_again() {
         let (second, made) = db.open_realm(deep()).await.unwrap();
         assert!(made && second.id > first.id);
         assert_eq!((count(&db, REALMS).await, count(&db, LANDS).await), (2, 1));
+        db.close().await.unwrap();
+    });
+}
+
+/// The player a realm is made for is alone to enter it from the first moment, and who finds it changes nothing of whom it lets in.
+#[test]
+fn a_realm_made_for_a_player_is_theirs_alone() {
+    let temp = TempDir::new("realm-owned");
+    block_on(async {
+        let db = open(&temp).await;
+        execute(
+            &db,
+            "INSERT INTO player (id, created_ms) VALUES (1, 0), (2, 0)",
+            vec![],
+        )
+        .await
+        .unwrap();
+        let player = |number| PlayerId::new(number).unwrap();
+        let opens = |by: u32, members: Option<Vec<PlayerId>>| {
+            let asked = NewRealm {
+                members,
+                belongs_to: Some(player(by)),
+                ..asked("ns:trial", "player/1", b"a land")
+            };
+            async { db.open_realm(asked).await.unwrap().0.members }
+        };
+        assert_eq!(opens(1, None).await, [player(1)]);
+        // Its owner let another in since: the block that leads there does not put that one out.
+        let both = vec![player(1), player(2)];
+        assert_eq!(opens(1, Some(both.clone())).await, both);
+        assert_eq!(opens(1, None).await, both);
+        assert_eq!(opens(2, None).await, both);
         db.close().await.unwrap();
     });
 }

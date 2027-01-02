@@ -1,0 +1,36 @@
+// Load-test mix: each bot goes to a land of its own, made for it, digs in it, has it end, and begins again
+// (ADR 0109): the realms made on demand of `examples_realms`, by its command `/trial`.
+// A hundred lands at once for most of the time, one made and one taken out of the world every second or so.
+// One that stays two seconds on the plate in the floor of its hall goes back before its time, and digs in the main land: some do.
+// Compare the ticks with `realms-control.ron`, the same bots and the same acts in the one land of the world.
+// Use: cargo xtask load-test --bots 100 --bots-config config/load-test/realms.ron --label realms
+// Longer, to see that nothing is left behind: --seconds 1800. All at once: joins_per_second: 100.
+(
+    mix: (traveller: 1),
+    behaviours: (
+        traveller: (
+            goes: "trial",
+            comes_back: "trial end",
+            stays_ticks: 2700,
+            digs: 6,
+            needs: [],
+        ),
+    ),
+    packs: ["examples_realms"],
+    // Around each bot a land is loaded, be it empty: a small view, or the chunks are what is measured.
+    session: (view_distance: 4),
+    settings: {
+        // One for each, and those that end while the next opens.
+        "realms_open_most": 256,
+        "realms_opening_at_once": 8,
+        "realms_made_per_hour": 100000,
+        "pack_realms_made_per_hour": 100000,
+        // A hundred lands of some hundreds of chunks: past it no other opens.
+        "realm_memory_mib": 8192,
+    },
+    requires: {
+        "server.realms_made": 100,
+        "server.realms_ended": 50,
+        "traveller.edit_request.accepted": 300,
+    },
+)

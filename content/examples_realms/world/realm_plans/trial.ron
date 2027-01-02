@@ -6,6 +6,9 @@
         "B": "mossholm_survival:stone_bricks",
         "P": "mossholm_survival:polished_stone",
         "L": "mossholm_survival:amber_lamp",
+        "R": "mossholm_survival:tuff",
+        // Here it leads back.
+        "G": "examples_realms:trial_gate",
         "C": "mossholm_survival:chest",
         // What differs from the state the block is placed in, and both cells of the door.
         "d": "mossholm_survival:oak_door[facing=east]",
@@ -16,7 +19,7 @@
         "hall": [
             [
                 "BBBBBBBBB",
-                "BPPPPPPPB",
+                "BPPPGPPPB",
                 "BPPPPPPPB",
                 "BPPPPPPPB",
                 "BPPPPPPPB",
@@ -70,6 +73,17 @@
                 "BBBBBBBBB",
             ],
         ],
+        // What is under the hall, for who digs: past it there is nothing.
+        "ground": [
+            ["BBBBBBBBB", "BBBBBBBBB", "BBBBBBBBB", "BBBBBBBBB", "BBBBBBBBB", "BBBBBBBBB", "BBBBBBBBB", "BBBBBBBBB", "BBBBBBBBB"],
+            ["BBBBBBBBB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BBBBBBBBB"],
+            ["BBBBBBBBB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BBBBBBBBB"],
+            ["BBBBBBBBB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BBBBBBBBB"],
+            ["BBBBBBBBB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BBBBBBBBB"],
+            ["BBBBBBBBB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BBBBBBBBB"],
+            ["BBBBBBBBB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BBBBBBBBB"],
+            ["BBBBBBBBB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BRRRRRRRB", "BBBBBBBBB"],
+        ],
         "vault": [
             ["BBBBB", "BPPPB", "BPPPB", "BPPPB", "BBBBB"],
             ["BBBBB", "B   B", "B  CB", "B   B", "BBBBB"],
@@ -81,6 +95,7 @@
     // One after the other: the vault shares a wall with the hall, and the door goes through it.
     lays: [
         (room: "hall", at: (-4, 0, -4)),
+        (room: "ground", at: (-4, -8, -4)),
         (room: "vault", at: (4, 0, -2)),
         (room: "door", at: (4, 1, 0)),
     ],

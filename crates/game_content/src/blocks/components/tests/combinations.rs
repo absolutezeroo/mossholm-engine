@@ -459,6 +459,11 @@ fn one_of_each() -> Vec<Component> {
         Component::DestroysItems {
             harm: "a:b".to_owned(),
         },
+        Component::LeadsTo {
+            realm: "a:b".to_owned(),
+            whose: None,
+            after_ms: 0,
+        },
         Component::Script {
             id: "a:b".to_owned(),
             params: ScriptParam::Bool(true),
@@ -576,17 +581,18 @@ fn one_of_each() -> Vec<Component> {
         Component::Hurts { .. } => 42,
         Component::Cushions { .. } => 43,
         Component::DestroysItems { .. } => 44,
-        Component::Script { .. } => 45,
-        Component::Container { .. } => 46,
-        Component::Opens { .. } => 47,
-        Component::KeepsData => 48,
-        Component::Works { .. } => 49,
-        Component::Gathers { .. } => 50,
-        Component::Throws { .. } => 51,
-        Component::Reservoir { .. } => 52,
-        Component::Draws { .. } => 53,
-        Component::Drains { .. } => 54,
-        Component::Worked { .. } => 55,
+        Component::LeadsTo { .. } => 45,
+        Component::Script { .. } => 46,
+        Component::Container { .. } => 47,
+        Component::Opens { .. } => 48,
+        Component::KeepsData => 49,
+        Component::Works { .. } => 50,
+        Component::Gathers { .. } => 51,
+        Component::Throws { .. } => 52,
+        Component::Reservoir { .. } => 53,
+        Component::Draws { .. } => 54,
+        Component::Drains { .. } => 55,
+        Component::Worked { .. } => 56,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());

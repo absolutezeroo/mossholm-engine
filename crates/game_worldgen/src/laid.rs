@@ -24,17 +24,21 @@ impl LaidLand {
         lays.filter_map(|&(room, at)| Some((self.0.rooms.get(room)?, at)))
     }
 
-    /// What the cell `[x, y, z]` of `room` has; `None` when it leaves what was there.
-    fn cell(&self, room: &PlanRoom, cell: [i32; 3]) -> Option<BlockId> {
-        let number = room.get(cell)?;
-        self.0.palette.get(usize::from(number)).copied().flatten()
-    }
-
     /// The block at `pos`.
     #[must_use]
     pub fn block_at(&self, pos: BlockPos) -> BlockId {
-        let found = self.laid().rev().find_map(|(room, from)| {
-            self.cell(room, [pos.x - from.x, pos.y - from.y, pos.z - from.z])
+        self.top_of(self.laid().rev(), pos)
+    }
+
+    /// What the first of `rooms` that has something at `pos` has there, air if none does.
+    fn top_of<'a>(
+        &self,
+        mut rooms: impl Iterator<Item = (&'a PlanRoom, BlockPos)>,
+        pos: BlockPos,
+    ) -> BlockId {
+        let found = rooms.find_map(|(room, from)| {
+            self.0
+                .block(room, [pos.x - from.x, pos.y - from.y, pos.z - from.z])
         });
         found.unwrap_or(BlockId::AIR)
     }
@@ -67,7 +71,7 @@ impl LaidLand {
                     for x in xs.clone() {
                         let at = BlockPos::new(from.x + x, from.y + y, from.z + z);
                         let (_, local) = at.split();
-                        if let Some(block) = self.cell(room, [x, y, z])
+                        if let Some(block) = self.0.block(room, [x, y, z])
                             && let Some(cell) = cells.get_mut(local.index())
                         {
                             *cell = block;
@@ -90,15 +94,19 @@ impl LaidLand {
     /// The highest cell of the column `(x, z)` whose block `is` what is looked for, and that block; `None` where there is none.
     #[must_use]
     pub fn highest(&self, x: i32, z: i32, is: impl Fn(BlockId) -> bool) -> Option<(i32, BlockId)> {
+        // Few of a plan's: the others are not asked at each cell.
         let here = self.laid().filter(|(room, from)| {
             let [wide, _, deep] = room.size;
             (from.x..from.x + wide).contains(&x) && (from.z..from.z + deep).contains(&z)
         });
-        let (lowest, past) = here.fold((i32::MAX, i32::MIN), |(lowest, past), (room, from)| {
-            (lowest.min(from.y), past.max(from.y + room.size[1]))
-        });
+        let here: Vec<_> = here.collect();
+        let (lowest, past) = here
+            .iter()
+            .fold((i32::MAX, i32::MIN), |(lowest, past), (room, from)| {
+                (lowest.min(from.y), past.max(from.y + room.size[1]))
+            });
         (lowest..past).rev().find_map(|y| {
-            let block = self.block_at(BlockPos::new(x, y, z));
+            let block = self.top_of(here.iter().rev().copied(), BlockPos::new(x, y, z));
             is(block).then_some((y, block))
         })
     }

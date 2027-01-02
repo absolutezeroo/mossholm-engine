@@ -380,6 +380,9 @@ What is written here was read in the two references and in the code on 2026-12-3
   comes back by itself as they have room. Each has what they brought, in proportion when less is left; what nobody brought goes with the realm. One that lends slots says `destroy`: nothing
   there is from outside. `/held` says what waits and
   `/held take` takes it, whatever becomes of the pack.
+  A block leads there: its `leads_to` names a realm of any pack, `"main"` or `"back"`, for who is in its cell or on it, after `after_ms`; it is of a state, so that a signal
+  or a hand puts it out of use. In the realm it names, it leads back. To a realm made on demand, a block of its own pack alone, `for: player` or `for: everyone`. Players alone go, who walked into it and not who it was laid on, and where one comes in the
+  realm: a block leads to no place of it, nor to the block of the same kind that is nearest, and nothing is shown while one waits in it (`MS-42`).
 - **What it lends** to whoever is in it, and takes back as they leave: a `mode`, which they may not change there, a set of slots
   (`inventory`), and `statuses`, by which it gives a flight, another weight, another speed. Never a command nor a role.
 - **Other packs**: each may add realms, with the blocks, skies and dangers of the packs it depends on, and have creatures come in those
@@ -398,7 +401,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   the other packs there is the main realm alone: nothing of another is told to them, read nor changed by them, and a block that names one of their
   scripts is placed in no other, for it would do nothing there. What is made together in one call is in one realm. Of `time` and
   `weather`, the events are of the main realm alone. Nobody builds in a realm before a player is there: its file says what it is made of, and may draw its rooms (what a chest has in it is
-  a script's to put there, as the first player comes). No block leads to one.
+  a script's to put there, as the first player comes). Who a block sends is asked about and told of as the others; that a block did is not said (`MS-42`).
 - **Shown**: the sky of packs; the loading screen, with the name of the realm in the player's language: the key `<pack>.realm.<name>` of any pack's
   language file. Who asked for a realm that does not take them is told so, in words of the engine's language file.
 - **Kept**: a realm keeps the land it was made with and how far it goes, as the world does; without its pack it is kept, and does not open:
@@ -406,7 +409,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   change in a realm is that realm's alone and stays, whatever its file says since, until the word `follow` of the same command undoes it there. What a player held in a realm waits there for them. How a realm made on demand ends is
   kept with it as it was made, so that a file that changes, or goes, takes nothing from anybody.
 - **Server**: `realms_open_most`, `realms_opening_at_once`, `realm_memory_mib`, `realm_idle_secs`, `realm_guards`, `realm_passage_cooldown_ms`
-  (between two passages of a player that scripts ask for), `realms_made_per_hour` and `pack_realms_made_per_hour`, `realm_may_destroy_items` (without it a realm whose file says
+  (between two passages of a player that scripts or blocks ask for), `realms_made_per_hour`, `pack_realms_made_per_hour` and `player_realms_made_per_hour`, `realm_may_destroy_items` (without it a realm whose file says
   `destroy` never opens), and `realm_modes_never`, the rules that no realm
   may lend (`fly`, `free_items`...): one that does never opens. What a status does by degrees is not one of them. `/realm <name>` (`mossholm.realm`, a cheat) goes to one, `/realm main` and
   `/realm back` lead out, whatever packs do; `/realms` (`mossholm.realms`) says which are open and why one does not open.
@@ -415,7 +418,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   `content/examples_realms/tests/arena.ron`. A lock that locks in every realm: `content/examples/scripts/lock.luau`, `content/examples/tests/lock.ron`.
   A land made for each who asks, and ended: `content/examples_realms/world/realms/trial.ron`, its rooms
   `content/examples_realms/world/realm_plans/trial.ron`, its script `content/examples_realms/scripts/trial.luau`, that script played
-  `content/examples_realms/tests/trial.ron`
+  `content/examples_realms/tests/trial.ron`. What leads there: `content/examples_realms/blocks/quarry_gate.ron`, `content/examples_realms/blocks/trial_gate.ron`, put out by hand
 - **Holes**: `MS-42`
 
 ### Screens and menus

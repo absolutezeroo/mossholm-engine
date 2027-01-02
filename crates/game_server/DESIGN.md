@@ -151,9 +151,10 @@ Streaming (`src/streaming.rs`; `interest.rs` and `client_state.rs` are pure logi
 - **Commands** on the hour, the weather, the danger and the fights act in the realm of who typed them (`realm::EachOwn`), and are kept with it (`ChunkSaves::record_meta`, by realm): from then on it does not follow the main one. Their word `follow` (`commands/follow.rs`) takes that out (`forget_meta`) and has it as it was made, by its file or by the main one (`realms::follows_again`).
 - **The chunks of who arrives** take a quarter of `generation_max_tasks` at most while somebody else waits for theirs (`ChunkStream::is_arriving`), so that a crowd that goes to a realm does not stop those who explore.
 
+- **By a block** (`src/passage/leads.rs`, the content's `leads_to` on the world's ids in `mechanisms::LeadRules`): after each tick's movement, who came into a block that leads is sent by `goes`, once it was there for as long as the block says. `Led` on the player says whether it came in by itself: who was put there (`Placing`), was sent or was refused leaves it first, so nobody is thrown to and fro. Scripts and blocks share one delay between two passages of a player (`LastSent`).
 - **Asked first** (`ask_to_pass`, before `pass_players`): who is to go to another realm than the main one waits until the packs were asked (`PassageJudge`, `LetsPass`: the scripts' judge, given from above), once for each time it is asked for, and before the realm is opened or made. Nobody is asked for the dead who come back, for who goes back, nor for who goes to the main realm: nobody is kept in one.
 
-Tests: `tests/connection/passage.rs`, `src/session/way.rs`, `src/commands/own/tests.rs`, `src/world/tests/generation.rs`.
+Tests: `tests/connection/passage.rs`, `src/passage/leads/tests.rs`, `src/session/way.rs`, `src/commands/own/tests.rs`, `src/world/tests/generation.rs`.
 
 The generators of all the realms share two column caches (`LandColumns`, one for the chunks, one for the far view), of the size `worldgen_column_cache` gives for one. Tests `src/realms/tests.rs`, `src/world/save/tests/marks.rs`, and over real links `tests/connection/realms.rs`.
 
@@ -443,7 +444,7 @@ The areas scripts protect (`areas`) are kept by the server (`src/protected.rs`),
 
 **While an action is decided** only its own realm is lent (`Lands::only`): the action holds the others.
 
-**Going**: `players.send` has a player go (`passage::goes`), as `/realm` does, and `crate::passage` tells what became of it to whoever listens (`RealmChanged`, `RealmRefusedTo`, with one word of `Stays`). Scripts alone wait between two (`realm_passage_cooldown_ms`): a command asks for a right, and the dead come back once.
+**Going**: `players.send` has a player go (`passage::goes`), as `/realm` does, and `crate::passage` tells what became of it to whoever listens (`RealmChanged`, `RealmRefusedTo`, with one word of `Stays`). Scripts wait between two (`realm_passage_cooldown_ms`, `passage::LastSent`), and blocks with them: a command asks for a right, and the dead come back once.
 
 **Opening and closing**: `realms.open` and `realms.close` are of a realm made on demand for the scripts of its own pack alone (`Makes::of_realms`), since its key, who is let in and when it ends are theirs to say; a kept one is opened by any pack that says `realms: true`. Opening is asked again at each call, as by a player on the way: a realm that nobody goes to closes. What becomes of it is told (`RealmOpened`, `RealmNotOpened`, `RealmEmptied`, `RealmEnded`) to the packs that know of realms.
 

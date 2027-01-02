@@ -215,6 +215,9 @@ pub struct Counters {
     /// Structures brought down since the start (ADR 0045), and their cells.
     pub collapses_made: u64,
     pub collapses_cells: u64,
+    /// Realms made on demand since the start (ADR 0109), and those of them that ended.
+    pub realms_made: u64,
+    pub realms_ended: u64,
     /// Stacks that lie in the loaded chunks (ADR 0091), and those of them that move.
     pub lying: usize,
     pub lying_moving: usize,

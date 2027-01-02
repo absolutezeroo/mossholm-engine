@@ -14,7 +14,7 @@ use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::gauges::Dead;
 use crate::passage::{BACK, Destination, Going, goes};
 use crate::realm::InRealm;
-use crate::realms::{RealmName, WorldRealms};
+use crate::realms::{MadeFor, RealmName, WorldRealms};
 use crate::roles::REALM;
 
 pub(super) fn register(app: &mut App) {
@@ -58,7 +58,7 @@ fn realm(
             name,
             Destination::Realm {
                 name: only,
-                makes: false,
+                makes: MadeFor::Nobody,
             },
         )
     };

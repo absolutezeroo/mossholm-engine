@@ -31,6 +31,9 @@ pub struct Scenario {
     pub session: SessionParams,
     /// The mode the server's new world must start in, empty for the one its packs propose.
     pub mode: String,
+    /// The packs that world adds to the game, and the numbers its server's settings say.
+    pub packs: Vec<String>,
+    pub settings: BTreeMap<String, u32>,
     /// Whether some bot needs a right that a player does not have: the server's world must then
     /// allow cheats, and the rights be given (`wants` in the stats' rows).
     pub needs_rights: bool,
@@ -72,6 +75,13 @@ impl Scenario {
         if !mode.is_empty() {
             let _ = writeln!(text, "mode {mode}");
         }
+        let (packs, settings) = (config.packs.value.clone(), config.settings.value.clone());
+        if !packs.is_empty() {
+            let _ = writeln!(text, "packs {packs:?}");
+        }
+        for (name, number) in &settings {
+            let _ = writeln!(text, "setting {name} {number}");
+        }
         let mut bots = BTreeMap::new();
         for index in 0..config.bots.value {
             *bots.entry(config.bot(index).1).or_default() += 1;
@@ -88,6 +98,8 @@ impl Scenario {
             joins_per_second,
             session,
             mode,
+            packs,
+            settings,
             requires: config.requires.value.clone(),
         })
     }
@@ -127,6 +139,7 @@ mod tests {
             "(mix: (crowd: 5, builder: 5), requires: {\"server.edits_accepted\": 9})",
             "(mix: (crowd: 5, builder: 5), session: (view_distance: 0, looks: []))",
             "(mix: (crowd: 5, builder: 5), mode: \"\")",
+            "(mix: (crowd: 5, builder: 5), packs: [], settings: {})",
         ] {
             assert_eq!(key(same), base, "{same}");
         }
@@ -138,6 +151,9 @@ mod tests {
             "(mix: (crowd: 5, builder: 5), joins_per_second: 21)",
             "(mix: (crowd: 5, builder: 5), session: (far_view: 1))",
             "(mix: (crowd: 5, builder: 5), mode: \"ns:free\")",
+            "(mix: (crowd: 5, builder: 5), packs: [\"ns\"])",
+            "(mix: (crowd: 5, builder: 5), settings: {\"some_most\": 1})",
+            "(mix: (crowd: 5, builder: 5), settings: {\"some_most\": 2})",
             "(mix: (crowd: 5, builder: 5), session: (looks: [(shape: \"slim\")]))",
         ] {
             assert_ne!(key(other), base, "{other}");

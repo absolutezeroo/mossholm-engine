@@ -40,6 +40,7 @@ mod falls;
 mod fluid;
 mod generated;
 mod interact;
+mod leads;
 mod light;
 mod matches;
 mod motion;
@@ -95,6 +96,8 @@ pub use interact::{
     InteractAction, InteractRevert, MAX_REVERT_MS, MIN_REVERT_MS, RevertRule, Sneaking,
 };
 pub(super) use interact::{type_interact, type_revert};
+pub(super) use leads::leads;
+pub use leads::{LEADS_MS_RANGE, Leads, LeadsFor, LeadsTo};
 pub(super) use light::{type_dampens, type_light, type_sky_cap};
 pub(super) use matches::matches_of;
 pub use matches::{MatchRule, Matches};
@@ -810,6 +813,20 @@ pub enum Component {
     /// destroyed (ADR 0091), but those of items that say they survive its `harm` (`pack:name`, a file of
     /// `rules/harms/`) or the one that is a kind of.
     DestroysItems { harm: String },
+    /// It leads who is in it to another realm (ADR 0109): in its cell when nothing of it collides, else against it or on it.
+    /// `realm`: the full name of a realm of the packs (`pack:name`, a file of `world/realms/`), `"main"` for where one comes in
+    /// the main one, or `"back"` for where one was before. In the realm it names, it leads back, so that one block does
+    /// for both ways. `for`: whose, when that realm is made on demand, which needs it and a block of its own pack:
+    /// `player`, one for each, whom it lets in alone, or `everyone`, one for all. `after_ms` (0, up to 60000): how long one has
+    /// to be in it. Only who walks into it goes: who comes out of a realm in one, joins in one, or stood there as it was laid or
+    /// put in use, leaves it first. Per state, so that one may be out of use.
+    LeadsTo {
+        realm: String,
+        #[serde(default, rename = "for")]
+        whose: Option<LeadsFor>,
+        #[serde(default)]
+        after_ms: u32,
+    },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     /// The script `id` reads `params` with `blocks.params` for this block: the one of the
     /// root list, one in a permutation being read by nothing yet.
@@ -1192,6 +1209,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Hurts { .. }
         | Component::Cushions { .. }
         | Component::DestroysItems { .. }
+        | Component::LeadsTo { .. }
         | Component::Container { .. }
         | Component::Opens { .. }
         | Component::KeepsData
@@ -1265,6 +1283,7 @@ impl Component {
             Self::Hurts { .. } => "hurts",
             Self::Cushions { .. } => "cushions",
             Self::DestroysItems { .. } => "destroys_items",
+            Self::LeadsTo { .. } => "leads_to",
             Self::Script { .. } => "script",
             Self::Container { .. } => "container",
             Self::Opens { .. } => "opens",
@@ -1344,6 +1363,7 @@ impl Component {
             | Self::Hurts { .. }
             | Self::Cushions { .. }
             | Self::DestroysItems { .. }
+            | Self::LeadsTo { .. }
             | Self::Gathers { .. }
             | Self::Throws { .. }
             | Self::Draws { .. }

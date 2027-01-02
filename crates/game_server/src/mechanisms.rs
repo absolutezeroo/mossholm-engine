@@ -25,6 +25,7 @@ pub(crate) mod around;
 pub(crate) mod collapse;
 pub(crate) mod falls;
 pub(crate) mod flow;
+mod leads;
 mod limits;
 pub(crate) mod marks;
 pub(crate) mod matches;
@@ -75,6 +76,8 @@ pub use flow::{
     MAX_WAITING_FLUID_BORDERS,
 };
 
+pub(crate) use leads::Lead;
+pub use leads::LeadRules;
 pub use limits::MechanismLimits;
 pub(crate) use limits::{SettleBudget, TickBudget};
 pub use matches::{

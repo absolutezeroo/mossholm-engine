@@ -474,18 +474,36 @@ fn a_commander_runs_its_command_at_its_pace_once_it_may() {
 #[test]
 fn a_traveller_goes_and_comes_back() {
     let mut params = BehaviourParams::default();
-    params.traveller.realm = "ns:deep".to_owned();
+    params.traveller.goes = "deep now".to_owned();
+    params.traveller.comes_back = "surface".to_owned();
     params.traveller.stays_ticks = 100;
     params.traveller.needs = Vec::new();
     let mut bot = Behaviour::new(Profile::Traveller, BotRng::for_bot(1, 1), &params);
-    assert_eq!(commands(&mut bot, 300, &["realms"]), []);
-    let sent = commands(&mut bot, 400, &["realm"]);
+    assert_eq!(commands(&mut bot, 300, &["deeper", "surface"]), []);
+    let sent = commands(&mut bot, 400, &["deep", "surface"]);
     let lines: Vec<_> = sent.iter().map(|(_, line)| line.as_str()).collect();
-    assert_eq!(
-        lines,
-        ["realm ns:deep", "realm back", "realm ns:deep", "realm back"]
-    );
+    assert_eq!(lines, ["deep now", "surface", "deep now", "surface"]);
     assert!(sent.windows(2).all(|pair| pair[1].0 - pair[0].0 == 100));
+}
+
+/// So many blocks each time it is there, and none once it came back.
+#[test]
+fn a_traveller_digs_where_it_goes() {
+    let mut params = BehaviourParams::default();
+    params.traveller.goes = "whoami".to_owned();
+    params.traveller.comes_back = "whoami".to_owned();
+    params.traveller.stays_ticks = 400;
+    params.traveller.digs = 3;
+    let mut bot = Behaviour::new(Profile::Traveller, BotRng::for_bot(1, 1), &params);
+    let known = ["whoami".to_owned()];
+    // It goes somewhere in the first 400 ticks, and comes back as long after.
+    let mut digs = || {
+        let asked = (0..800).flat_map(|_| bot.decide(Some(FEET), &[], &known, None).intents);
+        asked
+            .filter(|intent| matches!(intent, ClientIntent::EditRequest { .. }))
+            .count()
+    };
+    assert_eq!([digs(), digs()], [3, 3]);
 }
 
 #[test]

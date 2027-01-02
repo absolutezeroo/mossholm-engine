@@ -21,9 +21,9 @@ use game_voxel::{BlockId, BlockRegistry};
 
 use super::networks::NetworkRules;
 use super::{
-    CollapseRules, FallRules, FlowRules, MatchRules, MoverRules, PushRules, ReservoirRules,
-    ResponseRules, RevertRules, SenseRules, SignalRules, SpreadRules, TimedRules, TimedWorld,
-    TouchRules,
+    CollapseRules, FallRules, FlowRules, LeadRules, MatchRules, MoverRules, PushRules,
+    ReservoirRules, ResponseRules, RevertRules, SenseRules, SignalRules, SpreadRules, TimedRules,
+    TimedWorld, TouchRules,
 };
 
 /// Each block type's `script` component, by type name: what the scripts read of blocks.
@@ -117,6 +117,8 @@ pub struct ContentRules {
     /// What blocks do to bodies, and the kinds of harm (ADR 0086): no mechanism, kept here to come
     /// with the rest.
     pub touch: Arc<TouchRules>,
+    /// The blocks that lead to other realms (ADR 0109): likewise.
+    pub leads: LeadRules,
     /// The statuses of players (ADR 0086), by name: likewise.
     pub statuses: Arc<PackStatuses>,
     /// What the items that are consumed do (ADR 0086), by name: likewise.
@@ -162,6 +164,7 @@ impl ContentRules {
             structures,
             networks,
             touch,
+            leads,
             harms,
             statuses,
             consumed,
@@ -213,6 +216,7 @@ impl ContentRules {
             movers: Arc::new(MoverRules::new(movers, registry)),
             reservoirs: Arc::new(ReservoirRules::new(reservoirs, registry)),
             touch: Arc::new(TouchRules::new(touch, harms, registry)),
+            leads: LeadRules::new(leads, registry),
             statuses: Arc::new(statuses.clone()),
             consumed: Arc::new(consumed.clone()),
             held: Arc::new(held.clone()),

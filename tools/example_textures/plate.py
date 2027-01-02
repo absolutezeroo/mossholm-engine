@@ -1,4 +1,4 @@
-"""The plate of the packs `examples` and `examples_bank`, 32 x 32: `assets/textures/blocks/painted_plate.png`, light
+"""The plate of the packs `examples`, `examples_bank` and `examples_realms`, 32 x 32: `assets/textures/blocks/painted_plate.png`, light
 and grey, that each of their blocks paints in its own colour (`tint` of its look).
 
 Ours, drawn pixel by pixel from the rules below; nothing is copied.
@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image
 
 CONTENT = Path(__file__).parents[2] / "content"
-PACKS = ("examples", "examples_bank")
+PACKS = ("examples", "examples_bank", "examples_realms")
 SIDE = 32
 EDGE, LIGHT, DARK, FACE = 150, 255, 190, 226
 # Unevenly painted: a few steps of grey, over patches of four pixels.

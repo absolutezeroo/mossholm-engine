@@ -101,6 +101,7 @@ impl Component {
             | Self::Hurts { .. }
             | Self::Cushions { .. }
             | Self::DestroysItems { .. }
+            | Self::LeadsTo { .. }
             | Self::Script { .. }
             | Self::Container { .. }
             | Self::Opens { .. }

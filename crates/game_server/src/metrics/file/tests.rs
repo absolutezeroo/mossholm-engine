@@ -200,6 +200,8 @@ fn an_interval_row_has_these_columns() {
         "players_joining",
         "players_online",
         "realms",
+        "realms_ended",
+        "realms_made",
         "slow_ticks",
         "system_failures",
         "t_ms",

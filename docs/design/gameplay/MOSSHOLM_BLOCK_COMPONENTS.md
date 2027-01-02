@@ -15,7 +15,7 @@ K27–K32 cover fields, load, sensors, structures, transfers and tanks. Reuse `s
 - **Placement and assembly** — `orientable`, `half`, `mount`, `half_cell`, `replaceable`, `requires_support`, `connects`, `shape`, `support`, `corners`, `swing`, `interact`, `joins`.
 - **State and environment** — `connected`, `tapered`, `light`, `sky_cap`, `dampens`, `branching`, `collapse`, `placed`, `fluid`, `holds_fluid`, `falls`, `floodable`, `becomes`, `multi_cell`.
 - **Forces and movement** — `pushes`, `push`, `surface`, `climbable`, `drag`, `carries`, `lift`, `field`.
-- **Reactions and sensing** — `responds`, `timed`, `spreads`, `signal`, `senses`, `matches`, `network`, `hurts`, `cushions`, `destroys_items`.
+- **Reactions and sensing** — `responds`, `timed`, `spreads`, `signal`, `senses`, `matches`, `network`, `hurts`, `cushions`, `destroys_items`, `leads_to`.
 - **Scripts, storage and processing** — `script`, `container`, `opens`, `keeps_data`, `works`, `gathers`, `throws`, `reservoir`, `draws`, `drains`, `worked`.
 
 ## Design proposals

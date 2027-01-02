@@ -490,7 +490,6 @@ fn a_realm_is_guarded_by_packs_that_can() {
     assert!(many[0].ends_with("`guards`: at most 8"), "{many:?}");
 }
 
-/// A lock whose script hears nothing of the realm would lock nothing there.
 const ROOMS: &str = r#"(
     keys: { "S": "mossholm_survival:stone" },
     rooms: { "hall": [["SSS"], ["   "]] },
@@ -514,7 +513,11 @@ fn a_realm_is_laid_by_a_plan() {
     let (kept, _) = Generation::of_kept(&text, registry).unwrap();
     assert_eq!(kept, realm.generation);
 
-    let door = ROOMS.replace("stone", "oak_door");
+    let door = r#"(
+        keys: { "d": "mossholm_survival:oak_door", "D": "mossholm_survival:oak_door[part=1]" },
+        rooms: { "way": [["d"], ["D"]] },
+        lays: [(room: "way", at: (0, 64, 0))],
+    )"#;
     let other = ROOMS.replace("mossholm_survival", "elsewhere");
     for (text, rooms, why) in [
         (of("extent: 64"), ROOMS, "`arrival`: a `plan` does not say"),
@@ -523,9 +526,9 @@ fn a_realm_is_laid_by_a_plan() {
             ROOMS,
             "the room at (30, 64, 0) goes past the edge of the realm",
         ),
-        (whole.clone(), &other, "no block `elsewhere:stone`"),
+        (whole.clone(), &*other, "no block `elsewhere:stone`"),
         // Its script does not hear of realms.
-        (whole.clone(), &door, "its script would hear nothing there"),
+        (whole.clone(), door, "its script would hear nothing there"),
         (
             whole.replace("rooms", "halls"),
             ROOMS,
@@ -545,6 +548,7 @@ fn a_realm_is_laid_by_a_plan() {
     }
 }
 
+/// A lock whose script hears nothing of the realm would lock nothing there.
 #[test]
 fn no_layer_is_of_a_block_whose_script_knows_the_main_realm_alone() {
     let wrong = refused(

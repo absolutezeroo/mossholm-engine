@@ -865,6 +865,9 @@ lie down and get up: no leg jumps to the other side half way. A crow, a gull, a 
     there and on the ground, `/realm back`, then `/trial` again within ten minutes: all is where it was. `/trial end`: you are sent back at once, and within some seconds told what you left, which is in your slots
     again; fill your slots first, and `/held` says what waits, `/held take` takes it once there is room. Is it clear to somebody who knows nothing of it? In `/realm quarry`, `/time set 0`, then
     `/time follow`: is it the hour of the world again?
+15t. **Blocks that lead to a realm** (ADR 0109), its tests not run yet. The same world, blocks of the catalogue: walk into a `quarry_gate`; lay another in the quarry and walk into it: you come out on the first, and stay there until
+    you step off and on again. Stand on a `trial_gate` for two seconds: the hall of `/trial`, and the violet plate of its floor leads back. Press it: put out, it leads nowhere. Is it clear that something is about to
+    happen while you stand there, or should it be shown and heard?
 
 ## Stopping (5 minutes)
 

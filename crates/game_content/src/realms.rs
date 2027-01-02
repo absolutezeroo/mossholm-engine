@@ -33,7 +33,7 @@ use crate::worldgen::{
 };
 use crate::{ContentError, LoadError, file_stem, parse_ron_with};
 
-pub use crate::worldgen::MAIN_REALM;
+pub use crate::named::{MAIN_REALM, WAY_BACK};
 pub use plans::{LayFile, PlanFile, PlanRoom, RealmPlan};
 
 /// The most realms of a set of packs.
@@ -1035,22 +1035,24 @@ fn thousandths(hour: f64) -> u16 {
     (hour * 1_000.0).round() as u16 % 24_000
 }
 
-/// The block state `name` names, one that says no property, or some, being otherwise the state it is placed in. None for a block that
-/// no pack has any more.
-#[must_use]
-pub fn block_named(registry: &BlockRegistry, name: &str) -> Option<BlockId> {
-    let known = |&id: &BlockId| !registry.is(id, BlockFlags::UNKNOWN);
-    if let Some(id) = registry.id_of(name) {
-        return Some(id).filter(known);
+/// The block state `name` names, which is the one its block is placed in but for the properties it says; or what keeps it from being
+/// one. A block that no pack has any more is none.
+pub fn block_named(registry: &BlockRegistry, name: &str) -> Result<BlockId, String> {
+    let none = || format!("no block `{name}`");
+    let key = StateKey::parse(name).map_err(|why| format!("no block `{name}`: {why}"))?;
+    let block = registry.type_of(key.block()).ok_or_else(none)?;
+    let usual = registry.default_state(block).ok_or_else(none)?;
+    if registry.is(usual, BlockFlags::UNKNOWN) {
+        return Err(none());
     }
-    let key = StateKey::parse(name).ok()?;
-    let block = registry.type_of(key.block())?;
-    let usual = registry.default_state(block)?;
     (key.properties().iter()).try_fold(usual, |id, (property, value)| {
-        let property = registry.property_id(block, property)?;
-        let values = &(registry.properties(block).get(usize::from(property.0))?).values;
-        let value = values.iter().position(|one| one == value)?;
-        registry.with_property(id, property, u16::try_from(value).ok()?)
+        let number = (registry.property_id(block, property))
+            .ok_or_else(|| format!("`{name}`: no property `{property}`"))?;
+        let def = registry.properties(block).get(usize::from(number.0));
+        (def.and_then(|def| def.values.iter().position(|one| one == value)))
+            .and_then(|value| u16::try_from(value).ok())
+            .and_then(|value| registry.with_property(id, number, value))
+            .ok_or_else(|| format!("`{name}`: `{property}` has no value `{value}`"))
     })
 }
 
@@ -1065,15 +1067,15 @@ fn wrong_layers(top: i32, layers: &[FlatLayer], registry: &BlockRegistry) -> Vec
             wrong.push(format!("`layers`: `{block}` is 0 blocks thick"));
         }
         match block_named(registry, block) {
-            None => wrong.push(format!("`layers`: no block `{block}`")),
-            Some(id) if id != BlockId::AIR && registry.fluid(id).is_some() => {
+            Err(why) => wrong.push(format!("`layers`: {why}")),
+            Ok(id) if id != BlockId::AIR && registry.fluid(id).is_some() => {
                 wrong.push(format!("`layers`: `{block}` is a fluid"));
             }
             // Its cells are written without asking what is beside them: it would break once something looks.
-            Some(id) if registry.required_support(id).is_some() || registry.is_part(id) => {
+            Ok(id) if registry.required_support(id).is_some() || registry.is_part(id) => {
                 wrong.push(format!("`layers`: `{block}` does not hold by itself"));
             }
-            Some(_) => {}
+            Ok(_) => {}
         }
     }
     let thick: i32 = (layers.iter().take(MAX_FLAT_LAYERS))

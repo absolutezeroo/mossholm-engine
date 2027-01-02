@@ -85,6 +85,7 @@ const LIMITS: RealmLimits = RealmLimits {
     passage_cooldown_ticks: 30,
     made_per_hour: 3,
     made_per_hour_by_pack: 3,
+    made_per_hour_by_player: 3,
     may_destroy: true,
 };
 
@@ -703,6 +704,58 @@ fn a_realm_that_was_ended_is_not_found_again() {
     running.close();
 }
 
+/// Who goes in and out uses up what a player may have made, and leaves the others theirs, be it of the same realm.
+#[test]
+fn a_player_has_so_many_realms_made_and_no_more() {
+    let temp = TempDir::new("realms", "often");
+    let mut running = on_demand_at(&temp);
+    let world = running.app.world_mut();
+    *world.resource_mut::<RealmLimits>() = RealmLimits {
+        made_per_hour: 9,
+        made_per_hour_by_pack: 9,
+        made_per_hour_by_player: 1,
+        ..LIMITS
+    };
+    let made = |running: &mut Running, player: u32| {
+        let makes = MadeFor::Player {
+            player: PlayerId::new(player).unwrap(),
+            alone: false,
+        };
+        running.until_open(|running| {
+            let world = running.app.world_mut();
+            let (limits, now) = (*world.resource::<RealmLimits>(), *world.resource::<Tick>());
+            let mut realms = world.resource_mut::<WorldRealms>();
+            match realms.wants((&keyed("a"), makes), &limits, now) {
+                Err(RealmRefused::Ending) => Ok(RealmState::Opening),
+                said => said,
+            }
+        })
+    };
+    let first = made(&mut running, 1).unwrap();
+    let ends = |running: &mut Running| {
+        let mut realms = running.app.world_mut().resource_mut::<WorldRealms>();
+        assert!(realms.end(&keyed("a")));
+    };
+    ends(&mut running);
+    assert_eq!(made(&mut running, 1), Err(RealmRefused::TooManyMade));
+    // The same key is asked for by another, once it is tried again.
+    let second = running.until_open(|running| {
+        let world = running.app.world_mut();
+        let (limits, now) = (*world.resource::<RealmLimits>(), *world.resource::<Tick>());
+        let makes = MadeFor::Player {
+            player: PlayerId::new(2).unwrap(),
+            alone: false,
+        };
+        let mut realms = world.resource_mut::<WorldRealms>();
+        match realms.wants((&keyed("a"), makes), &limits, now) {
+            Err(why) if why.passes() => Ok(RealmState::Opening),
+            said => said,
+        }
+    });
+    assert_ne!(second.unwrap(), first);
+    running.close();
+}
+
 #[derive(Resource, Default)]
 struct Refused(Vec<RealmRefused>);
 
@@ -799,8 +852,8 @@ fn a_block_that_is_gone_makes_no_land() {
     };
     let registry = BlockRegistry::new(vec![air, gone("mossholm_survival:stone")]).unwrap();
     let named = |name| game_content::realms::block_named(&registry, name);
-    assert_eq!(named("mossholm_survival:stone"), None);
-    assert_eq!(named("mossholm:air"), Some(BlockId::AIR));
+    assert!(named("mossholm_survival:stone").is_err());
+    assert_eq!(named("mossholm:air"), Ok(BlockId::AIR));
 }
 
 /// What players would do there would be lost.

@@ -1,0 +1,12 @@
+// Leads to the quarry whoever walks in, and back where they came from in the quarry itself: lay one on each side. Nothing of it stops a
+// body, which is then in it once in its cell.
+(
+    color: (200, 130, 60),
+    solid: false,
+    opaque: false,
+    components: [
+        shape(collision: empty, selection: boxes([(1, 0, 1, 15, 16, 15)])),
+        light(level: 7, color: (255, 190, 120)),
+        leads_to(realm: "examples_realms:quarry"),
+    ],
+)

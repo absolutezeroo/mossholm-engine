@@ -197,7 +197,7 @@ the value as an argument, or move what is needed to the lower one.
 | Generation, load, unload, sky, chunk saves, the world's clock | `src/world/` | The world in memory |
 | The realms beside the main one: opened, closed (ADR 0109) | `src/realms.rs`, `src/realms/` | The world in memory, "Realms that open and close" |
 | Realms made on demand, and ended; what was left there waits for each, `/held` (ADR 0109): what ends is taken out by the writer alone, and nothing that waits is given into lent slots | `src/realms/ending.rs`, `src/waiting.rs`, `src/commands/held.rs` | The world in memory, "Realms that open and close"; Sessions and players, "Inventories" |
-| A player goes to another realm, `/realm`, its way back (ADR 0109): only `passage::goes` sends one, and what links are told of a land waits for `LandShown` | `src/passage.rs`, `src/realm/shown.rs`, `src/session/way.rs`, `src/commands/realm.rs` | The world in memory, "From one realm to another" |
+| A player goes to another realm, `/realm`, blocks that lead there, its way back (ADR 0109): only `passage::goes` sends one, and what links are told of a land waits for `LandShown` | `src/passage.rs`, `src/passage/leads.rs`, `src/realm/shown.rs`, `src/session/way.rs`, `src/commands/realm.rs` | The world in memory, "From one realm to another" |
 | Opening a world: its database, missing content, new land, spawn repair, `world-check` | `src/opening.rs`, `src/opening/` | Worlds on disk |
 | Edit rules, a frame of edits, the changes blocks make in it | `src/edit.rs`, `src/edit/`, `src/edit/frame/` | Edits |
 | What blocks do on their own: rules, state, bounds; how to add a mechanism | `src/mechanisms.rs`, `src/mechanisms/` | Edits, "Adding a block mechanism" |

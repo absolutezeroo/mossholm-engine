@@ -1,7 +1,7 @@
 # Realms: what exists, what is missing, and the steps
 
 The plan of ADR 0109. The decisions are there; here is what the code of 2027-01-02 already does for each subject, what the chosen architecture must leave room for, and how each step is tested.
-**R1 to R7 are written**, each told in its section below; R8 (blocks that lead to a realm, load tests) is not. "Reserved" means: the format or the type allows it, no code is written for it before its step.
+**R1 to R7 are written**, each told in its section below, and the blocks of R8; its load tests are not run. "Reserved" means: the format or the type allows it, no code is written for it before its step.
 
 ## Before the first step (gate G0)
 
@@ -447,7 +447,7 @@ written for it. An area of a realm that closed stays; those of a realm that ende
 **Going.** `players.send(player, name)` asks for a passage (`Going`, R5) to where one comes in the realm of that name, or in the main one; `players.teleport` to a
 place of another realm, to that very place. It is asked, not done: the script hears `players.on_realm_changed`
 (player, from, to) once it is, or `players.on_realm_refused` (player, to, why) if it is not, a word and not an error of the database.
-Both events are for every passage, whoever asked for it. `realm_passage_cooldown_ms` bounds the passages of one player that scripts ask for.
+Both events are for every passage, whoever asked for it. `realm_passage_cooldown_ms` bounds the passages of one player that scripts ask for, and blocks since.
 R7 adds `players.on_going`, which asks before, with a refusal.
 
 **Guards.** `guards: ["pack", ...]` in a realm's file, and `realm_guards` in `server.ron`, for all realms. A realm does not open unless each is loaded, says `realms: true`
@@ -549,9 +549,34 @@ Without one: a player saved in a realm that ended while they were away (found by
 since it was made.
 Left to the load tests: a thousand realms that are empty.
 
+## R8 in detail: blocks that lead to a realm
+
+A component of a block, `leads_to(realm: "pack:name")`, sends who is in it the way `/realm` and `players.send` do: `passage::goes`, with the scripts asked first, the guards, the bounds and what is
+told when it does not open. It is the block's state that leads, so that a block is put out of use, lit by a signal or by a hand, with the components there are.
+
+| Question | Answer |
+|---|---|
+| Who is in it | A player whose body touches it, as for `hurts`: in its cell if nothing of it stops a body, else against it or on it. Not the dead, nor who goes through blocks, nor who waits for its land. Creatures and things stay (`MS-42`) |
+| Where | `"pack:name"`, `"main"`, or `"back"` (the way back). In the realm it names, it leads back: one block laid on both sides does for both ways. Where one is already, it does nothing |
+| A realm made on demand | `for: player` (key `player/<number>`) or `for: everyone` (key `everyone`): the server makes the key, and a script of the pack finds the same realm by it. The first is made for that player alone, in the transaction that makes it; a script of the pack may let others in (`realms.open`), and no block puts them out. The block must be of the realm's own pack, which alone may have one made. For a group, whose key only a script knows, a script sends them |
+| When | `after_ms` in it at one go, 0 to 60 s |
+| To and fro | It acts on who walked into it, once. Who was put in one (out of a realm, by joining, by `players.teleport`), who stood there as it was laid or put in use (or anybody could send others away), was sent or was refused has to leave it first; into another that leads elsewhere one steps at once. `realm_passage_cooldown_ms` is between two passages of a player that scripts or blocks ask for, all together (`passage::LastSent`): who comes back sooner waits in it |
+| What one player can use up | `player_realms_made_per_hour` (30) realms made by going into blocks, whichever they are, out of the 300 of the pack and the 600 of the server. A realm that is there opens all the same. What scripts make counts for the pack alone |
+| Checked as the packs load | The realm is there; `for` is said of one made on demand, and of no other; its pack |
+| What it costs | Nothing without such a block; else the cells around each player, once a tick (INV-30) |
+
+From the client nothing is new: where a player is, the server says (INV-01).
+
+**Failure modes with a test** (`game_server` `src/passage/leads/tests.rs`, `tests/connection/passage.rs`): two blocks face to face; a player that joins in one, or is placed there in the very tick; one that stays after it
+was refused; one that comes back too soon; one that leaves before the time; one that goes through blocks; one that did not move as the block came; two blocks side by side; a player who has too many made, and another who has not; a personal realm let to others.
+
 ## Load tests
 
-With the bots (ADR 0030) and a new behaviour, `delver`, that asks for a realm, walks, digs, fills a chest and leaves. The shipped game stays at 16 players: these need the `load_test` build.
+With the bots (ADR 0030): `traveller` goes to a land of its own by a command, walks, digs, has it end, and begins again. The shipped game stays at 16 players: these need the `load_test` build.
+
+**Written, not run**: `config/load-test/realms.ron`, and `realms-control.ron`, the same bots and the same acts in the main land. The first does for `instances-steady` (180 s), for `instances-churn` (`--seconds 1800`) and for
+`instances-storm` (`joins_per_second: 100` in a copy of the file); `server.realms_made` and `server.realms_ended` count what was. To be written once those are read: a generator for each (`instances-land`), and chests that
+players fill, whose shares are checked. `instances-killed` is the kill test of `game_persistence`, which has the endings.
 
 | Scenario | What | Passes when |
 |---|---|---|

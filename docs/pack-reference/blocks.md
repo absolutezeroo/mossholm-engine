@@ -873,6 +873,22 @@ destroyed (ADR 0091), but those of items that say they survive its `harm` (`pack
 |---|---|---|
 | `harm` | text | refused |
 
+### `leads_to`
+
+It leads who is in it to another realm (ADR 0109): in its cell when nothing of it collides, else against it or on it.
+`realm`: the full name of a realm of the packs (`pack:name`, a file of `world/realms/`), `"main"` for where one comes in
+the main one, or `"back"` for where one was before. In the realm it names, it leads back, so that one block does
+for both ways. `for`: whose, when that realm is made on demand, which needs it and a block of its own pack:
+`player`, one for each, whom it lets in alone, or `everyone`, one for all. `after_ms` (0, up to 60000): how long one has
+to be in it. Only who walks into it goes: who comes out of a realm in one, joins in one, or stood there as it was laid or
+put in use, leaves it first. Per state, so that one may be out of use.
+
+| Field | Value | Left out |
+|---|---|---|
+| `realm` | text | refused |
+| `for` | [LeadsFor](#leadsfor) | allowed |
+| `after_ms` | whole number, 0 or more | allowed |
+
 ### `script`
 
 A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
@@ -1802,6 +1818,15 @@ What a `senses` counts.
 | `held` | The items in the containers of the box, all together. |
 | `fullness` | How full the containers of the box are, all together: a slot counts for the share of a whole stack it holds. |
 | `fluid` | The fluid in the cells of the box: 8 for a source or one that falls, one less for each step it flowed. |
+
+## LeadsFor
+
+Whose the realm is that a block leads to, when its file is of several, made on demand.
+
+| Written | What it is |
+|---|---|
+| `player` | One for each player, by the key `player/<number>`. |
+| `everyone` | One for all who go by such a block, by the key `everyone`. |
 
 ## ContainerSide
 

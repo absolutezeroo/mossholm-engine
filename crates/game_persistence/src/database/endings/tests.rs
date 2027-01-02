@@ -116,6 +116,7 @@ fn asked(key: &str, ends: Option<Brought>) -> NewRealm {
             brought,
         }),
         members: None,
+        belongs_to: None,
         may_make: true,
     }
 }

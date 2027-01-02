@@ -123,7 +123,16 @@ impl RealmRules {
             MetaKey::DayAnchor => follows::<WorldDay>(realm),
             MetaKey::Danger => follows::<WorldDanger>(realm),
             MetaKey::PlayersHarmPlayers => follows::<PlayersHarmPlayers>(realm),
-            _ => return,
+            // The world's alone. One more of a realm has its arm here and in `give_own`.
+            MetaKey::ContentHash
+            | MetaKey::CheatsUsed
+            | MetaKey::ContentRemoval
+            | MetaKey::RemovedBlocks
+            | MetaKey::WorldClock
+            | MetaKey::ChunkRepairs
+            | MetaKey::CreationContentHash
+            | MetaKey::FluidRestHash
+            | MetaKey::LandVersion => return,
         }
         self.give_own(realm, seed, key);
     }

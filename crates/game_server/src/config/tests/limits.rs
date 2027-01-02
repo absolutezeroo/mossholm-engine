@@ -313,13 +313,15 @@ fn how_far_a_blow_puts_the_others_back_reaches_its_limit() {
 fn the_settings_of_the_realms_reach_their_limits() {
     let text = "(realms_open_most: 3, realms_opening_at_once: 4, realm_memory_mib: 30, \
                 realm_idle_secs: 7, realm_passage_cooldown_ms: 500, realms_made_per_hour: 9, \
-                pack_realms_made_per_hour: 5, realm_may_destroy_items: false)";
+                pack_realms_made_per_hour: 5, player_realms_made_per_hour: 2, \
+                realm_may_destroy_items: false)";
     let limits = config(Some(text), &[]).realm_limits();
     assert_eq!((limits.open_most, limits.opening_at_once), (3, 4));
     assert_eq!((limits.chunks_most, limits.idle_ticks), (2048, 7 * 30));
     assert_eq!(limits.passage_cooldown_ticks, 15);
     let made = (limits.made_per_hour, limits.made_per_hour_by_pack);
     assert_eq!((made, limits.may_destroy), ((9, 5), false));
+    assert_eq!(limits.made_per_hour_by_player, 2);
     let usual = config(None, &[]).realm_limits();
     assert_eq!(usual, crate::realms::RealmLimits::default());
 }

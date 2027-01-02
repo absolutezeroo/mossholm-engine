@@ -16,9 +16,13 @@
 //!
 //! Nothing holds the realm for it in between: it is open while it is asked for, then because somebody is in it.
 
+mod leads;
+
+use std::collections::BTreeMap;
+
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_content::realms::{ComesBack, MAIN_REALM};
+use game_content::realms::{ComesBack, MAIN_REALM, WAY_BACK};
 use game_net::WorldChannel;
 use game_persistence::{PlayerSnapshot, RealmId, WayPlace};
 use game_protocol::{ContentName, EnterRealm, PlayerId, WorldToClient};
@@ -31,7 +35,9 @@ use crate::inventory::{Answer, Inventory, ItemSystem, PlayerNow, PlayerParts};
 use crate::joining::{LastSaved, Lent, advance_joins, save_if_changed};
 use crate::mode_switch::{ModeSwitch, NotChanged};
 use crate::realm::{InRealm, LandLeft, LandShown, RealmBlocks, RealmFile, Realms};
-use crate::realms::{ComesBackTo, RealmLimits, RealmName, RealmRefused, RealmState, WorldRealms};
+use crate::realms::{
+    ComesBackTo, MadeFor, RealmLimits, RealmName, RealmRefused, RealmState, WorldRealms,
+};
 use crate::schedule::{ServerSet, running};
 use crate::screens::ScreenSession;
 use crate::session::{JoinLimits, Place, Placing, SessionPlayer, Way, place_players, put_at};
@@ -41,6 +47,7 @@ use crate::world::{SpawnPoint, ticks_since};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<PassageJudge>();
+    leads::plugin(app);
     app.add_observer(comes_back).add_systems(
         Update,
         // Those who join are spawned, and none is placed yet: who passes is placed in the same tick if its land is there.
@@ -54,7 +61,7 @@ pub(crate) fn plugin(app: &mut App) {
 }
 
 /// The word for where one was before. A realm of that name is named with its pack's.
-pub(crate) const BACK: &str = "back";
+pub(crate) const BACK: &str = WAY_BACK;
 
 /// Where a player goes.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -63,8 +70,8 @@ pub(crate) enum Destination {
     Main,
     Realm {
         name: RealmName,
-        /// One made on demand is made if there is none: for the scripts of its own pack.
-        makes: bool,
+        /// Who has one made on demand made, if there is none.
+        makes: MadeFor,
     },
     /// Where it was before the realm it is in, and where one comes in the main realm if nothing is left of its way.
     Back,
@@ -154,6 +161,23 @@ pub(crate) trait LetsPass: Send + Sync {
 /// The one asked, if there is one.
 #[derive(Resource, Default)]
 pub(crate) struct PassageJudge(pub Option<Box<dyn LetsPass>>);
+
+/// When players were last sent to another realm by what they may meet again at once, scripts and blocks, for as long as it matters:
+/// two of them that send one to and fro would have the land shown again at each tick.
+#[derive(Resource, Default, Debug)]
+pub(crate) struct LastSent(BTreeMap<PlayerId, Tick>);
+
+impl LastSent {
+    /// Whether `player` may be sent at the tick `now`, long enough after the last time: it is, then.
+    pub(crate) fn lets(&mut self, player: PlayerId, limits: &RealmLimits, now: Tick) -> bool {
+        (self.0).retain(|_, sent| ticks_since(now, *sent) < limits.passage_cooldown_ticks);
+        let lets = !self.0.contains_key(&player);
+        if lets {
+            self.0.insert(player, now);
+        }
+        lets
+    }
+}
 
 /// On a player: it goes to another realm as soon as that is open. Put there by [`goes`] alone.
 #[derive(Component, Clone, PartialEq, Eq, Debug)]
@@ -525,7 +549,7 @@ struct Ways<'a> {
 
 impl Ways<'_> {
     /// How the realm `name` is, which is made if there is none and who goes there `makes` it.
-    fn ask(&mut self, name: &RealmName, makes: bool) -> Result<RealmState, RealmRefused> {
+    fn ask(&mut self, name: &RealmName, makes: MadeFor) -> Result<RealmState, RealmRefused> {
         let unknown = || RealmRefused::Unknown(name.name.clone());
         let realms = self.realms.as_mut().ok_or_else(unknown)?;
         realms.wants((name, makes), self.limits, self.now)
@@ -561,7 +585,7 @@ impl Ways<'_> {
                         Goes::Not(Stays::Closed, "that realm has no name".to_owned())
                     };
                 };
-                match self.ask(name, false) {
+                match self.ask(name, MadeFor::Nobody) {
                     Ok(RealmState::Open(open)) if open == *realm => self.enters(open, Some(*feet)),
                     Ok(RealmState::Opening) if !late => Goes::Waits,
                     Ok(RealmState::Opening) => {
@@ -578,7 +602,7 @@ impl Ways<'_> {
                     let Some(name) = name else {
                         return Goes::To(at.realm, Some(at.pos));
                     };
-                    match self.ask(name, false) {
+                    match self.ask(name, MadeFor::Nobody) {
                         Ok(RealmState::Open(realm)) if realm == at.realm => {
                             return Goes::To(realm, Some(at.pos));
                         }

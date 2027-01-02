@@ -838,6 +838,7 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     world.insert_resource(rules.opens.clone());
     world.insert_resource(rules.works.clone());
     world.insert_resource(rules.keeping.clone());
+    world.insert_resource(rules.leads.clone());
     world.init_main::<BlockData>();
     world.init_main::<BlockWork>();
     world.init_main::<BlockFluids>();

@@ -677,17 +677,20 @@
     // Seconds a realm stays open once nobody is in it nor on their way to it.
     // Range: 5 to 86400.
     realm_idle_secs: 60,
-    // Milliseconds before the mods' scripts may send a player they sent to another
-    // realm once more: each passage has the land shown again. Commands and the dead
-    // who come back do not wait.
+    // Milliseconds before the mods' scripts and blocks may send a player they sent to
+    // another realm once more: each passage has the land shown again. Commands and the
+    // dead who come back do not wait.
     // Range: 100 to 60000.
     realm_passage_cooldown_ms: 1000,
-    // Realms the mods' scripts may have made in an hour, all mods together: each is a land
-    // to make, then to take out of the world. One that is there already opens all the
-    // same. 0: none is made. Range: 0 to 100000.
+    // Realms the mods' scripts and blocks may have made in an hour, all mods together:
+    // each is a land to make, then to take out of the world. One that is there already
+    // opens all the same. 0: none is made. Range: 0 to 100000.
     realms_made_per_hour: 600,
     // Likewise, by the realms of one mod. Range: 0 to 100000.
     pack_realms_made_per_hour: 300,
+    // Likewise, by one player who goes into blocks that lead there: nobody uses up alone
+    // what the others may have made. Range: 0 to 100000.
+    player_realms_made_per_hour: 30,
     // Whether a realm made on demand may destroy, as it ends, the items players left in it.
     // false: one whose file says so (on_end: destroy) never opens.
     realm_may_destroy_items: true,

@@ -37,7 +37,7 @@ room fills is air, and a room laid later goes over the others.
 |---|---|---|---|
 | `keys` | map from text to text | refused | The block of each letter of the drawings, one character each, up to 200: `pack:name`, with what differs between brackets from the state it is placed in (`[facing=south]`). A space is air and a dot leaves what the rooms laid before have there: neither is written here. Blocks are laid as they are drawn: one that needs a support is drawn on it, and one of several cells with each of them. No fluid, which would flow. |
 | `rooms` | map from text to list of list of text | refused | The rooms by name, up to 64, each drawn from its lowest layer up. A layer is its rows, from north to south, and a row its letters, from west to east: up to 64 each way, and as many in every layer and every row of a room. |
-| `lays` | list of [LayFile](#layfile) | refused | Where they are laid, 1 to 256 times in all, one after the other. |
+| `lays` | list of [LayFile](#layfile) | refused | Where they are laid, 1 to 256 times in all, one after the other. One that is laid over a part of a block of several cells is laid over all of it. |
 
 ## LayFile
 

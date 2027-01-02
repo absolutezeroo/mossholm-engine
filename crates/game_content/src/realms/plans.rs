@@ -57,11 +57,14 @@ pub struct PlanFile {
     /// the state it is placed in (`[facing=south]`). A space is air and a dot leaves what the rooms laid before have there: neither
     /// is written here. Blocks are laid as they are drawn: one that needs a support is drawn on it, and one of several cells with
     /// each of them. No fluid, which would flow.
+    #[serde(deserialize_with = "crate::named::unique_names")]
     pub keys: BTreeMap<String, String>,
     /// The rooms by name, up to 64, each drawn from its lowest layer up. A layer is its rows, from north to south, and a row its letters,
     /// from west to east: up to 64 each way, and as many in every layer and every row of a room.
+    #[serde(deserialize_with = "crate::named::unique_names")]
     pub rooms: BTreeMap<String, Vec<Vec<String>>>,
-    /// Where they are laid, 1 to 256 times in all, one after the other.
+    /// Where they are laid, 1 to 256 times in all, one after the other. One that is laid over a part of a block of several cells is
+    /// laid over all of it.
     pub lays: Vec<LayFile>,
 }
 
@@ -175,7 +178,59 @@ impl RealmPlan {
             lays: lays.into(),
             names: file.keys.into_values().collect(),
         };
-        plan.within(LandEdge::WORLD).map(|()| plan)
+        plan.within(LandEdge::WORLD)?;
+        plan.cuts_nothing(registry)?;
+        Ok(plan)
+    }
+
+    /// What the cell `cell` of `room`, one of its own, has; `None` when it leaves what was there, and past it.
+    #[must_use]
+    pub fn block(&self, room: &PlanRoom, cell: [i32; 3]) -> Option<BlockId> {
+        let number = room.get(cell)?;
+        self.palette.get(usize::from(number)).copied().flatten()
+    }
+
+    /// Whether each block of several cells is still whole once every room is laid, or which are not, once a room laid. Each is whole in
+    /// its own room ([`Letters::holds`]).
+    fn cuts_nothing(&self, registry: &BlockRegistry) -> Result<(), Vec<String>> {
+        // The cells of each room that are parts of such a block: in most, none.
+        let parts: Vec<Vec<([i32; 3], BlockId)>> = (self.rooms.iter())
+            .map(|room| {
+                let [wide, tall, deep] = room.size;
+                let cells = (0..tall)
+                    .flat_map(|y| (0..deep).flat_map(move |z| (0..wide).map(move |x| [x, y, z])));
+                let block = |cell| Some((cell, self.block(room, cell)?));
+                (cells.filter_map(block))
+                    .filter(|&(_, id)| registry.is_part(id))
+                    .collect()
+            })
+            .collect();
+        let mut wrong = Vec::new();
+        for (number, &(room, from)) in self.lays.iter().enumerate() {
+            let over = self.lays.get(number + 1..).unwrap_or_default();
+            // What those laid after it have at a place.
+            let covers = |pos: BlockPos| {
+                over.iter().rev().find_map(|&(room, from)| {
+                    let cell = [pos.x - from.x, pos.y - from.y, pos.z - from.z];
+                    self.block(self.rooms.get(room)?, cell)
+                })
+            };
+            let cut = parts.get(room).into_iter().flatten().find(|(cell, id)| {
+                let [x, y, z] = *cell;
+                let pos = BlockPos::new(from.x + x, from.y + y, from.z + z);
+                covers(pos).is_none_or(|over| over == *id)
+                    && (registry.other_parts(*id, pos))
+                        .any(|(pos, part)| covers(pos).is_some_and(|over| over != part))
+            });
+            if let Some((_, id)) = cut {
+                let BlockPos { x, y, z } = from;
+                wrong.push(format!(
+                    "`lays`: a room laid after the one at ({x}, {y}, {z}) covers a part of its `{}`, and not all",
+                    registry.state_key(*id).unwrap_or_default()
+                ));
+            }
+        }
+        if wrong.is_empty() { Ok(()) } else { Err(wrong) }
     }
 
     /// Whether all of it is inside `edge`, or which rooms are not.
@@ -239,11 +294,10 @@ impl Letters {
                 continue;
             }
             let block = match block_named(registry, name) {
-                None => Err(format!("no block `{name}`")),
-                Some(id) if id != BlockId::AIR && registry.fluid(id).is_some() => {
+                Ok(id) if id != BlockId::AIR && registry.fluid(id).is_some() => {
                     Err(format!("`{name}` is a fluid"))
                 }
-                Some(id) => Ok(id),
+                named => named,
             };
             let number = match block {
                 // 202 at most.

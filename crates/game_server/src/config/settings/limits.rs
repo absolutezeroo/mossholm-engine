@@ -512,6 +512,7 @@ impl ServerConfig {
         let made = (
             self.realms_made_per_hour.value,
             self.pack_realms_made_per_hour.value,
+            self.player_realms_made_per_hour.value,
         );
         RealmLimits {
             modes_never: self.realm_modes_never.value.rules().unwrap_or_default(),

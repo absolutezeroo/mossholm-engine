@@ -59,11 +59,11 @@ use land::Said;
 pub(crate) use land::biome_numbers;
 pub use land::{LandColumns, LandMaker, RealmLand, open_land};
 pub(crate) use limits::{
-    DEFAULT_PACK_REALMS_MADE_PER_HOUR, DEFAULT_REALM_IDLE_SECS, DEFAULT_REALM_MEMORY_MIB,
-    DEFAULT_REALM_PASSAGE_COOLDOWN_MS, DEFAULT_REALMS_MADE_PER_HOUR, DEFAULT_REALMS_OPEN_MOST,
-    DEFAULT_REALMS_OPENING_AT_ONCE, REALM_IDLE_SECS_RANGE, REALM_MEMORY_MIB_RANGE,
-    REALM_PASSAGE_COOLDOWN_MS_RANGE, REALMS_MADE_PER_HOUR_RANGE, REALMS_OPEN_MOST_RANGE,
-    REALMS_OPENING_AT_ONCE_RANGE,
+    DEFAULT_PACK_REALMS_MADE_PER_HOUR, DEFAULT_PLAYER_REALMS_MADE_PER_HOUR,
+    DEFAULT_REALM_IDLE_SECS, DEFAULT_REALM_MEMORY_MIB, DEFAULT_REALM_PASSAGE_COOLDOWN_MS,
+    DEFAULT_REALMS_MADE_PER_HOUR, DEFAULT_REALMS_OPEN_MOST, DEFAULT_REALMS_OPENING_AT_ONCE,
+    REALM_IDLE_SECS_RANGE, REALM_MEMORY_MIB_RANGE, REALM_PASSAGE_COOLDOWN_MS_RANGE,
+    REALMS_MADE_PER_HOUR_RANGE, REALMS_OPEN_MOST_RANGE, REALMS_OPENING_AT_ONCE_RANGE,
 };
 pub use limits::{NeverLent, RealmGuards, RealmLimits};
 pub(crate) use rules::ComesBackTo;
@@ -222,6 +222,46 @@ pub struct WorldRealms {
     now: Tick,
 }
 
+/// Who has a realm made on demand made, if there is none.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub(crate) enum MadeFor {
+    /// It is only found.
+    #[default]
+    Nobody,
+    /// A script of its pack.
+    Pack,
+    /// A player, by a block of its pack: for itself `alone`, or for whoever comes.
+    Player { player: PlayerId, alone: bool },
+}
+
+impl MadeFor {
+    /// Of who asked before and who asks now: a script, whom no player's bound holds back, else the last who has it made.
+    const fn and(self, now: Self) -> Self {
+        match (self, now) {
+            (_, Self::Nobody) | (Self::Pack, _) => self,
+            _ => now,
+        }
+    }
+
+    const fn player(self) -> Option<PlayerId> {
+        match self {
+            Self::Player { player, .. } => Some(player),
+            Self::Nobody | Self::Pack => None,
+        }
+    }
+
+    /// Whom it is for alone.
+    const fn owner(self) -> Option<PlayerId> {
+        match self {
+            Self::Player {
+                player,
+                alone: true,
+            } => Some(player),
+            _ => None,
+        }
+    }
+}
+
 /// One that somebody asked for.
 struct Known {
     /// When somebody did last.
@@ -231,8 +271,8 @@ struct Known {
     told: Option<RealmRefused>,
     /// Who may enter it from now on, as a script said and the database has not confirmed.
     members: Option<Vec<PlayerId>>,
-    /// A script of its pack asked for it: it is made if there is none.
-    makes: bool,
+    /// Who has it made if there is none.
+    makes: MadeFor,
     /// It ends as soon as nobody is in it.
     ending: bool,
     /// Its row was made since it was asked for.
@@ -246,7 +286,7 @@ impl Known {
             stage,
             told: None,
             members: None,
-            makes: false,
+            makes: MadeFor::Nobody,
             ending: false,
             made: false,
         }
@@ -259,7 +299,7 @@ enum Stage {
     Asked {
         id: RequestId,
         /// [`Known::makes`] and [`Known::members`] as they were.
-        makes: bool,
+        makes: MadeFor,
         members: Option<Vec<PlayerId>>,
     },
     Found(Box<StoredRealm>),
@@ -394,13 +434,13 @@ impl WorldRealms {
         limits: &RealmLimits,
         now: Tick,
     ) -> Result<RealmState, RealmRefused> {
-        self.wants((of, false), limits, now)
+        self.wants((of, MadeFor::Nobody), limits, now)
     }
 
-    /// [`Self::ask`], for who `makes` the realm if it is one made on demand and there is none: a script of its pack alone.
+    /// [`Self::ask`], for who `makes` the realm if it is one made on demand and there is none.
     pub(crate) fn wants(
         &mut self,
-        (of, makes): (&RealmName, bool),
+        (of, makes): (&RealmName, MadeFor),
         limits: &RealmLimits,
         now: Tick,
     ) -> Result<RealmState, RealmRefused> {
@@ -418,8 +458,8 @@ impl WorldRealms {
                 return Err(RealmRefused::Ending);
             }
             known.asked = now;
-            known.makes |= makes;
-            if makes
+            known.makes = known.makes.and(makes);
+            if makes != MadeFor::Nobody
                 && matches!(&known.stage, Stage::Refused { why, .. } if *why == RealmRefused::Gone)
             {
                 known.stage = Stage::Wanted;
@@ -521,7 +561,11 @@ impl WorldRealms {
         if let Ok(Outcome::RealmOpened { realm, made: true }) = &reply.result
             && realm.ends.is_some()
         {
-            self.is_made(&realm.name);
+            let by = self.known.values().find_map(|known| match known.stage {
+                Stage::Asked { id, makes, .. } if id == reply.id => Some(makes),
+                _ => None,
+            });
+            self.is_made(&realm.name, by.unwrap_or_default());
         }
         let asked =
             |known: &&mut Known| matches!(known.stage, Stage::Asked { id, .. } if id == reply.id);
@@ -530,7 +574,7 @@ impl WorldRealms {
         };
         let (made_if_none, members) = match std::mem::replace(&mut known.stage, Stage::Wanted) {
             Stage::Asked { makes, members, .. } => (makes, members),
-            _ => (false, None),
+            _ => (MadeFor::Nobody, None),
         };
         if reply.result.is_ok() && known.members == members {
             known.members = None;
@@ -542,8 +586,14 @@ impl WorldRealms {
                 "the world's database answered {other:?} to a realm asked for"
             ))),
             // Asked for by who makes it since.
-            Err(DbError::NoRealm) if known.makes && !made_if_none => Stage::Wanted,
-            Err(DbError::NoRealm) if known.makes => Stage::refused(RealmRefused::TooManyMade),
+            Err(DbError::NoRealm)
+                if known.makes != MadeFor::Nobody && made_if_none == MadeFor::Nobody =>
+            {
+                Stage::Wanted
+            }
+            Err(DbError::NoRealm) if known.makes != MadeFor::Nobody => {
+                Stage::refused(RealmRefused::TooManyMade)
+            }
             Err(error) => Stage::refused(error.into()),
         };
         true
@@ -661,8 +711,10 @@ fn open_realms(
                     made: clock.ticks(),
                     ends: describes.ends,
                     members: known.members.clone(),
+                    belongs_to: known.makes.owner(),
                     may_make: describes.ends.is_none()
-                        || (known.makes && endings.lets_make(&name.name, &limits, *tick)),
+                        || (known.makes != MadeFor::Nobody
+                            && endings.lets_make(name, known.makes, &limits, *tick)),
                 });
                 match database.0.try_send(asked) {
                     Ok(id) => {
@@ -802,7 +854,7 @@ async fn prepare(
     })
 }
 
-/// Makes the entity of a realm with all it has and its own `rules`, at the tick `now`.
+/// MadeFor the entity of a realm with all it has and its own `rules`, at the tick `now`.
 fn make(
     world: &mut World,
     name: &RealmName,

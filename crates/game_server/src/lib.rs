@@ -123,7 +123,7 @@ pub use lan::{
 pub use lying::Lying;
 pub use mechanisms::{
     BlockUpdates, ChunkOwes, CollapseRules, ContentRules, FallRules, FlowRules, FlowUpdates,
-    PushRules, ReservoirRules, RevertRules, TouchRules,
+    LeadRules, PushRules, ReservoirRules, RevertRules, TouchRules,
 };
 pub use metrics::{
     MetricsFile, MetricsFileError, Percentiles, ServerMetrics, SlowTickSettings, TickHistograms,

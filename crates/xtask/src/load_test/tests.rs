@@ -51,14 +51,16 @@ fn the_runs_server_ron_fits_its_bots() {
         bots: 1_000,
         ..Options::default()
     };
-    let ron = server_ron(&options, false, "");
+    let ron = server_ron(&options, None);
     assert!(
         !ron.contains("allow_cheats") && !ron.contains("mode:"),
         "{ron}"
     );
-    let asked = server_ron(&options, true, "ns:free");
+    let asked = server_ron(&options, Some(&scenario("a")));
     assert!(
-        asked.ends_with("\n    allow_cheats: true,\n    mode: \"ns:free\",\n)\n"),
+        asked.ends_with(
+            "\n    allow_cheats: true,\n    mode: \"ns:free\",\n    packs: [\"ns\"],\n    some_most: 3,\n)\n"
+        ),
         "{asked}"
     );
     assert!(ron.contains("max_players: 1008,"), "{ron}");
@@ -400,7 +402,8 @@ fn the_simulation_is_judged_per_player_once_there_are_enough() {
 fn scenario(key: &str) -> Scenario {
     Scenario::parse(&format!(
         "{{\"key\":\"{key}\",\"bots\":{{\"crowd\":60,\"builder\":40}},\
-         \"requires\":{{\"server.fluid_steps\":100}},\"needs_rights\":true,\"mode\":\"ns:free\",\"first_id\":7,\"new\":1}}"
+         \"requires\":{{\"server.fluid_steps\":100}},\"needs_rights\":true,\"mode\":\"ns:free\",\
+         \"packs\":[\"ns\"],\"settings\":{{\"some_most\":3}},\"first_id\":7,\"new\":1}}"
     ))
     .unwrap()
 }

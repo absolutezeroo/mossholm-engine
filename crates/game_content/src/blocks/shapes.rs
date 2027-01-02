@@ -318,6 +318,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Hurts { .. }
         | Component::Cushions { .. }
         | Component::DestroysItems { .. }
+        | Component::LeadsTo { .. }
         | Component::Script { .. }
         | Component::Container { .. }
         | Component::Opens { .. }

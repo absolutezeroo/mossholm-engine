@@ -7,10 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_voxel::BlockRegistry;
 
 use super::super::components::{
-    Covers, Matches, Movers, Networks, Pushes, Reservoirs, Responds, ScriptedBlock, Senses,
-    Signals, Spreads, StateTouch, Timed, WorkedRule, WorkingBlock, matches_of, moving, networks_of,
-    reservoirs_of, senses_of, touches, type_collapse, type_container, type_falls, type_flooding,
-    type_fluid_rule, type_keeps_data, type_revert, type_script, type_worked,
+    Covers, Leads, Matches, Movers, Networks, Pushes, Reservoirs, Responds, ScriptedBlock, Senses,
+    Signals, Spreads, StateTouch, Timed, WorkedRule, WorkingBlock, leads, matches_of, moving,
+    networks_of, reservoirs_of, senses_of, touches, type_collapse, type_container, type_falls,
+    type_flooding, type_fluid_rule, type_keeps_data, type_revert, type_script, type_worked,
 };
 use super::super::tags::BlockTag;
 use super::super::{BlockEntry, CollapseRule, FallRule, Flooding, FluidRule, RevertRule};
@@ -56,6 +56,8 @@ pub struct ServerRules {
     pub networks: Networks,
     /// What each state of a type that harms or cushions does to bodies, by state index (ADR 0086).
     pub touch: BTreeMap<String, Vec<StateTouch>>,
+    /// Where each state of a type that leads to another realm does, by state index (ADR 0109).
+    pub leads: BTreeMap<String, Vec<Option<Leads>>>,
     /// The kinds of harm, once the server has read them ([`crate::pack_rules::load_harms`]).
     pub harms: crate::harms::PackHarms,
     /// The statuses, once the server has read them ([`crate::pack_rules::load_statuses`]).
@@ -167,6 +169,7 @@ impl ServerRules {
             structures: crate::structures::PackStructures::default(),
             networks: networks_of(all(), registry),
             touch: touches(all(), registry),
+            leads: leads(all(), registry),
             harms: crate::harms::PackHarms::default(),
             statuses: crate::statuses::PackStatuses::default(),
             dangers: crate::dangers::PackDangers::default(),

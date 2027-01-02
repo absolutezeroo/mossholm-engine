@@ -132,6 +132,56 @@ fn a_mode_is_a_full_name_or_nothing() {
     }
 }
 
+/// The bots of the realms go and dig, each in a land of its own, and those of their control do the same in the main one.
+#[test]
+fn the_realms_and_their_control_are_the_same_bots() {
+    let read = |text| load(Some(text), &CommandLine::default()).unwrap();
+    let apart = read(include_str!("../../../../config/load-test/realms.ron"));
+    let control = read(include_str!(
+        "../../../../config/load-test/realms-control.ron"
+    ));
+    assert_eq!(apart.mix.value, control.mix.value);
+    assert_eq!(apart.packs.value, control.packs.value);
+    assert_eq!(apart.session.value, control.session.value);
+    let (mut apart, control) = (
+        apart.behaviours.value.traveller,
+        control.behaviours.value.traveller,
+    );
+    assert_ne!(apart.goes, control.goes);
+    (apart.goes, apart.comes_back) = (control.goes.clone(), control.comes_back.clone());
+    assert_eq!(apart, control);
+}
+
+/// With its `/` it would never be listed, and the bot would only walk.
+#[test]
+fn a_traveller_is_given_commands_without_their_slash() {
+    for (says, field) in [
+        ("goes: \"/trial\"", "goes"),
+        ("comes_back: \" \"", "comes_back"),
+        ("needs: [\"a b\"]", "needs"),
+    ] {
+        let text = format!("(behaviours: (traveller: ({says})))");
+        let errors = load(Some(&text), &CommandLine::default()).unwrap_err();
+        assert_eq!(fields(&errors), [format!("behaviours.traveller.{field}")]);
+    }
+}
+
+/// So do these.
+#[test]
+fn the_packs_and_the_settings_of_a_run_are_names_and_numbers() {
+    for (text, wrong) in [
+        ("(packs: [\"ns\"], settings: {\"some_most\": 3})", None),
+        ("(packs: [\"ns\\\", seed: 1\"])", Some("packs")),
+        ("(settings: {\"some_most: 1, seed\": 3})", Some("settings")),
+        ("(settings: {\"\": 3})", Some("settings")),
+        ("(settings: {\"max_players\": 3})", Some("settings")),
+    ] {
+        let found = load(Some(text), &CommandLine::default()).err();
+        let found = found.map(|errors| fields(&errors));
+        assert_eq!(found, wrong.map(|field| vec![field.to_owned()]), "{text}");
+    }
+}
+
 /// A file written before a behaviour existed does not name it: it keeps its bots.
 #[test]
 fn a_profile_the_mix_does_not_name_is_not_played() {

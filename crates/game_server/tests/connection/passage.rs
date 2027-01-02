@@ -1,14 +1,20 @@
 //! A player goes from one realm to another and comes back, over the real link (ADR 0109): its client is told of the other
 //! land before anything of it, and what it asks of the land it left is not done in the other.
 
+use std::collections::BTreeMap;
+
 use bevy::prelude::*;
+use game_content::blocks::{Leads, LeadsTo};
 use game_persistence::RealmId;
 use game_protocol::{
     ClientIntent, CommandFailure, CommandLine, CommandOutcome, Edit, EditResult, WorldToClient,
 };
-use game_server::{InRealm, PackScript, Placing, RealmLimits, insert_scripts};
-use game_sim::{EDIT_COOLDOWN_TICKS, PlayModes, PlayerMode, SimPos};
-use game_voxel::{BlockId, BlockPos};
+use game_server::{
+    InRealm, LeadRules, MainState as _, PackScript, Placing, RealmBlocks, RealmLimits,
+    insert_scripts, open_realm,
+};
+use game_sim::{Blocks, EDIT_COOLDOWN_TICKS, PlayModes, PlayerMode, SimPos};
+use game_voxel::{BlockId, BlockPos, SUB_BLOCK_UNITS};
 
 use crate::items::{close, command, open};
 use crate::realms::{arena, describe_arena, describe_arena_that, in_arena, leave, other};
@@ -268,6 +274,66 @@ fn nothing_is_done_of_what_was_asked_in_the_land_left() {
     assert_eq!(in_arena(&mut net, GROUND), Some(BlockId::AIR));
     leave(&mut net, &mut guest, player);
     drop(guest);
+    close(net, writer, host);
+}
+
+/// A block that leads to a realm leads back in it, and throws nobody to and fro: who comes out on the one it came by stays there.
+#[test]
+fn a_block_leads_to_a_realm_and_back() {
+    const GATE: &str = "mossholm_survival:amethyst_block";
+    let temp = TempDir::new("passage-gate");
+    let (mut net, writer, host) = open(&temp.path().join("world.sqlite"));
+    describe_arena(&mut net, GROUND.y);
+    let world = net.server.world_mut();
+    let registry = world.resource::<Blocks>().0.clone();
+    let gate = registry.type_of(GATE).unwrap();
+    let gate = registry.default_state(gate).unwrap();
+    let leads = Leads {
+        to: LeadsTo::Realm("mymod:arena".to_owned()),
+        whose: None,
+        after_ms: 0,
+    };
+    let leads = BTreeMap::from([(GATE.to_owned(), vec![Some(leads)])]);
+    world.insert_resource(LeadRules::new(&leads, &registry));
+    world.insert_resource(RealmLimits {
+        passage_cooldown_ticks: 1,
+        idle_ticks: 600,
+        ..RealmLimits::default()
+    });
+    let player = net.server_players()[0].0;
+    // It jumps, and comes down on one: laid where it stands, it would lead it nowhere.
+    let jumps = |net: &mut Net| {
+        let mut feet = net.server.world_mut().get_mut::<SimPos>(player).unwrap();
+        feet.0.y += 2 * SUB_BLOCK_UNITS;
+    };
+    let stood = net.server.world().get::<SimPos>(player).unwrap().0;
+    let under = |feet: BlockPos| BlockPos::new(feet.x, feet.y - 1, feet.z);
+    net.steps(5);
+    let mut here = net.server.world_mut().main_state_mut::<RealmBlocks>();
+    here.as_mut().unwrap().set_block(under(stood.block()), gate);
+    net.steps(20);
+    assert!(realm_of(&net, player).is_main());
+    jumps(&mut net);
+    net.step_until(|net| is_in_arena(net, player) && holds_ground(&net.client));
+
+    net.steps(5);
+    let there = realm_of(&net, player);
+    let there = open_realm(net.server.world_mut(), there);
+    let mut there = net
+        .server
+        .world_mut()
+        .get_mut::<RealmBlocks>(there)
+        .unwrap();
+    there.set_block(GROUND, gate);
+    jumps(&mut net);
+    net.step_until(|net| realm_of(net, player).is_main());
+    assert_eq!(
+        net.server.world().get::<SimPos>(player).unwrap().0.block(),
+        stood.block()
+    );
+    net.steps(60);
+    assert!(realm_of(&net, player).is_main());
+    assert_eq!(received(&net).realms().len(), 2, "shown each land once");
     close(net, writer, host);
 }
 

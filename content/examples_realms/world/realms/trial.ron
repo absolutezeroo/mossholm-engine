@@ -1,5 +1,5 @@
 // A small land made for each player who asks for it, and gone some time after they left. Format: `docs/pack-reference/realms.md`.
-// `scripts/trial.luau` opens it: with `kept: false` nothing else does, not even `/realm`.
+// `scripts/trial.luau` and `blocks/trial_gate.ron` open it: with `kept: false` nothing else does, not even `/realm`.
 (
     // `world/realm_plans/trial.ron`: a hall and a vault, drawn block by block. Nothing is around them.
     generation: plan("trial"),

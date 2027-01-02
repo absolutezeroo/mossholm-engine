@@ -116,6 +116,7 @@ fn every_rule_goes_where_it_is_read() {
         movers,
         reservoirs,
         touch: _,
+        leads: _,
         statuses: _,
         improvements: _,
         consumed: _,

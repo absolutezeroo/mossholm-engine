@@ -11,13 +11,14 @@ use std::num::NonZeroU16;
 
 use anyhow::{Context, bail, ensure};
 use game_content::items::ItemRegistry;
+use game_content::realms::block_named;
 use game_persistence::{
     Checkpoint, ChunkKey, ItemOp, ItemOwner, ItemSlot, LyingPlace, LyingWrite, MAX_LYING_STACKS,
     RealmId, Request, Stack, TickBatch,
 };
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Cell, ChunkPos, ChunkRevision, ChunkStorage,
-    LocalPos, SUB_BLOCK_UNITS, SubBlockPos, registry::StateKey,
+    LocalPos, SUB_BLOCK_UNITS, SubBlockPos,
 };
 use serde::Deserialize;
 
@@ -103,30 +104,9 @@ pub struct Laid {
 /// The stacks of each chunk, in the order of their slots: where each lies, and what it is.
 type StacksByChunk<'a> = BTreeMap<ChunkPos, Vec<(SubBlockPos, &'a LaidStack)>>;
 
-/// The state a scene's `text` names: its block's default one, but for the values it gives.
+/// The state a scene's `text` names.
 fn state_of(registry: &BlockRegistry, text: &str) -> anyhow::Result<BlockId> {
-    let key = StateKey::parse(text)?;
-    let block = registry
-        .type_of(key.block())
-        .with_context(|| format!("no block `{}`", key.block()))?;
-    let mut id = registry
-        .default_state(block)
-        .context("a block without a state")?;
-    for (name, value) in key.properties() {
-        let property = registry
-            .property_id(block, name)
-            .with_context(|| format!("`{text}`: no property `{name}`"))?;
-        let value = registry
-            .properties(block)
-            .get(usize::from(property.0))
-            .and_then(|def| def.values.iter().position(|known| known == value))
-            .and_then(|index| u16::try_from(index).ok())
-            .with_context(|| format!("`{text}`: `{name}` has no value `{value}`"))?;
-        id = registry
-            .with_property(id, property, value)
-            .with_context(|| format!("`{text}` is no state"))?;
-    }
-    Ok(id)
+    block_named(registry, text).map_err(anyhow::Error::msg)
 }
 
 impl Scene {

@@ -40,8 +40,7 @@ mod land;
 
 pub use land::{CaveChanges, CourseChanges, GeologyChanges, LandPart};
 
-/// What names the land every world has, where a file names realms: no file of `world/realms/` is called so.
-pub const MAIN_REALM: &str = "main";
+pub use crate::named::MAIN_REALM;
 
 /// At most this many changes to the shape in one fragment.
 const MAX_SHAPE_CHANGES: usize = 64;

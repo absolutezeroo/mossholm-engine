@@ -2,9 +2,10 @@
 -- told and given back.
 local TRIAL = "examples_realms:trial"
 
--- Which one is anybody's word for it: here the number of the player it is for.
+-- Which one is anybody's word for it. This is the key of a block that leads to a realm `for: player` (`blocks/trial_gate.ron`): the
+-- command and the block lead to the same one.
 local function key_of(player)
-    return tostring(player)
+    return "player/" .. player
 end
 
 commands.add("trial")
@@ -29,13 +30,13 @@ end)
 
 realms.on_refused(function(event)
     if event.realm == TRIAL then
-        players.tell(tonumber(event.key), "The trial does not open now. Try again later.")
+        players.tell(tonumber(string.match(event.key, "%d+")), "The trial does not open now. Try again later.")
     end
 end)
 
 realms.on_ended(function(event)
     if event.realm == TRIAL then
-        print("the trial of player " .. event.key .. " is over")
+        print("the trial of " .. event.key .. " is over")
     end
 end)
 

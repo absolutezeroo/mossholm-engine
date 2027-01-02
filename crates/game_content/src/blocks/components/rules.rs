@@ -451,6 +451,13 @@ pub(super) const RULES: &[Rule] = &[
         excludes: &[],
         excludes_because: "",
     },
+    // ADR 0109.
+    Rule {
+        subject: "leads_to",
+        needs: &[],
+        excludes: &["fluid"],
+        excludes_because: "a body is in a fluid by its depth, not by a cell it touches",
+    },
     Rule {
         subject: "script",
         needs: &[],

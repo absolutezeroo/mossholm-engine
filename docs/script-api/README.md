@@ -156,7 +156,7 @@ Who plays.
 
 - `players.tell(player: Player, text: string, seconds: number)`: Shows a player a line over the game, 4 a tick at most.
 - `players.teleport(player: Player, at: Pos)`: Moves a player to a cell, its feet in the middle of it. Once the world there is loaded, one put in blocks is lifted out of them, and one for whom there is no room goes to the spawn point. To another realm, it is asked as with `send`.
-- `players.send(player: Player, realm: string, key: string?)`: Sends a player to a realm of the packs, where one comes in it. The realm opens first if it is not open, and the player plays on meanwhile: `players.on_realm_changed` says that it is there, `players.on_realm_refused` that it does not go. What it was at ends, as its screen. Refused for a realm of no pack, for a player who is dead, for one that scripts sent just before (`realm_passage_cooldown_ms`), and for a pack that does not say `realms: true`.
+- `players.send(player: Player, realm: string, key: string?)`: Sends a player to a realm of the packs, where one comes in it. The realm opens first if it is not open, and the player plays on meanwhile: `players.on_realm_changed` says that it is there, `players.on_realm_refused` that it does not go. What it was at ends, as its screen. Refused for a realm of no pack, for a player who is dead, for one that a script or a block sent just before (`realm_passage_cooldown_ms`), and for a pack that does not say `realms: true`.
 - `players.refuse(why: string)`: Keeps a player where it is: from `on_going` alone. The other scripts are not asked.
 
 ## `items`

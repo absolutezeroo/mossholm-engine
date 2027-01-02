@@ -4,6 +4,11 @@ use std::collections::BTreeMap;
 
 use serde::de::{Deserializer, Error as _, MapAccess, Visitor};
 
+/// What names the land every world has, where a file names realms: no file of `world/realms/` is called so.
+pub const MAIN_REALM: &str = "main";
+/// What names the place where one was before the realm one is in.
+pub const WAY_BACK: &str = "back";
+
 /// The one of `all`, full names (`pack:name`), that `name` names: the whole name, or the part after the pack when one
 /// alone has it.
 pub(crate) fn one_named<'a>(all: impl Iterator<Item = &'a String>, name: &str) -> Option<&'a str> {

@@ -1,0 +1,17 @@
+// Who stands on it for two seconds while it is lit goes to a trial of their own, the one `/trial` opens, made if there is none; in a
+// trial, back where they came from. Used, it is put out or lit again.
+(
+    color: (120, 90, 200),
+    properties: { "lit": bool },
+    default: { "lit": "true" },
+    components: [interact(property: "lit", action: toggle)],
+    permutations: [
+        (
+            when: { "lit": true },
+            components: [
+                light(level: 10, color: (160, 120, 255)),
+                leads_to(realm: "examples_realms:trial", for: player, after_ms: 2000),
+            ],
+        ),
+    ],
+)

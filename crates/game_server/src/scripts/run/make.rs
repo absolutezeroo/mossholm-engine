@@ -40,15 +40,14 @@ use crate::gauges::Moment;
 use crate::inventory::{Changes, ItemSystem};
 use crate::mechanisms::BlockScripts;
 use crate::mode_switch::ModeSwitch;
-use crate::passage::{BACK, Destination, Going, goes};
+use crate::passage::{BACK, Destination, Going, LastSent, goes};
 use crate::protected::{Area, AreaRules, ChangesAreas};
 use crate::realm::{RealmFile, RealmKey, Realms};
-use crate::realms::{RealmLimits, RealmName, WorldRealms};
+use crate::realms::{MadeFor, RealmLimits, RealmName, WorldRealms};
 use crate::session::{Placing, put_at};
 use crate::waiting::Waiting;
 use crate::world::{
     ChunkGenerator, ModifiedCaps, RealmChunks, RealmChunksItem, WorldClock, WorldLimits,
-    ticks_since,
 };
 
 /// Why a pack changes nothing out of the main realm.
@@ -108,8 +107,7 @@ pub(in crate::scripts) struct Makes<'w, 's> {
 struct Sends<'w, 's> {
     limits: Option<Res<'w, RealmLimits>>,
     going: Query<'w, 's, &'static Going>,
-    /// When scripts last sent each player to another realm, for as long as it matters.
-    last: Local<'s, BTreeMap<u32, game_sim::Tick>>,
+    last: ResMut<'w, LastSent>,
 }
 
 /// What goes on from one command of a run to the next.
@@ -429,7 +427,7 @@ impl Makes<'_, '_> {
                         }
                         Destination::Realm {
                             name: realm,
-                            makes: mine,
+                            makes: if mine { MadeFor::Pack } else { MadeFor::Nobody },
                         }
                     }
                 };
@@ -796,8 +794,7 @@ impl Makes<'_, '_> {
             .map_err(|why| why.to_string())
     }
 
-    /// Has a player go to another realm, unless scripts sent it to one just before: two of them would have it go to and fro for
-    /// ever, a land shown again each time.
+    /// Has a player go to another realm, unless a script or a block sent it to one just before ([`LastSent`]).
     fn send(&mut self, player: u32, to: Destination) -> Result<(), String> {
         let entity = self.present.living(player)?;
         let now = *self.tick;
@@ -807,11 +804,10 @@ impl Makes<'_, '_> {
             last,
         } = &mut self.sends;
         let limits = limits.as_deref().copied().unwrap_or_default();
-        last.retain(|_, sent| ticks_since(now, *sent) < limits.passage_cooldown_ticks);
-        if last.contains_key(&player) {
+        let whose = PlayerId::new(player).ok_or("no such player")?;
+        if !last.lets(whose, &limits, now) {
             return Err("the player was sent to another realm just before".to_owned());
         }
-        last.insert(player, now);
         goes(
             &mut self.commands,
             (entity, going.get(entity).ok()),

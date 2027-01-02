@@ -77,6 +77,7 @@ impl BlockUpdates {
             movers,
             reservoirs,
             touch: _,
+            leads: _,
             statuses: _,
             improvements: _,
             consumed: _,

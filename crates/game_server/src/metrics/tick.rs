@@ -32,6 +32,7 @@ use crate::lying::Lying;
 use crate::mechanisms::{BlockCounters, BlockUpdates, CollapseRules};
 use crate::player_interest::PlayerInterest;
 use crate::realm::{InRealm, RealmBlocks, RealmCloses, Realms};
+use crate::realms::WorldRealms;
 use crate::schedule::TickEnd;
 use crate::session::Sessions;
 use crate::streaming::ChunkStream;
@@ -248,6 +249,7 @@ pub(super) struct WorldCounts<'w, 's> {
     generation: Option<Res<'w, ChunkGeneration>>,
     collapses: Option<Res<'w, CollapseRules>>,
     far: Option<Res<'w, FarWorks>>,
+    beside: Option<Res<'w, WorldRealms>>,
     database: Option<Res<'w, WorldDatabase>>,
 }
 
@@ -276,6 +278,9 @@ impl WorldCounts<'_, '_> {
         if let Some(collapses) = &self.collapses {
             counters.collapses_made = collapses.made;
             counters.collapses_cells = collapses.cells;
+        }
+        if let Some(beside) = &self.beside {
+            [counters.realms_made, counters.realms_ended] = beside.made_and_ended();
         }
         counters.far_tiles_cached = self.far.as_ref().map_or(0, |far| far.cached_len());
         if let Some(database) = &self.database {

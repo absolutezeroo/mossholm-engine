@@ -109,11 +109,11 @@ use crate::player_interest::{
 };
 use crate::protected::SAFE_SPAWN_RANGE;
 use crate::realms::{
-    DEFAULT_PACK_REALMS_MADE_PER_HOUR, DEFAULT_REALM_IDLE_SECS, DEFAULT_REALM_MEMORY_MIB,
-    DEFAULT_REALM_PASSAGE_COOLDOWN_MS, DEFAULT_REALMS_MADE_PER_HOUR, DEFAULT_REALMS_OPEN_MOST,
-    DEFAULT_REALMS_OPENING_AT_ONCE, NeverLent, REALM_IDLE_SECS_RANGE, REALM_MEMORY_MIB_RANGE,
-    REALM_PASSAGE_COOLDOWN_MS_RANGE, REALMS_MADE_PER_HOUR_RANGE, REALMS_OPEN_MOST_RANGE,
-    REALMS_OPENING_AT_ONCE_RANGE, RealmGuards,
+    DEFAULT_PACK_REALMS_MADE_PER_HOUR, DEFAULT_PLAYER_REALMS_MADE_PER_HOUR,
+    DEFAULT_REALM_IDLE_SECS, DEFAULT_REALM_MEMORY_MIB, DEFAULT_REALM_PASSAGE_COOLDOWN_MS,
+    DEFAULT_REALMS_MADE_PER_HOUR, DEFAULT_REALMS_OPEN_MOST, DEFAULT_REALMS_OPENING_AT_ONCE,
+    NeverLent, REALM_IDLE_SECS_RANGE, REALM_MEMORY_MIB_RANGE, REALM_PASSAGE_COOLDOWN_MS_RANGE,
+    REALMS_MADE_PER_HOUR_RANGE, REALMS_OPEN_MOST_RANGE, REALMS_OPENING_AT_ONCE_RANGE, RealmGuards,
 };
 use crate::rights::{AdminList, MAX_INITIAL_ADMINS};
 use crate::roles::DEFAULT_MAX_FLY_SPEED;
@@ -1779,13 +1779,13 @@ server_settings! {
                 REALM_IDLE_SECS_RANGE.start(),
                 REALM_IDLE_SECS_RANGE.end()
             );
-        /// How long the scripts wait before they send a player to another realm again.
+        /// How long scripts and blocks wait before they send a player to another realm again.
         realm_passage_cooldown_ms: u32 = DEFAULT_REALM_PASSAGE_COOLDOWN_MS,
             range(REALM_PASSAGE_COOLDOWN_MS_RANGE),
             format!(
-                "Milliseconds before the mods' scripts may send a player they sent to another\n\
-                 realm once more: each passage has the land shown again. Commands and the dead\n\
-                 who come back do not wait.\n\
+                "Milliseconds before the mods' scripts and blocks may send a player they sent to\n\
+                 another realm once more: each passage has the land shown again. Commands and the\n\
+                 dead who come back do not wait.\n\
                  Range: {} to {}.",
                 REALM_PASSAGE_COOLDOWN_MS_RANGE.start(),
                 REALM_PASSAGE_COOLDOWN_MS_RANGE.end()
@@ -1793,9 +1793,9 @@ server_settings! {
         /// How many realms are made on demand in an hour (`realms/ending.rs`).
         realms_made_per_hour: u32 = DEFAULT_REALMS_MADE_PER_HOUR, range(REALMS_MADE_PER_HOUR_RANGE),
             format!(
-                "Realms the mods' scripts may have made in an hour, all mods together: each is a land\n\
-                 to make, then to take out of the world. One that is there already opens all the\n\
-                 same. 0: none is made. Range: {} to {}.",
+                "Realms the mods' scripts and blocks may have made in an hour, all mods together:\n\
+                 each is a land to make, then to take out of the world. One that is there already\n\
+                 opens all the same. 0: none is made. Range: {} to {}.",
                 REALMS_MADE_PER_HOUR_RANGE.start(),
                 REALMS_MADE_PER_HOUR_RANGE.end()
             );
@@ -1804,6 +1804,15 @@ server_settings! {
             range(REALMS_MADE_PER_HOUR_RANGE),
             format!(
                 "Likewise, by the realms of one mod. Range: {} to {}.",
+                REALMS_MADE_PER_HOUR_RANGE.start(),
+                REALMS_MADE_PER_HOUR_RANGE.end()
+            );
+        /// Likewise, by one player.
+        player_realms_made_per_hour: u32 = DEFAULT_PLAYER_REALMS_MADE_PER_HOUR,
+            range(REALMS_MADE_PER_HOUR_RANGE),
+            format!(
+                "Likewise, by one player who goes into blocks that lead there: nobody uses up alone\n\
+                 what the others may have made. Range: {} to {}.",
                 REALMS_MADE_PER_HOUR_RANGE.start(),
                 REALMS_MADE_PER_HOUR_RANGE.end()
             );

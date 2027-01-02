@@ -11,6 +11,7 @@ use game_content::config::Template;
 use game_protocol::CommandLine;
 use serde::{Deserialize, Serialize};
 
+use super::params::command_name;
 use super::walk::Walk;
 use super::{Act, BotRng, Check, Decide, IntentKind, Params, Seen, Start};
 
@@ -40,21 +41,9 @@ impl Default for CommanderParams {
 
 impl Params for CommanderParams {
     fn check(&self, check: &mut Check<'_>) {
-        let name = name_of(&self.line);
-        if name.is_empty() || name.starts_with('/') || CommandLine::new(&self.line).is_none() {
-            check.refuse("line", "a command, without its `/`, that fits the protocol");
-        }
+        check.command("line", &self.line);
         check.range("interval_ticks", self.interval_ticks, INTERVAL_TICKS_RANGE);
-        // They are typed on the server's console: one word each.
-        let word = |need: &String| {
-            !need.is_empty()
-                && need
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || "._:-".contains(c))
-        };
-        if !self.needs.iter().all(word) {
-            check.refuse("needs", "capabilities, each one word");
-        }
+        check.capabilities("needs", &self.needs);
     }
 
     fn describe(&self, template: Template) -> Template {
@@ -88,11 +77,6 @@ impl Params for CommanderParams {
     }
 }
 
-/// The command's name in `line`.
-fn name_of(line: &str) -> &str {
-    line.split_whitespace().next().unwrap_or_default()
-}
-
 #[derive(Clone, Debug)]
 pub struct Commander {
     line: CommandLine,
@@ -120,7 +104,8 @@ impl Decide for Commander {
         }
         // By the clock and not from the last command: bots given their right in the same tick
         // still do not all speak in the same one.
-        if seen.tick % self.interval == self.first && seen.may_run(name_of(self.line.as_str())) {
+        if seen.tick % self.interval == self.first && seen.may_run(command_name(self.line.as_str()))
+        {
             act.command(self.line.clone());
         }
     }

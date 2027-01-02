@@ -131,7 +131,7 @@ impl LandMaker {
             Generation::Flat { top, layers } => {
                 let layers: Vec<(BlockId, u16)> = (layers.iter())
                     .filter_map(|layer| {
-                        Some((block_named(&self.registry, &layer.block)?, layer.thick))
+                        Some((block_named(&self.registry, &layer.block).ok()?, layer.thick))
                     })
                     .collect();
                 let land = FlatLand::new(top, layers);

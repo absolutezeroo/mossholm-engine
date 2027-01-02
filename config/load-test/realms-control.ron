@@ -1,0 +1,22 @@
+// Load-test mix: the control of `realms.ron`. The same bots type as often, a command that leads nowhere, and dig as much, all in the
+// main land, with the same pack.
+// Use: cargo xtask load-test --bots 100 --bots-config config/load-test/realms-control.ron --label realms-control
+(
+    mix: (traveller: 1),
+    behaviours: (
+        traveller: (
+            goes: "whoami",
+            comes_back: "whoami",
+            stays_ticks: 2700,
+            digs: 6,
+            needs: [],
+        ),
+    ),
+    packs: ["examples_realms"],
+    // Around each bot a land is loaded, be it empty: a small view, or the chunks are what is measured.
+    session: (view_distance: 4),
+    requires: {
+        "traveller.command.accepted": 100,
+        "traveller.edit_request.accepted": 300,
+    },
+)

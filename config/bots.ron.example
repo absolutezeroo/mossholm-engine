@@ -64,10 +64,14 @@
         ),
         // It goes to a realm and back, again and again.
         traveller: (
-            // The realm it goes to, of a pack of the run's world.
-            realm: "examples_realms:arena",
+            // The command that leads it there, of a pack of the run's world (`packs`).
+            goes: "realm examples_realms:arena",
+            // The one that leads it back, or has the realm end.
+            comes_back: "realm back",
             // Ticks between two passages. Range: 60 to 36000.
             stays_ticks: 900,
+            // Blocks it breaks under its feet each time it is there. Range: 0 to 64.
+            digs: 0,
             // Capabilities it is given, as a commander's.
             needs: ["mossholm.realm"],
         ),
@@ -88,6 +92,11 @@
     // writes it in the server's settings. Empty: the one the packs propose. The bots
     // that place blocks take them from the catalogue: a mode without one gives none.
     mode: "",
+    // The packs added to the game in the run's new world, by id: written there too.
+    packs: [],
+    // Numbers of the server's settings for the run, written there too. Ex.
+    // {"realms_open_most": 128}.
+    settings: {},
     // What a load test must have exercised, or it fails: counters, each with the least
     // it must rise by while every bot plays. "server.fluid_steps": 1000 is a number of
     // the server's metrics rows, "builder.edit_request.accepted": 50 what the bots of

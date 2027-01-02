@@ -45,7 +45,7 @@ fn who_is_sent_on_the_way_waits_no_longer_and_goes_to_the_last() {
     };
     let to = Destination::Realm {
         name: arena(),
-        makes: false,
+        makes: MadeFor::Nobody,
     };
     assert_eq!(send(to.clone(), 5), (to.clone(), 5, vec![]));
     assert_eq!(send(to.clone(), 40), (to, 5, vec![]));

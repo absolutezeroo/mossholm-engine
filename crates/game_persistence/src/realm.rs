@@ -79,6 +79,8 @@ pub struct NewRealm {
     /// Who may enter it from now on, be it made or found, [`MAX_REALM_MEMBERS`] at most, anyone if there is none; `None`: as it
     /// was, anyone in one that is made.
     pub members: Option<Vec<PlayerId>>,
+    /// The one player it is for if it is made now and `members` says nobody: alone to enter it, until somebody says otherwise.
+    pub belongs_to: Option<PlayerId>,
     /// Whether it is made if there is none; else [`DbError::NoRealm`].
     pub may_make: bool,
 }

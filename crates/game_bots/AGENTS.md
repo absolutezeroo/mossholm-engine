@@ -93,10 +93,11 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   `wait`). It names its blocks (`Params::blocks`, found in the snapshot by `Behaviour::learn`). A
   mechanism that an edit starts needs a scenario file, not a new behaviour:
   `config/load-test/mechanics.ron` (falls, pushes, answers, spreads; its settlers fell trees).
-- **A bot that travels** (`traveller.rs`, ADR 0109): `realm <name>`, then `realm back`, every `stays_ticks`. Its core answers
-  `EnterRealm` (`RealmEntered`, its owed acknowledgements dropped), whatever its behaviour. The run's world must have the pack of the realm.
+- **A bot that travels** (`traveller.rs`, ADR 0109): the command `goes`, then `comes_back`, every `stays_ticks`, digging `digs` blocks in between. Its core answers
+  `EnterRealm` (`RealmEntered`, its owed acknowledgements dropped), whatever its behaviour. Scenario `config/load-test/realms.ron` (a land made for each and ended, again and again) and its control.
 - **The mode of the run's world** (`mode` of `bots.ron`): in the scenario's description, for `cargo xtask load-test` to
   write in the server's settings, and in the key when it is said. No code here names a mode.
+- **The packs and the settings of the run's server** (`packs`, `settings`: numbers by name): as the mode. Names are checked, for they end in a file; the server judges the values.
 - **What a scenario must exercise** (`requires` in `bots.ron`, step B6): a scenario made to
   measure something names a counter that proves it happened. `requires.rs` checks the names it
   can (a behaviour of the mix, an action, `sent`/`accepted`/`rejected`); a `server.` counter is

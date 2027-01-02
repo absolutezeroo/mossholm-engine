@@ -7,6 +7,7 @@ use std::ops::RangeInclusive;
 use game_content::config::{
     ConfigError, ConfigErrors, ConfigOrigin, Sourced, Template, check_range,
 };
+use game_protocol::CommandLine;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -52,6 +53,11 @@ impl Params for () {
     }
 }
 
+/// The command's name in `line`.
+pub(super) fn command_name(line: &str) -> &str {
+    line.split_whitespace().next().unwrap_or_default()
+}
+
 /// Where the parameters checked come from, and the errors found.
 pub struct Check<'a> {
     /// The section's name in the file.
@@ -80,6 +86,25 @@ impl<'a> Check<'a> {
             origin: self.origin.clone(),
             message: format!("expected {expected}"),
         });
+    }
+
+    /// Refuses `line` if it is no command a player may type, without its `/`.
+    pub fn command(&mut self, field: &str, line: &str) {
+        let name = command_name(line);
+        if name.is_empty() || name.starts_with('/') || CommandLine::new(line).is_none() {
+            self.refuse(field, "a command, without its `/`, that fits the protocol");
+        }
+    }
+
+    /// Refuses `needs` if one is no capability: they are typed on the server's console, one word each.
+    pub fn capabilities(&mut self, field: &str, needs: &[String]) {
+        let word = |need: &String| {
+            !need.is_empty()
+                && (need.chars()).all(|c| c.is_ascii_alphanumeric() || "._:-".contains(c))
+        };
+        if !needs.iter().all(word) {
+            self.refuse(field, "capabilities, each one word");
+        }
     }
 
     pub fn range<T: PartialOrd + Display>(

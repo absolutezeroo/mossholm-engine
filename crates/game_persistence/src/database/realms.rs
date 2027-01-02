@@ -110,7 +110,8 @@ async fn find_or_make(
     .bind(time_to_db(held_for))
     .fetch_one(&mut **tx)
     .await?;
-    let members = let_in(tx, id, asked.members.as_deref()).await?;
+    let owner = asked.belongs_to.as_ref().map(std::slice::from_ref);
+    let members = let_in(tx, id, asked.members.as_deref().or(owner)).await?;
     let NewRealm {
         name,
         key,
@@ -120,6 +121,7 @@ async fn find_or_make(
         made,
         ends,
         members: _,
+        belongs_to: _,
         may_make: _,
     } = asked;
     let realm = StoredRealm {

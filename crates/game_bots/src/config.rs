@@ -6,6 +6,7 @@
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
@@ -13,6 +14,7 @@ use std::path::PathBuf;
 use game_content::config::{
     ConfigError, ConfigErrors, ConfigOrigin, Sourced, Template, check_range, parse_layer,
 };
+use game_content::pack::is_valid_pack_id;
 use game_voxel::registry::is_valid_name;
 use serde::Deserialize;
 
@@ -29,6 +31,15 @@ pub const BOTS_RANGE: RangeInclusive<u32> = 1..=2_048;
 pub const THREADS_RANGE: RangeInclusive<u32> = 1..=64;
 pub const JOINS_PER_SECOND_RANGE: RangeInclusive<u32> = 1..=1_000;
 pub const DURATION_SECS_RANGE: RangeInclusive<u32> = 1..=86_400;
+/// The numbers that `cargo xtask load-test` writes in the server's settings itself.
+const OF_THE_HARNESS: [&str; 6] = [
+    "version",
+    "max_players",
+    "seed",
+    "db_queue_capacity",
+    "metrics_interval_ms",
+    "mining_tolerance_ticks",
+];
 /// Each weight of the mix, at most.
 pub const MIX_WEIGHT_MAX: u32 = 1_000;
 
@@ -58,6 +69,8 @@ struct BotsLayer {
     edit_interval_ticks: Option<u32>,
     session: Option<SessionParams>,
     mode: Option<String>,
+    packs: Option<Vec<String>>,
+    settings: Option<BTreeMap<String, u32>>,
     requires: Option<Requires>,
     joins_per_second: Option<u32>,
     duration_secs: Option<u32>,
@@ -123,6 +136,10 @@ pub struct BotsConfig {
     /// The mode the run's new world starts in (ADR 0099), by its full name; empty: the one its packs propose. The
     /// bots do nothing with it: whoever starts the server does.
     pub mode: Sourced<String>,
+    /// The packs added to the game in the run's new world, by id: likewise.
+    pub packs: Sourced<Vec<String>>,
+    /// Numbers of the server's settings, by name: likewise.
+    pub settings: Sourced<BTreeMap<String, u32>>,
     /// What the run must have exercised ([`crate::requires`]).
     pub requires: Sourced<Requires>,
     /// Bots started per second (the join ramp).
@@ -198,6 +215,8 @@ impl BotsConfig {
             behaviours: Sourced::resolve(BehaviourParams::default(), [origin.attach(behaviours)]),
             session: Sourced::resolve(SessionParams::default(), [origin.attach(layer.session)]),
             mode: Sourced::resolve(String::new(), [origin.attach(layer.mode)]),
+            packs: Sourced::resolve(Vec::new(), [origin.attach(layer.packs)]),
+            settings: Sourced::resolve(BTreeMap::new(), [origin.attach(layer.settings)]),
             requires: Sourced::resolve(Requires::new(), [origin.attach(layer.requires)]),
             joins_per_second: Sourced::resolve(
                 DEFAULT_JOINS_PER_SECOND,
@@ -263,6 +282,25 @@ impl BotsConfig {
                 "mode",
                 &self.mode.origin,
                 "the full name of a mode, `ns:mode`, or nothing".to_owned(),
+            );
+        }
+        if !self.packs.value.iter().all(|id| is_valid_pack_id(id)) {
+            fail(
+                "packs",
+                &self.packs.origin,
+                "ids of packs of the content's folder".to_owned(),
+            );
+        }
+        // What the harness says itself is not said twice.
+        let is_setting = |name: &String| {
+            let word = |byte: u8| byte.is_ascii_lowercase() || byte == b'_';
+            !name.is_empty() && name.bytes().all(word) && !OF_THE_HARNESS.contains(&name.as_str())
+        };
+        if !self.settings.value.keys().all(is_setting) {
+            fail(
+                "settings",
+                &self.settings.origin,
+                format!("settings of the server that are numbers, {OF_THE_HARNESS:?} aside"),
             );
         }
         for (name, least) in &self.requires.value {
@@ -373,6 +411,17 @@ impl BotsConfig {
                  writes it in the server's settings. Empty: the one the packs propose. The bots\n\
                  that place blocks take them from the catalogue: a mode without one gives none.",
                 &String::new(),
+            )
+            .field(
+                "packs",
+                "The packs added to the game in the run's new world, by id: written there too.",
+                &Vec::<String>::new(),
+            )
+            .field(
+                "settings",
+                "Numbers of the server's settings for the run, written there too. Ex.\n\
+                 {\"realms_open_most\": 128}.",
+                &BTreeMap::<String, u32>::new(),
             )
             .field(
                 "requires",

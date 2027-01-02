@@ -73,7 +73,7 @@ use crate::inventory::{
 use crate::item_use::{ItemUsed, PaysUses};
 use crate::mechanisms::{BlockScripts, BlockUpdates};
 use crate::mode_switch::ModeChanged;
-use crate::passage::{PassageJudge, RealmChanged, RealmRefusedTo};
+use crate::passage::{LastSent, PassageJudge, RealmChanged, RealmRefusedTo};
 use crate::protected::{AllAreas, begin_areas};
 use crate::realms::{
     RealmEmptied, RealmEnded, RealmNotOpened, RealmOpened, WorldRealms, answer_wanted,
@@ -306,6 +306,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         .insert_resource(DrawJudge(Some(Box::new(judge.clone()))))
         .insert_resource(FlightJudge(Some(Box::new(judge.clone()))))
         .insert_resource(PassageJudge(Some(Box::new(judge.clone()))))
+        .init_resource::<LastSent>()
         .insert_resource(LeftJudge(Some(Box::new(judge))))
         .insert_resource(judged)
         .add_systems(

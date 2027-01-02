@@ -469,6 +469,8 @@ What the scripts of the packs know of realms (`RealmScripts`, made by `pack_rule
 
 One that is made on demand (`kept: false`) says how it ends (`RealmDef::ends`, a `RealmEnd`: how long after it was left, and `OnEnd`), and it must: nobody destroys players' things by leaving out a line. `on_end` and `ends_after_s` without it are refused.
 
+A block leads to a realm (`leads_to`, `blocks/components/leads.rs`): `ServerRules::leads` has it by state, and `pack_rules/leads.rs` holds it to the realms once they are read: one that is there, `for` said of one made on demand and of no other, and that one of the block's own pack, which alone may have it made.
+
 What a realm lends (`mode`, `inventory`, `statuses`): `RealmDef::changes` is the rules by which its mode and its statuses differ from a player without a mode (`modes::RuleSet`), which `realm_modes_never` of `server.ron` is compared with. A mode that gives things for nothing needs a set of slots of its own, so that none of them goes out. A status given by a realm lasts as long as its player is there, so it has no `lasts_s`, moves no gauge `once`, and nothing else gives or ends it (`pack_rules/statuses.rs`). `extent` is whole chunks (`RealmDef::edge`), and the arrival is inside.
 
 ### Biome boxes

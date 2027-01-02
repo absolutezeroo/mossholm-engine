@@ -18,7 +18,7 @@ use game_persistence::{
 use game_protocol::PlayerId;
 use game_sim::{TICK_HZ, Tick};
 
-use super::{RealmLimits, RealmName, RealmRefused, RealmState, Stage, WorldRealms};
+use super::{MadeFor, RealmLimits, RealmName, RealmRefused, RealmState, Stage, WorldRealms};
 use crate::protected::AllAreas;
 use crate::world::{ChunkSaves, WorldClock, WorldDatabase, ticks_since};
 
@@ -31,6 +31,15 @@ const HOUR: u32 = 60 * 60 * TICK_HZ;
 /// A realm made on demand is no more: nothing of it is left in the world.
 #[derive(Event, Clone, Debug)]
 pub(crate) struct RealmEnded(pub NamedRealm);
+
+/// One that was made on demand.
+#[derive(Debug)]
+struct Making {
+    at: Tick,
+    pack: String,
+    /// The player who had it made, by a block.
+    by: Option<PlayerId>,
+}
 
 /// What the writer is told of the realms that end, and asked.
 #[derive(Debug, Default)]
@@ -45,8 +54,10 @@ pub(super) struct Endings {
     /// One began to end since it was asked: no need to wait.
     soon: bool,
     ended: Vec<NamedRealm>,
-    /// When each was made of late, with its pack.
-    made: VecDeque<(Tick, String)>,
+    /// Those made and those ended, since the start.
+    count: [u64; 2],
+    /// Those made of late.
+    made: VecDeque<Making>,
 }
 
 /// As the database keeps it.
@@ -75,7 +86,7 @@ impl WorldRealms {
         limits: &RealmLimits,
         now: Tick,
     ) -> Result<RealmState, RealmRefused> {
-        let state = self.wants((of, true), limits, now);
+        let state = self.wants((of, MadeFor::Pack), limits, now);
         // Kept while it is tried again: one that opened without its list would be anybody's.
         if let Some(known) = self.known.get_mut(of).filter(|known| !known.ending)
             && let Some(mut members) = members
@@ -129,9 +140,18 @@ impl WorldRealms {
     }
 
     /// One more of the file `name` was made, at this tick.
-    pub(super) fn is_made(&mut self, name: &str) {
-        let pack = pack_of(name).to_owned();
-        (self.endings.made).push_back((self.now, pack));
+    pub(super) fn is_made(&mut self, name: &str, makes: MadeFor) {
+        self.endings.count[0] += 1;
+        self.endings.made.push_back(Making {
+            at: self.now,
+            pack: pack_of(name).to_owned(),
+            by: makes.player(),
+        });
+    }
+
+    /// How many were made on demand, and how many ended, since the start.
+    pub(crate) const fn made_and_ended(&self) -> [u64; 2] {
+        self.endings.count
     }
 
     /// Takes `reply` if it is about a realm that ends.
@@ -196,13 +216,23 @@ impl Endings {
         true
     }
 
-    /// Whether one more of the file `name` may be made at the tick `now`: few enough were within the hour.
-    pub(super) fn lets_make(&mut self, name: &str, limits: &RealmLimits, now: Tick) -> bool {
-        while (self.made.front()).is_some_and(|(at, _)| ticks_since(now, *at) >= HOUR) {
+    /// Whether the realm `of` may be made at the tick `now` for who `makes` it: few enough were within the hour, for that player too.
+    pub(super) fn lets_make(
+        &mut self,
+        of: &RealmName,
+        makes: MadeFor,
+        limits: &RealmLimits,
+        now: Tick,
+    ) -> bool {
+        while (self.made.front()).is_some_and(|made| ticks_since(now, made.at) >= HOUR) {
             self.made.pop_front();
         }
-        let of_pack = (self.made.iter()).filter(|(_, pack)| pack == pack_of(name));
-        of_pack.count() < limits.made_per_hour_by_pack && self.made.len() < limits.made_per_hour
+        let of_pack = (self.made.iter()).filter(|made| made.pack == pack_of(&of.name));
+        let by = makes.player();
+        let of_player = (self.made.iter()).filter(|made| by.is_some() && made.by == by);
+        self.made.len() < limits.made_per_hour
+            && of_pack.count() < limits.made_per_hour_by_pack
+            && (by.is_none() || of_player.count() < limits.made_per_hour_by_player)
     }
 }
 
@@ -229,6 +259,7 @@ pub(super) fn end_realms(
             number,
             "a realm ended: nothing of it is left"
         );
+        endings.count[1] += 1;
         if let Some(areas) = &mut areas {
             areas.forget(realm.id);
         }
