@@ -68,6 +68,18 @@
         // How wide the outlines of the merged faces are, in pixels.
         // Range: 0.5 to 16.
         // merged_line: 2.5,
+        // Blocks around the camera whose light is written on the ground.
+        // Range: 2 to 24.
+        // light_radius: 12,
+        // Which light is written there: "brightest" (of the two others), "blocks" (what they give, the
+        // strongest of its three colours) or "sky" (what falls from it, at noon).
+        // light_read: "brightest",
+        // How tall the numbers of the light are, in blocks.
+        // Range: 0.1 to 1.
+        // light_size: 0.45,
+        // How thick the lines of the numbers of the light are, in pixels.
+        // Range: 0.5 to 16.
+        // light_line: 2.5,
         // Sounds listed by their panel at most, of those heard and of those that are not.
         // Range: 1 to 64.
         // sound_lines: 14,
@@ -138,6 +150,9 @@
         // How the faces of blocks merge in the chunk you look at, what stops them, and why the face
         // you aim at goes no further.
         // merging: "never",
+        // The light of the cell you aim at, where it comes from, what takes some of it on the way, and
+        // the one that creatures go by there, in single player.
+        // light: "never",
         // What is heard, what is not, and why.
         // sounds: "never",
         // What each effect of the packs gives, costs and is refused.
@@ -151,6 +166,8 @@
         // Each face drawn around you, its sides coloured by what stops it: the panel "Merged faces"
         // says which colour is what.
         // merged_faces: "never",
+        // The light of each place around you where one can stand, from 0 to 15, written on the ground.
+        // light_levels: "never",
         // Only the particle effect you look at, the others set aside.
         // particle_alone: "never",
     ),

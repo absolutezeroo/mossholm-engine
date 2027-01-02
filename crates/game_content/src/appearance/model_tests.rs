@@ -17,7 +17,8 @@ type ModelCornerAt = Vec<i16>;
 const TEXTURES: &[&str] = &["plain.png", "blade.png", "tiled.png"];
 
 /// Air, then blocks that turn six ways and open or not: `mossholm:gate`, see-through, and
-/// `mossholm:whole`, opaque; and `mossholm:wire`, which goes where its signal does.
+/// `mossholm:whole`, opaque; `mossholm:wire`, which goes where its signal does; and `mossholm:mover`, which
+/// carries to its back.
 fn registry() -> BlockRegistry {
     let turned = "properties: { \"open\": bool }, components: [orientable(family: facing)]";
     let gate = format!("(color: (1, 2, 3), opaque: false, {turned})");
@@ -31,6 +32,11 @@ fn registry() -> BlockRegistry {
             r#"(color: (1, 2, 3), opaque: false, properties: { "power": int(0, 15) }, components: [
                 signal(carries: (shows: "power", climbs: true, points: true))])"#,
         ),
+        (
+            "mover.ron",
+            "(color: (1, 2, 3), opaque: false, components: [orientable(family: horizontal), \
+             carries(direction: back)])",
+        ),
     ];
     crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
 }
@@ -41,11 +47,12 @@ fn load(block: &str, more: &str) -> Result<BlockAppearances, Vec<String>> {
         let more = if name == block { more } else { "" };
         format!("(\n    textures: all(\"plain\"),\n    {more}\n)")
     };
-    let [gate, whole, wire] = ["gate", "whole", "wire"].map(of);
+    let [gate, whole, wire, mover] = ["gate", "whole", "wire", "mover"].map(of);
     let files = [
         ("gate.ron", gate.as_str()),
         ("whole.ron", whole.as_str()),
         ("wire.ron", wire.as_str()),
+        ("mover.ron", mover.as_str()),
     ];
     let looks = PackLooks {
         dir: ENGINE_DIR,
@@ -449,6 +456,43 @@ fn an_element_is_drawn_where_its_wire_goes() {
     assert!(errors[0].contains("whose `signal` `points`"), "{errors:?}");
 }
 
+/// A part of a block that carries is drawn by the sides others carry into it from, whichever way it faces.
+#[test]
+fn an_element_is_drawn_by_what_is_carried_into_its_block() {
+    use game_voxel::registry::Link::{Level, None};
+    let part = "from: (0, 1, 0), to: (16, 1, 16), faces: { up: () }";
+    let mover = |linked: &str| {
+        let model = format!("model: elements([(linked: [{linked}], {part})]),");
+        load("mover", &model)
+    };
+    let looks = mover("{ left: level, front: none }").unwrap();
+    // North, east, south, west: the left of one that faces north is its west.
+    for (facing, left, front) in [
+        ("north", 3, 0),
+        ("east", 0, 1),
+        ("south", 1, 2),
+        ("west", 2, 3),
+    ] {
+        let id = registry()
+            .id_of(&format!("mossholm:mover[facing={facing}]"))
+            .unwrap();
+        let count = |sides: &[usize]| {
+            let mut links = [None; 4];
+            for &side in sides {
+                links[side] = Level;
+            }
+            let models = looks.models();
+            models.faces(id, Moved::default(), 0, Links(links)).count()
+        };
+        assert_eq!(count(&[left]), 1, "{facing}");
+        assert_eq!(count(&[]), 0, "{facing}");
+        assert_eq!(count(&[left, front]), 0, "{facing}");
+        assert_eq!(count(&[(left + 2) % 4]), 0, "{facing}: its right");
+    }
+    let errors = mover("{ up: level }").unwrap_err();
+    assert!(errors[0].contains("or that `carries`"), "{errors:?}");
+}
+
 #[test]
 fn a_model_stays_near_its_cell() {
     let looks = element("from: (-8, -8, -8), to: (24, 24, 24)").unwrap();
@@ -513,6 +557,168 @@ fn the_plants_of_the_land_are_models_of_sheets() {
         assert!(drawn.iter().all(|face| face.both_sides), "{name}");
         assert!(quads(looks, id).iter().all(|quad| quad.normal == UP));
     }
+}
+
+/// The moving belt of the game turns where another comes in by its side alone, opens there where it also goes
+/// straight on, and is its plain box otherwise.
+#[test]
+fn the_shipped_belt_turns_where_another_comes_in() {
+    use game_voxel::{Cell, registry::ways_along};
+    let registry = shipped_registry();
+    let resolved = load_appearances(&[game_looks()], &registry).unwrap();
+    let models = resolved.blocks.models();
+    // One that carries towards this side.
+    let belt = |towards: Face| {
+        let facing = match towards.opposite() {
+            Face::NegZ => "north",
+            Face::PosX => "east",
+            Face::PosZ => "south",
+            _ => "west",
+        };
+        let id = registry
+            .id_of(&format!("mossholm_survival:conveyor_belt[facing={facing}]"))
+            .unwrap();
+        assert_eq!(registry.motion(id).carry.unwrap().toward, towards);
+        id
+    };
+    for towards in ways_along(Face::NegY) {
+        let id = belt(towards);
+        assert!(!models.is_alone(id), "straight, it is its box");
+        let drawn = |from: &[Face]| -> Vec<(u16, ModelQuad)> {
+            let at = |by: [i32; 3]| {
+                let side = from.iter().find(|side| side.offset() == by);
+                let cell = side.map(|side| Cell::single(belt(side.opposite())));
+                Ok::<_, std::convert::Infallible>(cell)
+            };
+            let Ok(links) = registry.drawn_links(id, at);
+            let faces = models.faces(id, Moved::default(), 0, links);
+            let seen =
+                faces.map(|face| (face.texture.layer, models.quads()[usize::from(face.quad)]));
+            seen.collect()
+        };
+        let behind = towards.opposite();
+        let sides = ways_along(Face::NegY).into_iter();
+        let sides: Vec<Face> = sides
+            .filter(|&way| way != towards && way != behind)
+            .collect();
+        assert!(drawn(&[]).is_empty());
+        assert!(drawn(&[behind]).is_empty());
+        // Where a sheet lies on the ground, from a corner of the cell to the other.
+        let span = |quad: &ModelQuad| {
+            [0, 2].map(|axis| {
+                let along = quad.corners.map(|corner| corner.at[axis]);
+                (*along.iter().min().unwrap(), *along.iter().max().unwrap())
+            })
+        };
+        // The end of the belt of `side`: as wide as it, over the edge there, a sixteenth of a block, its image
+        // running in from that side.
+        let assert_end_of = |side: Face, quad: &ModelQuad| {
+            let (axis, across) = if side.offset()[0] == 0 {
+                (1, 0)
+            } else {
+                (0, 1)
+            };
+            let (edge, far) = (MODEL_UNITS / 16, MODEL_UNITS * 15 / 16);
+            let out = side.offset()[2 * axis] > 0;
+            let over = if out { (far, MODEL_UNITS) } else { (0, edge) };
+            let span = span(quad);
+            assert_eq!((span[axis], span[across]), (over, (edge, far)), "{side:?}");
+            let outside = if out { MODEL_UNITS } else { 0 };
+            for corner in quad.corners {
+                let starts = corner.at[2 * axis] == outside;
+                assert_eq!(corner.uv[1], if starts { 0 } else { edge });
+            }
+        };
+        let mut images = Vec::new();
+        for &side in &sides {
+            // The corner it turns about, between where it comes from and where it goes, is the image's
+            // bottom left one.
+            let [(bend, quad)] = drawn(&[side])[..] else {
+                panic!("one sheet over its box")
+            };
+            let about = [0, 2].map(|axis| {
+                let out = side.offset()[axis] + towards.offset()[axis];
+                if out > 0 { MODEL_UNITS } else { 0 }
+            });
+            let mut corners = quad.corners.iter();
+            let corner = corners.find(|corner| [corner.at[0], corner.at[2]] == about);
+            assert_eq!(corner.unwrap().uv, [0, MODEL_UNITS], "{towards:?} {side:?}");
+            assert_eq!(span(&quad), [(0, MODEL_UNITS); 2]);
+            let [(joined, quad)] = drawn(&[side, behind])[..] else {
+                panic!("one sheet over its box")
+            };
+            assert_end_of(side, &quad);
+            images.push((bend, joined));
+        }
+        assert_eq!(images[0], images[1], "the same images from either side");
+        assert_ne!(images[0].0, images[0].1);
+        // From both sides, the end of each, whether or not one comes from behind.
+        for from in [sides.clone(), vec![sides[0], sides[1], behind]] {
+            let ends = drawn(&from);
+            assert_eq!(ends.len(), 2);
+            for side in &sides {
+                let out = |quad: &ModelQuad| {
+                    let middle = |(low, high): (i16, i16)| low + high - MODEL_UNITS;
+                    let [x, z] = span(quad).map(middle);
+                    i32::from(x) * side.offset()[0] + i32::from(z) * side.offset()[2] > 0
+                };
+                let end = ends.iter().find(|(_, quad)| out(quad));
+                assert_end_of(*side, &end.unwrap().1);
+            }
+        }
+    }
+}
+
+/// The rollers of `content/examples` lose the rail of a side as a block of any kind carries into them there.
+#[test]
+fn the_rollers_of_the_examples_open_to_what_comes_in() {
+    use game_voxel::Cell;
+    let files = [
+        ("air.ron", "(solid: false, color: (0, 0, 0))"),
+        (
+            "mover.ron",
+            "(color: (1, 2, 3), components: [orientable(family: horizontal), carries(direction: back)])",
+        ),
+        (
+            "rollers.ron",
+            include_str!("../../../../content/examples/blocks/rollers.ron"),
+        ),
+    ];
+    let registry = crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
+    let looks = PackLooks {
+        dir: ENGINE_DIR,
+        id: ENGINE_PACK_ID,
+        appearance_files: &[
+            ("mover.ron", "(textures: all(\"painted_plate\"))"),
+            (
+                "rollers.ron",
+                include_str!("../../../../content/examples/assets/blocks/rollers.ron"),
+            ),
+        ],
+        texture_files: &["painted_plate.png"],
+        texture_meta_files: &[],
+        tags: &BTreeMap::new(),
+    };
+    let looks = load_appearances(&[looks], &registry).unwrap().blocks;
+    // It faces north: its left is west.
+    let id = |name: &str| registry.id_of(&format!("mossholm:{name}")).unwrap();
+    let rollers = id("rollers[facing=north]");
+    let count = |from: &[(Face, BlockId)]| {
+        let at = |by: [i32; 3]| {
+            let beside = from.iter().find(|(side, _)| side.offset() == by);
+            Ok::<_, std::convert::Infallible>(beside.map(|&(_, block)| Cell::single(block)))
+        };
+        let Ok(links) = registry.drawn_links(rollers, at);
+        let models = looks.models();
+        models.faces(rollers, Moved::default(), 0, links).count()
+    };
+    // Each rail is a box of six faces. What faces west carries to the east.
+    let to_east = id("mover[facing=west]");
+    assert_eq!(count(&[]), 12);
+    assert_eq!(count(&[(Face::NegX, to_east)]), 6);
+    assert_eq!(count(&[(Face::PosX, to_east)]), 12, "it goes away");
+    let to_west = id("rollers[facing=east]");
+    assert_eq!(count(&[(Face::NegX, to_east), (Face::PosX, to_west)]), 0);
 }
 
 /// The signal blocks of the game are drawn the way their signal goes: a wire's lines to the sides it goes

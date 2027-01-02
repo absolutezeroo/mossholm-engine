@@ -485,7 +485,7 @@ A box of a `Model::Elements`, or a sheet when it is flat along one axis.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `when` | map from text to [Condition](blocks.md#condition) | allowed | The states that have it (as a permutation's condition); every one, without it. |
-| `linked` | list of map from [FaceName](#facename) to [LinkedSide](#linkedside) | allowed | Of a block whose signal `points` (ADR 0075): where it goes when this is drawn, as any of these says; without it, always. Each names some of the four sides around the one it `lies` on (`front`, `back`, `left` and `right`, on the ground), and what is so there: `none`, `level` (along what it lies on), `up` (then up the block beside it) or `any` (`level` or `up`). |
+| `linked` | list of map from [FaceName](#facename) to [LinkedSide](#linkedside) | allowed | What is around the block when this is drawn, as any of these says; without it, always. Each names some of the four sides around the one it `lies` on (`front`, `back`, `left` and `right`, on the ground), and what is so there. Of a block whose signal `points` (ADR 0075), where it goes: `none`, `level` (along what it lies on), `up` (then up the block beside it) or `any` (`level` or `up`). Of one that `carries` (ADR 0051), whether a block there, of any pack, carries into it: `level` or `none`; one that stops says `carries(speed: 0)`, for its states must all carry. |
 | `from` | `(…)` of 3 × number | refused | Its lowest corner, before it is turned. |
 | `to` | `(…)` of 3 × number | refused | Its highest corner, before it is turned; level with `from` on one axis, it is a flat sheet. |
 | `turn` | `(…)` of 3 × number | allowed | Degrees about the block's own x (to its right), y (up) and z (to its back), each counter-clockwise seen from where the axis points to: about z first, then x, then y. |
@@ -497,11 +497,11 @@ A box of a `Model::Elements`, or a sheet when it is flat along one axis.
 
 ## LinkedSide
 
-How a wire goes to one of its sides, as `ModelElement::linked` asks.
+How a block goes to one of its sides, or is gone into by it, as `ModelElement::linked` asks.
 
 | Written | What it is |
 |---|---|
-| `none` | It does not. |
+| `none` | Not at all. |
 | `level` | Along what it lies on, no farther. |
 | `up` | Along what it lies on, then up the block beside it. |
 | `any` | `level` or `up`. |

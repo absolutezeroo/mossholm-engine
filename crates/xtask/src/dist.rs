@@ -67,7 +67,7 @@ pub fn run(args: &[String]) -> Result<()> {
     let metadata = Json::parse(&metadata).map_err(|e| format!("cargo metadata: {e}"))?;
     let licenses = notices::text(&root, &metadata, EXECUTABLES)?;
     report(&files, &licenses, options.list);
-    let unsettled = contents::unsettled(&files);
+    let unsettled = contents::unsettled(&files, contents::UNSETTLED);
     for (file, why) in &unsettled {
         println!("  licence not settled: {file}: {why}");
     }

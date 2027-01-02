@@ -363,7 +363,8 @@ Where the code went otherwise than the tasks above, and why.
   now, and the lists of trees it leaves no room for are not asked (`fields/bounds.rs`): 300 climates read instead of 1,800. The far tile looked for hollows
   4,600 times in a tree of tiles, measured every arm of a delta it was far from, and looked up the courses of a square eight times over.
   The world is the same to the bit: 5,600 chunks and 11,000 far tiles of two seeds compared with the code before, along the rivers, the deltas and the pools too.
-  The gate's own measure is still to come.
+  The gate passes since (2027-01-02, `6a5b0bf00` merged): cold chunk 2,487 µs, warm 298, caves 846; far tile 1,408 estimated, 9,725 exact.
+  The two cold measures are within their debts, not yet within their budgets (1,500 and 1,000).
 - **The walk**: the owner's, to come.
 
 ## Before delivery 3

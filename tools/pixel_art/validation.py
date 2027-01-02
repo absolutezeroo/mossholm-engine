@@ -4,9 +4,12 @@ The limits come from Faithful 32x and its pack for mods, 969 items and 923 block
 rule accuses at most 7 of a hundred of theirs. Those of a block accuse up to 17 of a hundred, nearly all of them faces
 with a frame or a drawing (doors, machines): such a one is a `face`, which is not asked to go on from block to block."""
 import alike
+import numpy as np
+
 import matters
 from clusters import doubled_corners, lone_pixels, opaque
 from palette import to_oklch
+from profiles import doubled as of_half_size
 from rules import Fault
 from tiling import seam, standing_out
 
@@ -21,6 +24,8 @@ MOST_STAIN = 0.14
 SEAMS = {"planks": 1.5, "masonry": 3.5, "metal": 1.7}
 STAINS = {"ore": 0.22}
 MOST_SLOPE = 1.3
+# The plainest item the owner accepted (an egg) has 0.35.
+MOST_ENLARGED = 0.8
 # What is too low, and too high, of each measure of `matters.JUDGED`.
 SAID = {"contrast": ("its tones are closer", "its tones are farther apart"), "marks": ("its marks are smaller", "its marks are larger"),
         "way": ("its marks stand more", "its marks lie more level")}
@@ -85,6 +90,8 @@ def faults(image, kind, name=""):
             found.append(Fault("repeated_landmark", f"one patch is {stain:.2f} lighter or darker than the whole: it is counted from block to block", stain))
     if kind != "item":
         return found
+    if (share := of_half_size(np.array(image))) > MOST_ENLARGED:
+        found.append(Fault("enlarged", f"{100 * share:.0f} % of its squares of 2 by 2 pixels are of one colour: drawn at half this size, and enlarged", share))
     if soft := sum(0 < image.getpixel(at)[3] < 255 for at in pixels):
         found.append(Fault("incorrect_transparency", "pixels half transparent: an item's edge is sharp, whatever is behind it", soft))
     if len(doubled := doubled_corners(image)) > MOST_DOUBLED:
