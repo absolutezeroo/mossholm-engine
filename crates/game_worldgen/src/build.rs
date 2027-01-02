@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use game_content::{blocks::FluidRule, worldgen::WorldgenSettings};
 use game_voxel::{BlockRegistry, WORLD_MIN_Y, far::is_seen_from_afar, light::is_sky_blocker};
 
-use crate::caves::Caves;
+use crate::caves::{Caves, Land};
 use crate::column::{ColumnCache, ColumnSampler, Held};
 use crate::courses::Spread;
 use crate::features::Features;
@@ -127,6 +127,11 @@ impl WorldGenerator {
             &settings.biomes,
             registry,
         )?;
+        let land = Land {
+            graph: &graph,
+            biomes: &settings.biomes,
+            geology: settings.geology.as_ref(),
+        };
         Ok(Self {
             seed,
             sampler,
@@ -145,7 +150,7 @@ impl WorldGenerator {
             caves: settings
                 .caves
                 .as_ref()
-                .map(|caves| Caves::new(seed, caves, registry))
+                .map(|caves| Caves::new(seed, caves, land, registry))
                 .transpose()?,
             course_fluid: course_fluid
                 .map(|(_, fluid)| fluid)

@@ -43,7 +43,7 @@ struct Kept {
 }
 
 /// The work of the blocks of the loaded chunks.
-#[derive(Resource, Default, Debug)]
+#[derive(Component, Default, Debug)]
 pub(crate) struct BlockWork {
     chunks: BTreeMap<ChunkPos, BTreeMap<LocalPos, Kept>>,
     /// The cells whose work came with their chunk since the last [`Self::take_arrived`].

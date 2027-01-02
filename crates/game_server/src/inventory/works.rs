@@ -9,7 +9,7 @@
 //! that and the container, never stored. What is made is taken and given by the rules of the grids
 //! ([`Bench`]), all or nothing.
 
-use crate::realm::{Main, RealmBlocks};
+use crate::realm::{Main, MainMut, RealmBlocks};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Range, RangeInclusive};
 
@@ -452,7 +452,7 @@ pub(super) fn run_works(
     ),
     (world, blocks): (Option<Main<'_, '_, RealmBlocks>>, Option<Res<'_, Blocks>>),
     mut containers: ResMut<'_, Containers>,
-    stored: Option<ResMut<'_, BlockWork>>,
+    stored: Option<MainMut<'_, '_, BlockWork>>,
     mut works: ResMut<'_, Works>,
     mut holds: ResMut<'_, EditHolds>,
     mut system: ItemSystem<'_, '_>,
@@ -758,7 +758,7 @@ pub(super) fn tell_courses(
     (world, blocks, stored): (
         Option<Main<'_, '_, RealmBlocks>>,
         Option<Res<'_, Blocks>>,
-        Option<Res<'_, BlockWork>>,
+        Option<Main<'_, '_, BlockWork>>,
     ),
     mut commands: Commands<'_, '_>,
 ) {

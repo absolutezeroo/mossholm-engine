@@ -54,7 +54,7 @@ impl Together {
         &self,
         registry: &BlockRegistry,
         hands: &mut Hands<'_, '_, '_, '_, '_, '_, '_>,
-        writes: &BlockWrites<'_>,
+        writes: &BlockWrites<'_, '_>,
         written: &mut (Written, usize),
     ) -> Result<Plan<'_>, Refused<'_>> {
         if let Some(open) = &self.open
@@ -111,7 +111,7 @@ impl<'c> Plan<'c> {
         asked: &'c Asked,
         registry: &BlockRegistry,
         hands: &mut Hands<'_, '_, '_, '_, '_, '_, '_>,
-        (writes, saving): (&BlockWrites<'_>, bool),
+        (writes, saving): (&BlockWrites<'_, '_>, bool),
         written: &mut (Written, usize),
     ) -> Result<(), String> {
         let pack = pack_of(&asked.script);
@@ -150,7 +150,7 @@ impl<'c> Plan<'c> {
     pub(super) fn make(
         mut self,
         (frame, ctx, boxes): (&mut FrameEdits, &mut FlowContext<'_>, &[Aabb]),
-        writes: &mut BlockWrites<'_>,
+        writes: &mut BlockWrites<'_, '_>,
         inventories: &mut ItemSystem<'_, '_>,
         containers: &mut ScriptContainers<'_, '_>,
     ) -> Result<(), Refused<'c>> {

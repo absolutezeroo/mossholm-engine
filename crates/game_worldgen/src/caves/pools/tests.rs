@@ -3,15 +3,24 @@
 
 use std::collections::BTreeMap;
 
-use game_voxel::{BlockId, BlockPos, Cell, ChunkPos, Face, LocalPos};
+use game_content::worldgen::{FieldNode, WorldgenSettings};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Cell, ChunkPos, Face, LocalPos};
 
+use crate::caves::places::held_in_chunk;
+use crate::fields::Mask;
 use crate::{Generated, WorldGenerator};
 
 const SHIPPED: &str = include_str!("../../../../../content/mossholm_survival/world/worldgen.ron");
 
 /// The shipped world of `seed`, without its pools when `dry`. Pools everywhere: a threshold low
 /// enough for the sweeps to meet many, and many rims.
-fn generator(seed: u64, dry: bool) -> (WorldGenerator, game_voxel::BlockRegistry) {
+fn generator(seed: u64, dry: bool) -> (WorldGenerator, BlockRegistry) {
+    let (settings, registry) = settings(dry);
+    let generator = WorldGenerator::new(seed, &settings, &registry).unwrap();
+    (generator, registry)
+}
+
+fn settings(dry: bool) -> (WorldgenSettings, BlockRegistry) {
     let registry = game_content::test_support::shipped_registry();
     let mut settings = game_content::worldgen::load_worldgen(SHIPPED, &registry).unwrap();
     // The pools alone: what the courses hold has its own tests.
@@ -25,8 +34,7 @@ fn generator(seed: u64, dry: bool) -> (WorldGenerator, game_voxel::BlockRegistry
         pool.threshold = 0.0;
         pool.noise.period = 64.0;
     }
-    let generator = WorldGenerator::new(seed, &settings, &registry).unwrap();
-    (generator, registry)
+    (settings, registry)
 }
 
 /// Every cell of fluid has only its own fluid or a cell that takes none on its sides and under
@@ -34,6 +42,57 @@ fn generator(seed: u64, dry: bool) -> (WorldGenerator, game_voxel::BlockRegistry
 #[test]
 fn no_pool_can_flow() {
     let (generator, registry) = generator(42, false);
+    let seen = still(&generator, &registry, |_| {});
+    assert!(seen.values().all(|&cells| cells > 1_000), "{seen:?}");
+}
+
+/// The same where a field cuts the pools into patches: at its edge the rock holds them. None is past it.
+#[test]
+fn a_pool_told_where_stays_still() {
+    let (mut settings, registry) = settings(false);
+    let patches = FieldNode::Noise {
+        salt: None,
+        period: 80.0,
+        octaves: 1,
+        gain: 0.5,
+        lacunarity: 2.0,
+        fractal: Default::default(),
+        basis: Default::default(),
+        warp: None,
+    };
+    settings.fields.insert("t:patches".into(), patches);
+    for pool in &mut settings.caves.as_mut().unwrap().pools {
+        pool.mask = Some("t:patches".into());
+    }
+    let mask = Mask::new(42, &settings.field_graph().unwrap(), Some("t:patches"));
+    let generator = WorldGenerator::new(42, &settings, &registry).unwrap();
+    settings.caves.as_mut().unwrap().pools.clear();
+    let dry = WorldGenerator::new(42, &settings, &registry).unwrap();
+    let mut without: BTreeMap<ChunkPos, Generated> = BTreeMap::new();
+    let mut pooled = 0;
+    let seen = still(&generator, &registry, |pos| {
+        let (chunk, local) = pos.split();
+        let without = without.entry(chunk).or_insert_with(|| dry.generate(chunk));
+        // The sea's own.
+        if (without.fluids.as_ref()).is_some_and(|fluids| fluids.get(local) != BlockId::AIR) {
+            return;
+        }
+        pooled += 1;
+        let corner = chunk.block(LocalPos::default());
+        let there = held_in_chunk(&mask, (corner.x, corner.z)).unwrap();
+        let (x, z) = (pos.x - corner.x, pos.z - corner.z);
+        assert!(there[(x + CHUNK_SIZE * z) as usize], "{pos:?}");
+    });
+    assert_eq!(seen.len(), 2, "both fluids: {seen:?}");
+    assert!(pooled > 1_000, "{pooled}");
+}
+
+/// How many cells of each fluid there are in some chunk columns, none of which flows; `check` is given each.
+fn still(
+    generator: &WorldGenerator,
+    registry: &BlockRegistry,
+    mut check: impl FnMut(BlockPos),
+) -> BTreeMap<BlockId, u32> {
     let mut chunks: BTreeMap<ChunkPos, Generated> = BTreeMap::new();
     let mut cell = |pos: BlockPos| {
         let (chunk, local) = pos.split();
@@ -56,6 +115,7 @@ fn no_pool_can_flow() {
                     continue;
                 }
                 *seen.entry(fluid).or_default() += 1;
+                check(pos);
                 assert!(registry.fits_fluid(Cell::single(block), fluid), "{pos:?}");
                 for face in Face::ALL.into_iter().filter(|&face| face != Face::PosY) {
                     let next = face.neighbor(pos);
@@ -71,7 +131,7 @@ fn no_pool_can_flow() {
         }
     }
     assert_eq!(seen.len(), 2, "both fluids: {seen:?}");
-    assert!(seen.values().all(|&cells| cells > 1_000), "{seen:?}");
+    seen
 }
 
 /// Pools only add fluid and keep rock: no cell is opened that was closed without them, but for
