@@ -84,6 +84,11 @@ enum Part {
     Air,
 }
 
+/// How far over the air of a hollow the caves are known, and under it: a cave, and what lies on its floor.
+pub(crate) const SIGHT: i32 = 2;
+/// The blocks between that air and the ground's lowest layer: what lies under a layer, then one of rock.
+pub(crate) const UNDER_GROUND: i32 = 2;
+
 /// What a hollow must not open: the land over a chunk, and its caves.
 #[derive(Default)]
 pub(crate) struct Over<'a> {
@@ -344,11 +349,13 @@ impl Over<'_> {
     /// Whether the rock there may be air.
     fn may_open(&self, i: usize, y: i32) -> bool {
         let shape = self.columns.and_then(|all| all.shapes.get(i));
-        // Under what may be air, a block of ground, then what lies under it, then one of rock.
-        let limit = shape.map_or(i32::MAX, |shape| shape.band_bottom() - 2 - self.layers);
+        let limit = shape.map_or(i32::MAX, |shape| {
+            shape.band_bottom() - UNDER_GROUND - self.layers
+        });
         let seal = (self.seals.and_then(|seals| seals.get(i))).map_or(i32::MAX, |seal| seal.top);
         let is_cave = |y| self.caves.is_some_and(|caves| caves.is_air(i, y));
-        y <= limit.min(seal) && !is_cave(y + 1) && !is_cave(y - 1)
+        // Nor right under what lies on a cave's floor: it may be a block that falls.
+        y <= limit.min(seal) && !(1..=SIGHT).any(|up| is_cave(y + up)) && !is_cave(y - 1)
     }
 }
 
@@ -361,6 +368,11 @@ pub(crate) struct Near<'a> {
 }
 
 impl Veins {
+    /// Whether a kind is hollow.
+    pub(crate) fn may_open(&self) -> bool {
+        self.0.iter().any(|kind| kind.hollow.is_some())
+    }
+
     /// `None` without any kind. `land`: every block the rock may be, which a kind that says nothing of it goes
     /// into; `rocks`: what veins become in some of them; `graph`: the settings' own.
     pub(crate) fn new(

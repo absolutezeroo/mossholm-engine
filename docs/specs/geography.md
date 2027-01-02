@@ -3,8 +3,8 @@
 **Status: approved by the owner on 2027-01-01. Delivery 1 is merged, its tests pass and the owner likes it in game.** The owner chose the approach (2) and the seven deliveries the same
 day. Each delivery gets its own detailed plan, and its ADRs, when its turn comes: delivery 1 is
 [`geography-1-climate-and-mountains.md`](geography-1-climate-and-mountains.md), delivery 2, merged, its tests and its gates
-passed, the owner's walk to come, [`geography-2-journey-of-the-river.md`](geography-2-journey-of-the-river.md), and delivery 3, planned and waiting for
-the owner's yes, [`geography-3-regional-underground.md`](geography-3-regional-underground.md).
+passed, the owner's walk to come, [`geography-2-journey-of-the-river.md`](geography-2-journey-of-the-river.md), and delivery 3, written,
+its last gate and the owner's walk to come, [`geography-3-regional-underground.md`](geography-3-regional-underground.md).
 
 Evidence was read in the code and in the shipped settings (`worldgen.ron` version 22, generator version 3). Nothing was
 compiled or measured for this page: a number is marked *budget* (`perf/budgets.json`), *earlier measure* or *to measure*.
@@ -226,9 +226,8 @@ rock      = the layer of the province at height (y - fold(x, z))
 - **Veins need nothing new**: `into` already names the blocks a vein may replace, so a vein in granite alone follows the
   granite. Each ore has few host rocks (about ten pairs, not every pair), drawn as an overlay on the rock's texture.
 - **What is ready, and what stands in the way** (2027-01-02): andesite, diorite, granite, calcite and tuff are blocks of the
-  pack, with their dressed forms and recipes; nothing places them. One thing comes before they are met underground: the
-  recipes that take `cobblestone` (tools, furnace, signals) must take a tag of every rock's cobbles, or who lives on granite
-  has no pickaxe. Their ores have room since there are 2,048 texture layers (ADR 0022, amendment of 2027-01-02).
+  pack, with their dressed forms and recipes, and since delivery 3 the rock of their countries. The recipes that took
+  `cobblestone` take a tag of every rock's cobbles, or who lives on granite would have no pickaxe.
 - **Caves**: cave terms and pools gain a `where`, cave biomes a `provinces` and a `within`. That gives limestone its
   cavities, flooded caves where a field says water is, ice caves under a glacier. The proofs keep working because a field's
   bounds are known.
@@ -442,7 +441,7 @@ Answers to `docs/MODDING_SURFACE.md`, for the whole; each delivery brings its se
 |---|---|
 | 1 | Amend 0015: layers under the top block, tags of biomes, a climate that reads the land (written) |
 | 2 | Amend 0015 and 0016: local places; ranks of fields; what the pass keeps and who reads it; arms at one level |
-| 3 | New: geology apart from the surface, and its cost in chunks |
+| 3 | New: geology apart from the surface, and its cost in chunks (written: ADR 0110) |
 | 5 | New: pieces and sites; marks of a generated chunk, and loot drawn at the first opening |
 | 7 | Amend the last one: connectors, reach, roads in the pass |
 

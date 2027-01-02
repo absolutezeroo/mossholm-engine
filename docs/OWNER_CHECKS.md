@@ -27,6 +27,15 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 3h. **The countries of rock** (`docs/specs/geography-3-regional-underground.md`, task 4), in a new world: a bare cliff shows its bands of rock, a
     little folded, and the same from 300 blocks away; the line where two countries meet, upright from top to bottom, is not ugly; the five rocks side
     by side; stone tools made of each rock's cobbles. `worldmap --layer provinces` says where each country is.
+3i. **Under the ground**, same world: the halls of the limestone are large and pale, and some are flooded; under a glacier the caves are of ice; a geode, in the ash
+    lands or the grey shield, opens on violet walls and lit crystals, and nothing runs nor falls from one. `cargo nextest run -p game_worldgen --test rocks --no-capture` prints where the first ones are in the world of
+    seed 42 (of the limestone and the ice, the chunk column: times 32 for blocks).
+3j. **Hot springs**, in the ash lands: bare pale ground that steams, pools whose bed glows in patches, a simmer. The steam is not too thick, nor the mist;
+    `cargo nextest run -p game_worldgen --test journey hot_springs --no-capture` prints where the first is.
+3k. **Atlas** (`python tools/atlas/atlas.py`, `tools/atlas/README.md`), once it builds: the layer Rock provinces, its five colours; click a
+    place, then Cut W – E: bands of rock, caves and ores as one digs them; Measure around, then each ore of the list: how long 81 regions
+    take, and whether each country has the ore it is good for. The layer Watersheds: each river is whole in one colour. With
+    `--against` an older `worldgen.ron`, Compare, What changed.
 4. **Water.** A river, a fall, the sea's edge. Dig a bank: the water flows. Pour and drain it with
    `/pour` and `/drain`.
 5. **Caves.** Go down an entrance: size of the rooms, stalactites and stalagmites, cave biomes.

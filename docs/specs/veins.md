@@ -41,11 +41,11 @@ veins: [
   `into`: a rare heart in a common lode.
 - **Shells** take their part of `radius`, and are whole whatever `fill` is. They are the same block in every rock.
 - **Hollow**: the air opens nothing. Across chunks its wall closes it, whatever its shape. The cells where air would be wrong
-  stay wall: near the ground (its sand would fall, its water would run in), over and under the air of a cave (what hangs there
-  would fall). A cave so cuts one open from its sides alone. None is where a pool of the caves may be. Lay them first: what was laid before
+  stay wall: under the ground of their block column (its sand would fall, its water would run in), over the air of a cave, and under it
+  or under what lies on its floor (one or the other would fall). A cliff may cut one open from its side. A cave so cuts one open from its sides alone. None is where a pool of the caves may be, if that pool is told to be there (`where`). Lay them first: what was laid before
   stays in the middle of the air.
-- **Another rock**: a list in `into` takes them all with the same block. For an ore that looks like the rock it is in,
-  write a kind for each rock.
+- **Another rock**: a list in `into` takes them all with the same block. What an ore looks like in a rock is said by the rock,
+  once for every kind (`geology.rocks`, ADR 0110). Left out, `into` is every rock; some of them by a tag is not said yet (`MS-44`).
 
 ## From another pack
 
@@ -90,5 +90,3 @@ about 85, 73, 59 and 22 blocks each in the middle of the range. The owner judges
 ## Later
 
 - Signs at the surface of what lies under it.
-- Veins that carry several blocks (a heart, a crust) in one kind.
-- The look of an ore in each rock.

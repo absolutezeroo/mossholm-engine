@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 35,
+    version: 36,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -952,6 +952,8 @@
                     (block: "mossholm_survival:diorite", from: Some(96)),
                     (block: "mossholm_survival:granite", from: Some(-60)),
                     (block: "mossholm_survival:diorite", from: Some(-90)),
+                    // As everywhere: what is made of stone alone can be made here.
+                    (block: "mossholm_survival:stone", from: Some(-150)),
                     (block: "mossholm_survival:granite"),
                 ],
             ),

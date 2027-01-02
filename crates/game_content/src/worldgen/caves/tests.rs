@@ -349,6 +349,25 @@ fn what_is_told_of_the_land_exists() {
     assert_eq!(paths(&bare), [""; 0]);
 }
 
+/// Each condition of the caves asks its own noise: what they ask together is bounded.
+#[test]
+fn the_noise_behind_the_conditions_is_bounded() {
+    let mut s = caves();
+    let noise =
+        |i: i32| format!("noise(salt: Some(\"test:deep_{i}\"), period: 4000.0, octaves: 8)");
+    let noises: Vec<String> = (0..8).map(noise).collect();
+    let deep = crate::parse_ron(&format!("sum([{}])", noises.join(", "))).unwrap();
+    s.fields.insert("test:deep".into(), deep);
+    // 64 octaves each: three hold, the region's makes four.
+    for term in terms(&mut s).iter_mut().take(3) {
+        *mask_of(term) = Some("test:deep".into());
+    }
+    assert!(paths(&s).is_empty(), "{:?}", paths(&s));
+    let region = s.caves.as_mut().unwrap().region.as_mut().unwrap();
+    region.also = Some("test:deep".into());
+    assert_eq!(paths(&s), ["caves"]);
+}
+
 fn mask_of(term: &mut CaveTerm) -> &mut Option<String> {
     match term {
         CaveTerm::Tunnels { mask, .. }

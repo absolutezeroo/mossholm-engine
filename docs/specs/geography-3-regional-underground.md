@@ -301,7 +301,8 @@ Files of the pack alone: if one needs engine work, that is a hole of the mechani
   and the bounds above, which protect the server.
 - **Other packs**: add, replace and disable a province by name, and add to what a rock says of veins; a new province takes the land nearest to it from the others;
   replace
-  the axes or the fold by writing their fields over; aim at any rock by the word `"rock"` or the tag `#mossholm_survival:rock`.
+  the axes or the fold by writing their fields over; the ground takes any
+  rock by the word `"rock"`; a vein takes them all when `into` is left out, and some by a tag not yet (`MS-44`).
 - **Scripts**: none decides the land (ADR 0015). Which province a place is in is not told to them yet: a line `MS-` in the roadmap.
 - **Shown**: five rocks and twelve ores, drawn; names in two languages; the ambience of the springs.
 - **Kept**: a world made before keeps its land and its one rock; the new blocks can be placed in it.
