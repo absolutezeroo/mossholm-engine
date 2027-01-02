@@ -130,6 +130,28 @@ fn one_without_a_look_is_a_box() {
     assert!(low.abs() < 1e-5 && (high - to_blocks_f32(body.height)).abs() < 1e-5);
 }
 
+/// A kind whose clips are still being sampled is not drawn, and no frame waits for them; the others are.
+#[test]
+fn one_whose_clips_are_read_is_awaited() {
+    let mut app = app(10);
+    let never = AsyncComputeTaskPool::get().spawn(std::future::pending());
+    let reading = Kit::Reading(Reading {
+        scene: Handle::default(),
+        coats: Vec::new().into(),
+        clips: never,
+    });
+    let slow = CreatureName::new("nobody:reads").unwrap();
+    let mut shown = app.world_mut().resource_mut::<ShownCreatures>();
+    shown.kits.insert(slow.clone(), reading);
+    let mut awaited = here(1, 2);
+    if let CreatureEvent::Here { kind, .. } = &mut awaited {
+        *kind = slow;
+    }
+    tell(&mut app, vec![awaited, here(2, 4)]);
+    app.update();
+    assert_eq!(drawn(&mut app), [4.0]);
+}
+
 /// Other files: what was made from the old ones goes, and comes back from the new ones.
 #[test]
 fn new_looks_make_them_again() {

@@ -26,7 +26,7 @@ const MOST_NODES: usize = 512;
 
 /// The models that clips are borrowed from, by their paths: every node of each, walked once, or why none of its clips can be
 /// played.
-pub(super) struct Lent(HashMap<String, Result<Skeleton, String>>);
+pub(super) struct Lent(HashMap<String, Result<Arc<Skeleton>, String>>);
 
 impl Lent {
     pub fn new(models: Models<'_>) -> Self {
@@ -35,7 +35,7 @@ impl Lent {
             let bones = if count > MOST_NODES {
                 Err(format!("its model has {count} nodes, at most {MOST_NODES}"))
             } else {
-                Ok(Skeleton::of(model, models.nodes, |_, _| true))
+                Ok(Arc::new(Skeleton::of(model, models.nodes, |_, _| true)))
             };
             (path.clone(), bones)
         });
@@ -48,7 +48,22 @@ impl Lent {
 pub(super) struct Found<'a> {
     clip: &'a AnimationClip,
     /// The bones of the model it is borrowed from; none for one of the model that plays it.
-    lent: Option<&'a Skeleton>,
+    lent: Option<&'a Arc<Skeleton>>,
+}
+
+/// The same, copied out of the assets: it can be read behind the frame.
+pub(super) struct Kept {
+    clip: AnimationClip,
+    lent: Option<Arc<Skeleton>>,
+}
+
+impl Kept {
+    pub fn found(&self) -> Found<'_> {
+        Found {
+            clip: &self.clip,
+            lent: self.lent.as_ref(),
+        }
+    }
 }
 
 impl<'a> Found<'a> {
@@ -68,6 +83,14 @@ impl<'a> Found<'a> {
             }
         };
         Ok(Self { clip, lent })
+    }
+
+    /// This clip, copied with its keys.
+    pub fn kept(&self) -> Kept {
+        Kept {
+            clip: self.clip.clone(),
+            lent: self.lent.cloned(),
+        }
     }
 
     /// This clip for `skeleton`, whose bones it may hold `farthest` blocks from their places at rest.

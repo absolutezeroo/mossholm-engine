@@ -24,6 +24,7 @@ use std::sync::Arc;
 use bevy::gltf::{Gltf, GltfNode};
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
+use bevy::tasks::{AsyncComputeTaskPool, Task, futures::check_ready};
 use bevy::world_serialization::WorldInstanceReady;
 use game_protocol::{ActName, CreatureId, CreatureName};
 use game_sim::{Bodies, BodyState, PlayerState, SimPos};
@@ -34,8 +35,8 @@ use self::gives::Gives;
 use self::swarm::{Member, fly_about};
 use super::PosesCharacters;
 use super::animation::{
-    CreatureAnimator, CreatureClips, CreatureMoves, Faces, Models, OneOfAKind, animate_creatures,
-    facing_yaw, follow_bodies,
+    CreatureAnimator, CreatureClips, CreatureMoves, Faces, Models, OneOfAKind, UnreadClips,
+    animate_creatures, facing_yaw, follow_bodies,
 };
 use super::assets::never_loads;
 use super::held::HoldsItems;
@@ -45,6 +46,7 @@ use super::parts::bones_under;
 use crate::coords::sub_block_to_vec3;
 use crate::creatures::looks::Looks;
 use crate::creatures::{Creature, CreatureSettings, Creatures, LooksAt};
+use crate::terrain::places::WorkPlaces;
 use crate::units::to_blocks_f32;
 
 /// The most creatures whose entities are made in a frame: many may come at once.
@@ -60,9 +62,10 @@ const LEADS_FROM: f32 = 0.05;
 const BOX: Color = Color::srgb(0.62, 0.55, 0.5);
 
 /// What a kind of creature is drawn from.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 enum Kit {
     Loading(Loading),
+    Reading(Reading),
     /// Its scene, what it plays, if it moves, and its coats.
     Model(Handle<WorldAsset>, Option<Arc<CreatureClips>>, Arc<[Paint]>),
     Box(Handle<Mesh>, Handle<CharacterMaterial>),
@@ -76,6 +79,22 @@ struct Loading {
     clips: Vec<(String, Handle<Gltf>)>,
     /// The pictures of its coats, in their order.
     skins: Vec<Option<Handle<Image>>>,
+}
+
+/// A kit whose clips are sampled behind the frame: 10 to 20 ms for a kind with many.
+#[derive(Debug)]
+struct Reading {
+    scene: Handle<WorldAsset>,
+    coats: Arc<[Paint]>,
+    /// The clips, and what is wrong with some. Dropped with the kit, it is given up.
+    clips: Task<(CreatureClips, Vec<String>)>,
+}
+
+impl Kit {
+    /// Whether nothing can be drawn from it yet.
+    fn is_awaited(&self) -> bool {
+        matches!(self, Self::Loading(..) | Self::Reading(..))
+    }
 }
 
 /// One creature as it was last drawn.
@@ -171,6 +190,7 @@ struct Workshop<'w> {
     animations: Option<Res<'w, Assets<AnimationClip>>>,
     meshes: ResMut<'w, Assets<Mesh>>,
     materials: LitMaterials<'w>,
+    places: Option<Res<'w, WorkPlaces>>,
 }
 
 impl Workshop<'_> {
@@ -193,6 +213,15 @@ impl Workshop<'_> {
             && let Some(loaded) = self.loaded((kind, held), loading, imported)
         {
             *kit = loaded;
+        }
+        if let Kit::Reading(reading) = kit
+            && let Some((clips, problems)) = check_ready(&mut reading.clips)
+        {
+            for problem in problems {
+                warn!("the creature `{}`: {problem}", kind.as_str());
+            }
+            let (scene, coats) = (reading.scene.clone(), Arc::clone(&reading.coats));
+            *kit = Kit::Model(scene, Some(Arc::new(clips)), coats);
         }
         kit
     }
@@ -290,16 +319,24 @@ impl Workshop<'_> {
             error!("the creature `{name}` is drawn as a box: its model has no scene");
             return Some(self.boxed(held, imported));
         };
-        Some(Kit::Model(scene, self.clips(name, model, clips), coats))
+        Some(match self.clips(name, model, clips) {
+            Some(clips) => Kit::Reading(Reading {
+                scene,
+                coats,
+                clips,
+            }),
+            None => Kit::Model(scene, None, coats),
+        })
     }
 
-    /// What the creature `name` plays, of its own `model` and of those that only give it clips, which are `others`.
+    /// What the creature `name` plays, of its own `model` and of those that only give it clips, which are `others`, as it is
+    /// read behind the frame; `None` if nothing of it moves.
     fn clips(
         &self,
         name: &str,
         model: &Gltf,
         others: &[(String, Handle<Gltf>)],
-    ) -> Option<Arc<CreatureClips>> {
+    ) -> Option<Task<(CreatureClips, Vec<String>)>> {
         let look = self.looks.0.get(name)?;
         if look.plays.is_empty()
             && look.acts.is_empty()
@@ -319,11 +356,17 @@ impl Workshop<'_> {
             nodes: self.nodes.as_ref()?,
             animations: self.animations.as_ref()?,
         };
-        let (clips, problems) = CreatureClips::read(models, look);
+        let (clips, problems) = UnreadClips::find(models, look);
         for problem in problems {
             warn!("the creature `{name}`: {problem}");
         }
-        clips.map(Arc::new)
+        let clips = clips?;
+        let places = self.places.as_deref().cloned().unwrap_or_default();
+        Some(AsyncComputeTaskPool::get().spawn(async move {
+            // Once a kind: counted, never waiting for a turn.
+            let _place = places.0.take();
+            clips.read()
+        }))
     }
 }
 
@@ -406,10 +449,7 @@ fn draw(
                     }
                     look == before.look
                         || made == IN_A_FRAME
-                        || matches!(
-                            workshop.kit((&look, creature.held()), kits, imported),
-                            Kit::Loading(..)
-                        )
+                        || (workshop.kit((&look, creature.held()), kits, imported)).is_awaited()
                 });
             if stays {
                 before.yaw = turn(before.yaw, heads, turned);
@@ -436,7 +476,7 @@ fn draw(
         let moves = moves(heads);
         let look_name = workshop.look_of(creature);
         let kit = workshop.kit((&look_name, creature.held()), kits, imported);
-        if matches!(kit, Kit::Loading(..)) {
+        if kit.is_awaited() {
             continue;
         }
         made += 1;
@@ -542,7 +582,7 @@ fn dress(
     (kind, coat, one): (&CreatureName, Option<usize>, OneOfAKind),
 ) {
     match kit {
-        Kit::Loading(..) => {}
+        Kit::Loading(..) | Kit::Reading(..) => {}
         Kit::Box(mesh, material) => {
             commands.spawn((
                 Transform::default(),

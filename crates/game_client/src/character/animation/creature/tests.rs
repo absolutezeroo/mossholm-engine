@@ -62,7 +62,13 @@ fn clips(look: &CreatureLook, others: &BTreeSet<&str>) -> (Option<CreatureClips>
         nodes: world.resource::<Assets<GltfNode>>(),
         animations: world.resource::<Assets<AnimationClip>>(),
     };
-    CreatureClips::read(models, look)
+    let (unread, mut problems) = UnreadClips::find(models, look);
+    let clips = unread.map(|unread| {
+        let (clips, more) = unread.read();
+        problems.extend(more);
+        clips
+    });
+    (clips, problems)
 }
 
 fn motion(speed: f32, on_ground: bool) -> Motion {
