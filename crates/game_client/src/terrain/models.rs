@@ -56,21 +56,21 @@ impl ModelMesh {
     #[must_use]
     pub fn new(models: &ChunkModels, looks: &BlockAppearances) -> Option<Self> {
         let mut quads = ModelQuads::with_room_for(models.quads);
+        // One that says nothing is drawn everywhere: `None` before the farthest. One nothing is drawn of,
+        // as what is around it goes, asks for nothing.
+        let mut until = Some(0);
         for cell in &models.cells {
+            let before = quads.vertices.len();
             quads.push(cell, looks);
+            if quads.vertices.len() > before {
+                let own = looks.models().until(cell.block);
+                until = until.zip(own).map(|(farthest, own)| farthest.max(own));
+            }
         }
         let bounds = quads.bounds?;
-        let untils = models
-            .cells
-            .iter()
-            .map(|cell| looks.models().until(cell.block));
-        // One that says nothing is drawn everywhere: `None` before the farthest.
-        let until = untils
-            .map(|until| until.ok_or(()))
-            .try_fold(0, |farthest, until| until.map(|until| farthest.max(until)));
         Some(Self {
             mesh: packed_mesh(quads.vertices, quads.indices, Some(bounds)),
-            until: DrawnUntil(until.ok()),
+            until: DrawnUntil(until),
         })
     }
 }

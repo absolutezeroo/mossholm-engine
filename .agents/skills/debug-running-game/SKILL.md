@@ -168,6 +168,15 @@ rpc game/merging '{"chunk":[0,2,-1]}'       # in chunks
 
 `chunk`: `faces` seen, `quads` they are drawn with, `others` (shapes and fluids, not explained), and `stopped`, the blocks of side each thing stops, a side between two faces counted once: `nothing past it` (the land ends), `edge of the chunk`, `another picture`, `another tint`, `corner shade`, `light`, `shade and light`, `alike, no rectangle` (the only one another way to merge could win back). `faces`, with `block`: where each begins (`from`), its `span` along x, y and z, and its `sides`, with what stops each part and the block `beyond`. It works for any loaded chunk whose neighbours are loaded too, with nothing shown on the screen. To compare two builds or two settings, ask the same chunks of both. On a picture, show `debug_screen.merged_faces` first (below).
 
+### `game/light`: why a place is dark, or lit wrongly
+
+```sh
+rpc game/light '{"block":[12,64,-7]}'                # the cell, not the block whose face you look at
+rpc game/light '{"block":[12,64,-7],"radius":16}'    # checked farther around
+```
+
+Ask it before you call a dark patch of a picture a bug. `cell.light`: red, green, blue, sky, 0 to 15, as the meshes read them, the sky at noon. `cell.ways`: where the strongest colour and the sky's light come from, and `taken`, the blocks that took some on the way, by `dampens` or `sky_cap` of their file. `cell.sides`: what enters by each side, or the block that hides it. `check`: whether the light around is the one its blocks give; `wrong` above 0 while `awaited` is 0 is a defect of the light, and `first` says where. A dark place with `wrong` at 0 is lit as its blocks say. `creatures` is another light, the server's: in single player, for the cell on the block aimed at, with `debug_screen.light` shown; elsewhere `/why x y z`. On a picture, show `debug_screen.light_levels` first (below).
+
 ### What F3 shows, from a shell
 
 Lines, graphs, panels and views have no chord but F3+G (chunk borders) and F3+B (collision boxes): each is a row of the Debug page of the options, `debug_screen.<element>`, worth `never`, `with_f3` or `always` (the elements: `crates/game_client/src/debug_options/shown.rs`). In game:

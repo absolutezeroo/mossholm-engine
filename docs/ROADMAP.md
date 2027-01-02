@@ -297,7 +297,7 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A33 | Medium | `cargo xtask protocol-check` had no base branch | Done (2026-12-23): `origin/mossholm/foundation` |
 | A34 | Medium | Builds of the worktrees shared their intermediate files | Done (2026-12-23): `CARGO_BUILD_BUILD_DIR` set, one folder per tree |
 | A35 | Medium | The hooks' protections do not follow into the worktrees | Done (2026-12-23): both hooks ask git which working tree holds the file or the session |
-| A36 | Medium | Licences of the textures: replace what may not be redistributed so, complete the credits | Kept by the owner (2026-12-23): `LICENSE` and the credits are in place, and the Faithful License 4 allows its textures in one's own game, never behind a paywall. To look at again before a release: its clause against standing in for Minecraft's graphics, and the fan and conveyor textures, drawn after two mods with licences of their own (`CREDITS.md`) |
+| A36 | Medium | Licences of the textures: replace what may not be redistributed so, complete the credits | Done on 2027-01-02: every texture of the repository is drawn by us (ART-07 of `docs/specs/art-pipeline.md`), and the licence and the credits of Faithful 32x are out. The history still holds its files, under the licence it had then |
 | A37 | Medium | The CI and `cargo xtask ci` do not check the same things | Done (2026-12-23) |
 | A38 | Medium | No fuzzing (INV-02, INV-19), and long tests nothing runs | Done (2026-12-23): damaged messages, `cargo xtask long-tests`; coverage-guided fuzzing at the X1 gate |
 | A39 | Low | LAN token exchange: a limit per address | Done (2026-12-23): `max_pending_udp_links_per_address` |
@@ -562,10 +562,12 @@ any other step; once it is done it says so here, and leaves that page.
 | MS-37 | Ambiences, particles and skies name biomes one by one: the client reads them, and it does not know the groups biomes are in (`tags` of `worldgen.ron`, which stays on the server). Their tags would travel in the content snapshot (protocol). Until then a pack that adds a biome writes it in each of these files. Biomes of the caves have no `tags` at all: creatures and loot of the caves name them one by one (`world/spawns/salamander.ron`), and the caves of another pack have none of them | Open |
 | MS-38 | What a creature does by itself now and then (`fidgets` of its look, `character/animation/fidgets.rs`) has no sound nor particle, no script hears of one nor asks for it, and two players see it at different times: only the client knows. A shake of the head that is heard needs `sounds` there as acts have; one that all see is an act of a deed already | Open |
 | MS-39 | No script adds a line of its own to F3 (the state of a machine, a quest, a claim), and no rule of a server or of a mode leaves the coordinates out of it, as some games want: a comfort of the game, never a protection, since the client knows where it is | Open |
+| MS-40 | No script reads how much light there is at a place (`creatures/light.rs`, which spawns and deeds are judged by, has it on the server): no crop that a mod's script judges, no trap that waits for the dark. At some cost a question, so counted in the script's budget | Open |
 
 ## The art pipeline
 
 How pictures, coats and motions are made, measured and looked at; its steps ART-01 to ART-12, their state and what the owner is asked: `docs/specs/art-pipeline.md`.
+The drawing engine (shapes, curves, matters, layers in the place of grids; asked by the owner on 2027-01-02), its steps DRAW-01 to DRAW-12 and their state: `docs/specs/drawing-engine.md`.
 
 ## Debug tools
 
@@ -574,6 +576,7 @@ How pictures, coats and motions are made, measured and looked at; its steps ART-
 | DBG-01 | What F3 shows, chosen element by element on a page of the options (F3+F6), and 8 chords instead of 20: `crates/game_client/DESIGN.md`, "What F3 shows" | Done, its tests passed on 2027-01-02; eyes: `docs/OWNER_CHECKS.md` 15n |
 | DBG-02 | What greedy meshing merges and what it does not, asked by the owner on 2027-01-02: the outline of each face drawn, coloured by what stops it, a panel that counts it and says it of the face aimed at, and `game/merging` for agents: `crates/game_client/DESIGN.md`, "Merged faces" | Written 2027-01-02, not compiled; eyes: `docs/OWNER_CHECKS.md` 15o |
 | DBG-03 | The same reasons for the shapes and the fluids, which have an outline alone: two merges of their own (`greedy/boxes.rs`, `greedy/fluid.rs`) | Open, if the panel shows that they weigh |
+| DBG-04 | Why a place is dark or lit, asked by the owner on 2027-01-02: the levels written on the ground, a panel that follows the light of the cell aimed at back to where it begins, with what took some of it and what stops it at each side, the light that creatures go by beside it (`/why` says it too), and `game/light` for agents, which also checks the light kept against the rule: `crates/game_client/DESIGN.md`, "Light levels" | Written 2027-01-02, not compiled; eyes: `docs/OWNER_CHECKS.md` 15p |
 
 ## Later (measured need first)
 

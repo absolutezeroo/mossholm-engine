@@ -5,7 +5,7 @@ A fault is its text, so it prints as it is, and knows its rule and what was meas
 from dataclasses import dataclass
 
 # Goes up when a limit or a rule changes: a review says under which rules it was made. `check` measures again all the same.
-VERSION = 3
+VERSION = 4
 
 BLOCKS = "blocks"   # the picture enters no pack
 WARNS = "warns"     # to be looked at, and answered in the notes: it may be right
@@ -24,6 +24,7 @@ ALL = ("item", "block", "face", "plant")
 RULES = {
     "nothing_drawn": Rule(BLOCKS, ALL, "an empty picture is a hole in the game"),
     "excessive_palette": Rule(BLOCKS, (*ALL, "coat"), "each matter needs 4 or 5 tones; more is a gradient, or noise"),
+    "enlarged": Rule(BLOCKS, ("item",), "a picture of half the size made larger: twice the pixels, and nothing more to see"),
     "isolated_pixels": Rule(BLOCKS, (*ALL, "coat"), "a pixel alone is a glint when there are few, dirt when there are many"),
     "visible_seam": Rule(BLOCKS, ("block",), "two blocks side by side show a line between them"),
     "repeated_landmark": Rule(BLOCKS, ("block",), "a stain is counted from block to block, and the wall becomes a grid"),

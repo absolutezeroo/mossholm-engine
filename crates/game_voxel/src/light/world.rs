@@ -34,7 +34,7 @@ use crate::registry::BlockRegistry;
 use crate::spatial::coords::{BlockPos, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, LocalPos};
 use crate::spatial::face::Face;
 
-use cells::Reader;
+pub(super) use cells::Reader;
 pub use cells::{CellSource, ChunkCells, ChunkLightCells, ChunkSource, light_cell};
 
 /// The channels: red, green, blue block light, then the sky.

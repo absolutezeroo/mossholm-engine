@@ -12,7 +12,7 @@ How "Open to LAN" works for players, what to check when a guest cannot join, its
 
 Every machine that plays needs the executable and the content folder, from the same sources (a build of another protocol version is refused at Join):
 
-1. On a machine that has the sources, on the same system as the other one: `cargo xtask dist`. It makes `target/releases/mossholm-<version>-<commit>-<system>.zip` (`.tar.gz` on Linux). While the licence of some textures is not settled it says which, and only makes an archive to keep to yourself, with `--private`.
+1. On a machine that has the sources, on the same system as the other one: `cargo xtask dist`. It makes `target/releases/mossholm-<version>-<commit>-<system>.zip` (`.tar.gz` on Linux). If the licence of a file is not settled (none today) it says which, and only makes an archive to keep to yourself, with `--private`.
 2. Extract it on the other machine:
 
    ```text

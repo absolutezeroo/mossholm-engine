@@ -1,7 +1,8 @@
 //! `/why [x y z]` (capability `mossholm.trace`): why the block aimed at, or the one there, did what it
 //! did: what it hears and waits for, its last decisions and what they follow from
 //! (`crate::explain`). Asking has the place watched for a few minutes, so the first answer often says
-//! only what the block is now: do the thing again, and ask again.
+//! only what the block is now: do the thing again, and ask again. It ends with the light that creatures go by
+//! there, which is not the one that is drawn.
 //!
 //! A creature nearer than the block aimed at is told of in its place: what it does, what it weighs, what it
 //! needs and whom it knows (`Creatures::why`).
@@ -20,7 +21,7 @@ use game_voxel::{BlockPos, SUB_BLOCK_UNITS, raycast::raycast_cells};
 
 use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
-use crate::creatures::{Above, Creatures, Kinds, Land};
+use crate::creatures::{Above, Creatures, Kinds};
 use crate::explain::Explains;
 use crate::mechanisms::trace::{MechanismTrace, Watcher};
 use crate::roles::TRACE;
@@ -87,11 +88,7 @@ impl Living<'_, '_> {
         let (id, _) = creatures.aimed_at((eyes, way), reach, (kinds, bodies))?;
         let creature = creatures.get(id)?;
         let name = &kinds.get(creature.kind)?.name;
-        let land = Land {
-            world: &explains.world,
-            blocks: &explains.blocks,
-            bodies,
-        };
+        let land = explains.land(bodies);
         let lines = creatures.why(id, kinds, land, self.above.over())?;
         Some(format!("{}: {}", name.as_str(), lines.join("; ")))
     }
@@ -162,6 +159,13 @@ fn why(
     for line in explains.lines(&trace, who, pos) {
         text.push_str("; ");
         text.push_str(line.trim_start());
+    }
+    let light = bodies.as_deref().and_then(|bodies| {
+        let land = explains.land(bodies);
+        living.above.light_on(land, pos)
+    });
+    if let Some((BlockPos { x, y, z }, level)) = light {
+        text.push_str(&format!("; light for creatures at {x} {y} {z}: {level}"));
     }
     reply(&text)
 }
