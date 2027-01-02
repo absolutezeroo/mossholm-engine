@@ -175,7 +175,7 @@ def faults(name, m, stride=None, runs=False, long=10.0, gait=None, digs=False):
         found.append(Fault("loop_jumps", f"{name}: its end is {m['ends']:.1f} degrees from its beginning", m["ends"]))
     if not stride and name not in ALOFT and m["spin"] > RAKES.get(name, SNAPS):
         found.append(Fault("joint_snaps", f"{name}: `{m['spins']}` snaps, {m['spin']:.0f} degrees a second", m["spin"], m["spins"]))
-    if not stride and m.get("turned", 0.0) > HALF_TURN:
+    if m.get("turned", 0.0) > HALF_TURN:
         found.append(Fault("half_turn", f"{name}: `{m['turns']}` is {m['turned']:.0f} degrees from how it stands: it goes there by one side, then by the other", m["turned"], m["turns"]))
     if stride:
         most = FASTEST[runs] * (long / 10) ** -0.5

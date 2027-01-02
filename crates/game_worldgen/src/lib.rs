@@ -30,6 +30,7 @@ mod ground;
 mod hash;
 mod noise;
 mod overview;
+mod pieces;
 mod places;
 mod rocks;
 mod sea;
@@ -49,6 +50,7 @@ pub use far::TilePath;
 pub use field_sampler::FieldSampler;
 pub use hash::splitmix64;
 pub use overview::{Overview, shade};
+pub use pieces::{Draws, PIECE, PIECE_MARGIN, PIECE_TRIES, piece_seed};
 pub use sea::Generated;
 pub use work::GenerationWork;
 

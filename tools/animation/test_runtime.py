@@ -11,9 +11,11 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path[:0] = [os.path.dirname(HERE), os.path.join(HERE, "..", "creature_models"), os.path.join(HERE, "..", "character_models")]
-from animation import behaviors, body_motion, curves, feel, gaits, runtime, validation  # noqa: E402
+from animation import behaviors, body_motion, clips, curves, feel, gaits, runtime, validation  # noqa: E402
+from animation.skeleton import turn  # noqa: E402
 import creatures as C  # noqa: E402
 import play  # noqa: E402
+from climbers import treads  # noqa: E402
 
 CLIENT = "crates/game_client/src/"
 PACK = os.path.join(REPO, "content", "mossholm_survival", "assets")
@@ -141,6 +143,29 @@ class Ways(unittest.TestCase):
             self.assertEqual(behaviors.of(beast), behaviors.manner("cow"))
             beast.tried = True
             self.assertIs(behaviors.of(beast), behaviors.DOG)
+
+    def test_the_young_go_as_their_elder_does(self):
+        beasts = {b.name: b for b in C.every_beast()}
+        for name in ("calf", "fawn", "fox_cub"):
+            elder, own = behaviors.MANNERS[behaviors.YOUNG[name]], behaviors.of(beasts[name])
+            self.assertEqual(own.walk, elder.walk)
+            # It plays its elder's look: it has to have the clips of its leap, lower.
+            self.assertTrue(0 < own.leap.tucks < elder.leap.tucks)
+
+    def test_a_foot_in_the_air_stays_short_of_a_half_turn(self):
+        keys = [(k / 40, turn(-95 + 100 * np.cos(2 * np.pi * k / 40))) for k in range(41)]
+        out = clips._short_of_a_half_turn(keys)
+        bent = [np.degrees(np.arccos(np.clip((np.trace(m) - 1) / 2, -1, 1))) for _, m in out]
+        self.assertAlmostEqual(max(bent), clips.MOST_FOOT, places=3)
+        for (_, before), (_, after) in zip(keys[:10], out):
+            np.testing.assert_allclose(before, after, atol=1e-9)
+
+    def test_a_foot_of_eight_legs_goes_back_as_fast_as_the_body_goes_on(self):
+        ahead = np.array([treads(2 * np.pi * k / 100)[0] for k in range(100)])
+        high = np.array([treads(2 * np.pi * k / 100)[1] for k in range(100)])
+        self.assertLess(np.ptp(np.diff(ahead[:60])), 1e-9)
+        self.assertEqual(high[:60].max(), 0.0)
+        self.assertLess(np.abs(np.diff(np.append(ahead, ahead[0]))).max(), 0.2)
 
     def test_a_run_is_in_step_with_its_walk(self):
         for name in ("stag", "bear"):

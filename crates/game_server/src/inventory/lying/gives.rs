@@ -57,7 +57,7 @@ enum Made {
 /// gives what the packs say, but for those broken by a player whose mode has them give nothing (ADR 0099,
 /// `drops`).
 pub(crate) fn give_blocks(
-    mut frame: ResMut<'_, FrameEdits>,
+    mut frame: MainMut<'_, '_, FrameEdits>,
     (tick, world, blocks): (
         Res<'_, Tick>,
         Option<MainMut<'_, '_, RealmBlocks>>,
@@ -69,7 +69,7 @@ pub(crate) fn give_blocks(
         Option<ResMut<'_, GivesJudge>>,
     ),
     modes: PlayModes<'_>,
-    (mut containers, holds): (ResMut<'_, Containers>, Res<'_, EditHolds>),
+    (mut containers, holds): (ResMut<'_, Containers>, Main<'_, '_, EditHolds>),
     breakers: Query<'_, '_, (Option<&SelectedSlot>, Option<&PlayerMode>)>,
     mut system: ItemSystem<'_, '_>,
     mut owed: ResMut<'_, OwedGives>,

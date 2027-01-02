@@ -9,15 +9,15 @@ Measured with `tools/animation/runtime.py`, which plays the clips as the game do
 
 | What is seen | Where it comes from | Proof | State |
 |---|---|---|---|
-| An animal goes up a step of the land **as it stands**, its legs straight under it | No clip: `jump_start`, `fall` and `land` fall back on `idle` (`BodySlot::nearest`) for all that walk | `studio.py sheet NAME`, "goes up a step" | Clips made (`leaps.py`), on trial |
-| A blow, a look aside, a flick of an ear start and stop at once, as a machine | The clips: 3 to 6 poses joined by straight lines, so the speed changes at once on each | `blows.py`, `keyed` | `curves.flowing`, on trial |
-| A gallop that never stretches: the legs stay under the body | The clips: a foot in the air came back at once to where it lands (`throws` was 1.5) | `stretched`, `gathered` of `studio.py numbers` | On trial |
-| The trunk jolts as it runs, the stag above all (240 blocks/s²) | The clips: a leap that began at full speed, and a height that followed each leg | `body_jolt` | `waves`, `thrown`: 59, on trial |
-| The head nods with the body, 14 degrees for a wolf, 23 for a stag | The clips: a head that followed its neck | `face_nods` | `steady`, `gaze`: about 1, on trial |
-| A bear goes as fast on its feet as a wolf | The clips: one rhythm for a length of leg, whatever the weight | `strides_s` | `hurried`, `SIDES`, on trial |
-| Feet slide as a gait gives way to another | The runtime: the cycle went on by the stride of the new gait alone. And the clips: the two put down different feet at one moment | `slides` of each journey | `Fades::stride`; `gaits.in_step`, on trial |
+| An animal goes up a step of the land **as it stands**, its legs straight under it | No clip: `jump_start`, `fall` and `land` fall back on `idle` (`BodySlot::nearest`) for all that walk | `studio.py sheet NAME`, "goes up a step" | Clips made (`leaps.py`), in the pack |
+| A blow, a look aside, a flick of an ear start and stop at once, as a machine | The clips: 3 to 6 poses joined by straight lines, so the speed changes at once on each | `blows.py`, `keyed` | `curves.flowing`, in the pack |
+| A gallop that never stretches: the legs stay under the body | The clips: a foot in the air came back at once to where it lands (`throws` was 1.5) | `stretched`, `gathered` of `studio.py numbers` | In the pack |
+| The trunk jolts as it runs, the stag above all (240 blocks/s²) | The clips: a leap that began at full speed, and a height that followed each leg | `body_jolt` | `waves`, `thrown`: 59, in the pack |
+| The head nods with the body, 14 degrees for a wolf, 23 for a stag | The clips: a head that followed its neck | `face_nods` | `steady`, `gaze`: about 1, in the pack |
+| A bear goes as fast on its feet as a wolf | The clips: one rhythm for a length of leg, whatever the weight | `strides_s` | `hurried`, `SIDES`, in the pack |
+| Feet slide as a gait gives way to another | The runtime: the cycle went on by the stride of the new gait alone. And the clips: the two put down different feet at one moment | `slides` of each journey | `Fades::stride`; `gaits.in_step`, in the pack |
 | A turn is stiff: the body turns in one piece | The runtime: nothing led it | "turns as it walks" | The head goes first (`leads`, `character/creatures.rs`) |
-| A trout beats as a metronome | The clip: one beat, over and over | `swim` | Four strokes, then it glides, on trial |
+| A trout beats as a metronome | The clip: one beat, over and over | `swim` | Four strokes, then it glides, in the pack |
 
 Not at fault: the export (read back from the `.glb`, a clip is the one that was made), the sampling of the game (240 a second), the skinning, and the network: a creature is
 stepped by the same code as on the server, and a correction fades within a fifth of a second.
@@ -27,7 +27,7 @@ can, and it is a rule of the game, for the owner to choose.
 
 ## What was measured, before and after
 
-`python tools/creature_models/studio.py numbers wolf stag bear`; the second number is the motion on trial.
+`python tools/creature_models/studio.py numbers wolf stag bear`; the second number is the motion that went in. (Those in the pack now are on both sides: the first is of before 2027-01-02.)
 
 | | Wolf | Stag | Bear |
 |---|---|---|---|
@@ -48,29 +48,53 @@ mend it ("Feet held by the client" below).
 |---|---|
 | 1 Audit | Done, above |
 | 2 Curves | Done: `curves.py`. Curves are drawn through poses, never past one, and written by the fewest straight keys within 0.2 degrees and 0.008 unit. No Bézier handles: nothing asks for them |
-| 3 Locomotion | On trial for the three, and for a hen. An animal has two gaits, those the game plays; a stalk needs the server to say `SNEAK` of a creature, which it does in the air and in water alone |
+| 3 Locomotion | In the pack, for all. An animal has two gaits, those the game plays; a stalk needs the server to say `SNEAK` of a creature, which it does in the air and in water alone |
 | 4 Contacts and IK | Feet hold within 0.005 block in their gaits. A thrown foot stops where its leg ends (`foot_ik.within`) |
-| 5 Weight and back | On trial: `gives`, `waves`, `twist`, `arch`. A back of two boxes opens as it bends: its rear goes into its front by as much |
+| 5 Weight and back | In the pack: `gives`, `waves`, `twist`, `arch`. A back of two boxes opens as it bends: its rear goes into its front by as much |
 | 6 What follows | As it was (`secondary_motion.py`): springs, already worked out for the loop. Not in the client: a tail does not know of a turn |
 | 7 Life and acts | Fidgets and blows through curves; a bite of its own for the wolf. Not made: to yawn, sit, dig, drink, be hit, die (`MS-15`: a hit and a death have no act to play) |
 | 8 Transitions | Measured, two of them mended in the client. No inertialization: see below |
 | 9 Uneven ground | Studied, below; not written |
 | 10 Studio | Done: `studio.py` |
 | 11 Validation | Done: the runtime at 30, 60, 120, 144 and varying frames a second; its constants are compared to the game's by `test_runtime.py` |
-| 12 The others | The pilots are in the pack; the others not begun |
+| 12 The others | In the pack, all of them, since 2027-01-02: see "The eighty others". Not seen in the game yet |
 
 ## On trial, and how it enters the pack
 
-**The owner said yes on 2027-01-02** to the motions of the wolf, the stag, the bear, the hen and the trout, to go in with their new bodies. **They are in the pack since that day**, on the
-carved bodies (`model-studio.md`), with the young that go as their elders (`wolf_pup`, `bear_cub`, `chick`), and the three leap clips in the looks of the wolf, the stag and the bear. Where the
-table above says "on trial", read "for those five".
+Everything made so far is in the pack since 2027-01-02, by the owner's word: first the wolf, the stag, the bear, the hen and the trout on their carved bodies (`model-studio.md`), then
+all the others.
 
-`TRIED` (`behaviors.py`) is empty and waits for the next ones; `studio.py` alone asks for it (`beast.tried`). Once the owner has said yes to one:
+`TRIED` (`behaviors.py`) is empty, and holds the next motions the owner has not seen yet; `studio.py` alone asks for it (`beast.tried`), and nothing installs it. Once the owner has said
+yes to one:
 
-1. Move its entry from `TRIED` into `MANNERS`; Its young go as their elders: look at them too.
-2. Add to `plays` of its look: `jump_start: (clip: "jump_start")`, `fall: (clip: "fall")`, `land: (clip: "land")`. A look `based_on` it takes them too, and its model must then have
-   the clips (`wolf_pup`, `bear_cub`) or its look say `without`.
-3. `stage.py sheet`, `seen`, `gallery.py sheet`, `install`.
+1. Move its entry from `TRIED` into `MANNERS`, and when it begins into `BEGINS`. What is not in a `Manner` and asked for `tried` no longer does. Its young go as their elders: look at
+   them too.
+2. `stage.py sheet`, `seen`, `gallery.py sheet`, `install`. The last writes the strides of its look, and the three clips of a leap (`jump_start`, `fall`, `land`) where the model has them
+   and no elder's look says them already (`looks.py`).
+
+## The eighty others
+
+Asked by the owner on 2027-01-02 ("toutes les autres bêtes"). Shown in films, then installed the same day ("toutes"). By families, each with what is its own:
+
+| Who | What changes |
+|---|---|
+| Foxes, bramblehound, lynx; cattle; deer, moose, reindeer, elder; horse and asses; sheep, goats, ibex; pig, boar; polar bear, stonehide | What was done for the wolf, the stag and the bear, each at its own weight; and the three clips of a leap |
+| Badger, hedgehog, thornback, beaver; raccoon, marmot, rat, mouse, otter; squirrel, rabbit; frog, salamander | The same, low on the ground; the squirrel, the rabbit and the otter bend and stretch their whole back; the leap of a frog |
+| Rooster, duck, crow, gull, heron, eagle, owls; songbird, woodpecker | Feet picked up and set down without a sound, as the hen. In the air they are lifted as their wings go **down** (it was the other way round), a stroke lasts longer than the way up, the hand folds as it rises, and their eyes stay level |
+| Salmon, sardine, cave fish; seal | Strokes, then a glide, each its own number of them |
+| Jellyfish, sea turtle, seal on land, frog in water | Quick to push, slow to come back, in place of an even to and fro |
+| Spider, crab | A foot on the ground goes back evenly, as the ground does |
+| Bat, bee | Their flight, as the birds |
+| The young | As their elders, more lightly |
+
+**Measured** over six journeys at 30 and 144 frames a second (neither used to set them): the strongest push on a running body is less for most of them (a doe 240 to 68 blocks/s², an elder 272 to 40, a cow
+70 to 23), and the nod of the face too; it is more for eight, all light to begin with, but for the calf of the reindeer (150 to 172). The feet slide hardly less in all (276 to 263 blocks for 68
+animals): 11 slide **more** than they did, by 7 to 32 %: lynx, lamb, piglet, boarlet, stonehide, thornback, badger cub, beaver, duck, eagle, songbird. When each walk begins was chosen over the same changes of gait (`BEGINS`), which is worth more than any style. Only feet held by the client would mend the rest.
+
+**Found on the way**: the foot of a hen, a rooster, a rabbit and a mouse was folded by a half turn as it ran, and came back by either side as it stopped. Under 150 degrees now (`clips.MOST_FOOT`), and
+`validation.py` asks it of every gait. So the hen and the chick, approved before, changed by that alone.
+
+**To look at**: `target/creature_models/family_*.mp4`, the pack of before above and these below, made before they went in (`studio.py family`).
 
 ## What the clips ask of a model
 

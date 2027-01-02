@@ -93,7 +93,7 @@ worldmap -- --help`.
 | Area | Code | `DESIGN.md` section |
 |---|---|---|
 | Generator, settings, version | `src/lib.rs`, `src/build.rs`, `src/chunk.rs`, `src/tops.rs` | Scope and settings |
-| Caches, position hash, noise facade | `src/column.rs`, `src/hash.rs`, `src/noise.rs` | Determinism |
+| Caches, position hash, draws for a piece of land, noise facade | `src/column.rs`, `src/hash.rs`, `src/pieces.rs`, `src/noise.rs` | Determinism |
 | Goldens and work counts | `tests/generate.rs`, `tests/generate/`, `tests/data/`, `src/work.rs` | Determinism; Tools and performance |
 | The sea and its seals, watercourses, surface rules | `src/sea.rs`, `src/courses.rs`, `src/courses/`, `src/surface.rs` | Terrain |
 | Fields, climate, splines, density, biomes, early exits | `src/fields.rs`, `src/climate.rs`, `src/spline.rs`, `src/density.rs`, `src/biome.rs`, `src/places.rs` | Terrain |

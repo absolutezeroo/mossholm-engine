@@ -166,7 +166,7 @@ pub(crate) struct Requester<'a> {
 /// The outcome of one frame of edit requests: the accepted edits (journaled, then broadcast
 /// as `BlockChanged`), then the acks. A resource the edit systems pass along within a frame
 /// ([`systems`]): the last of them leaves it empty.
-#[derive(Default, Resource)]
+#[derive(Default, Component)]
 pub(crate) struct FrameEdits {
     /// The accepted edits, in order: the journal rows for `ChunkSaves` and the
     /// `BlockChanged` messages, built when sent ([`block_changed`](outcome::block_changed)).

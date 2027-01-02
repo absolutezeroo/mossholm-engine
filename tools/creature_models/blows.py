@@ -40,7 +40,7 @@ def bite(beast, nod, names):
 
 
 def snap(beast, nod, names):
-    """`bite` of one whose motion is on trial: its ears laid flat before all else, its head low and drawn in, then thrown out; it holds, and tears twice. Only
+    """`bite` of a wolf: its ears laid flat before all else, its head low and drawn in, then thrown out; it holds, and tears twice. Only
     its neck and what it carries: it does it over its steps."""
     n = LONG["bite"]
     out = {nod: {"rotation": keys(n, (0.17, 15), (0.3, -26), (0.38, -24), (0.5, (-15, 7, 0)), (0.6, (-15, -6, 0)), (0.78, 4)),
@@ -79,7 +79,8 @@ def hook(beast, nod, names):
 
 def maul(beast, nod, names):
     """Its front up from the ground, one paw high, brought down across."""
-    n, deg = LONG["maul"], 17
+    # On the legs of a tortoise, a front that rises is a paw that snaps.
+    n, deg = LONG["maul"], 14 if beast.name == "stonehide" else 17
     lift = keys(n, (0.3, deg), (0.5, deg * 0.55), (0.7, deg * 0.25), (0.95, 0))
     hold = lambda k: keys(n, (0.3, k * deg), (0.5, k * deg * 0.55), (0.7, k * deg * 0.25), (0.95, 0))
     out = {"body": {"rotation": lift}, nod: {"rotation": hold(-0.7)}}

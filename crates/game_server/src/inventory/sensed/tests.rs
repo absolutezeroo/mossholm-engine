@@ -98,7 +98,7 @@ impl Room {
             .insert_resource(Items(loaded.items.clone()))
             .insert_main(RealmBlocks(world))
             .insert_main(updates)
-            .init_resource::<EditHolds>()
+            .init_main::<EditHolds>()
             .init_resource::<Containers>()
             .init_resource::<ContainerBlocks>()
             .init_resource::<MoversLimits>()

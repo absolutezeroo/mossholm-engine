@@ -45,8 +45,12 @@ mod journeys;
 mod mouths;
 #[path = "support/ores.rs"]
 mod ores;
+#[path = "support/patches.rs"]
+mod patches;
 #[path = "support/provinces.rs"]
 mod provinces;
+#[path = "support/ways.rs"]
+mod ways;
 #[path = "support/world_report.rs"]
 mod world_report;
 

@@ -174,7 +174,11 @@ footer { margin: 18px 0 0; padding-top: 12px; border-top: 1px solid #46605b; fon
 #depths span { width: 50px }
 #depths i { height: 9px; background: var(--leaf) }
 #depths b { font-weight: 500; color: var(--aqua) }
-#costsaid, #dearest { color: var(--faint); font-size: 14px }
+#costsaid, #dearest, #livesaid, #finds { color: var(--faint); font-size: 14px }
+#livesaid:not(:empty), #finds:not(:empty) { margin-top: 8px }
+#finds summary { cursor: pointer; padding: 3px 0; color: var(--text) }
+#finds summary:hover { color: var(--leaf) }
+#finds p { margin: 6px 0 0; padding-left: 5px }
 #ramp div, #costramp div { height: 8px; margin: 12px 0 5px }
 .viewport { flex: 1; min-width: 0 }
 section { position: relative; height: 100%; overflow: hidden; background: #0c1c20 }

@@ -29,7 +29,7 @@ from animation import clips as motion  # noqa: E402
 from animation import clearance, skeleton  # noqa: E402
 from beasts import COATS, FINE, PLAIN, Box, all_beasts  # noqa: E402
 from blows import blows  # noqa: E402
-from climbers import all_climbers, spider_ways, squirrel_ways  # noqa: E402
+from climbers import all_climbers, spider_ways, squirrel_ways, treads  # noqa: E402
 from families import all_families  # noqa: E402
 from fliers import all_fliers  # noqa: E402
 from flight import flights, perched  # noqa: E402
@@ -392,9 +392,8 @@ def clips(beast):
         tracks = {}
         for k in range(3):
             for side, sign in (("r", 1), ("l", -1)):
-                phase = math.pi * ((k + (side == "l")) % 2)
-                tracks[f"step{k}_{side}"] = {"rotation": wave(length, lambda a, p=phase, s=sign:
-                                                              (0, swing * math.cos(a + p), s * swing * 0.8 * max(0.0, -math.sin(a + p))))}
+                phase = math.pi * ((k + (side == "l")) % 2) + 0.3 * k
+                tracks[f"step{k}_{side}"] = {"rotation": wave(length, lambda a, p=phase, s=sign: (0, swing * treads(a + p)[0], s * swing * 0.8 * treads(a + p)[1]), 30)}
         for side, sign in (("r", 1), ("l", -1)):
             tracks[f"arm_{side}"] = {"rotation": wave(length, lambda a, s=sign: (4 * math.sin(a), 5 * s, 0))}
         return tracks
@@ -693,6 +692,11 @@ class Moves:
     strides: dict
     fidgets: dict
     gaits: dict
+
+    @property
+    def leaps(self):
+        """Whether it has the clips of a leap (`animation/leaps.py`)."""
+        return any(name == "jump_start" for name, *_ in self.clips)
 
 
 def move(beast):

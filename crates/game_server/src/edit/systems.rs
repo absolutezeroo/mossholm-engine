@@ -7,7 +7,7 @@
 //! after each of them ([`another_tick_follows`]), or the one a player made at the first would
 //! come after the last (ADR 0070). What follows from them is still settled once a frame.
 
-use crate::realm::{Main, MainMut, RealmBlocks};
+use crate::realm::{Main, MainMut, MainState as _, RealmBlocks};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_net::{Act, PlayerAction, WorldChannel};
@@ -59,10 +59,10 @@ static KEEP_BLOCKS: Measure = Measure::new("edits.keep.blocks");
 static KEEP_JOURNAL: Measure = Measure::new("edits.keep.journal");
 
 pub(super) fn plugin(app: &mut App) {
-    app.init_resource::<FrameEdits>()
+    app.init_main::<FrameEdits>()
         .init_resource::<EditJudge>()
-        .init_resource::<EditHolds>()
-        .init_resource::<CreatureWorks>()
+        .init_main::<EditHolds>()
+        .init_main::<CreatureWorks>()
         .add_systems(
             Update,
             (apply_edit_requests, settle_edits, send_edit_results)
@@ -94,9 +94,9 @@ pub(super) fn plugin(app: &mut App) {
 /// The creatures beside a cell the frame changed are moved again, and those around hear who was at work; those that asked
 /// something of a block are answered, and the next are heard.
 pub(crate) fn wake_creatures(
-    frame: Res<'_, FrameEdits>,
+    frame: Main<'_, '_, FrameEdits>,
     mut creatures: ResMut<'_, Creatures>,
-    mut works: ResMut<'_, CreatureWorks>,
+    mut works: MainMut<'_, '_, CreatureWorks>,
 ) {
     let creatures = creatures.bypass_change_detection();
     creatures.wake_around(frame.changed_cells());
@@ -200,7 +200,7 @@ impl Editors<'_, '_> {
 /// What a player mines, and each block it breaks, places or uses, is put on it for the others to see
 /// ([`PlayerAction`], ADR 0074).
 pub(crate) fn apply_edit_requests(
-    mut frame: ResMut<'_, FrameEdits>,
+    mut frame: MainMut<'_, '_, FrameEdits>,
     mut links: Query<
         '_,
         '_,
@@ -232,7 +232,7 @@ pub(crate) fn apply_edit_requests(
     (areas, mut judge, mut holds, trace, mut block_data, data_limits, recipes): (
         Option<Res<'_, Areas>>,
         ResMut<'_, EditJudge>,
-        ResMut<'_, EditHolds>,
+        MainMut<'_, '_, EditHolds>,
         Main<'_, '_, MechanismTrace>,
         Option<MainMut<'_, '_, BlockData>>,
         Option<Res<'_, BlockDataLimits>>,
@@ -478,7 +478,7 @@ pub(crate) struct Followers<'w, 's> {
     data: Option<MainMut<'w, 's, BlockData>>,
     work: Option<MainMut<'w, 's, BlockWork>>,
     fluids: Option<MainMut<'w, 's, BlockFluids>>,
-    holds: Option<ResMut<'w, EditHolds>>,
+    holds: Option<MainMut<'w, 's, EditHolds>>,
     particles: ResMut<'w, ParticlesAsked>,
     sounds: ResMut<'w, SoundsAsked>,
     struck: ResMut<'w, BodiesStruck>,
@@ -492,7 +492,7 @@ pub(crate) struct LiesAround<'w, 's> {
     items: Option<Res<'w, Items>>,
     areas: Option<Res<'w, Areas>>,
     spawn: NearSpawn<'w, 's>,
-    works: Option<ResMut<'w, CreatureWorks>>,
+    works: Option<MainMut<'w, 's, CreatureWorks>>,
     creatures: Option<Res<'w, CreatureLimits>>,
 }
 
@@ -502,7 +502,7 @@ pub(crate) struct LiesAround<'w, 's> {
 /// brought up to date, then the frame journaled before anything is sent (committed with this tick,
 /// `commit_chunk_saves`).
 pub(crate) fn settle_edits(
-    mut frame: ResMut<'_, FrameEdits>,
+    mut frame: MainMut<'_, '_, FrameEdits>,
     chunks: LoadedChunks<'_, '_>,
     blocks: Res<'_, Blocks>,
     mut updates: MainMut<'_, '_, BlockUpdates>,
@@ -730,7 +730,7 @@ pub(crate) fn settle_edits(
 /// of the same chunk would be journaled after a hole, and the chunk refused when the world opens
 /// again; the saves stop instead, and the players are told.
 pub(crate) fn send_edit_results(
-    mut frame: ResMut<'_, FrameEdits>,
+    mut frame: MainMut<'_, '_, FrameEdits>,
     world: Main<'_, '_, RealmBlocks>,
     mut stale: MainMut<'_, '_, StaleChunks>,
     mut saves: ResMut<'_, ChunkSaves>,

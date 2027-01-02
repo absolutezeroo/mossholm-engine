@@ -3,20 +3,33 @@
 //! the ores and the look of a cut. What each request answers is in `tools/atlas/README.md`.
 //!
 //! Its arguments are packs, and `--worldgen FILE`, which takes the place of the game pack's own.
+#![expect(
+    clippy::disallowed_methods,
+    reason = "a drawing and measuring tool: it reads the clock, and its floats reach no world"
+)]
+
 #[path = "support/cells.rs"]
 mod cells;
 #[path = "worldmap/content.rs"]
 mod content;
 #[path = "atlas/cut.rs"]
 mod cut;
+#[path = "atlas/finds.rs"]
+mod finds;
+#[path = "atlas/lives.rs"]
+mod lives;
 #[path = "support/mouths.rs"]
 mod mouths;
 #[path = "support/ores.rs"]
 mod ores;
+#[path = "support/patches.rs"]
+mod patches;
 #[path = "atlas/region.rs"]
 mod region;
 #[path = "atlas/sheds.rs"]
 mod sheds;
+#[path = "support/ways.rs"]
+mod ways;
 
 use std::error::Error;
 use std::io::{self, BufRead, Write};
@@ -24,15 +37,17 @@ use std::path::Path;
 
 use content::{Content, load_content, merged, merged_from};
 use cut::{Plane, cut};
+use finds::finds;
 use game_content::worldgen::ProvinceSettings;
 use game_voxel::{BlockPos, WORLD_MAX_Y, WORLD_MIN_Y};
 use game_worldgen::{GENERATOR_VERSION, WorldGenerator};
+use lives::{lives, load_creatures, told};
 use ores::ores;
 use region::region;
 use sheds::sheds;
 
 /// The first word said: another one when a request or an answer changes, and the host refuses this worker.
-const FORMAT: &str = "atlas3";
+const FORMAT: &str = "atlas4";
 const SIDE: i32 = 64;
 const LIMIT: i32 = 16_000_000;
 /// The province of a place that has none.
@@ -127,15 +142,19 @@ fn main() -> Result<(), Box<dyn Error>> {
     let biomes: Vec<&str> = settings.biomes.iter().map(|b| b.name.as_str()).collect();
     let ores = ores(&settings, &registry);
     let laid: Vec<&str> = ores.iter().map(|(name, _)| name.as_str()).collect();
+    let creatures = load_creatures(Path::new("content"), &packs)?;
+    let spawns: Vec<_> = creatures.spawns().collect();
+    let living: Vec<String> = spawns.iter().map(|&spawn| told(spawn)).collect();
     let countries: Vec<&str> = provinces.iter().map(|p| p.name.as_str()).collect();
     let mut pipe = io::stdout().lock();
     writeln!(
         pipe,
-        "{FORMAT}\t{GENERATOR_VERSION}\t{}\t{WORLD_MIN_Y}\t{WORLD_MAX_Y}\t{}\t{}\t{}",
+        "{FORMAT}\t{GENERATOR_VERSION}\t{}\t{WORLD_MIN_Y}\t{WORLD_MAX_Y}\t{}\t{}\t{}\t{}",
         settings.sea_level,
         biomes.join(","),
         countries.join(","),
-        laid.join(",")
+        laid.join(","),
+        living.join(",")
     )?;
     pipe.flush()?;
 
@@ -171,6 +190,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             ("region", &[x, z]) => region(world, made(seed)?, &ores, (x, z), &mut out),
             ("sheds", &[]) => sheds(world, &mut out)?,
+            ("finds", &[]) => out.extend(finds(world, &settings).into_bytes()),
+            ("lives", &[which]) => {
+                let which = usize::try_from(which)?;
+                let spawn = *spawns.get(which).ok_or("no such creatures")?;
+                lives(world, &settings, seed, spawn, &mut out)?;
+            }
             _ => return Err(format!("no such request: {line}").into()),
         }
         pipe.write_all(&u32::try_from(out.len())?.to_le_bytes())?;

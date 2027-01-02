@@ -32,7 +32,7 @@ pub(crate) use game_script::CommandsTypedEvent;
 pub use reload::watch_scripts;
 pub(crate) use reload::{Modding, Unable};
 
-use crate::realm::{Main, MainState as _, RealmBlocks};
+use crate::realm::{Main, MainMut, MainState as _, RealmBlocks};
 use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
 use std::sync::{Arc, Mutex};
@@ -369,7 +369,7 @@ fn use_on_creatures(app: &mut App, uses: &[(Option<String>, Option<String>)]) {
 /// of the changes made: nothing looks at a loaded block that did not change, nor beside one that
 /// did not.
 fn hear_blocks(
-    mut frame: ResMut<'_, FrameEdits>,
+    mut frame: MainMut<'_, '_, FrameEdits>,
     blocks: Res<'_, Blocks>,
     world: Main<'_, '_, RealmBlocks>,
     scripted: Option<Res<'_, BlockScripts>>,
@@ -406,7 +406,7 @@ fn hear_blocks(
 fn came(
     trigger: On<'_, '_, Add<SessionPlayer>>,
     players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<ResMut<'_, FrameEdits>>,
+    frame: Option<MainMut<'_, '_, FrameEdits>>,
     mut heard: ResMut<'_, Heard>,
 ) {
     if let Ok(session) = players.get(trigger.entity) {
@@ -423,7 +423,7 @@ fn came(
 fn asked_emote(
     asked: On<'_, '_, EmoteAsked>,
     players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<ResMut<'_, FrameEdits>>,
+    frame: Option<MainMut<'_, '_, FrameEdits>>,
     mut heard: ResMut<'_, Heard>,
 ) {
     let Ok(session) = players.get(asked.player) else {
@@ -444,7 +444,7 @@ fn changed_mode(
     changed: On<'_, '_, ModeChanged>,
     players: Query<'_, '_, &SessionPlayer>,
     modes: PlayModes<'_>,
-    frame: Option<ResMut<'_, FrameEdits>>,
+    frame: Option<MainMut<'_, '_, FrameEdits>>,
     mut heard: ResMut<'_, Heard>,
 ) {
     let Ok(session) = players.get(changed.player) else {
@@ -469,7 +469,7 @@ fn changed_mode(
 fn consumed(
     consumed: On<'_, '_, ItemConsumed>,
     players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<ResMut<'_, FrameEdits>>,
+    frame: Option<MainMut<'_, '_, FrameEdits>>,
     mut heard: ResMut<'_, Heard>,
 ) {
     let Ok(session) = players.get(consumed.player) else {
@@ -488,7 +488,7 @@ fn consumed(
 fn used_item(
     used: On<'_, '_, ItemUsed>,
     players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<ResMut<'_, FrameEdits>>,
+    frame: Option<MainMut<'_, '_, FrameEdits>>,
     mut heard: ResMut<'_, Heard>,
 ) {
     let Ok(session) = players.get(used.player) else {
@@ -512,7 +512,7 @@ fn used_item(
 fn worn_otherwise(
     changed: On<'_, '_, WornChanged>,
     players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<ResMut<'_, FrameEdits>>,
+    frame: Option<MainMut<'_, '_, FrameEdits>>,
     mut heard: ResMut<'_, Heard>,
 ) {
     let Ok(session) = players.get(changed.player) else {
@@ -547,7 +547,7 @@ fn worn_otherwise(
 fn used_container(
     used: On<'_, '_, ContainerUsed>,
     players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<ResMut<'_, FrameEdits>>,
+    frame: Option<MainMut<'_, '_, FrameEdits>>,
     mut heard: ResMut<'_, Heard>,
 ) {
     let Ok(session) = players.get(used.player) else {
@@ -585,7 +585,7 @@ fn used_container(
 fn used_ground(
     used: On<'_, '_, GroundUsed>,
     players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<ResMut<'_, FrameEdits>>,
+    frame: Option<MainMut<'_, '_, FrameEdits>>,
     mut heard: ResMut<'_, Heard>,
 ) {
     let Ok(session) = players.get(used.player) else {
@@ -623,7 +623,7 @@ fn used_ground(
 fn crafted(
     made: On<'_, '_, ItemsCrafted>,
     players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<ResMut<'_, FrameEdits>>,
+    frame: Option<MainMut<'_, '_, FrameEdits>>,
     mut heard: ResMut<'_, Heard>,
 ) {
     let Ok(session) = players.get(made.player) else {
@@ -646,7 +646,7 @@ fn became(
     players: Query<'_, '_, &SessionPlayer>,
     names: Option<Res<'_, GaugeNames>>,
     (bodies, items): (Option<Res<'_, BodyRules>>, Option<Res<'_, Items>>),
-    frame: Option<ResMut<'_, FrameEdits>>,
+    frame: Option<MainMut<'_, '_, FrameEdits>>,
     mut heard: ResMut<'_, Heard>,
 ) {
     let Ok(session) = players.get(became.player) else {
@@ -724,7 +724,7 @@ fn used_screen(
     used: On<'_, '_, ScreenUsed>,
     players: Query<'_, '_, &SessionPlayer>,
     pack: Res<'_, PackScreens>,
-    frame: Option<ResMut<'_, FrameEdits>>,
+    frame: Option<MainMut<'_, '_, FrameEdits>>,
     mut heard: ResMut<'_, Heard>,
 ) {
     let Ok(session) = players.get(used.player) else {
@@ -771,7 +771,7 @@ fn used_screen(
 fn went(
     trigger: On<'_, '_, Remove<SessionPlayer>>,
     players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<ResMut<'_, FrameEdits>>,
+    frame: Option<MainMut<'_, '_, FrameEdits>>,
     mut heard: ResMut<'_, Heard>,
 ) {
     if let Ok(session) = players.get(trigger.entity) {

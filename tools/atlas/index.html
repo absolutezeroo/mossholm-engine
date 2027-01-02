@@ -34,6 +34,15 @@
   <h2>Cave entrances</h2>
   <button id="scan" title="Search around the centre of the map" class="wide">Scan 5 × 5 chunks</button>
   <div id="caves"></div>
+  <h2>Rare places</h2>
+  <button id="seek" title="The highest, the rarest, the loneliest…, from a place every 64 blocks" class="wide">Search the whole world</button>
+  <div id="finds"></div>
+  <div id="creatures">
+    <h2>Creatures</h2>
+    <select id="who" aria-label="Whose home is shown"></select>
+    <div id="livesaid"></div>
+    <button id="nearest" class="wide" title="From the centre of the map" hidden>Nearest place</button>
+  </div>
   <h2>Regions measured</h2>
   <select id="measure" aria-label="What is measured">
     <optgroup label="Cost of generating"><option value="time">Time</option><option value="filled">Chunks filled</option><option value="columns">Chunk columns sampled</option><option value="anchors">Columns read for features</option><option value="caves">Cave fields</option><option value="veins">Draws of veins</option></optgroup>

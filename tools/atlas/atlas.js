@@ -1,4 +1,6 @@
 import {makeCut} from './cut.js';
+import {makeFinds} from './finds.js';
+import {makeLives} from './lives.js';
 import {makeRegions} from './regions.js';
 import {noSheds, readSheds} from './sheds.js';
 import {NUMBERS, between, tell} from './change.js';
@@ -13,7 +15,7 @@ let seed = cleanSeed(args.get('seed')) ? String(BigInt(args.get('seed'))) : '42'
 let x = +args.get('x') || 0, z = +args.get('z') || 0;
 let zoom = clamp(args.has('zoom') && Number.isInteger(+args.get('zoom')) ? +args.get('zoom') : 4, -4, 10);
 // One land, or two to compare. What is shown: 0 this one, 1 the other, 2 what is not the same.
-let lands, shown = 0, listed, cut, regions, step, unit, w, h, frame, toastTimer, legendTimer, selected;
+let lands, shown = 0, listed, cut, regions, finds, lives, step, unit, w, h, frame, toastTimer, legendTimer, selected;
 let pins = [], mouths = [], scanId = 0, visible = [], inflight = 0;
 const cache = new Map(), pending = new Set(), failures = new Map();
 const biomeColors = {
@@ -65,8 +67,8 @@ const kinds = (land=now()) => ({rock:land.rocks,sheds:land.sheds||noSheds})[$('l
 const screen = (a,b) => [(a-x)/unit+w/2,(b-z)/unit+h/2];
 const world = (u,v) => [Math.floor(x+(u-w/2)*unit),Math.floor(z+(v-h/2)*unit)];
 function paint({tile,other,a,b}) {
- const layer=$('layer').value, kind=kinds(), filter=$('filter').value, shade=$('shade').checked;
- const style=[layer,filter,shade,shown,...wanted().map(land=>kinds(land).names.length)].join('/');
+ const layer=$('layer').value, kind=kinds(), filter=$('filter').value, shade=$('shade').checked, home=shown===2?null:lives.home();
+ const style=[layer,filter,shade,shown,home&&[...home],...wanted().map(land=>kinds(land).names.length)].join('/');
  if(tile.style===style) return tile.image;
  const d=tile.data, image=document.createElement('canvas');
  image.width=image.height=side;
@@ -84,6 +86,7 @@ function paint({tile,other,a,b}) {
    const slope=(height(p+record)-height(p-record)+height(p+row*record)-height(p-row*record))/step;
    let k=shade?1+clamp(slope*.105,-.30,.22):1;
    if(!compare && filter!=='' && +filter!==id) k*=.34;
+   if(home && !home.has(d.getUint8(p))) k*=.34;
    const dest=(j*side+i)*4;
    for(let ch=0;ch<3;ch++) pixels.data[dest+ch]=color[ch]*k;
    pixels.data[dest+3]=255;
@@ -167,6 +170,7 @@ function draw() {
  }
  if($('layer').value==='sheds') now().sheds?.rivers(ctx,screen,unit,w,h);
  regions.draw(ctx,screen,unit);
+ lives.draw(ctx,screen,unit,w,h);
  const line=cut.line();
  if(line) {
    const [a,b]=screen(line[0],line[1]), [c,d]=screen(line[2],line[3]);
@@ -266,8 +270,10 @@ async function inspect(a,b){
  } catch(e){if(selected===ticket)$('name').textContent=e.message}
 }
 const pinKey=()=>JSON.stringify(['mossholm-atlas',lands[0].meta.version,lands[0].meta.packs,seed]);
+// In an element, or in the one of this id.
 function list(target,items,remove) {
- $(target).replaceChildren();
+ const box=typeof target==='string'?$(target):target;
+ box.replaceChildren();
  for(const p of items) {
    const row=document.createElement('div'), btn=document.createElement('button');
    row.className='row';btn.textContent=p.name+' · '+p.x+', '+p.z;
@@ -276,7 +282,7 @@ function list(target,items,remove) {
      const del=document.createElement('button');del.textContent='×';del.title='Remove pin';
      del.onclick=()=>savePins(items.filter(item=>item!==p));row.append(del);
    }
-   $(target).append(row);
+   box.append(row);
  }
 }
 function showPins(){
@@ -291,7 +297,7 @@ function savePins(items){
 function changeSeed(){
  $('seed').value=seed;
  for(const land of lands){land.sheds=null;land.sought=''}
- closeCard();cut.close();regions.clear();noScan();
+ closeCard();cut.close();regions.clear();finds.clear();lives.clear();noScan();
  try{pins=JSON.parse(localStorage.getItem(pinKey())||'[]')}catch{pins=[]}
  showPins();move(x,z);
 }
@@ -445,7 +451,7 @@ function findSheds(){
 }
 function show(which){
  shown=which;
- closeCard();noScan();regions.clear();regions.ores();fillFilter();
+ closeCard();noScan();regions.clear();regions.ores();finds.clear();lives.creatures();lives.clear();fillFilter();
  cut.see(landKey());
  $('layer').onchange();
 }
@@ -468,6 +474,9 @@ async function start(){
  cut=makeCut({sample,meta:()=>now().meta,pretty,toast,changed:schedule,go:over});
  regions=makeRegions({sample:sampleOf,lands:wanted,pretty,toast,ramp,ramps,list,changed:schedule,view:()=>({x,z,unit})});
  regions.ores();
+ finds=makeFinds({sample,pretty,list});
+ lives=makeLives({sample,pretty,marker,creatures:()=>now().meta.creatures,view:()=>({x,z}),changed:schedule,go:locate});
+ lives.creatures();
  $('version').textContent='Worldgen '+meta.version+' · '+biomes.names.length+' biomes · '+(meta.packs.join(', ')||'Base world')+' · Surface estimates. Click for exact ground.';
  controls();
  if([...$('layer').options].some(o=>o.value===args.get('layer')))$('layer').value=args.get('layer');
