@@ -11,10 +11,11 @@ what is built of it, in order, accepted by the owner on 2026-12-29.
 | P3 | What two cases share, in `support/pair.rs`; the check of the stored stacks as a balance of several items | written 2026-12-29 |
 | P4 | CRAFT-01: a full inventory, a hopper at work, a tool's last use, a grid closed or cut off (`tests/connection/craft.rs`) | written 2026-12-29 |
 | P5 | BREAK-01, which the guide does not have: two players, one block, a tool at its last use (`tests/connection/breaking.rs`) | written 2026-12-29 |
+| P6 | The pack lab: cases made from any pack, and what none covers (QA-06, QA-11; "The pack lab" below) | approved by the owner 2027-01-02; its first slice planned in [`pack-lab-1-items.md`](pack-lab-1-items.md), nothing written |
 
-Not in it: cases made from the packs, exploration, reduction, a coverage ledger, campaigns, what a player sees and
-hears (QA-06, QA-08 to QA-13), a server killed rather than closed (`game_persistence`'s kill tests), and a scenario
-format, which comes with A9 of `ai-control-and-bots.md` once two cases show what it must say.
+Not in it: exploration, reduction, campaigns, what a player sees and hears (QA-08 to QA-10, QA-12, QA-13), a server killed
+rather than closed (`game_persistence`'s kill tests), and a scenario format, which comes with A9 of `ai-control-and-bots.md`
+once two cases show what it must say.
 
 ## A case
 
@@ -107,3 +108,57 @@ gone, and the tools as they were left.
 
 What a run of the edits notes for the systems after it (the use owed, the block gone and by whom, the sounds) is
 pinned without a network by `edit::systems::paid_tests`.
+
+## The pack lab
+
+QA-06 and QA-11, approved by the owner on 2027-01-02. `cargo xtask qa content [pack]` reads what the files of a pack
+promise, plays each promise on the real rules, and says what nobody checked.
+
+**Why.** A pack that changes may break an item without a word: it still loads. Whoever writes a pack, the game's or another,
+should learn it from one command, without writing a test for each item.
+
+### Three ways were weighed
+
+| Way | For | Against |
+|---|---|---|
+| **A lab: the real server, no network, a flat floor. Taken** | Any pack, the real rules, quick | Says nothing of the network: CHEST-01, CRAFT-01 and BREAK-01 do for what they play |
+| Cases made in the `connection` harness | Real clients | The shipped packs alone, wired by hand; slow |
+| A ledger that plays nothing | Very simple | Counts holes, finds no defect |
+
+### What is checked
+
+A **check** is one promise of one thing: `mymod:saw`, `durability.mine`. It ends in one of these ways:
+
+| Outcome | When | Exercised | Applicable |
+|---|---|---|---|
+| passed | it was played, and what came is what the file says | yes | yes |
+| failed | it was played, and something else came; a panic of the server counts too | yes | yes |
+| blocked | it could not be set up (no block of that class), and why | no | yes |
+| missing | the lab has no case for it | no | yes |
+| elsewhere | the pack names the scenario of `mod-test` that is about it | no | yes |
+| excluded | it promises nothing to play, or the pack says why not | no | no |
+
+`7/10 exercised, 6/10 passed` counts over the applicable ones; with none, `N/A`. Only a failure fails the command: a hole is
+shown, never taken for a pass.
+
+- **What is expected** is worked out from the resolved file by arithmetic of the lab's own. **What came** is read in the
+  inventory, the gauges and the blocks. A check that asked the rule under test what to expect would share its mistakes.
+- **A section the engine gains is missing by itself**: the loader lists the sections an item's file says, in one function
+  that does not compile until a new one is named; the lab calls missing each one it does not know.
+- Other packs' changes (`item_changes/`) are in what is checked: it is the final content.
+- Uses are added up one by one by the same code, so wear is played at the first use and at the last two, not over a whole tool.
+
+### Slices
+
+1. **Items**: stacks, wear by mining and by consuming, tools, what is consumed. Plan: [`pack-lab-1-items.md`](pack-lab-1-items.md).
+2. **Recipes**: ingredients, products, what is left, a full inventory; fuel with them, since it is seen only in a block that works.
+3. **Blocks**: placed, broken, what they give, what they hold. Creatures later.
+
+### For mods
+
+- **Data**: a pack says in `tests/lab/<name>.ron` what is not to be checked and why, and which scenario is about what its
+  scripts do. Nothing else to write: the files are the expectation.
+- **Other packs**: any add-on by its name; a pack's file speaks of its own things and of those it changes.
+- **Scripts**: none run in the lab, so what a script makes of a use is missing until the pack names a scenario. No new API.
+- **Shown**: nothing in the game. **Kept**: nothing; no world is read nor written. **Server**: no setting.
+- **Example**: `content/examples_hands/tests/lab/`, whose auger is a tool of two classes.
