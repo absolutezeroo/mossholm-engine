@@ -3156,7 +3156,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `commands`, `session::identity`, `session::sessions`
   - used by: `commands::apart`, `commands::body`, `commands::creature`, `commands::fluid`, `commands::gauge`, `commands::give`, `commands::harm`, `commands::improve`, `commands::mode`, `commands::noclip`, `commands::particle`, `commands::repair` and 5 more
 - **`commands::particle`** `crates/game_server/src/commands/particle.rs`: `/particle <effect> x y z` (capability `mossholm.particles`; ADR 0083): those near see an effect of particles start, over the issuer or in the block asked for.
-  - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_protocol::command`, `game_protocol::names`, `game_protocol::world`, `game_sim::physics::movement`, `command::parse`, `command::spec`, `commands`, `commands::fluid`, `commands::own`, `effects`, `roles::capability`
+  - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_protocol::command`, `game_protocol::names`, `game_protocol::world`, `game_sim::physics::movement`, `command::parse`, `command::spec`, `commands`, `commands::fluid`, `commands::own`, `effects`, `realm`, `roles::capability`
   - used by: `commands`, `commands::sound`
 - **`commands::permissions`** `crates/game_server/src/commands/permissions.rs`: `/role`, `/grant` and `/revoke` (ADR 0031): a player's role and its single grants, on an **online** player named by its number (`/whoami` shows it).
   - uses: `game_protocol::command`, `game_protocol::player`, `game_persistence::permission`, `game_persistence::player`, `command::parse`, `command::spec`, `commands`, `roles::role`, `roles::rules`, `session::identity`, `session::sessions`, `world::save`
@@ -3168,7 +3168,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_protocol::command`, `command::parse`, `command::spec`, `commands`, `commands::own`, `inventory::requests`, `inventory::system`, `roles::capability`
   - used by: `commands`
 - **`commands::sound`** `crates/game_server/src/commands/sound.rs`: `/sound <sound> x y z` (capability `mossholm.sounds`; ADR 0084): those near hear a sound, from over the issuer or from the block asked for.
-  - uses: `game_protocol::command`, `game_protocol::names`, `game_protocol::world`, `game_sim::physics::movement`, `command::parse`, `command::spec`, `commands`, `commands::own`, `commands::particle`, `effects`, `roles::capability`
+  - uses: `game_protocol::command`, `game_protocol::names`, `game_protocol::world`, `game_sim::physics::movement`, `command::parse`, `command::spec`, `commands`, `commands::own`, `commands::particle`, `effects`, `realm`, `roles::capability`
   - used by: `commands`
 - **`commands::status`** `crates/game_server/src/commands/status.rs`: `/status <name> seconds` (capability `mossholm.gauge`, a cheat; ADR 0086): gives the issuer's own player a status, for as long as its file says without a time; 0 takes it off.
   - uses: `game_content::statuses`, `game_protocol::command`, `game_sim`, `game_sim::physics::statuses`, `command::parse`, `command::spec`, `commands`, `commands::own`, `gauges`, `gauges::death`, `gauges::harm`, `gauges::status`, `roles::capability`, `world::clock`
@@ -3422,7 +3422,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_profiler::measure`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_protocol::edit`, `game_protocol::player`, `game_protocol::world`, `game_sim`, `game_sim::modes`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::statuses`, `game_sim::world`, `game_net::protocol`, `game_net::seen`, `creatures`, `creatures::kinds`, `edit`, `edit::check`, `edit::decisions`, `edit::frame::creatures`, `edit::frame::flow`, `edit::frame::reservoirs`, `edit::frame::senses`, `edit::held`, `edit::holds`, `edit::judge`, `edit::limiter`, `edit::means`, `edit::stock`, `effects`, `far::surface`, `gauges::death`, `lying`, `mechanisms`, `mechanisms::collapse`, `mechanisms::limits`, `mechanisms::responses`, `mechanisms::trace`, `mechanisms::updates`, `protected`, `realm`, `realm::blocks`, `rights`, `schedule`, `session::identity`, `session::sessions`, `streaming::holders`, `streaming::stream`, `world::block_data`, `world::block_fluid`, `world::block_work`, `world::clock`, `world::limits`, `world::save`, `world::sky`, `world::stale`, `world::unload`
   - used by: `edit`, `inventory`, `item_use`, `scripts`, `scripts::reload`
 - **`effects`** `crates/game_server/src/effects.rs`: What the server has those near a place see and hear: the effects of particles (ADR 0083) and the sounds (ADR 0084) a block's rule or a command asks for, and the items that break.
-  - uses: `game_voxel::spatial::coords`, `game_protocol::world`, `game_net::protocol`, `schedule`, `streaming::interest`, `streaming::stream`
+  - uses: `game_voxel::spatial::coords`, `game_protocol::world`, `game_net::protocol`, `realm`, `schedule`, `streaming::interest`, `streaming::stream`
   - used by: `(crate root)`, `commands::particle`, `commands::sound`, `edit::systems`, `flights::way`, `gauges`, `inventory`, `inventory::broken`, `lying`, `scripts::run`
 - **`emotes`** `crates/game_server/src/emotes.rs`: The emotes players play for the others to see (ADR 0074): the packs' rules (`EmoteRules`), what each player's client asked last (`AskedEmote`, `ClientIntent::Emote`), and the one played, a state replicated to those who see the player (`PlayerEmote`).
   - uses: `game_content::emotes`, `game_protocol::command`, `game_protocol::names`, `game_protocol::world`, `game_sim`, `game_sim::physics::player`, `game_net::protocol`, `game_net::seen`, `consuming`, `gauges::death`, `item_use`, `session::sessions`, `streaming::stream`, `ticks`
@@ -3462,7 +3462,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::far`, `game_protocol::far`, `game_sim`, `game_sim::physics::movement`, `game_net::protocol`, `far`, `far::build`, `far::stream`, `far::surface`, `schedule`, `streaming::stream`, `streaming::stream::limits`, `world::database`, `world::limits`, `world::places`, `world::save`
   - used by: `far`
 - **`flights`** `crates/game_server/src/flights.rs`: What flies (ADR 0106): thrown by players as they let go of an item (`shoot`) or by creatures (`thrown`), or launched by a script.
-  - uses: `game_voxel::item`, `game_voxel::spatial::coords`, `game_voxel::spatial::face`, `game_voxel::spatial::fixed`, `game_protocol::creatures`, `game_protocol::flight`, `game_protocol::lying`, `game_protocol::player`, `game_sim::flight`, `creatures::harmed`, `creatures::tell`, `drawing`, `emotes`, `flights::shoot`, `flights::tell`, `flights::thrown`, `flights::way`, `gauges`, `inventory::lying::shot`, `item_use`, `lying`, `lying::tell`, `schedule`, `striking`
+  - uses: `game_voxel::item`, `game_voxel::spatial::coords`, `game_voxel::spatial::face`, `game_voxel::spatial::fixed`, `game_protocol::creatures`, `game_protocol::flight`, `game_protocol::lying`, `game_protocol::player`, `game_sim::flight`, `creatures::harmed`, `creatures::tell`, `drawing`, `emotes`, `flights::shoot`, `flights::tell`, `flights::thrown`, `flights::way`, `gauges`, `inventory::lying::shot`, `item_use`, `lying`, `lying::tell`, `realm`, `schedule`, `striking`
   - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `flights::shoot`, `flights::tell`, `flights::thrown`, `flights::way`, `scripts::flights`
 - **`flights::asked`** `crates/game_server/src/flights/asked.rs`: Who else is asked before what flies strikes a body: the mods' scripts, which may have it go through.
   - uses: `game_voxel::item`, `game_voxel::spatial::coords`, `game_protocol::creatures`, `game_protocol::player`, `game_sim::world`, `creatures`, `inventory::asked`
@@ -3471,10 +3471,10 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_content::items::throws`, `game_content::projectiles`, `game_protocol::names`, `game_sim::physics::statuses`, `gauges::harm`
   - used by: `flights::shoot`, `flights::way`, `startup`
 - **`flights::shoot`** `crates/game_server/src/flights/shoot.rs`: What players let go of leaves their hand: the item itself or what it takes, thrown from their eyes the way they look, as the server has them at that tick.
-  - uses: `game_voxel::item`, `game_voxel::spatial::fixed`, `game_protocol::input`, `game_sim`, `game_sim::flight`, `game_sim::modes`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `game_net::seen`, `creatures::harmed`, `drawing`, `drawing::asked`, `flights`, `flights::rules`, `gauges`, `inventory::lying::shot`, `inventory::system`, `session::cooldowns`, `session::sessions`
+  - uses: `game_voxel::item`, `game_voxel::spatial::fixed`, `game_protocol::input`, `game_sim`, `game_sim::flight`, `game_sim::modes`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `game_net::seen`, `creatures::harmed`, `drawing`, `drawing::asked`, `flights`, `flights::rules`, `gauges`, `inventory::lying::shot`, `inventory::system`, `realm`, `session::cooldowns`, `session::sessions`
   - used by: `flights`, `flights::thrown`, `scripts::flights`
 - **`flights::tell`** `crates/game_server/src/flights/tell.rs`: What each client is told of what flies (ADR 0106): one as it leaves, or as it comes into a chunk the client holds near its player, then its end.
-  - uses: `game_protocol::command`, `game_protocol::flight`, `game_protocol::world`, `game_net::protocol`, `flights`, `lying`, `streaming::interest`, `streaming::stream`
+  - uses: `game_protocol::command`, `game_protocol::flight`, `game_protocol::world`, `game_net::protocol`, `flights`, `lying`, `realm`, `streaming::interest`, `streaming::stream`
   - used by: `flights`
 - **`flights::thrown`** `crates/game_server/src/flights/thrown.rs`: What creatures throw leaves them (`throws` of a strike of their file, ADR 0106): out of nothing, aimed at where who they are after is, and a flight as any other from then on.
   - uses: `game_sim`, `game_sim::flight`, `game_sim::world`, `creatures`, `flights`, `flights::shoot`, `realm`
@@ -3539,7 +3539,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_persistence::item`
   - used by: `inventory::system`, `scripts`, `scripts::items`
 - **`inventory::broken`** `crates/game_server/src/inventory/broken.rs`: The items whose last use was taken, for those near their player to see and hear it (`crate::effects`): what that is, each client's packs say.
-  - uses: `game_voxel::item`, `game_voxel::spatial::fixed`, `game_protocol::world`, `game_sim::physics::body`, `game_sim::physics::movement`, `effects`
+  - uses: `game_voxel::item`, `game_voxel::spatial::fixed`, `game_protocol::world`, `game_sim::physics::body`, `game_sim::physics::movement`, `effects`, `realm`
   - used by: `inventory`, `inventory::system`
 - **`inventory::chances`** `crates/game_server/src/inventory/chances.rs`: What recipes give by chance (ADR 0092): drawn from a seed no client knows, a new one at each start.
   - uses: `game_content::recipes`, `game_worldgen::hash`
@@ -3899,7 +3899,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_sim`
   - used by: `edit::limiter`, `inventory::requests`
 - **`realm`** `crates/game_server/src/realm.rs`: The realms of the server (ADR 0109): each is an entity that carries its own state as components.
-  - used by: `commands::body`, `commands::creature`, `commands::fluid`, `commands::why`, `creatures`, `creatures::eats`, `creatures::harmed`, `creatures::kept`, `creatures::over`, `creatures::scripted`, `creatures::spawns`, `creatures::statuses` and 51 more
+  - used by: `commands::body`, `commands::creature`, `commands::fluid`, `commands::particle`, `commands::sound`, `commands::why`, `creatures`, `creatures::eats`, `creatures::harmed`, `creatures::kept`, `creatures::over`, `creatures::scripted` and 58 more
 - **`realm::blocks`** `crates/game_server/src/realm/blocks.rs`: `RealmBlocks`: the blocks of a realm, and the two systems of the simulation that go through them, which a game with a single world has from `game_sim` itself (`game_sim::OneWorldPlugin`).
   - uses: `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `realm`
   - used by: `(crate root)`, `commands::body`, `commands::creature`, `commands::fluid`, `creatures`, `creatures::harmed`, `creatures::kept`, `creatures::spawns`, `creatures::touched`, `creatures::ways`, `drawing::asked`, `edit::systems` and 25 more

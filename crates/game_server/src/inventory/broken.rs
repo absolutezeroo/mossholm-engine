@@ -1,6 +1,7 @@
 //! The items whose last use was taken, for those near their player to see and hear it ([`crate::effects`]): what
 //! that is, each client's packs say.
 
+use crate::realm::MainMut;
 use bevy::prelude::*;
 use game_protocol::ItemBroke;
 use game_sim::{Bodies, BodyState, SimPos};
@@ -28,7 +29,7 @@ impl ItemsBroken {
 /// Nothing for a player who is gone.
 pub(super) fn tell_broken(
     mut broken: ResMut<'_, ItemsBroken>,
-    mut asked: ResMut<'_, BreaksAsked>,
+    mut asked: MainMut<'_, '_, BreaksAsked>,
     bodies: Option<Res<'_, Bodies>>,
     players: Query<'_, '_, (&SimPos, Option<&BodyState>)>,
 ) {
@@ -51,6 +52,7 @@ pub(super) fn tell_broken(
 
 #[cfg(test)]
 mod tests {
+    use crate::realm::MainState as _;
     use bevy::ecs::system::RunSystemOnce as _;
 
     use super::*;
@@ -59,7 +61,7 @@ mod tests {
     fn what_broke_is_told_once_at_the_hand_of_who_is_there() {
         let mut app = App::new();
         app.init_resource::<ItemsBroken>()
-            .init_resource::<BreaksAsked>()
+            .init_main::<BreaksAsked>()
             .init_resource::<Bodies>();
         let feet = SubBlockPos::new(4096, 8192, -4096);
         let here = app.world_mut().spawn(SimPos(feet)).id();
@@ -76,6 +78,6 @@ mod tests {
             item: ItemTypeId(2),
             at,
         };
-        assert!(app.world().resource::<BreaksAsked>().is(&[told]));
+        assert!(app.world().main_state::<BreaksAsked>().unwrap().is(&[told]));
     }
 }

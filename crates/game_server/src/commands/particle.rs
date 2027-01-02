@@ -2,6 +2,7 @@
 //! particles start, over the issuer or in the block asked for. The effects are in the looks of the
 //! packs, which the server does not read: a client whose packs lack it shows nothing.
 
+use crate::realm::MainMut;
 use bevy::prelude::*;
 use game_protocol::{EffectName, ParticlesStarted, ReplyText, StartsAt};
 use game_sim::SimPos;
@@ -71,7 +72,7 @@ fn particle(
     In(call): In<CommandCall>,
     own: OwnPlayer<'_, '_>,
     players: Query<'_, '_, &SimPos>,
-    mut asked: ResMut<'_, ParticlesAsked>,
+    mut asked: MainMut<'_, '_, ParticlesAsked>,
 ) -> CommandResult {
     let word = match call.args.first() {
         Some(ArgValue::Word(word)) => word.as_str(),
@@ -88,6 +89,7 @@ fn particle(
 
 #[cfg(test)]
 pub(super) mod tests {
+    use crate::realm::MainState as _;
     use game_persistence::IdentityProvider;
     use game_protocol::{CommandFailure, CommandOutcome};
 
@@ -112,7 +114,7 @@ pub(super) mod tests {
         let mut app = App::new();
         app.add_plugins(plugin)
             .init_resource::<Sessions>()
-            .init_resource::<ParticlesAsked>();
+            .init_main::<ParticlesAsked>();
         let owner = IdentityProvider::LocalHost;
         for (line, key) in [
             ("particle a:b 1 2 3", "started"),
@@ -128,7 +130,12 @@ pub(super) mod tests {
             effect: EffectName::new("a:b").unwrap(),
             at: StartsAt::Block(BlockPos::new(1, 2, 3)),
         };
-        assert!(app.world().resource::<ParticlesAsked>().is(&[started]));
+        assert!(
+            app.world()
+                .main_state::<ParticlesAsked>()
+                .unwrap()
+                .is(&[started])
+        );
         let other = said(&mut app, IdentityProvider::LanDevice, "particle a:b 1 2 3");
         assert_eq!(other, "UnknownCommand");
     }

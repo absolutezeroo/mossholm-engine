@@ -1,6 +1,7 @@
 //! What each client is told of what flies (ADR 0106): one as it leaves, or as it comes into a chunk the client holds near
 //! its player, then its end. In between it computes the way by itself.
 
+use crate::realm::MainMut;
 use bevy::prelude::*;
 use game_net::WorldChannel;
 use game_protocol::{BoundedList, FlightEvent, MAX_FLIGHT_EVENTS, WorldToClient};
@@ -18,7 +19,7 @@ const EVENT_COST: usize = 44;
 /// Tells every client what flies near its player, and what no longer does.
 pub(super) fn tell_flights(
     limits: Res<'_, LyingLimits>,
-    mut flights: ResMut<'_, Flights>,
+    mut flights: MainMut<'_, '_, Flights>,
     mut links: Query<'_, '_, (Entity, &mut ChunkStream, &mut MessageSender<WorldToClient>)>,
 ) {
     if flights.flying.is_empty() && flights.over.is_empty() {

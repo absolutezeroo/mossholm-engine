@@ -16,7 +16,7 @@ pub(super) fn throw(
     items: Option<Res<'_, Items>>,
     limits: Res<'_, FlightLimits>,
     mut creatures: MainMut<'_, '_, Creatures>,
-    mut flights: ResMut<'_, Flights>,
+    mut flights: MainMut<'_, '_, Flights>,
     chances: Local<'_, RandomState>,
 ) {
     if creatures.shots.is_empty() {

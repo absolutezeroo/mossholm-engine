@@ -20,12 +20,12 @@ use super::{Happened, Heard};
 
 /// What flies, in a world that has it.
 #[derive(SystemParam)]
-pub(super) struct ScriptFlights<'w> {
-    flights: Option<ResMut<'w, Flights>>,
+pub(super) struct ScriptFlights<'w, 's> {
+    flights: Option<MainMut<'w, 's, Flights>>,
     limits: Option<Res<'w, FlightLimits>>,
 }
 
-impl ScriptFlights<'_> {
+impl ScriptFlights<'_, '_> {
     /// Launches what `launch` asks, as a blow of `by`. Why not, in words.
     pub(super) fn launch(
         &mut self,

@@ -479,8 +479,8 @@ pub(crate) struct Followers<'w, 's> {
     work: Option<MainMut<'w, 's, BlockWork>>,
     fluids: Option<MainMut<'w, 's, BlockFluids>>,
     holds: Option<MainMut<'w, 's, EditHolds>>,
-    particles: ResMut<'w, ParticlesAsked>,
-    sounds: ResMut<'w, SoundsAsked>,
+    particles: MainMut<'w, 's, ParticlesAsked>,
+    sounds: MainMut<'w, 's, SoundsAsked>,
     struck: ResMut<'w, BodiesStruck>,
 }
 

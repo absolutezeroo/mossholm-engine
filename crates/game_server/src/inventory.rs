@@ -323,7 +323,7 @@ pub(crate) fn plugin(app: &mut App) {
         .init_main::<lying::LyingStacks>()
         .init_main::<OwedGives>()
         .init_resource::<broken::ItemsBroken>()
-        .init_resource::<crate::effects::BreaksAsked>()
+        .init_main::<crate::effects::BreaksAsked>()
         .init_resource::<WorksLimits>()
         .init_resource::<MoversLimits>()
         .init_resource::<works::WorkingBlocks>()

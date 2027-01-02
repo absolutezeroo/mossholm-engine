@@ -16,6 +16,7 @@ mod tests;
 mod thrown;
 mod way;
 
+use crate::realm::MainState as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
@@ -129,7 +130,7 @@ pub(crate) enum NotLaunched {
 }
 
 /// What flies.
-#[derive(Resource, Default, Debug)]
+#[derive(Component, Default, Debug)]
 pub(crate) struct Flights {
     flying: BTreeMap<FlightId, Flies>,
     /// The number the last one was given.
@@ -241,7 +242,7 @@ pub(crate) struct FliesStep;
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<FlightLimits>()
         .init_resource::<FlightRules>()
-        .init_resource::<Flights>()
+        .init_main::<Flights>()
         .add_systems(
             FixedPostUpdate,
             // Every tick, those simulated together in a late frame included. What flew before what is thrown now, which

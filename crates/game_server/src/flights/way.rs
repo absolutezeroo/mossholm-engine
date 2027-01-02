@@ -104,8 +104,11 @@ pub(super) fn fly(
         Option<ResMut<'_, CreatureJudge>>,
         Option<ResMut<'_, FlightJudge>>,
     ),
-    (mut particles, mut sounds): (ResMut<'_, ParticlesAsked>, ResMut<'_, SoundsAsked>),
-    mut flights: ResMut<'_, Flights>,
+    (mut particles, mut sounds): (
+        MainMut<'_, '_, ParticlesAsked>,
+        MainMut<'_, '_, SoundsAsked>,
+    ),
+    mut flights: MainMut<'_, '_, Flights>,
     mut items: ItemSystem<'_, '_>,
     (sessions, mut players): (Option<Res<'_, Sessions>>, Struck<'_, '_>),
     mut commands: Commands<'_, '_>,

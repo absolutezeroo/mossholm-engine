@@ -174,13 +174,13 @@ impl Game {
             .init_resource::<ChunkSaves>()
             .init_resource::<EditLimits>()
             .init_resource::<FlightLimits>()
-            .init_resource::<Flights>()
+            .init_main::<Flights>()
             .init_resource::<Releases>()
             .init_main::<Lying>()
             .init_resource::<LyingLimits>()
             .init_main::<LyingStacks>()
-            .init_resource::<ParticlesAsked>()
-            .init_resource::<SoundsAsked>()
+            .init_main::<ParticlesAsked>()
+            .init_main::<SoundsAsked>()
             .add_systems(
                 FixedPostUpdate,
                 (crate::drawing::draw, way::fly, shoot::shoot, thrown::throw).chain(),
@@ -256,7 +256,7 @@ impl Game {
     }
 
     fn flying(&self) -> usize {
-        self.app.world().resource::<Flights>().len()
+        self.app.world().main_state::<Flights>().unwrap().len()
     }
 
     /// What lies in the world: how many of each, where, and whether it is stuck.
@@ -690,7 +690,7 @@ fn one_that_is_improved_is_told_so_while_it_flies_and_lies() {
         game.wall(8);
         game.holds(1);
         game.begin(STICK);
-        let flights = game.app.world().resource::<Flights>();
+        let flights = game.app.world().main_state::<Flights>().unwrap();
         let (&id, flies) = flights.flying.iter().next().unwrap();
         assert_eq!(flies.seen(id, flies.body).improved, improves);
         game.ticks(6);

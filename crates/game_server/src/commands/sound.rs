@@ -2,6 +2,7 @@
 //! the issuer or from the block asked for. The sounds are in the looks of the packs, which the server does
 //! not read: a client whose packs lack it hears nothing.
 
+use crate::realm::MainMut;
 use bevy::prelude::*;
 use game_protocol::{ReplyText, SoundName, SoundStarted};
 use game_sim::SimPos;
@@ -28,7 +29,7 @@ fn sound(
     In(call): In<CommandCall>,
     own: OwnPlayer<'_, '_>,
     players: Query<'_, '_, &SimPos>,
-    mut asked: ResMut<'_, SoundsAsked>,
+    mut asked: MainMut<'_, '_, SoundsAsked>,
 ) -> CommandResult {
     let word = match call.args.first() {
         Some(ArgValue::Word(word)) => word.as_str(),
@@ -45,6 +46,7 @@ fn sound(
 
 #[cfg(test)]
 mod tests {
+    use crate::realm::MainState as _;
     use game_persistence::IdentityProvider;
     use game_protocol::StartsAt;
     use game_voxel::BlockPos;
@@ -59,7 +61,7 @@ mod tests {
         let mut app = App::new();
         app.add_plugins(plugin)
             .init_resource::<Sessions>()
-            .init_resource::<SoundsAsked>();
+            .init_main::<SoundsAsked>();
         let owner = IdentityProvider::LocalHost;
         for (line, key) in [
             ("sound a:b 1 2 3", "sound.started"),
@@ -77,7 +79,12 @@ mod tests {
             sound: SoundName::new("a:b").unwrap(),
             at: StartsAt::Block(BlockPos::new(1, 2, 3)),
         };
-        assert!(app.world().resource::<SoundsAsked>().is(&[started]));
+        assert!(
+            app.world()
+                .main_state::<SoundsAsked>()
+                .unwrap()
+                .is(&[started])
+        );
         let other = said(&mut app, IdentityProvider::LanDevice, "sound a:b 1 2 3");
         assert_eq!(other, "UnknownCommand");
     }

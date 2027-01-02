@@ -314,10 +314,10 @@ pub(super) fn run_scripts(
     mut inventories: ItemSystem<'_, '_>,
     // Those that are only asked of, as one parameter: a system takes so many.
     mut asked_of: (
-        ResMut<'_, ParticlesAsked>,
+        MainMut<'_, '_, ParticlesAsked>,
         ResMut<'_, Areas>,
         ResMut<'_, Lines>,
-        ResMut<'_, SoundsAsked>,
+        MainMut<'_, '_, SoundsAsked>,
         // The two look at what a player is at.
         ParamSet<'_, '_, (Emoting<'_, '_>, ModeSwitch<'_, '_>)>,
     ),
@@ -331,7 +331,7 @@ pub(super) fn run_scripts(
     (mut containers, mut creatures, mut flights): (
         ScriptContainers<'_, '_>,
         ScriptCreatures<'_, '_>,
-        ScriptFlights<'_>,
+        ScriptFlights<'_, '_>,
     ),
     // What scripts read by names, copied once: the world's blocks, gauges and modes never change.
     (

@@ -3,6 +3,7 @@
 //! left out, and nothing is kept for who comes later. All the others, a client starts by itself from
 //! what it sees.
 
+use crate::realm::{MainMut, MainState as _};
 use bevy::prelude::*;
 use game_net::WorldChannel;
 use game_protocol::{ItemBroke, ParticlesStarted, SoundStarted, StartsAt, WorldToClient};
@@ -62,7 +63,7 @@ impl Starts for ItemBroke {
 }
 
 /// What is to start, until the end of the tick.
-#[derive(Resource, Debug)]
+#[derive(Component, Debug)]
 pub(crate) struct Asked<T: Starts>(Vec<T>);
 
 pub(crate) type ParticlesAsked = Asked<ParticlesStarted>;
@@ -96,9 +97,9 @@ impl<T: Starts> Asked<T> {
 }
 
 pub(crate) fn plugin(app: &mut App) {
-    app.init_resource::<ParticlesAsked>()
-        .init_resource::<SoundsAsked>()
-        .init_resource::<BreaksAsked>()
+    app.init_main::<ParticlesAsked>()
+        .init_main::<SoundsAsked>()
+        .init_main::<BreaksAsked>()
         .add_systems(
             Update,
             // After the changes of the tick, and one after the other with the senders of this channel.
@@ -147,7 +148,7 @@ fn told<T: Starts>(
 }
 
 pub(crate) fn tell<T: Starts>(
-    mut asked: ResMut<'_, Asked<T>>,
+    mut asked: MainMut<'_, '_, Asked<T>>,
     mut links: Query<'_, '_, (&ChunkStream, &mut MessageSender<WorldToClient>)>,
 ) {
     if asked.0.is_empty() {

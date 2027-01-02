@@ -1,6 +1,7 @@
 //! What players let go of leaves their hand: the item itself or what it takes, thrown from their eyes the way they look,
 //! as the server has them at that tick.
 
+use crate::realm::MainMut;
 use std::hash::{BuildHasher, RandomState};
 
 use bevy::prelude::*;
@@ -79,7 +80,7 @@ pub(super) fn shoot(
     (bodies, kinds): (Res<'_, Bodies>, Option<Res<'_, Items>>),
     (rules, limits, modes): (Res<'_, FlightRules>, Res<'_, FlightLimits>, PlayModes<'_>),
     mut releases: ResMut<'_, Releases>,
-    mut flights: ResMut<'_, Flights>,
+    mut flights: MainMut<'_, '_, Flights>,
     mut items: ItemSystem<'_, '_>,
     mut asks: AsksToDraw<'_, '_>,
     mut players: Query<'_, '_, Thrower>,
