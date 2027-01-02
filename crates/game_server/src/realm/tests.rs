@@ -4,7 +4,8 @@ use bevy::prelude::*;
 use game_persistence::RealmId;
 
 use super::{
-    InRealm, Main, MainMut, MainRealm, MainState as _, RealmBlocks, Realms, open_realm, plugin,
+    InRealm, Main, MainMut, MainRealm, MainState as _, RealmBlocks, Realms, begins_as, open_realm,
+    plugin,
 };
 
 #[derive(Component, Default, PartialEq, Debug)]
@@ -163,6 +164,20 @@ fn a_realm_opens_with_what_the_plugins_begin_with() {
     assert_eq!(open_realm(world, realm(1)), opened, "it is open already");
     assert_eq!(world.get::<Count>(opened), Some(&Count(9)));
     assert_eq!(app.main_state::<Count>(), Some(&Count(5)));
+}
+
+/// What follows the rules of the content does in every realm that opens once they are known.
+#[test]
+fn a_state_may_begin_otherwise_than_with_its_default() {
+    let mut app = App::new();
+    app.init_main::<Count>();
+    let world = app.world_mut();
+    begins_as(world, || Count(4));
+    begins_as(world, || Count(5));
+    world.init_main::<Count>();
+    let opened = open_realm(world, realm(1));
+    assert_eq!(world.get::<Count>(opened), Some(&Count(5)));
+    assert_eq!(app.main_state::<Count>(), Some(&Count(0)), "open already");
 }
 
 /// A query would leave the realm out, and the system would do nothing for it.

@@ -76,7 +76,7 @@ pub use flow::{
 };
 
 pub use limits::MechanismLimits;
-pub(crate) use limits::SettleBudget;
+pub(crate) use limits::{SettleBudget, TickBudget};
 pub use matches::{
     DEFAULT_STRUCTURE_CELLS_PER_TICK, MAX_STRUCTURE_CELLS_PER_TICK, MatchLimits, MatchRules,
     MatchUpdates,

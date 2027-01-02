@@ -37,6 +37,7 @@ use crate::realm::{Main, MainMut, MainState as _, RealmBlocks, RealmChunk};
 use game_persistence::RealmId;
 use std::collections::{BTreeMap, BTreeSet};
 
+use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_protocol::PlayerId;
@@ -225,13 +226,22 @@ impl ChunkResidency {
     }
 }
 
-/// The loaded chunks, for a system that changes them: their blocks, the messages a client is given
+/// The loaded chunks of the main realm, for a system that changes them: their blocks, the messages a client is given
 /// them with, and which are modified.
 #[derive(SystemParam)]
 pub(crate) struct LoadedChunks<'w, 's> {
     pub world: MainMut<'w, 's, RealmBlocks>,
     pub messages: MainMut<'w, 's, ChunkMessages>,
     pub residency: MainMut<'w, 's, ChunkResidency>,
+}
+
+/// As [`LoadedChunks`], of any realm.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct RealmChunks {
+    pub world: &'static mut RealmBlocks,
+    pub messages: &'static mut ChunkMessages,
+    pub residency: &'static mut ChunkResidency,
 }
 
 pub(super) fn plugin(app: &mut App) {

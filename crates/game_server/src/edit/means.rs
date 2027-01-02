@@ -56,6 +56,8 @@ pub(super) struct Paying<'a, 'w, 's> {
     pub items: Option<&'a ItemRegistry>,
     pub block_data: Option<&'a mut BlockData>,
     pub saves: &'a mut ChunkSaves,
+    /// The realm the edit was made in.
+    pub realm: RealmId,
     pub now: Tick,
 }
 
@@ -251,7 +253,7 @@ impl<'a> Means<'a> {
                     && let Some(kind) = registry.block_type(block)
                 {
                     // What came before is followed first: the cell may have lost a block this frame.
-                    let mut saves = with.saves.of_mut(RealmId::MAIN);
+                    let mut saves = with.saves.of_mut(with.realm);
                     frame.follow_block_data(table, registry, &mut saves);
                     table.set(applied.pos, kind, Some(data), &mut saves);
                 }

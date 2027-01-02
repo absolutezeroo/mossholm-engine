@@ -74,9 +74,12 @@ impl OpenRealms {
     }
 }
 
-/// How the state of a realm begins: each of the states the plugins gave a default to.
+/// Puts a state in a realm that opens.
+type Begin = Arc<dyn Fn(&mut EntityWorldMut<'_>) + Send + Sync>;
+
+/// How the state of a realm begins: each of the states the plugins gave a default to, or said how to begin.
 #[derive(Resource, Default)]
-struct Beginnings(Vec<(TypeId, fn(&mut EntityWorldMut<'_>))>);
+struct Beginnings(Vec<(TypeId, Begin)>);
 
 /// The state `D` of each open realm, `D` being what a [`Query`] fetches: a tuple of components, or a struct that
 /// derives `QueryData`.
@@ -130,10 +133,30 @@ pub(super) fn begins_with_default<T: Component + Default>(world: &mut World) {
     let mut beginnings = world.get_resource_or_init::<Beginnings>();
     let of = TypeId::of::<T>();
     if beginnings.0.iter().all(|(other, _)| *other != of) {
-        beginnings.0.push((of, |realm| {
-            realm.insert(T::default());
-        }));
+        beginnings.0.push((
+            of,
+            Arc::new(|realm| {
+                realm.insert(T::default());
+            }),
+        ));
     }
+}
+
+/// The state `T` of a realm that opens from now on is what `begin` makes, in place of its default: what follows the
+/// rules of the content, which are known once the packs are read. Those open already keep theirs.
+pub(crate) fn begins_as<T: Component>(
+    world: &mut World,
+    begin: impl Fn() -> T + Send + Sync + 'static,
+) {
+    let mut beginnings = world.get_resource_or_init::<Beginnings>();
+    let of = TypeId::of::<T>();
+    beginnings.0.retain(|(other, _)| *other != of);
+    beginnings.0.push((
+        of,
+        Arc::new(move |realm| {
+            realm.insert(begin());
+        }),
+    ));
 }
 
 /// The entity of the realm `number`, opened with what its plugins begin with unless it is open already.

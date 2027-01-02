@@ -11,6 +11,7 @@ use crate::edit::{
 };
 use crate::mechanisms::{FallLimits, SettleBudget};
 use crate::world::{ChunkResidency, ModifiedCaps};
+use game_persistence::RealmId;
 
 /// Air, a flower that needs a support, a lantern hanging when `half=top`, a sconce needing the
 /// upper part of the face behind it, two slabs (a mixed cell), stairs, stone.
@@ -392,7 +393,7 @@ fn an_edit_in_a_chunk_without_its_cached_message_is_refused_before_anything_chan
         )]
     ));
     let mut saves = crate::world::ChunkSaves::default();
-    frame.journal(&mut saves, 16, Tick(100));
+    frame.journal(&mut saves.of_mut(RealmId::MAIN), 16, Tick(100));
     assert!(saves.accepts_edits(), "the saves keep going");
 }
 

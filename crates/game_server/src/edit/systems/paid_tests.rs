@@ -33,8 +33,8 @@ const AXE: &str = "mossholm_survival:wooden_axe";
 const WATER: &str = "mossholm_survival:water[fluid_falling=false,fluid_level=0]";
 
 /// A cell of the floor that both players reach, and the one over it.
-const FLOOR: BlockPos = BlockPos::new(2, 0, 1);
-const ABOVE: BlockPos = BlockPos::new(2, 1, 1);
+pub(super) const FLOOR: BlockPos = BlockPos::new(2, 0, 1);
+pub(super) const ABOVE: BlockPos = BlockPos::new(2, 1, 1);
 
 /// The slot of the stack in each hand.
 const SLOT: u16 = 4;
@@ -43,45 +43,50 @@ fn stack() -> ItemId {
     ItemId::new(7).unwrap()
 }
 
+/// The chunks around the origin: a floor of stone, and nothing else.
+pub(super) fn floor(packs: &LoadedPacks) -> (RealmBlocks, ChunkMessages) {
+    let stone = packs.registry.id_of("mossholm_survival:stone").unwrap();
+    let mut world = VoxelWorld::default();
+    let mut chunks = Vec::new();
+    for x in -1..=1 {
+        for y in -1..=1 {
+            for z in -1..=1 {
+                chunks.push(ChunkPos::new(x, y, z));
+            }
+        }
+    }
+    for &pos in &chunks {
+        world.insert_chunk(pos, ChunkStorage::default());
+    }
+    for x in -4..=4 {
+        for z in -4..=4 {
+            world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
+        }
+    }
+    let mut messages = ChunkMessages::default();
+    for pos in chunks {
+        let message = chunk_data(pos, world.chunk(pos).unwrap()).unwrap();
+        messages.0.insert(pos, message);
+    }
+    (RealmBlocks(world), messages)
+}
+
 /// Two players side by side on a floor of stone, each with its link, and nothing in their hands.
-struct Bench {
-    app: App,
-    packs: LoadedPacks,
+pub(super) struct Bench {
+    pub app: App,
+    pub packs: LoadedPacks,
     links: [Entity; 2],
-    players: [Entity; 2],
+    pub players: [Entity; 2],
     /// The number of the last edit asked.
     seq: u32,
 }
 
 impl Bench {
-    fn new() -> Self {
+    pub fn new() -> Self {
         let packs = shipped();
-        let stone = packs.registry.id_of("mossholm_survival:stone").unwrap();
-        let mut world = VoxelWorld::default();
-        let mut chunks = Vec::new();
-        for x in -1..=1 {
-            for y in -1..=1 {
-                for z in -1..=1 {
-                    chunks.push(ChunkPos::new(x, y, z));
-                }
-            }
-        }
-        for &pos in &chunks {
-            world.insert_chunk(pos, ChunkStorage::default());
-        }
-        for x in -4..=4 {
-            for z in -4..=4 {
-                world.set_block(BlockPos::new(x, 0, z), stone).unwrap();
-            }
-        }
-        let mut messages = ChunkMessages::default();
-        for pos in chunks {
-            let message = chunk_data(pos, world.chunk(pos).unwrap()).unwrap();
-            messages.0.insert(pos, message);
-        }
-
+        let (world, messages) = floor(&packs);
         let mut app = App::new();
-        app.insert_main(RealmBlocks(world))
+        app.insert_main(world)
             .insert_main(messages)
             .insert_resource(Blocks(packs.registry.clone()))
             .insert_resource(Items(packs.items.clone()))
@@ -109,7 +114,7 @@ impl Bench {
         }
     }
 
-    fn block(&self, name: &str) -> BlockId {
+    pub fn block(&self, name: &str) -> BlockId {
         let registry = &self.packs.registry;
         let default = |kind| registry.default_state(kind);
         let kind = registry.type_of(name).and_then(default);
@@ -129,7 +134,7 @@ impl Bench {
         world.set_block(pos, block).unwrap();
     }
 
-    fn at(&self, pos: BlockPos) -> BlockId {
+    pub fn at(&self, pos: BlockPos) -> BlockId {
         self.app
             .world()
             .main_state::<RealmBlocks>()
@@ -194,12 +199,12 @@ impl Bench {
         self.ask(who, HeldRequest::Edit { seq, edit }, ago);
     }
 
-    fn edit(&mut self, who: usize, edit: Edit) {
+    pub fn edit(&mut self, who: usize, edit: Edit) {
         self.edit_ago(who, edit, 0);
     }
 
     /// Applies what is asked, and what the frame notes of it. The next run is an edit's cooldown later.
-    fn run(&mut self) -> FrameEdits {
+    pub fn run(&mut self) -> FrameEdits {
         let world = self.app.world_mut();
         world.run_system_once(apply_edit_requests).unwrap();
         world.resource_mut::<Tick>().0 += EDIT_COOLDOWN_TICKS;
@@ -296,13 +301,13 @@ fn assert_refused(frame: &FrameEdits) {
 }
 
 #[track_caller]
-fn assert_accepted(frame: &FrameEdits) {
+pub(super) fn assert_accepted(frame: &FrameEdits) {
     assert_eq!(frame.acks.len(), 1);
     assert_eq!(frame.acks[0].2, None, "refused");
 }
 
 /// `block` put on the top of `against`.
-fn place_on(against: BlockPos, block: BlockId) -> Edit {
+pub(super) fn place_on(against: BlockPos, block: BlockId) -> Edit {
     let face = Face::PosY;
     Edit::Place {
         against,

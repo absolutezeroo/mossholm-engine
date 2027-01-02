@@ -27,8 +27,8 @@ mod tests;
 
 pub use blocks::RealmBlocks;
 pub(crate) use blocks::plugin;
-pub(crate) use open::Realms;
 pub use open::{InRealm, RealmChunk, open_realm};
+pub(crate) use open::{Realms, begins_as};
 
 /// On the entity of the realm every world has. There is one, made by the first state put in it ([`MainState`]).
 #[derive(Component, Debug)]
@@ -42,11 +42,6 @@ struct MainRealmEntity(Entity);
 /// is a system to skip: [`Main`] asks for this first.
 #[derive(Resource)]
 pub(crate) struct InMain<T: Component>(PhantomData<fn() -> T>);
-
-/// A run condition: whether the main realm has the state `T`, what `resource_exists` is for a resource.
-pub(crate) fn in_main<T: Component>(there: Option<Res<'_, InMain<T>>>) -> bool {
-    there.is_some()
-}
 
 /// A state of the main realm, as `Res` is for a resource.
 #[derive(SystemParam)]

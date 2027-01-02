@@ -229,6 +229,11 @@ impl NearAreas<'_> {
 pub(crate) struct SafeSpawn(pub i32);
 
 impl SafeSpawn {
+    /// Whether `at` is around the spawn point `spawn` of its realm: never in one without.
+    pub(crate) fn is_around(self, spawn: Option<&SpawnPoint>, at: BlockPos) -> bool {
+        spawn.is_some_and(|spawn| self.holds(spawn.0.block(), at))
+    }
+
     fn holds(self, spawn: BlockPos, at: BlockPos) -> bool {
         let near = |one: i32, other: i32| one.abs_diff(other) <= self.0.unsigned_abs();
         self.0 > 0 && near(spawn.x, at.x) && near(spawn.y, at.y) && near(spawn.z, at.z)
@@ -245,8 +250,7 @@ pub(crate) struct NearSpawn<'w, 's> {
 impl NearSpawn<'_, '_> {
     /// Whether `at` is in it.
     pub fn holds(&self, at: BlockPos) -> bool {
-        (self.around.as_ref().zip(self.spawn.as_ref()))
-            .is_some_and(|(safe, spawn)| safe.holds(spawn.0.block(), at))
+        (self.around.as_ref()).is_some_and(|safe| safe.is_around(self.spawn.as_deref(), at))
     }
 }
 

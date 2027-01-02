@@ -232,8 +232,9 @@ one realm it is today's order to the bit.
    themselves, and the encodings of a tick are bounded for all realms together), `ChunkGeneration` and the loads (**written**: keyed
    by `RealmChunk`, each chunk from its realm's generator and its rows; the caps are one for all), `Ways` (**written**: one
    search of each realm in turn): their keys.
-4. Blocks: movement (**written**), edits, `BlockUpdates`, block data, work, fluids, sky (all arrive in their realm
-   already: written with the generation).
+4. Blocks (**written**): movement, edits, `BlockUpdates`, block data, work, fluids, sky. An edit is made in the realm
+   of its player, whom no message names. A realm that opens has its queues follow the rules of the content
+   (`begins_as`). The masks of the sky are still sent for the main realm alone (line 5).
 5. Streaming: who holds a chunk, residency, unloading, messages, the far view.
 6. Things: containers, works, movers, lying stacks, what is owed.
 7. Creatures, spawns, flights, effects.

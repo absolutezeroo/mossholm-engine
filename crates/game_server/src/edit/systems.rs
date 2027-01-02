@@ -7,7 +7,10 @@
 //! after each of them ([`another_tick_follows`]), or the one a player made at the first would
 //! come after the last (ADR 0070). What follows from them is still settled once a frame.
 
-use crate::realm::{Main, MainMut, MainState as _, RealmBlocks, in_main};
+use std::collections::BTreeMap;
+
+use crate::realm::{InRealm, MainState as _, RealmBlocks, Realms};
+use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_net::{Act, PlayerAction, WorldChannel};
@@ -34,16 +37,18 @@ use crate::far::ServerSurface;
 use crate::gauges::{Dead, boxes_of_living};
 use crate::lying::Lying;
 use crate::mechanisms::trace::MechanismTrace;
-use crate::mechanisms::{BlockUpdates, BodiesStruck, Bounded, CollapseRules, MechanismLimits};
-use crate::protected::{Areas, NearSpawn};
+use crate::mechanisms::{
+    BlockUpdates, BodiesStruck, Bounded, CollapseRules, MechanismLimits, TickBudget,
+};
+use crate::protected::{Areas, SafeSpawn};
 use crate::rights::edit_rights;
 use crate::rights::{Rights, ServerRights};
 use crate::schedule::{ServerSet, Step};
 use crate::session::{HostLink, LinkIdentity, SessionPlayer, Sessions};
 use crate::streaming::{ChunkHolders, ChunkStream};
 use crate::world::{
-    BlockData, BlockDataLimits, BlockFluids, BlockWork, ChunkSaves, LoadedChunks, ServerSky,
-    StaleChunks, WorldClock, WorldLimits,
+    BlockData, BlockDataLimits, BlockFluids, BlockWork, ChunkSaves, RealmChunks, RealmChunksItem,
+    ServerSky, SpawnPoint, StaleChunks, WorldClock, WorldLimits,
 };
 
 /// Parts of [`settle_edits`] for the profiler: the fluids whose turn has come, what the frame's
@@ -81,7 +86,6 @@ pub(super) fn plugin(app: &mut App) {
             .in_set(ServerSet::Intents)
             .after(settle_edits)
             .before(send_edit_results)
-            .run_if(in_main::<Creatures>)
             .run_if(crate::schedule::running),
     );
     app.add_systems(
@@ -95,21 +99,32 @@ pub(super) fn plugin(app: &mut App) {
 /// The creatures beside a cell the frame changed are moved again, and those around hear who was at work; those that asked
 /// something of a block are answered, and the next are heard.
 pub(crate) fn wake_creatures(
-    frame: Main<'_, '_, FrameEdits>,
-    mut creatures: MainMut<'_, '_, Creatures>,
-    mut works: MainMut<'_, '_, CreatureWorks>,
+    mut realms: Realms<
+        '_,
+        '_,
+        (
+            &'static FrameEdits,
+            Option<&'static mut Creatures>,
+            &'static mut CreatureWorks,
+        ),
+    >,
 ) {
-    let creatures = creatures.bypass_change_detection();
-    creatures.wake_around(frame.changed_cells());
-    for &player in frame.at_work() {
-        creatures.hear_work(player);
+    for &realm in &*realms.numbers() {
+        let Some((frame, Some(mut creatures), mut works)) = realms.get_mut(realm) else {
+            continue;
+        };
+        let creatures = creatures.bypass_change_detection();
+        creatures.wake_around(frame.changed_cells());
+        for &player in frame.at_work() {
+            creatures.hear_work(player);
+        }
+        let works = works.bypass_change_detection();
+        for (work, done) in works.done.drain(..) {
+            creatures.has_worked(&work, done);
+        }
+        // For the next frame.
+        creatures.take_works(&mut works.asked);
     }
-    let works = works.bypass_change_detection();
-    for (work, done) in works.done.drain(..) {
-        creatures.has_worked(&work, done);
-    }
-    // For the next frame.
-    creatures.take_works(&mut works.asked);
 }
 
 /// Whether this frame simulates one more tick after the one just simulated: the last one's
@@ -119,7 +134,7 @@ fn another_tick_follows(time: Res<'_, Time<Fixed>>) -> bool {
 }
 
 /// A player that may ask for an edit: where it is, its body, the link that plays it, who it is, its mode,
-/// whether it is dead, and its statuses.
+/// whether it is dead, its statuses, and the realm it is in.
 type Asking = (
     &'static SimPos,
     Option<&'static BodyState>,
@@ -128,7 +143,16 @@ type Asking = (
     Option<&'static PlayerMode>,
     Has<Dead>,
     Option<&'static Statuses>,
+    Option<&'static InRealm>,
 );
+
+/// A player that asks for an edit.
+#[derive(Clone, Copy)]
+struct Asker {
+    entity: Entity,
+    realm: RealmId,
+    editor: Editor,
+}
 
 /// Who asks for the edits, and what each may do.
 #[derive(SystemParam)]
@@ -138,25 +162,24 @@ pub(crate) struct Editors<'w, 's> {
     modes: PlayModes<'w>,
     sessions: Res<'w, Sessions>,
     server: Option<Res<'w, ServerRights>>,
-    creatures: Option<Main<'w, 's, Creatures>>,
     kinds: Option<Res<'w, Kinds>>,
 }
 
 impl Editors<'_, '_> {
-    /// The player of `link`, known by `identity`, and its entity, with what the link's `rights` and its
-    /// mode allow it; `None` for a dead one, which edits nothing.
+    /// The player of `link`, known by `identity`, with what the link's `rights` and its mode allow it; `None` for
+    /// a dead one, which edits nothing.
     fn of(
         &self,
         link: Entity,
         identity: Option<&LinkIdentity>,
         rights: Option<&Rights>,
         now: Tick,
-    ) -> Option<(Entity, Editor)> {
+    ) -> Option<Asker> {
         let player = self.sessions.player_of_link(link, identity, |entity| {
             let (_, _, owner, ..) = self.players.get(entity).ok()?;
             owner.map(|owner| owner.owner)
         })?;
-        let (pos, body, _, session, mode, dead, statuses) = self.players.get(player).ok()?;
+        let (pos, body, _, session, mode, dead, statuses, realm) = self.players.get(player).ok()?;
         if dead {
             return None;
         }
@@ -173,22 +196,47 @@ impl Editors<'_, '_> {
             hand: None,
             hands,
         };
-        Some((player, editor))
+        Some(Asker {
+            entity: player,
+            realm: realm.copied().unwrap_or_default().0,
+            editor,
+        })
     }
 
-    /// The boxes of the players in which no block is placed.
-    fn bodies(&self) -> Vec<Aabb> {
+    /// The boxes of the players of `realm`, in which no block is placed.
+    fn bodies(&self, realm: RealmId) -> Vec<Aabb> {
         let players = self.players.iter();
-        let players = players.map(|(at, body, .., dead, _)| (at, body, dead));
+        let players = players.filter(|(.., there)| there.copied().unwrap_or_default().0 == realm);
+        let players = players.map(|(at, body, .., dead, _, _)| (at, body, dead));
         boxes_of_living(&self.bodies, players)
     }
 
-    /// The boxes of the creatures around `at`, in which no block is placed either.
-    fn creatures_near(&self, at: BlockPos) -> impl Iterator<Item = Aabb> + '_ {
-        (self.creatures.as_deref().zip(self.kinds.as_deref()))
+    /// The boxes of the `creatures` around `at`, in which no block is placed either.
+    fn creatures_near<'a>(
+        &'a self,
+        creatures: Option<&'a Creatures>,
+        at: BlockPos,
+    ) -> impl Iterator<Item = Aabb> + 'a {
+        (creatures.zip(self.kinds.as_deref()))
             .into_iter()
             .flat_map(move |(creatures, kinds)| creatures.boxes_near(at, kinds, &self.bodies))
     }
+}
+
+/// What the edits of a frame read and change of the realm they are made in.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct EditedLand {
+    frame: &'static mut FrameEdits,
+    chunks: RealmChunks,
+    updates: &'static BlockUpdates,
+    holds: &'static mut EditHolds,
+    trace: &'static MechanismTrace,
+    /// The data a block placed out of a hand brings.
+    block_data: Option<&'static mut BlockData>,
+    /// Who may keep an edit from being made.
+    areas: Option<&'static Areas>,
+    creatures: Option<&'static Creatures>,
 }
 
 /// Applies the edit requests whose tick has come ([`HeldEdits`]), link by link in arrival order,
@@ -196,12 +244,13 @@ impl Editors<'_, '_> {
 /// break followed by the collapse it may bring (ADR 0045). This runs after the tick is simulated,
 /// so the players stand where the client that asked saw its own at that tick. The editor is the
 /// link's own player ([`Sessions::player_of_link`]), never a message field; what it may do comes
-/// from the link's rights (ADR 0041; unknown rights allow nothing).
+/// from the link's rights (ADR 0041; unknown rights allow nothing). It is made in the realm its player is in
+/// (ADR 0109): no message names one.
 ///
 /// What a player mines, and each block it breaks, places or uses, is put on it for the others to see
 /// ([`PlayerAction`], ADR 0074).
 pub(crate) fn apply_edit_requests(
-    mut frame: MainMut<'_, '_, FrameEdits>,
+    mut realms: Realms<'_, '_, EditedLand>,
     mut links: Query<
         '_,
         '_,
@@ -218,7 +267,6 @@ pub(crate) fn apply_edit_requests(
     editors: Editors<'_, '_>,
     mut actions: Query<'_, '_, &mut PlayerAction>,
     items: Option<Res<'_, Items>>,
-    chunks: LoadedChunks<'_, '_>,
     blocks: Res<'_, Blocks>,
     tick: Res<'_, Tick>,
     world_limits: Res<'_, WorldLimits>,
@@ -226,39 +274,36 @@ pub(crate) fn apply_edit_requests(
     mut saves: ResMut<'_, ChunkSaves>,
     mut collapse_rules: Option<ResMut<'_, CollapseRules>>,
     decision_sink: Option<Res<'_, EditDecisionSink>>,
-    updates: Main<'_, '_, BlockUpdates>,
     mut purse: Purse<'_, '_>,
-    // Who may keep an edit from being made, and who watches: one parameter, a system taking so many.
-    // Then the data a block placed out of a hand brings, and what it is held to; last, what items make of blocks.
-    (areas, mut judge, mut holds, trace, mut block_data, data_limits, recipes): (
-        Option<Main<'_, '_, Areas>>,
-        ResMut<'_, EditJudge>,
-        MainMut<'_, '_, EditHolds>,
-        Main<'_, '_, MechanismTrace>,
-        Option<MainMut<'_, '_, BlockData>>,
-        Option<Res<'_, BlockDataLimits>>,
-        Option<Res<'_, Recipes>>,
-    ),
+    mut judge: ResMut<'_, EditJudge>,
+    // What the data of a block placed is held to, and what items make of blocks.
+    data_limits: Option<Res<'_, BlockDataLimits>>,
+    recipes: Option<Res<'_, Recipes>>,
 ) {
-    let LoadedChunks {
-        mut world,
-        mut messages,
-        mut residency,
-    } = chunks;
     let limits = limits.clamped();
-    // The decisions when a binary asked for them (the `game` binary's
-    // inspector).
-    frame.open(!saves.accepts_edits(), decision_sink.is_some());
-    frame.follow_trace(&trace);
-    // Every player's box, built at the frame's first edit request only, how many they are, and after
-    // them those of the creatures around the edit under way.
-    let mut bodies: Option<(Vec<Aabb>, usize)> = None;
+    let open = realms.numbers();
+    for &realm in &*open {
+        if let Some(mut land) = realms.get_mut(realm) {
+            // The decisions when a binary asked for them (the `game` binary's
+            // inspector).
+            (land.frame).open(!saves.accepts_edits(), decision_sink.is_some());
+            land.frame.follow_trace(land.trace);
+        }
+    }
+    // For each realm, the box of every player there, built at the frame's first edit request there only, how many
+    // they are, and after them those of the creatures around the edit under way.
+    let mut bodies: BTreeMap<RealmId, (Vec<Aabb>, usize)> = BTreeMap::new();
     for (link, mut limiter, mut held, rights, host, identity) in &mut links {
+        // One whose realm is not open edits nothing: refused as a link without a player.
+        let of = |link| {
+            (editors.of(link, identity, rights, *tick))
+                .filter(|asker| open.binary_search(&asker.realm).is_ok())
+        };
         let mut asking = None;
         // Tick by tick: what is in its hand, and what that changes, counts while it is so.
         if let Some(tool) = limiter.mines_with() {
-            let by = *asking.get_or_insert_with(|| editors.of(link, identity, rights, *tick));
-            let (player, editor) = by.unzip();
+            let by = *asking.get_or_insert_with(|| of(link));
+            let (player, editor) = by.map(|by| (by.entity, by.editor)).unzip();
             let hands = editor.map_or_else(HandsChange::default, |editor| editor.hands);
             let in_hand = tool.is_none_or(|tool| purse.in_hand(player, tool));
             limiter.go_on_mining(hands, in_hand, *tick);
@@ -269,8 +314,27 @@ pub(crate) fn apply_edit_requests(
         }) = held.take_due(*tick)
         {
             // The same for every request of the link: looked up at its first one.
-            let asking = *asking.get_or_insert_with(|| editors.of(link, identity, rights, *tick));
-            let (player, mut editor) = asking.unzip();
+            let asker = *asking.get_or_insert_with(|| of(link));
+            let (player, mut editor) = asker.map(|by| (by.entity, by.editor)).unzip();
+            let realm = asker.map_or(RealmId::MAIN, |asker| asker.realm);
+            let Some(land) = realms.get_mut(realm) else {
+                continue;
+            };
+            let EditedLandItem {
+                mut frame,
+                chunks,
+                updates,
+                mut holds,
+                mut block_data,
+                areas,
+                creatures,
+                ..
+            } = land;
+            let RealmChunksItem {
+                mut world,
+                mut messages,
+                mut residency,
+            } = chunks;
             let mut action = player.and_then(|player| actions.get_mut(player).ok());
             let mut show = |act: Act, broke: bool| {
                 if let Some(action) = action.as_mut() {
@@ -306,13 +370,13 @@ pub(crate) fn apply_edit_requests(
                     continue;
                 }
             };
-            let (bodies, players) = bodies.get_or_insert_with(|| {
-                let players = editors.bodies();
+            let (bodies, players) = bodies.entry(realm).or_insert_with(|| {
+                let players = editors.bodies(realm);
                 let count = players.len();
                 (players, count)
             });
             bodies.truncate(*players);
-            bodies.extend(editors.creatures_near(edit.targeted()));
+            bodies.extend(editors.creatures_near(creatures, edit.targeted()));
             let breaks = matches!(edit, Edit::Break { .. } | Edit::BreakPart { .. });
             if breaks && let (Some(player), Some(editor)) = (player, &mut editor) {
                 let held = purse.held(player).zip(items.as_deref());
@@ -369,8 +433,9 @@ pub(crate) fn apply_edit_requests(
                 editor,
                 asked_at,
                 unmet: means.unmet(),
-                areas: areas.as_deref(),
-                judge: judge.0.as_deref_mut(),
+                areas,
+                // The scripts hear of the main realm alone.
+                judge: (judge.0.as_deref_mut()).filter(|_| realm == RealmId::MAIN),
                 holds: Some(&mut holds),
                 limiter: &mut limiter,
             };
@@ -403,6 +468,7 @@ pub(crate) fn apply_edit_requests(
                     items: items.as_deref().map(|items| &items.0),
                     block_data: block_data.as_deref_mut(),
                     saves: &mut saves,
+                    realm,
                     now: *tick,
                 };
                 means.pay(&mut frame, &blocks, applied, by, &mut with);
@@ -422,8 +488,8 @@ pub(crate) fn apply_edit_requests(
     }
 }
 
-/// A player in the world: where it is, who it is, the link that plays it, its mode, and whether it is
-/// dead.
+/// A player in the world: where it is, who it is, the link that plays it, its mode, whether it is dead, and the
+/// realm it is in.
 type Standing = (
     &'static SimPos,
     Option<&'static BodyState>,
@@ -431,7 +497,20 @@ type Standing = (
     Option<&'static ControlledBy>,
     Option<&'static PlayerMode>,
     Has<Dead>,
+    &'static InRealm,
 );
+
+/// The players of a realm, for its blocks.
+#[derive(Default)]
+struct Present {
+    /// The boxes of those that blocks do not close on.
+    bodies: Vec<Aabb>,
+    /// The players blocks feel (ADR 0058), each with its box: those who may interact, as for a
+    /// press (ADR 0041). A step is an interaction made with the feet: whoever may press nothing
+    /// would else open with a plate what they may not open by hand. No link, unknown rights, or dead:
+    /// not felt.
+    felt: Vec<(PlayerId, Aabb)>,
+}
 
 /// The players in the world, and what each may do there.
 #[derive(SystemParam)]
@@ -444,112 +523,167 @@ pub(crate) struct Standings<'w, 's> {
 }
 
 impl Standings<'_, '_> {
-    /// The boxes of the players that blocks do not close on.
-    fn bodies(&self) -> Vec<Aabb> {
-        let players = self.players.iter();
-        let players = players.map(|(at, body, .., dead)| (at, body, dead));
-        boxes_of_living(&self.bodies, players)
+    /// Those of each realm with a player.
+    fn by_realm(&self) -> BTreeMap<RealmId, Present> {
+        let mut realms: BTreeMap<RealmId, Present> = BTreeMap::new();
+        for (at, body, session, link, mode, dead, realm) in &self.players {
+            if dead {
+                continue;
+            }
+            let present = realms.entry(realm.0).or_default();
+            let within = self.bodies.of(body).aabb(at.0);
+            present.bodies.push(within);
+            if self.may_interact(link, mode) {
+                present.felt.push((session.player, within));
+            }
+        }
+        realms
     }
 
-    /// The players blocks feel (ADR 0058), each with its box: those who may interact, as for a
-    /// press (ADR 0041). A step is an interaction made with the feet: whoever may press nothing
-    /// would else open with a plate what they may not open by hand. No link, unknown rights, or dead:
-    /// not felt.
-    fn felt(&self) -> Vec<(PlayerId, Aabb)> {
-        let may_interact = |link: Option<&ControlledBy>, mode: Option<&PlayerMode>| {
-            let rights = link.and_then(|link| self.rights.get(link.owner).ok());
-            edit_rights(self.server.as_deref(), rights, self.modes.rules(mode)).1
-        };
-        self.players
-            .iter()
-            .filter(|(.., link, mode, dead)| !dead && may_interact(*link, *mode))
-            .map(|(at, body, session, ..)| (session.player, self.bodies.of(body).aabb(at.0)))
-            .collect()
+    fn may_interact(&self, link: Option<&ControlledBy>, mode: Option<&PlayerMode>) -> bool {
+        let rights = link.and_then(|link| self.rights.get(link.owner).ok());
+        edit_rights(self.server.as_deref(), rights, self.modes.rules(mode)).1
     }
 }
 
-/// What follows the world's changes: the chunks whose bytes are to be made again, the open sky, the
-/// far view's surface, and the saves.
-#[derive(SystemParam)]
-pub(crate) struct Followers<'w, 's> {
-    stale: MainMut<'w, 's, StaleChunks>,
-    sky: MainMut<'w, 's, ServerSky>,
-    surface: Option<MainMut<'w, 's, ServerSurface>>,
-    saves: ResMut<'w, ChunkSaves>,
-    data: Option<MainMut<'w, 's, BlockData>>,
-    work: Option<MainMut<'w, 's, BlockWork>>,
-    fluids: Option<MainMut<'w, 's, BlockFluids>>,
-    holds: Option<MainMut<'w, 's, EditHolds>>,
-    particles: MainMut<'w, 's, ParticlesAsked>,
-    sounds: MainMut<'w, 's, SoundsAsked>,
-    struck: ResMut<'w, BodiesStruck>,
+/// What the settling of a frame reads and changes of a realm.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct SettledLand {
+    frame: &'static mut FrameEdits,
+    chunks: RealmChunks,
+    updates: &'static mut BlockUpdates,
+    holders: &'static ChunkHolders,
+    trace: &'static mut MechanismTrace,
+    followers: Followers,
+    around: LiesAround,
 }
 
-/// What lies in the world, for the blocks that count it, and what each item is; and the areas mods protect,
-/// for the blocks that move a fluid by themselves and for what creatures do to blocks.
+/// What follows the changes of a realm: the chunks whose bytes are to be made again, the open sky, the
+/// far view's surface, and what its blocks keep.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct Followers {
+    stale: &'static mut StaleChunks,
+    sky: &'static mut ServerSky,
+    surface: Option<&'static mut ServerSurface>,
+    data: Option<&'static mut BlockData>,
+    work: Option<&'static mut BlockWork>,
+    fluids: Option<&'static mut BlockFluids>,
+    holds: Option<&'static mut EditHolds>,
+    particles: &'static mut ParticlesAsked,
+    sounds: &'static mut SoundsAsked,
+}
+
+/// What lies in a realm, for the blocks that count it; and the areas mods protect and the place around its spawn
+/// point, for the blocks that move a fluid by themselves and for what creatures do to blocks.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct LiesAround {
+    lying: Option<&'static mut Lying>,
+    areas: Option<&'static Areas>,
+    spawn: Option<&'static SpawnPoint>,
+    works: Option<&'static mut CreatureWorks>,
+}
+
+/// What settles the same way in every realm.
 #[derive(SystemParam)]
-pub(crate) struct LiesAround<'w, 's> {
-    lying: Option<MainMut<'w, 's, Lying>>,
+pub(crate) struct SettlesBy<'w> {
+    blocks: Res<'w, Blocks>,
     items: Option<Res<'w, Items>>,
-    areas: Option<Main<'w, 's, Areas>>,
-    spawn: NearSpawn<'w, 's>,
-    works: Option<MainMut<'w, 's, CreatureWorks>>,
+    world_limits: Res<'w, WorldLimits>,
+    limits: Res<'w, MechanismLimits>,
     creatures: Option<Res<'w, CreatureLimits>>,
+    safe_spawn: Option<Res<'w, SafeSpawn>>,
+    tick: Res<'w, Tick>,
+    clock: Res<'w, WorldClock>,
 }
 
-/// Every frame, edits or not: what time does, the changes' consequences (blocks losing their support
+/// Every frame, edits or not, in each realm: what time does, the changes' consequences (blocks losing their support
 /// or coming down, the queued cascade and the support catch-up, within the tick's budgets), each
 /// changed chunk marked stale (its bytes are made when read), the open sky and the far view's surface
 /// brought up to date, then the frame journaled before anything is sent (committed with this tick,
 /// `commit_chunk_saves`).
+///
+/// The budgets are the tick's, not each realm's: what one leaves is the next one's, and each tick begins one realm
+/// further, so that a busy one holds back no other for good.
 pub(crate) fn settle_edits(
-    mut frame: MainMut<'_, '_, FrameEdits>,
-    chunks: LoadedChunks<'_, '_>,
-    blocks: Res<'_, Blocks>,
-    mut updates: MainMut<'_, '_, BlockUpdates>,
-    world_limits: Res<'_, WorldLimits>,
-    limits: Res<'_, MechanismLimits>,
-    followers: Followers<'_, '_>,
-    tick: Res<'_, Tick>,
-    holders: Main<'_, '_, ChunkHolders>,
+    mut realms: Realms<'_, '_, SettledLand>,
     standings: Standings<'_, '_>,
-    clock: Res<'_, WorldClock>,
-    mut trace: MainMut<'_, '_, MechanismTrace>,
-    mut around: LiesAround<'_, '_>,
+    by: SettlesBy<'_>,
+    mut saves: ResMut<'_, ChunkSaves>,
+    mut struck: ResMut<'_, BodiesStruck>,
+    mut first: Local<'_, Option<RealmId>>,
 ) {
-    let LoadedChunks {
+    let players = standings.by_realm();
+    let nobody = Present::default();
+    let mut budget = by.limits.clamped().of_a_tick();
+    let turns: Vec<RealmId> = realms.numbers_after(*first).collect();
+    *first = turns.first().copied();
+    for realm in turns {
+        if let Some(land) = realms.get_mut(realm) {
+            let present = players.get(&realm).unwrap_or(&nobody);
+            let saves = (&mut *saves, realm);
+            settle_land(land, present, &by, &mut budget, saves, &mut struck);
+        }
+    }
+}
+
+/// Settles the frame of one realm, `budget` being what the tick has left.
+fn settle_land(
+    land: SettledLandItem<'_, '_>,
+    Present { bodies, felt }: &Present,
+    by: &SettlesBy<'_>,
+    budget: &mut TickBudget,
+    (saves, realm): (&mut ChunkSaves, RealmId),
+    struck: &mut BodiesStruck,
+) {
+    let SettledLandItem {
+        mut frame,
+        chunks,
+        mut updates,
+        holders,
+        mut trace,
+        followers,
+        mut around,
+    } = land;
+    let RealmChunksItem {
         mut world,
         mut messages,
         mut residency,
     } = chunks;
-    let Followers {
+    let FollowersItem {
         mut stale,
         mut sky,
         mut surface,
-        mut saves,
         mut data,
         mut work,
         mut fluids,
         mut holds,
         mut particles,
         mut sounds,
-        mut struck,
     } = followers;
+    let SettlesBy {
+        blocks,
+        world_limits,
+        limits,
+        tick,
+        clock,
+        ..
+    } = by;
     let limits = limits.clamped();
-    let mut budget = limits.of_a_tick();
     frame.begin_settling();
     frame.follow_trace(&trace);
-    frame.note_rest(&blocks);
+    frame.note_rest(blocks);
     // The changes blocks were owed by now (ADR 0052), those time makes (ADR 0053), the cells covers take
     // (ADR 0060), what blocks answer to what happened to them (ADR 0058), then the fluids whose turn has come (ADR 0047), before the
     // blocks settle: what they make is a change of this frame.
     let updates = &mut *updates;
     let clock = clock.ticks();
-    frame.arrive(&world, &blocks, updates);
-    let (bodies, felt) = (standings.bodies(), standings.felt());
+    frame.arrive(&world, blocks, updates);
     let mut flow = FlowContext {
         world: &mut world,
-        registry: &blocks,
+        registry: blocks,
         residency: &mut residency,
         caps: world_limits.modified_caps(),
         messages: &mut messages,
@@ -559,23 +693,25 @@ pub(crate) fn settle_edits(
     for asked in
         (holds.as_deref_mut()).map_or_else(Vec::new, |holds| std::mem::take(&mut holds.turned))
     {
-        frame.turn_block(&mut flow, &bodies, asked);
+        frame.turn_block(&mut flow, bodies, asked);
     }
     if let Some(works) = (around.works.as_deref_mut()).filter(|works| !works.asked.is_empty()) {
-        let changes = (around.creatures.as_deref()).is_none_or(|limits| limits.change_blocks);
-        let (areas, spawn) = (around.areas.as_deref(), &around.spawn);
+        let changes = (by.creatures.as_deref()).is_none_or(|limits| limits.change_blocks);
+        let (areas, spawn) = (around.areas, around.spawn);
+        let safe = by.safe_spawn.as_deref().copied().unwrap_or_default();
         let may = |at: BlockPos, using: bool| {
-            changes && !spawn.holds(at) && !areas.is_some_and(|it| it.forbids(None, at, using))
+            let free = !safe.is_around(spawn, at);
+            changes && free && !areas.is_some_and(|it| it.forbids(None, at, using))
         };
         let kept = holds.as_deref().map(|holds| &holds.blocks);
-        frame.work_for_creatures(&mut flow, &bodies, works, may, kept);
+        frame.work_for_creatures(&mut flow, bodies, works, may, kept);
     }
     frame.fire(
         &mut flow,
         &mut updates.scheduled,
         &mut budget.schedule,
         observed,
-        &bodies,
+        bodies,
     );
     frame.age(
         &mut flow,
@@ -583,7 +719,7 @@ pub(crate) fn settle_edits(
         &mut budget.timed,
         clock,
         observed,
-        &bodies,
+        bodies,
     );
     frame.spread(
         &mut flow,
@@ -591,7 +727,7 @@ pub(crate) fn settle_edits(
         &mut budget.spreads,
         &sky,
         observed,
-        &bodies,
+        bodies,
     );
     frame.respond(
         &mut flow,
@@ -599,8 +735,8 @@ pub(crate) fn settle_edits(
         &mut budget.responses,
         &sky,
         observed,
-        &felt,
-        &bodies,
+        felt,
+        bodies,
     );
     // What is around the blocks that count.
     frame.sense(
@@ -608,19 +744,14 @@ pub(crate) fn settle_edits(
         &mut updates.senses,
         &mut budget.senses,
         Counts {
-            players: &felt,
+            players: felt,
             lying: around.lying.as_deref_mut(),
-            items: around.items.as_deref().map(|items| &items.0),
+            items: by.items.as_deref().map(|items| &items.0),
         },
-        &bodies,
+        bodies,
     );
     // And the structures around their cores.
-    frame.match_structures(
-        &mut flow,
-        &mut updates.matches,
-        &mut budget.matches,
-        &bodies,
-    );
+    frame.match_structures(&mut flow, &mut updates.matches, &mut budget.matches, bodies);
     for started in frame.take_particles() {
         particles.ask(started);
     }
@@ -634,9 +765,9 @@ pub(crate) fn settle_edits(
     if let Some(fluids) = fluids.as_deref_mut() {
         let held = &mut Held {
             fluids,
-            saves: saves.of_mut(RealmId::MAIN),
+            saves: saves.of_mut(realm),
         };
-        let areas = around.areas.as_deref();
+        let areas = around.areas;
         let reservoirs = &mut updates.reservoirs;
         frame.pour(&mut flow, reservoirs, held, areas, &mut budget.pours, clock);
     }
@@ -647,13 +778,13 @@ pub(crate) fn settle_edits(
             &mut updates.flow,
             &mut budget.flow,
             observed,
-            &bodies,
+            bodies,
         );
     }
     if let Some(fluids) = fluids.as_deref_mut() {
         let held = &mut Held {
             fluids,
-            saves: saves.of_mut(RealmId::MAIN),
+            saves: saves.of_mut(realm),
         };
         let reservoirs = &mut updates.reservoirs;
         frame.show_fluids(
@@ -662,13 +793,13 @@ pub(crate) fn settle_edits(
             held,
             &mut budget.shows,
             clock,
-            &bodies,
+            bodies,
         );
     }
-    frame.note_rest(&blocks);
+    frame.note_rest(blocks);
     {
         let _scope = SETTLE.scope();
-        frame.settle(&mut flow, updates, &mut budget.settle, &bodies);
+        frame.settle(&mut flow, updates, &mut budget.settle, bodies);
     }
     // How strong the signals these changes touch are now (ADR 0075): nothing but what reads them follows
     // from it, at the next tick.
@@ -686,13 +817,13 @@ pub(crate) fn settle_edits(
     frame.follow_reservoirs(&world, &mut updates.reservoirs);
     {
         let _scope = WAKE.scope();
-        frame.wake(&world, &blocks, &mut updates.flow, tick.0);
+        frame.wake(&world, blocks, &mut updates.flow, tick.0);
     }
     let told = TELL.scope();
     frame.schedule(&mut updates.scheduled, tick.0);
     frame.notice(
         &world,
-        &blocks,
+        blocks,
         &mut updates.responses,
         limits.responses,
         tick.0,
@@ -705,7 +836,7 @@ pub(crate) fn settle_edits(
     // go what these changed around them.
     frame.judge_time(
         &world,
-        &blocks,
+        blocks,
         &sky,
         &mut updates.timed,
         &mut budget.timed,
@@ -715,7 +846,7 @@ pub(crate) fn settle_edits(
     // And the cells these changes let a cover take, or take from it.
     frame.judge_spreads(
         &world,
-        &blocks,
+        blocks,
         &sky,
         &mut updates.spreads,
         &mut budget.spreads,
@@ -724,31 +855,35 @@ pub(crate) fn settle_edits(
     drop(told);
     let _kept = KEEP.scope();
     // Their stored rows ride this tick's batch, with the edits that changed them.
-    saves.of_mut(RealmId::MAIN).record_sky(sky.take_rows());
+    saves.of_mut(realm).record_sky(sky.take_rows());
     saves
-        .of_mut(RealmId::MAIN)
+        .of_mut(realm)
         .record_timed(updates.timed.take_writes());
     // The far view's surface (ADR 0046): the new tops of the changed columns, their tiles
     // dirty, and the rows whose stored row is known in this tick's batch too.
     if let Some(surface) = surface.as_deref_mut() {
         let _scope = KEEP_SURFACE.scope();
-        frame.update_surface(surface, &world, &blocks, &sky, *tick);
+        frame.update_surface(surface, &world, blocks, &sky, **tick);
         saves.record_surface(surface.take_writes());
     }
     let blocks_kept = KEEP_BLOCKS.scope();
-    let mut kept = saves.of_mut(RealmId::MAIN);
+    let mut kept = saves.of_mut(realm);
     if let Some(data) = data.as_deref_mut() {
-        frame.follow_block_data(data, &blocks, &mut kept);
+        frame.follow_block_data(data, blocks, &mut kept);
     }
     if let Some(work) = work.as_deref_mut() {
-        frame.follow_block_work(work, &blocks, &mut kept);
+        frame.follow_block_work(work, blocks, &mut kept);
     }
     if let Some(fluids) = fluids.as_deref_mut() {
-        frame.follow_block_fluids(fluids, &blocks, &mut kept);
+        frame.follow_block_fluids(fluids, blocks, &mut kept);
     }
     drop(blocks_kept);
     let _scope = KEEP_JOURNAL.scope();
-    frame.journal(&mut saves, world_limits.checkpoint_edits(), *tick);
+    frame.journal(
+        &mut saves.of_mut(realm),
+        world_limits.checkpoint_edits(),
+        **tick,
+    );
 }
 
 /// The frame's changes to every connected client holding their chunk, then each editor its
@@ -760,55 +895,74 @@ pub(crate) fn settle_edits(
 /// of the same chunk would be journaled after a hole, and the chunk refused when the world opens
 /// again; the saves stop instead, and the players are told.
 pub(crate) fn send_edit_results(
-    mut frame: MainMut<'_, '_, FrameEdits>,
-    world: Main<'_, '_, RealmBlocks>,
-    mut stale: MainMut<'_, '_, StaleChunks>,
+    mut realms: Realms<
+        '_,
+        '_,
+        (
+            &'static mut FrameEdits,
+            &'static RealmBlocks,
+            &'static mut StaleChunks,
+        ),
+    >,
     mut saves: ResMut<'_, ChunkSaves>,
     mut senders: Query<
         '_,
         '_,
-        (&mut MessageSender<WorldToClient>, Option<&ChunkStream>),
+        (
+            &mut MessageSender<WorldToClient>,
+            Option<&ChunkStream>,
+            Option<&InRealm>,
+        ),
         (With<ClientOf>, With<Connected>),
     >,
     mut decision_sink: Option<ResMut<'_, EditDecisionSink>>,
 ) {
-    // Taken: a frame is sent once, and the next starts empty.
-    let mut frame = std::mem::take(&mut *frame);
-    if frame.is_unjournaled() {
-        // Whoever comes later is given the chunks as they are.
-        frame.mark_stale(&mut stale);
-        saves.halt("the changes of a tick failed before they were journaled");
-        return;
-    }
-    // ponytail: no disconnection past a rejection threshold yet: lightyear 0.31.0 does not
-    // reliably disconnect a single client (#1812, barrier X1). The counters are there for it.
-    if frame.has_changes() {
-        for (mut sender, stream) in &mut senders {
-            for change in frame.changes_for(stream) {
-                sender.send::<WorldChannel>(change);
+    for &realm in &*realms.numbers() {
+        let Some((mut frame, world, mut stale)) = realms.get_mut(realm) else {
+            continue;
+        };
+        // Taken: a frame is sent once, and the next starts empty.
+        let mut frame = std::mem::take(&mut *frame);
+        if frame.is_unjournaled() {
+            // Whoever comes later is given the chunks as they are.
+            frame.mark_stale(&mut stale);
+            saves.halt("the changes of a tick failed before they were journaled");
+            continue;
+        }
+        // Whose client is shown this realm: the same place of another is another chunk.
+        let here = |shown: Option<&InRealm>| shown.copied().unwrap_or_default().0 == realm;
+        // ponytail: no disconnection past a rejection threshold yet: lightyear 0.31.0 does not
+        // reliably disconnect a single client (#1812, barrier X1). The counters are there for it.
+        if frame.has_changes() {
+            for (mut sender, stream, shown) in &mut senders {
+                for change in frame.changes_for(stream.filter(|_| here(shown))) {
+                    sender.send::<WorldChannel>(change);
+                }
             }
         }
-    }
-    let acks: Vec<_> = frame
-        .acks(&world, |link, chunk| {
-            senders
-                .get(link)
-                .is_ok_and(|(_, stream)| stream.is_some_and(|s| s.holds(chunk)))
-        })
-        .collect();
-    for (link, ack) in acks {
-        if let Ok((mut sender, _)) = senders.get_mut(link) {
-            sender.send::<WorldChannel>(ack);
+        let acks: Vec<_> = frame
+            .acks(world, |link, chunk| {
+                senders.get(link).is_ok_and(|(_, stream, shown)| {
+                    here(shown) && stream.is_some_and(|stream| stream.holds(chunk))
+                })
+            })
+            .collect();
+        for (link, ack) in acks {
+            if let Ok((mut sender, ..)) = senders.get_mut(link) {
+                sender.send::<WorldChannel>(ack);
+            }
         }
-    }
-    if let Some(sink) = decision_sink.as_mut() {
-        for decision in frame.take_decisions() {
-            (sink.0)(&decision);
+        if let Some(sink) = decision_sink.as_mut() {
+            for decision in frame.take_decisions() {
+                (sink.0)(&decision);
+            }
         }
     }
 }
 
 #[cfg(test)]
 mod paid_tests;
+#[cfg(test)]
+mod realm_tests;
 #[cfg(test)]
 mod tests;
