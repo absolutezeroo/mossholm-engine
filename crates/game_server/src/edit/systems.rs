@@ -473,7 +473,7 @@ impl Standings<'_, '_> {
 pub(crate) struct Followers<'w, 's> {
     stale: MainMut<'w, 's, StaleChunks>,
     sky: MainMut<'w, 's, ServerSky>,
-    surface: Option<ResMut<'w, ServerSurface>>,
+    surface: Option<MainMut<'w, 's, ServerSurface>>,
     saves: ResMut<'w, ChunkSaves>,
     data: Option<MainMut<'w, 's, BlockData>>,
     work: Option<MainMut<'w, 's, BlockWork>>,
@@ -510,7 +510,7 @@ pub(crate) fn settle_edits(
     limits: Res<'_, MechanismLimits>,
     followers: Followers<'_, '_>,
     tick: Res<'_, Tick>,
-    holders: Res<'_, ChunkHolders>,
+    holders: Main<'_, '_, ChunkHolders>,
     standings: Standings<'_, '_>,
     clock: Res<'_, WorldClock>,
     mut trace: MainMut<'_, '_, MechanismTrace>,

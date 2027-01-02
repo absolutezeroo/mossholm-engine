@@ -942,7 +942,7 @@ pub(crate) fn lie(
         Option<MainMut<'_, '_, RealmBlocks>>,
         Option<Res<'_, Blocks>>,
     ),
-    (bodies, holders): (Option<Res<'_, Bodies>>, Option<Res<'_, ChunkHolders>>),
+    (bodies, holders): (Option<Res<'_, Bodies>>, Option<Main<'_, '_, ChunkHolders>>),
     (loads, modes): (Option<Res<'_, WorldLoads>>, PlayModes<'_>),
     players: Query<'_, '_, Picker, (Without<Placing>, Without<Dead>)>,
     (judge, asked_about): (Option<ResMut<'_, StackJudge>>, Query<'_, '_, PlayerParts>),

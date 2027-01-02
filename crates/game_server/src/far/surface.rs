@@ -50,7 +50,7 @@ static THREADS: Pool = Pool::new("far tile building");
 
 /// The server's far view state: tile revisions, the cache of built tiles, the builds in
 /// flight, the dirty tiles and this run's edited block columns.
-#[derive(Resource, Default)]
+#[derive(Component, Default)]
 pub struct ServerSurface {
     /// Tiles at a revision above 0 (an edit changed them this run).
     revisions: BTreeMap<TileKey, u32>,

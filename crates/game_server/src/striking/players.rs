@@ -2,6 +2,7 @@
 //! world lets players harm one another; and what a blow does to one, harm by the rules of every harm (ADR 0086),
 //! then a push that its client learns as it learns any correction.
 
+use crate::realm::Main;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_protocol::PlayerId;
@@ -53,7 +54,7 @@ pub(crate) struct Hit {
 #[derive(SystemParam)]
 pub(crate) struct Struck<'w, 's> {
     harm_each_other: Res<'w, PlayersHarmPlayers>,
-    interest: Res<'w, PlayerInterest>,
+    interest: Main<'w, 's, PlayerInterest>,
     modes: PlayModes<'w>,
     rules: Option<Res<'w, GaugeRules>>,
     clock: Res<'w, WorldClock>,

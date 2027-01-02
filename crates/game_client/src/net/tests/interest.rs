@@ -4,7 +4,7 @@
 //! clients, not even for one tick, and each client keeps its own player throughout.
 
 use bevy::prelude::*;
-use game_server::{PlayerInterest, PlayerInterestLimits};
+use game_server::{MainState as _, PlayerInterest, PlayerInterestLimits};
 use game_sim::SimPos;
 use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::{Predicted, Replicated, ReplicationSender};
@@ -153,10 +153,13 @@ fn crossings_past_the_budget_wait_for_the_next_tick() {
     game.teleport(1, column(-40));
     game.teleport(2, column(40));
     game.server.update();
-    let interest = game.server.world().resource::<PlayerInterest>();
+    let interest = game.server.main_state::<PlayerInterest>().unwrap();
     assert_eq!(interest.queued(), 1, "one crossing handled, one waiting");
     game.server.update();
-    assert_eq!(game.server.world().resource::<PlayerInterest>().queued(), 0);
+    assert_eq!(
+        game.server.main_state::<PlayerInterest>().unwrap().queued(),
+        0
+    );
     wait_for(&mut game, [1, 1]);
 }
 
@@ -208,7 +211,7 @@ fn a_backlog_of_oscillating_players_keeps_the_queue_bounded() {
         game.teleport(1, column(-40 - side));
         game.teleport(2, column(40 + side));
         game.server.update();
-        let interest = game.server.world().resource::<PlayerInterest>();
+        let interest = game.server.main_state::<PlayerInterest>().unwrap();
         assert!(
             interest.queue_len() <= 2,
             "queue grew to {}",
@@ -254,7 +257,7 @@ fn a_capped_client_receives_its_nearest_players_only() {
     for _ in 0..60 {
         step(&mut game, &mut extra);
     }
-    let interest = game.server.world().resource::<PlayerInterest>();
+    let interest = game.server.main_state::<PlayerInterest>().unwrap();
     // 1 and 2 receive each other; 3 receives one of them (whichever it took first: the
     // other is nearer by two blocks only, within the swap margin), and nobody receives 3.
     assert!(interest.sees(one, two) && interest.sees(two, one));
@@ -274,14 +277,14 @@ fn a_capped_client_receives_its_nearest_players_only() {
     for _ in 0..60 {
         step(&mut game, &mut extra);
     }
-    let interest = game.server.world().resource::<PlayerInterest>();
+    let interest = game.server.main_state::<PlayerInterest>().unwrap();
     assert!(interest.sees(one, two) && !interest.sees(one, third));
     // 2 walks away (still a candidate, 34 blocks): 3 replaces it for 1.
     game.teleport(2, block(50, 16));
     for _ in 0..60 {
         step(&mut game, &mut extra);
     }
-    let interest = game.server.world().resource::<PlayerInterest>();
+    let interest = game.server.main_state::<PlayerInterest>().unwrap();
     assert!(interest.sees(one, third) && !interest.sees(one, two));
     assert_eq!(received(&mut game.clients[0].0), 2);
 }

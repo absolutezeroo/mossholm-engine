@@ -159,7 +159,7 @@ impl Shop {
         })
         .insert_resource(Blocks(registry.clone()))
         .insert_resource(Items(content.loaded.items.clone()))
-        .insert_resource(ChunkHolders::of([chunk]))
+        .insert_main(ChunkHolders::of([chunk]))
         .insert_resource(ItemIds::of(10_000..u64::MAX))
         .insert_main(RealmBlocks(world))
         .insert_main(containers)

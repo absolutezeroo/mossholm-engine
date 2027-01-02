@@ -46,7 +46,7 @@ static ENCODE: Measure = Measure::new("far.encode");
 /// server, a stand-in in tests. Cheap to clone (an `Arc`). The server builds tiles with a
 /// generator of its own, never the chunk generation's (`ChunkGenerator`): the exact path fills
 /// its generator's column caches, which must not evict the columns chunk generation needs.
-#[derive(Resource, Clone)]
+#[derive(Component, Clone)]
 pub struct TileGenerator {
     tile: Arc<dyn Fn(TileKey) -> SurfaceTile + Send + Sync>,
     /// Makes one part of a tile beforehand, `false` once there is none left.

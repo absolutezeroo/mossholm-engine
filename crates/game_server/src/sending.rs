@@ -52,7 +52,7 @@ fn stream_chunks(
     generation: Res<'_, ChunkGeneration>,
     mut orders: ResMut<'_, SendOrders>,
     sky: Option<Main<'_, '_, ServerSky>>,
-    mut holders: ResMut<'_, ChunkHolders>,
+    mut holders: MainMut<'_, '_, ChunkHolders>,
 ) {
     orders.begin_tick();
     for (link, mut stream, _, unconfirmed) in &mut links {

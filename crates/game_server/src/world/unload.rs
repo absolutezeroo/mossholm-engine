@@ -33,7 +33,7 @@
 // (S4b-9) now back the saves: both caps can be raised and the quota can follow the player's
 // resident chunks (`PlayerId`) rather than the connection, as `docs/ROADMAP.md` schedules.
 
-use crate::realm::{MainMut, MainState as _, RealmBlocks};
+use crate::realm::{Main, MainMut, MainState as _, RealmBlocks};
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::ecs::system::SystemParam;
@@ -235,7 +235,7 @@ pub(crate) struct LoadedChunks<'w, 's> {
 
 pub(super) fn plugin(app: &mut App) {
     app.init_main::<ChunkResidency>()
-        .init_resource::<ChunkHolders>()
+        .init_main::<ChunkHolders>()
         .add_systems(
             Update,
             unload_idle_chunks
@@ -274,7 +274,7 @@ pub(crate) fn may_unload(
 /// documentation).
 pub(crate) fn unload_idle_chunks(
     streams: Query<'_, '_, &ChunkStream>,
-    holders: Res<'_, ChunkHolders>,
+    holders: Main<'_, '_, ChunkHolders>,
     chunks: LoadedChunks<'_, '_>,
     mut stale: MainMut<'_, '_, StaleChunks>,
     tick: Res<'_, Tick>,

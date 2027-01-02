@@ -19,8 +19,8 @@ use game_bots::session::{LookParams, Session, SessionParams};
 use game_bots::{BotStats, bot_app, connect, dev_authentication, udp_transport};
 use game_net::PlayerAppearance;
 use game_server::{
-    ChunkStream, FarLimits, Interest, JoinLimits, PlayerLooks, StreamingLimits, TileGenerator,
-    TileStream,
+    ChunkStream, FarLimits, Interest, JoinLimits, MainState as _, PlayerLooks, StreamingLimits,
+    TileGenerator, TileStream,
 };
 use game_sim::TICK_DURATION;
 use game_voxel::{BlockId, SurfaceTile, Top};
@@ -77,7 +77,7 @@ fn bots_get_the_views_they_ask_for_and_wear_their_looks() {
             window: WINDOW,
             ..FarLimits::default()
         })
-        .insert_resource(TileGenerator::from_fn(move |_| {
+        .insert_main(TileGenerator::from_fn(move |_| {
             SurfaceTile::from_fn(|_, _| ground)
         }))
         .insert_resource(PlayerLooks(

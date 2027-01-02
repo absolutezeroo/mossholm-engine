@@ -337,7 +337,13 @@ fn a_link_cut_off_is_refused_and_the_server_lets_its_chunks_go() {
     // All it can ask for is a wider view.
     net.view(&[32]);
     net.step_until(|net| around.iter().all(|&pos| !net.server_has(pos)));
-    assert!(net.server.world().resource::<ChunkHolders>().is_empty());
+    assert!(
+        net.server
+            .world()
+            .main_state::<ChunkHolders>()
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(net.server.world().resource::<Sessions>().online(), 0);
     assert_eq!(net.server.world().resource::<Ended>().0, 1);
 
@@ -429,7 +435,7 @@ fn check_holders(net: &mut Net) -> usize {
             *walked.entry(pos).or_default() += 1;
         }
     }
-    let holders = world.resource::<ChunkHolders>();
+    let holders = world.main_state::<ChunkHolders>().unwrap();
     assert_eq!(holders.len(), walked.len());
     for (pos, count) in &walked {
         assert_eq!(holders.count(*pos), *count, "{pos:?}");

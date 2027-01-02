@@ -33,6 +33,7 @@ pub mod cap;
 pub mod grid;
 pub mod queue;
 
+use crate::realm::{MainMut, MainState as _};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ops::RangeInclusive;
 
@@ -89,7 +90,7 @@ impl Default for PlayerInterestLimits {
 /// The server's interest state: the grid of candidates, the cap, each player's link and feet,
 /// and the work waiting for a later tick. Player entities are in-memory keys only (never sent
 /// nor saved).
-#[derive(Resource, Debug)]
+#[derive(Component, Debug)]
 pub struct PlayerInterest {
     grid: InterestGrid<Entity>,
     cap: VisibleCap<Entity>,
@@ -253,7 +254,7 @@ fn max_visible(limits: &PlayerInterestLimits) -> usize {
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<PlayerInterestLimits>()
-        .init_resource::<PlayerInterest>()
+        .init_main::<PlayerInterest>()
         .add_systems(
             PostUpdate,
             update_player_interest.before(ReplicationSystems::Send),
@@ -266,7 +267,7 @@ fn cell_of(pos: &SimPos) -> Cell {
 }
 
 fn update_player_interest(
-    mut interest: ResMut<'_, PlayerInterest>,
+    mut interest: MainMut<'_, '_, PlayerInterest>,
     limits: Res<'_, PlayerInterestLimits>,
     players: Query<'_, '_, (Entity, &SimPos, &ControlledBy), With<SessionPlayer>>,
     mut removed: RemovedComponents<'_, '_, SessionPlayer>,

@@ -2,6 +2,7 @@
 //! and unload: whether somebody holds a chunk is one lookup, never a walk over the clients
 //! (INV-30).
 
+use crate::realm::{MainMut, MainState as _};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use game_voxel::ChunkPos;
@@ -11,7 +12,7 @@ use super::ChunkStream;
 /// The clients that hold each chunk ([`ChunkStream::holds`]: it has it or is receiving it, and is
 /// not cut off), counted. `stream_chunks` counts what it sends, unloads and cuts off, an observer
 /// the streams that go.
-#[derive(Resource, Debug, Default)]
+#[derive(Component, Debug, Default)]
 pub struct ChunkHolders(HashMap<ChunkPos, u32>);
 
 impl ChunkHolders {
@@ -61,8 +62,7 @@ impl ChunkHolders {
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.init_resource::<ChunkHolders>()
-        .add_observer(release_stream);
+    app.init_main::<ChunkHolders>().add_observer(release_stream);
 }
 
 /// A stream goes (its link left or was refused) or is replaced: it holds nothing more. One cut off
@@ -70,7 +70,7 @@ pub(super) fn plugin(app: &mut App) {
 fn release_stream(
     trigger: On<'_, '_, Discard<ChunkStream>>,
     streams: Query<'_, '_, &ChunkStream>,
-    mut holders: ResMut<'_, ChunkHolders>,
+    mut holders: MainMut<'_, '_, ChunkHolders>,
 ) {
     if let Ok(stream) = streams.get(trigger.entity)
         && !stream.cut_off()
@@ -100,12 +100,12 @@ mod tests {
         let world = app.world_mut();
         let both = [(); 2].map(|()| {
             for &(pos, _) in &sent {
-                world.resource_mut::<ChunkHolders>().hold(pos);
+                world.main_state_mut::<ChunkHolders>().unwrap().hold(pos);
             }
             world.spawn(stream.clone()).id()
         });
         let counts = |world: &World| {
-            let holders = world.resource::<ChunkHolders>();
+            let holders = world.main_state::<ChunkHolders>().unwrap();
             sent.iter()
                 .map(|&(pos, _)| holders.count(pos))
                 .collect::<Vec<_>>()
@@ -114,6 +114,6 @@ mod tests {
         world.entity_mut(both[0]).remove::<ChunkStream>();
         assert_eq!(counts(world), [1, 1, 1]);
         world.despawn(both[1]);
-        assert!(world.resource::<ChunkHolders>().is_empty());
+        assert!(world.main_state::<ChunkHolders>().unwrap().is_empty());
     }
 }

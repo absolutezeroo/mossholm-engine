@@ -4,6 +4,7 @@
 //! stored rows read and written, dirty tiles bumped), [`stream_tiles`] (each link's tiles
 //! sent), then [`spawn_tile_builds`] (the tiles the streams wait for, nearest first).
 
+use crate::realm::{Main, MainMut};
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
@@ -51,7 +52,7 @@ pub(crate) fn give_tile_stream(
 /// tiles past `far_edit_delay_ms` bumped and the streams told. Bounded by the builds in flight,
 /// the chunk columns waiting and the tiles bumped.
 pub(crate) fn update_surface(
-    mut surface: ResMut<'_, ServerSurface>,
+    mut surface: MainMut<'_, '_, ServerSurface>,
     mut saves: ResMut<'_, ChunkSaves>,
     limits: Res<'_, FarLimits>,
     world_limits: Res<'_, WorldLimits>,
@@ -107,7 +108,7 @@ pub(crate) fn stream_tiles(
         (With<ClientOf>, With<Connected>),
     >,
     players: Query<'_, '_, (&SimPos, &ControlledBy)>,
-    mut surface: ResMut<'_, ServerSurface>,
+    mut surface: MainMut<'_, '_, ServerSurface>,
 ) {
     for (pos, owner) in &players {
         let Ok((link, mut tiles, mut chunks, mut sender)) = links.get_mut(owner.owner) else {
@@ -171,10 +172,10 @@ pub(crate) fn stream_tiles(
 /// nothing; without a [`TileGenerator`] nothing is built.
 pub(crate) fn spawn_tile_builds(
     streams: Query<'_, '_, &TileStream>,
-    mut surface: ResMut<'_, ServerSurface>,
+    mut surface: MainMut<'_, '_, ServerSurface>,
     limits: Res<'_, FarLimits>,
     places: Res<'_, WorkPlaces>,
-    generator: Option<Res<'_, TileGenerator>>,
+    generator: Option<Main<'_, '_, TileGenerator>>,
     loads: Option<Res<'_, WorldLoads>>,
     database: Option<Res<'_, WorldDatabase>>,
     mut warned: Local<'_, bool>,

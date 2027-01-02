@@ -52,7 +52,7 @@ impl Net {
 
     /// Server: its far view's surface.
     fn surface(&self) -> &ServerSurface {
-        self.server.world().resource::<ServerSurface>()
+        self.server.world().main_state::<ServerSurface>().unwrap()
     }
 
     /// Whether the client holds every tile the server wants it to have, each at the server's

@@ -204,7 +204,7 @@ pub(super) struct WorldCounts<'w, 's> {
     collapses: Option<Res<'w, CollapseRules>>,
     lying: Option<Main<'w, 's, Lying>>,
     creatures: Option<Main<'w, 's, Creatures>>,
-    surface: Option<Res<'w, ServerSurface>>,
+    surface: Option<Main<'w, 's, ServerSurface>>,
     database: Option<Res<'w, WorldDatabase>>,
 }
 
@@ -257,7 +257,7 @@ pub(super) struct LinkCounts<'w, 's> {
     rejected_inputs: Query<'w, 's, &'static RejectedInputs>,
     /// Optional as in [`WorldCounts`].
     sessions: Option<Res<'w, Sessions>>,
-    interest: Option<Res<'w, PlayerInterest>>,
+    interest: Option<Main<'w, 's, PlayerInterest>>,
 }
 
 impl LinkCounts<'_, '_> {

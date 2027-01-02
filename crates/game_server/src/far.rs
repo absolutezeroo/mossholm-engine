@@ -30,6 +30,7 @@ mod stream;
 mod surface;
 mod systems;
 
+use crate::realm::MainState as _;
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
@@ -177,7 +178,7 @@ pub fn edit_delay_ticks(ms: u32) -> u32 {
 /// `unload_idle_chunks`, off while stopping.
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<FarLimits>()
-        .init_resource::<ServerSurface>()
+        .init_main::<ServerSurface>()
         .init_resource::<crate::world::WorkPlaces>()
         .add_observer(systems::give_tile_stream)
         .add_systems(

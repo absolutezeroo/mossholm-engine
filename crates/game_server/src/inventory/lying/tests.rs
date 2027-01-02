@@ -59,7 +59,7 @@ pub(super) fn game() -> App {
     app.insert_resource(Items(ITEMS.clone()))
         .insert_resource(Blocks(BLOCKS.clone()))
         .insert_main(RealmBlocks(world))
-        .insert_resource(ChunkHolders::of(chunks))
+        .insert_main(ChunkHolders::of(chunks))
         .insert_resource(ItemIds::of(1000..u64::MAX))
         .insert_resource(InventoryLimits {
             slots: SLOTS,

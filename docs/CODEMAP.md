@@ -3438,7 +3438,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `schedule`
   - used by: `config::settings`, `config::settings::limits`, `metrics::tick`, `startup`
 - **`far`** `crates/game_server/src/far.rs`: The far view (ADR 0046): the server builds surface tiles of the world around each player who asks and streams them to it, after the full chunks, on the far channel (`game_net::FarChannel`).
-  - uses: `game_protocol::far`, `far::systems`, `schedule`, `ticks`, `world::generation`, `world::places`
+  - uses: `game_protocol::far`, `far::systems`, `realm`, `schedule`, `ticks`, `world::generation`, `world::places`
   - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `far::stream`, `far::surface`, `far::systems`
 - **`far::build`** `crates/game_server/src/far/build.rs`: A tile build (ADR 0046 "Production"), run as a task on the far view's own pool, never in a system: the generator's tile of untouched land (exact at level 1, estimated above: `game_worldgen::TilePath`), then the edited block columns applied over it (the stored surface rows of the tile's chunk columns, read with `ChunkLoads::load_surface`, then this run's entries, copied into the task when it starts), then encoded and compressed.
   - uses: `game_profiler::measure`, `game_voxel::far`, `game_voxel::spatial::coords`, `game_protocol::far`, `game_persistence::chunk::key`, `game_persistence::chunk::surface`, `game_persistence::error`, `game_persistence::writer::load`, `game_worldgen`, `game_worldgen::far`, `far::rings`
@@ -3459,7 +3459,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_profiler::pool`, `game_voxel::far`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_work`, `game_persistence::chunk::key`, `game_persistence::chunk::surface`, `game_persistence::error`, `game_persistence::writer::load`, `game_sim`, `game_sim::world`, `far`, `far::build`, `far::cache`, `far::edits`, `far::rings`, `far::stream`, `world::places`, `world::sky`
   - used by: `edit::outcome`, `edit::systems`, `far::systems`, `metrics::tick`
 - **`far::systems`** `crates/game_server/src/far/systems.rs`: The far view's systems (ADR 0046), in `Update` after `spawn_generation` (so after `stream_chunks`: tiles get what the full chunks left of each link's budget) and before `unload_idle_chunks`, off while stopping: `update_surface` (builds collected, stored rows read and written, dirty tiles bumped), `stream_tiles` (each link's tiles sent), then `spawn_tile_builds` (the tiles the streams wait for, nearest first).
-  - uses: `game_voxel::far`, `game_protocol::far`, `game_sim`, `game_sim::physics::movement`, `game_net::protocol`, `far`, `far::build`, `far::stream`, `far::surface`, `schedule`, `streaming::stream`, `streaming::stream::limits`, `world::database`, `world::limits`, `world::places`, `world::save`
+  - uses: `game_voxel::far`, `game_protocol::far`, `game_sim`, `game_sim::physics::movement`, `game_net::protocol`, `far`, `far::build`, `far::stream`, `far::surface`, `realm`, `schedule`, `streaming::stream`, `streaming::stream::limits`, `world::database`, `world::limits`, `world::places`, `world::save`
   - used by: `far`
 - **`flights`** `crates/game_server/src/flights.rs`: What flies (ADR 0106): thrown by players as they let go of an item (`shoot`) or by creatures (`thrown`), or launched by a script.
   - uses: `game_voxel::item`, `game_voxel::spatial::coords`, `game_voxel::spatial::face`, `game_voxel::spatial::fixed`, `game_protocol::creatures`, `game_protocol::flight`, `game_protocol::lying`, `game_protocol::player`, `game_sim::flight`, `creatures::harmed`, `creatures::tell`, `drawing`, `emotes`, `flights::shoot`, `flights::tell`, `flights::thrown`, `flights::way`, `gauges`, `inventory::lying::shot`, `item_use`, `lying`, `lying::tell`, `realm`, `schedule`, `striking`
@@ -3882,7 +3882,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_content::listing`
   - used by: `scripts::reload`, `startup`
 - **`player_interest`** `crates/game_server/src/player_interest.rs`: Player interest management (ADR 0032): which players each client receives.
-  - uses: `game_sim::physics::movement`, `player_interest::cap`, `player_interest::grid`, `player_interest::queue`, `session::sessions`
+  - uses: `game_sim::physics::movement`, `player_interest::cap`, `player_interest::grid`, `player_interest::queue`, `realm`, `session::sessions`
   - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `creatures::tell`, `metrics::tick`, `striking::players`
 - **`player_interest::cap`** `crates/game_server/src/player_interest/cap.rs`: The visible cap (ADR 0032, step IM-10): each client receives at most `max` of its candidate players (the grid's visible pairs), the nearest first.
   - used by: `player_interest`
@@ -3899,7 +3899,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_sim`
   - used by: `edit::limiter`, `inventory::requests`
 - **`realm`** `crates/game_server/src/realm.rs`: The realms of the server (ADR 0109): each is an entity that carries its own state as components.
-  - used by: `commands::body`, `commands::creature`, `commands::fluid`, `commands::particle`, `commands::sound`, `commands::why`, `creatures`, `creatures::eats`, `creatures::harmed`, `creatures::kept`, `creatures::over`, `creatures::scripted` and 58 more
+  - used by: `commands::body`, `commands::creature`, `commands::fluid`, `commands::particle`, `commands::sound`, `commands::why`, `creatures`, `creatures::eats`, `creatures::harmed`, `creatures::kept`, `creatures::over`, `creatures::scripted` and 63 more
 - **`realm::blocks`** `crates/game_server/src/realm/blocks.rs`: `RealmBlocks`: the blocks of a realm, and the two systems of the simulation that go through them, which a game with a single world has from `game_sim` itself (`game_sim::OneWorldPlugin`).
   - uses: `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `realm`
   - used by: `(crate root)`, `commands::body`, `commands::creature`, `commands::fluid`, `creatures`, `creatures::harmed`, `creatures::kept`, `creatures::spawns`, `creatures::touched`, `creatures::ways`, `drawing::asked`, `edit::systems` and 25 more
@@ -4067,7 +4067,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `streaming::interest`, `streaming::order`
   - used by: `config::settings`, `config::settings::limits`, `streaming::stream`, `streaming::stream::limits`, `world::generation`
 - **`streaming::holders`** `crates/game_server/src/streaming/holders.rs`: How many clients hold each chunk (`ChunkHolders`), kept up to date by what the streams send and unload: whether somebody holds a chunk is one lookup, never a walk over the clients (INV-30).
-  - uses: `game_voxel::spatial::coords`, `streaming::stream`
+  - uses: `game_voxel::spatial::coords`, `realm`, `streaming::stream`
   - used by: `edit::systems`, `inventory::lying`, `sending`, `streaming::stream::systems`, `world::unload`
 - **`streaming::interest`** `crates/game_server/src/streaming/interest.rs`: The interest cylinder: which chunks a player should have, and in which order to send them.
   - uses: `game_voxel::spatial::coords`, `streaming::order`
@@ -4088,7 +4088,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::spatial::fixed`, `game_content::items`, `game_content::items::strikes`, `game_protocol::creatures`, `game_protocol::item`, `game_protocol::player`, `game_sim`, `game_sim::modes`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::strike`, `game_sim::world`, `game_net::seen`, `consuming`, `creatures`, `creatures::harmed`, `creatures::judged`, `creatures::kinds`, `drawing`, `gauges`, `gauges::death`, `gauges::harm`, `gauges::news`, `inventory::asked`, `inventory::requests`, `inventory::system`, `item_use`, `mechanisms::touch`, `protected`, `realm`, `realm::blocks`, `rights`, `schedule`, `session::placement`, `session::sessions`, `striking::players`, `ticks`, `trail`
   - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `flights`, `flights::way`, `intents`, `scripts::judge`, `startup`, `striking::players`
 - **`striking::players`** `crates/game_server/src/striking/players.rs`: Players that blows strike (ADR 0101): those that the attacker's own client receives, where it saw them, if the world lets players harm one another; and what a blow does to one, harm by the rules of every harm (ADR 0086), then a push that its client learns as it learns any correction.
-  - uses: `game_voxel::spatial::fixed`, `game_protocol::player`, `game_sim`, `game_sim::modes`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::physics::statuses`, `between_players`, `gauges`, `gauges::by_creatures`, `gauges::death`, `gauges::harm`, `gauges::news`, `gauges::status`, `inventory`, `inventory::asked`, `inventory::requests`, `player_interest`, `session::placement`, `session::sessions`, `striking`, `trail`, `world::clock`
+  - uses: `game_voxel::spatial::fixed`, `game_protocol::player`, `game_sim`, `game_sim::modes`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::physics::statuses`, `between_players`, `gauges`, `gauges::by_creatures`, `gauges::death`, `gauges::harm`, `gauges::news`, `gauges::status`, `inventory`, `inventory::asked`, `inventory::requests`, `player_interest`, `realm`, `session::placement`, `session::sessions`, `striking`, `trail`, `world::clock`
   - used by: `flights::way`, `striking`
 - **`ticks`** `crates/game_server/src/ticks.rs`: Server ticks, for whoever counts in them: milliseconds in ticks, and whether what a client says it did is ahead of the server.
   - uses: `game_sim`
