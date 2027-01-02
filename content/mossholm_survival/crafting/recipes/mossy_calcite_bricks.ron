@@ -1,0 +1,7 @@
+// The recipe `mossholm_survival:mossy_calcite_bricks` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    takes: [(item: "mossholm_survival:calcite_bricks"), (item: "mossholm_survival:moss_block")],
+    gives: [(item: "mossholm_survival:mossy_calcite_bricks")],
+    group: "building",
+)

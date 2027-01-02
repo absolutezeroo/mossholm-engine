@@ -9,9 +9,9 @@ import materials
 import studio
 import variants
 import views
-from art import boulders
+from art import boulders, lodes, masonry
 from art.forge import HEADS
-from drawing.face import Face, merged, patches, seamed, shaded, strokes
+from drawing.face import Face, merged, patches, shaded, strokes
 from palette import to_oklch
 
 
@@ -92,13 +92,6 @@ class Faces(unittest.TestCase):
         self.assertGreater(len(marks), 3)
         self.assertLessEqual(max(map(len, marks)), 3)
 
-    def test_a_vein_is_met_again_in_the_next_block(self):
-        for seed in range(1, 6):
-            mask, _ = seamed(seed, ways=((1, 0),), wide=1.8, uneven=0.0)
-            self.assertTrue(mask.any(0).all(), seed)
-            left, right = np.flatnonzero(mask[:, 0]), np.flatnonzero(mask[:, -1])
-            self.assertLessEqual(min(min(abs(a - b), 32 - abs(a - b)) for a in left for b in right), 1, seed)
-
     def test_shade_falls_outside_what_throws_it(self):
         mask = np.zeros((32, 32), bool)
         mask[10:14, 10:14] = True
@@ -147,6 +140,46 @@ class Boulders(unittest.TestCase):
                 self.assertLessEqual(len({tuple(p) for row in one for p in row}), 16)
 
 
+class Lodes(unittest.TestCase):
+    def test_a_lode_is_met_again_in_the_next_block_and_is_not_one_drawing_in_every_rock(self):
+        for rock in lodes.ROCKS:
+            inside = lodes.along(lodes.moved(lodes.COPPER, rock), 1, 0) > 0
+            self.assertTrue((inside[:, 0] & inside[:, -1]).any(), rock)
+        for mineral in lodes.MINERALS:
+            one, two = ((np.asarray(lodes.lode(mineral, rock))[:32] != np.asarray(lodes.ROCKS[rock]().image())).any(-1) for rock in ("stone", "tuff"))
+            self.assertLess((one & two).sum() / (one | two).sum(), 0.7, mineral)
+
+    def test_as_much_of_each_shows_as_of_an_ore(self):
+        for mineral in lodes.MINERALS:
+            rock = np.asarray(lodes.ROCKS["stone"]().image())
+            share = (np.asarray(lodes.lode(mineral))[:32] != rock).any(-1).mean()
+            self.assertTrue(0.15 < share < 0.45, (mineral, share))
+
+
+class Masonry(unittest.TestCase):
+    def test_bricks_are_met_again_in_the_next_block(self):
+        for rock in masonry.ROCKS:
+            at = masonry.laid(rock).numbers()
+            # Every other course has a joint at the edge, and the brick of the others goes on over it.
+            self.assertEqual([True, False, True, False], [bool((at[8 * row + 1:8 * row + 6, 31] == 0).all()) for row in range(4)], rock)
+
+    def test_a_joint_is_darker_than_its_rock_by_as_much_in_all(self):
+        for rock in masonry.ROCKS:
+            tones = [to_oklch(tone)[0] for tone in masonry.Dressed(rock).tones]
+            self.assertEqual(tones, sorted(tones), rock)
+            self.assertGreater(tones[1] - tones[0], 0.05, rock)
+
+    def test_every_form_of_every_rock_is_its_own_picture(self):
+        drawn = {name: np.asarray(picture.draw()).tobytes() for name, picture in masonry.PICTURES.items()}
+        self.assertEqual(len(drawn), len(set(drawn.values())))
+
+    def test_cracks_and_figures_are_not_swept_away(self):
+        for rock in masonry.ROCKS:
+            self.assertGreater((masonry.cracked(rock).numbers() == 0).sum(), (masonry.laid(rock).numbers() == 0).sum() + 40, rock)
+            face = masonry.chiseled(rock)
+            self.assertLessEqual(int(face.numbers()[face.held].max()), 3, rock)
+
+
 class Views(unittest.TestCase):
     def test_a_patch_cut_by_the_edge_of_a_block_is_not_called_one_of_two(self):
         field = np.full((32, 32), 90)
@@ -155,10 +188,10 @@ class Views(unittest.TestCase):
         self.assertEqual(2, views.faulty(grey(field), "block")[1]["a patch of two"])
 
     def test_every_view_of_an_item_a_block_and_a_strip(self):
-        for name, asked in (("iron_sword", "held"), ("study_copper_ore", "eight")):
+        for name, asked in (("iron_sword", "held"), ("copper_ore", "eight")):
             picture = studio.chosen(name)
             image = picture.draw()
-            tiles = views.every(image, picture.kind, studio.block_sheet.faces(name, {name: image})[0] if picture.kind == "block" else None)
+            tiles = views.every(image, picture.kind, studio.block_sheet.faces(name, {name: views.frame(image)})[0] if picture.kind == "block" else None)
             self.assertTrue(any(title.startswith(asked) for title, _ in tiles), name)
             self.assertEqual(1560, views.board(tiles).width)
         still, strip = grey(np.full((32, 32), 90)), Image.new("RGBA", (32, 64), (90, 90, 90, 255))

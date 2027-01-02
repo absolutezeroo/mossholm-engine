@@ -194,24 +194,6 @@ def small(field):
     return field.reshape(SIDE, R.FINE, SIDE, R.FINE).mean((1, 3))
 
 
-def seamed(seed, ways=((1, 0), (0, 1)), wide=1.0, uneven=1.0, sway=3.0, gone=0.0):
-    """A mineral that came up the cracks: veins that go from one side to the other and are met again in the next block, so that no block shows where it ends. Each of
-    `ways` is how many blocks along and down a vein goes before it comes back to where it was. `wide` at most, pinched to nothing in places and swollen in others by
-    `uneven`; `gone`: how much of it is missing. (A mask of the pixels, how far each is inside.)"""
-    dice, near = random.Random(f"{seed} seamed"), np.full((R.N, R.N), 99.0)
-    for dx, dy in ways:
-        x, y, long = dice.uniform(0, SIDE), dice.uniform(0, SIDE), math.hypot(dx, dy)
-        bends = [(n, dice.uniform(0, 6.28), sway / n ** 0.8) for n in (1, 2, 3, 5)]
-        for t in np.linspace(0, 1, int(SIDE * 1.6 * long), endpoint=False):
-            off = sum(much * math.sin(2 * math.pi * n * t + at) for n, at, much in bends) / 1.6
-            px, py = x + SIDE * dx * t - off * dy / long, y + SIDE * dy * t + off * dx / long
-            a, b = R.near(px % SIDE, py % SIDE)
-            near = np.minimum(near, a * a + b * b)
-    swell = np.clip(0.62 - gone + 0.55 * uneven * R.rough(seed * 41, 2.2), -0.4, 1.5)
-    inside = wide * 1.5 * swell + 0.25 * R.rough(seed * 43, 0.8) - np.sqrt(near)
-    return small((inside > 0).astype(float)) > 0.45, small(inside)
-
-
 def faceted(mask, seed, across=7, own=0.7, proud=2.2):
     """How light each pixel of what stands out of a face is: it breaks in planes, each with its own."""
     bend = [0.5 * R.rough(seed + k, 1.5) for k in (1, 2)]

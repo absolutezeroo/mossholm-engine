@@ -10,6 +10,7 @@
 use game_content::worldgen::{CourseValue, MAX_COURSE_WIDTH, MOUTH_FAR};
 use game_voxel::WORLD_HALF_EXTENT;
 
+use super::segment::nearest;
 use super::{Courses, LEVEL_PARTS, Pool, Reach};
 
 /// Blocks between two corners.
@@ -68,16 +69,9 @@ impl Body {
         let (a, b) = (&self.from, &self.to);
         let by = (b.x - a.x, b.z - a.z);
         let to = (x - a.x, z - a.z);
-        let length2 = by.0 * by.0 + by.1 * by.1;
-        let along = if length2 > 0.0 {
-            ((to.0 * by.0 + to.1 * by.1) / length2).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let away = (to.0 - by.0 * along, to.1 - by.1 * along);
-        let middle = (away.0 * away.0 + away.1 * away.1).sqrt();
+        let (along, away2) = nearest(to, by);
         let half = a.half + (b.half - a.half) * along;
-        ((middle - half).max(0.0), along)
+        ((away2.sqrt() - half).max(0.0), along)
     }
 }
 

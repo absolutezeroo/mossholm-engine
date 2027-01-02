@@ -56,29 +56,40 @@
       "rounds": 0,
       "rules": 3
     },
+    "andesite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "ca7f49266a1bce8d548ff3d3dd569fc9be97d20826c7392b0f8df2c2ee4825ca",
+      "rounds": 1,
+      "rules": 5
+    },
     "andesite_coal_ore": {
-      "notes": "Andesite and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "27858677ca04f63cfad226c92651e1d99870580b1859dbf566aff1449424fb47",
-      "rounds": 0,
-      "rules": 3
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "23a4fe7ac81c5291e148c0834fe522ceee53a6b52eb2ec780e996dfd4a317b8f",
+      "rounds": 2,
+      "rules": 5
     },
     "andesite_copper_ore": {
-      "notes": "Andesite and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "3deb81bdecbc3ec7e86c0630b98410e12f88d9277bacb53ccd0e98431d85a240",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "1ffdd18199654afa6fac85cd5d874e693d323cf8bce81a155e6a09e45330c3f4",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "andesite_gold_ore": {
-      "notes": "Andesite and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "d7cbe3ce0e1b5b8c8da34aee4344d08ffa21b02077819038529cca079b9dd4ec",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "9fb39a7ee1976502cadfa012f87ac6ee04e08046642fa50a3e2d2d2f36d2901e",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "andesite_iron_ore": {
-      "notes": "Andesite and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "935270e86fa9b5c23968b05d5c3b16d7da539739d0f01ecd351c9d479aa1f791",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "c2d4a43312876a081a17d0a374387342bf828fc5581d75fd72f4189698d4e14e",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "antler": {
       "notes": "Drawn by parts: a beam that bends, four tines ending on one pixel, a burr at the foot. Reads as an antler in the slot; the lone pixel under the foot is gone.",
@@ -319,29 +330,40 @@
       "rounds": 0,
       "rules": 3
     },
+    "calcite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "f57a7af9398b4f7ade3be7cdfb2faa3370cdc3ad05f943fc75b9cda5f0e9a09d",
+      "rounds": 1,
+      "rules": 5
+    },
     "calcite_coal_ore": {
-      "notes": "Calcite and its ores; the light is fainter on a rock this pale. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "8c79b7ff9f3b4ef85b972871833498d6eeb5e0304532e06b68cf6005b1b4929c",
-      "rounds": 0,
-      "rules": 3
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "5c4d027dc5303bd28a3c0b718e9a2dac17f7fb66681329b58261f7c9bbf7143f",
+      "rounds": 2,
+      "rules": 5
     },
     "calcite_copper_ore": {
-      "notes": "Calcite and its ores; the light is fainter on a rock this pale. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "ab55e93bf83e5089b899ce160eb46da1ccbedf3274e974181f866eed284e9c6d",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "c52547f057fbc10cde6733ed80d554c058b555817e247aea50e38017d19c3024",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "calcite_gold_ore": {
-      "notes": "Calcite and its ores; the light is fainter on a rock this pale. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "e0ff80f91c7ec32eac29133b28ae54ee92bde11c88e32ca921daa4b7b9149e8c",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "a6f6cd0182afb07929aef46b0ddc8ef315949bf4ba4a7bf22881acd5b1928d28",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "calcite_iron_ore": {
-      "notes": "Calcite and its ores; the light is fainter on a rock this pale. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "9d974d2e3074913ec774277a35aa1951fe5ea6026107426e5fa37f12f2985da5",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "70e074d2733a3575432357fd195c89c72251ae61dcab7c229232b634682052cd",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "charcoal": {
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: raw ores were round balls of flat facets, then smooth lumps like potatoes: broken heaps with shade in their joints now; coal was a gem, charcoal a screw, a burnt log now; the owner found all of it short of contrast, the raw ores first: deeper shade, glints nearly white; lone pixels stood out of the outlines of the ingots.",
@@ -385,6 +407,48 @@
       "rounds": 1,
       "rules": 5
     },
+    "chiseled_andesite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "051f90d73cfe1f1594cb5689ad1d685b29cb07da7fdfb4f12b418ba2071767dc",
+      "rounds": 1,
+      "rules": 5
+    },
+    "chiseled_calcite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "e2613c9bed21f32101366529d0079c361e377de4fb9a1e0c2250eec6973d225d",
+      "rounds": 1,
+      "rules": 5
+    },
+    "chiseled_diorite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "a2feffc8696165a258fa117c53d326425fb665f94378c706648c8df1321418f7",
+      "rounds": 1,
+      "rules": 5
+    },
+    "chiseled_granite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "3d500b250727c62ba96b54b0801c7b1fec62e5331aef4a5169326fdadc38bd75",
+      "rounds": 1,
+      "rules": 5
+    },
+    "chiseled_stone": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "b7080df195d32558537cfe413e61139630737234ed60dddd32774b710b253a2c",
+      "rounds": 1,
+      "rules": 5
+    },
+    "chiseled_tuff": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "fcb6da0f72328c7991f9d6fdd5a966e2e1317e981061e6002423651a898abee8",
+      "rounds": 1,
+      "rules": 5
+    },
     "clay": {
       "notes": "Seen large, laid 8 by 8, in a small place, beside Faithful's. Mended: all were two or three times as contrasted as Faithful's; packed ice was a paved floor, mud coffee beans, blue ice pebbles; the crack of ice made a grid of sparks, blue ice a white comma counted on each block; ice had lost its clearness. directional_bias, meant: drifts of snow, strokes of clay and folds of mud lie level; to be looked at on a large wall in the game. Clay is less even than Faithful's once laid again, the owner prefers it.",
       "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they love it",
@@ -407,10 +471,11 @@
       "rules": 3
     },
     "coal_ore": {
-      "notes": "Stone and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "00369e23e3cfe94af451f51ee02f56502f970629ab1215ca8b576835c8abea1c",
-      "rounds": 0,
-      "rules": 3
+      "notes": "composed by hand after veins left to chance made stripes; iron thickened so that it is seen from afar. inconsistent_density: the marks are larger than Faithful's as those before were, for a heap, a leaf and a vein are large things. insufficient_contrast and lost_at_distance: the copper is told from the rock by its hue, and has more of both than the one before",
+      "once": "chosen by the owner among studies drawn in four rounds",
+      "picture": "97051c3be9eae0f41a2ab3016ffdb9cef1a8b109a75580f496f70975619b25b5",
+      "rounds": 1,
+      "rules": 5
     },
     "coarse_dirt": {
       "notes": "Seen large, on a wall and beside earth, podzol, grass and stone. Mended: it was earth again with level lines under its clods: real hollows now, darker ground round them, larger stones; the hollows were black holes. excessive_contrast, meant: 0.11 where Faithful's has 0.10, its hollows are what tells it from earth. Two of its stones lie near one another and are seen again from block to block on a wall; the top turns at random.",
@@ -418,6 +483,41 @@
       "picture": "14b8f2131374a0172604fcccea71d959169d8b35ec4ea8615f5e1ba3dfc0ff49",
       "rounds": 1,
       "rules": 3
+    },
+    "cobbled_andesite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "5ad27d3b768e3708ca72fbd0767d74657852fcae175832e48a5d5b9439895b56",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cobbled_calcite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "25a6b8535262cdb6600e14af86cdd3850daa81d3b37471bc118c7973f13e9a57",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cobbled_diorite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "88802fc339fe5f0b72c3fe7283d413f65094571b8346b9d9bdbef6c0afc7aca7",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cobbled_granite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "2e8f882b5c71bff75431b3d1c4f4aff09437e7b7de49cd1df8927edc055035bb",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cobbled_tuff": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "ffc3386b1d08145d06bd9c9d116af55ef158bd66c410665949d74d7eaa61853e",
+      "rounds": 1,
+      "rules": 5
     },
     "cobblestone": {
       "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
@@ -560,10 +660,11 @@
       "rules": 5
     },
     "copper_ore": {
-      "notes": "Stone and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "2288204b64050dbbd0e7c348f0d6bb70da15bce50dba76e5003fb042bceb0eb9",
+      "notes": "composed by hand after veins left to chance made stripes; iron thickened so that it is seen from afar. inconsistent_density: the marks are larger than Faithful's as those before were, for a heap, a leaf and a vein are large things. insufficient_contrast and lost_at_distance: the copper is told from the rock by its hue, and has more of both than the one before",
+      "once": "chosen by the owner among studies drawn in four rounds",
+      "picture": "9cbf7737cedbcee5fa8994c09fcf072806085c74b8fe87ed056accbed958b0b6",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "copper_pickaxe": {
       "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
@@ -583,6 +684,48 @@
       "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
       "once": "the owner saw every one beside the old and accepted them",
       "picture": "df986c80ce44ee4692228cfd89adc27f0a8e0f80551c83baa295d476ae167720",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cracked_andesite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "25358c346b9376a9473c1aeede75f82032d663a2f6a9e33beb549c786aab6250",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cracked_calcite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "369fa949e70780c45327f56bdcc341e0f6055a46ab178fd8b53ffe39012c8491",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cracked_diorite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "0387c39d6374ca37467fbe771cda81c37b0f8a45c40eac973a195711aa7ed869",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cracked_granite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "a07905252d282fdf42f639dc97324eb09377d79c1e2554d39d5692e61b104a4c",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cracked_stone_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "a95da8597b716f9e3f0381882f8e87c3af34ad3071c5dade51de93353044c786",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cracked_tuff_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "ad88fd47a04b733a5f6070208f8338fc9d1c4812927dc687f839060d7ab4a962",
       "rounds": 1,
       "rules": 5
     },
@@ -648,29 +791,40 @@
       "rounds": 0,
       "rules": 3
     },
+    "diorite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "1c277b12b66bf01678be415250d2469c2a5000eb96ff80a303719afe0cb0cfab",
+      "rounds": 1,
+      "rules": 5
+    },
     "diorite_coal_ore": {
-      "notes": "Diorite and its ores; the light is fainter on a rock this pale. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "14ab9bf65ccf8f0999b70c365eda452b2433c396bacf5cb3c4d5e653774bcd80",
-      "rounds": 0,
-      "rules": 3
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "ca046b8bb0f012b353a35bbf1bebcd587cd23b6230d64a590e3d86faaa7cca10",
+      "rounds": 2,
+      "rules": 5
     },
     "diorite_copper_ore": {
-      "notes": "Diorite and its ores; the light is fainter on a rock this pale. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "500fd405f53ca68eaf084f6d031f896f02dbb636dfbf7327ffabdf8db62322e3",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "04328d50b76767ed851154103318648fa8fd24b19b85b7bd657a40902317c3ca",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "diorite_gold_ore": {
-      "notes": "Diorite and its ores; the light is fainter on a rock this pale. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "5269c5f74deeacb9a98d49c8aa1d609ab25281c467792bede4a27bdac3047664",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "5c00f71b16391bdafc6da616c2f1f39739d351f10925dcda6ad974f91613f1fd",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "diorite_iron_ore": {
-      "notes": "Diorite and its ores; the light is fainter on a rock this pale. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "9cca6c6d31de36a9007120b521a9083f8f373acef0d0e88bf52a6bd0e41885aa",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "366135bc69a8fc90b2752bf61c7aca6eb9d2c6607a840c02b67c33c05d165d0f",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "dirt": {
       "notes": "The owner asked for earth inspired by Faithful's, after two of ours and four of other manners were refused. Seen large, on a wall and in a landscape beside Faithful's. Mended: too much bare ground, marks strewn like confetti (clods of 5 to 7 pixels gather them now, their foot in the shade), the shades lined up into strokes once repeated (shorter, half the forms mirrored), its brown was pink. Its clods are seen a little more on a wall than in the two others.",
@@ -831,10 +985,10 @@
       "rules": 5
     },
     "gold_ore": {
-      "notes": "Stone and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "3782d772076e3066169e537d24ff93bf466244dad6da62f9db3ca5b95b040463",
+      "notes": "the owner saw white leavings on the gold: the quartz was too small to be read as rock, so it is gone and the metal makes the vein itself. inconsistent_density: a vein and its heaps are large marks, as before",
+      "picture": "d5e454f51be1f98d968410f1c16461694ee7221534a5b5eee14d8fd3824bd422",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "golden_apple": {
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
@@ -884,29 +1038,40 @@
       "rounds": 0,
       "rules": 3
     },
+    "granite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "1ea3ef974d25015ede52748de70a52c0ce84adaf12d8d501cc1bc193f353fa63",
+      "rounds": 1,
+      "rules": 5
+    },
     "granite_coal_ore": {
-      "notes": "Granite and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "a4bc3d93405532704c189b2d9b83fc55b9e9335731a18dacf49d5f7165385fed",
-      "rounds": 0,
-      "rules": 3
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "801aa0ccd8c450f06ee501a6a7cc9d8bbc04e6da29b237e8b11504a7d5483668",
+      "rounds": 1,
+      "rules": 5
     },
     "granite_copper_ore": {
-      "notes": "Granite and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "bcec700435fe63d0e1641fdbe7d619ed01cf98c8cfc8fc2193d8bfed973a5e99",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "a8019dbc36ad66abdf0c4528f3a6d1a1a74040b1347a6a1430769217d2bf2ef6",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "granite_gold_ore": {
-      "notes": "Granite and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "fc9d193451a613d3419afad08edf32479440865e94ceb63cca535f9b4c3f85f6",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "3dfd76a6e7b397ef18a1be1a2a85ea22e89075ecfb3526b559eda206acd5732b",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "granite_iron_ore": {
-      "notes": "Granite and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "0879fc1ec31349f0d4e3ca9440e139f0a88f421034b2afc42627e29566d1e2c3",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "f31669a9b480c251e2b6259cd69667c4d4625aa6cf2743ace8f3b046db81d512",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "grass_block_side_overlay": {
       "notes": "bark in ridges broken into plates, drawn with the brown the owner saw; the end of the log takes the honey of the oak planks, for the study was too orange beside them; the turf hangs in locks with a lit side and has the tones of its top; nothing counted at 16 blocks",
@@ -1014,10 +1179,11 @@
       "rules": 5
     },
     "iron_ore": {
-      "notes": "Stone and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "5b87dfe15ea9e62c5d37ecc4f4d830f77f01874e4c9871a9ce7fe3894b4aa881",
+      "notes": "composed by hand after veins left to chance made stripes; iron thickened so that it is seen from afar. inconsistent_density: the marks are larger than Faithful's as those before were, for a heap, a leaf and a vein are large things. insufficient_contrast and lost_at_distance: the copper is told from the rock by its hue, and has more of both than the one before",
+      "once": "chosen by the owner among studies drawn in four rounds",
+      "picture": "e1aa2e984592834022f40e3c6281fbd3176619bdacd4aa6c2cd9c3bc7371a7ed",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "iron_pickaxe": {
       "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
@@ -1181,12 +1347,89 @@
       "rounds": 1,
       "rules": 3
     },
+    "mossy_andesite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "6fe33e34c7f40ee6dd4562d6185a6d72891720451a6427c5f27f0c314fd5f084",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_calcite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "8eeb0b92484e82ff27bdc398b5cf4bc6e5c50b3dfda71bd634341cede0551644",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_cobbled_andesite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "66b156257c47b52ae1afd10db6bc3a69efa8c1bfe9b8b8714c0da26420f07a43",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_cobbled_calcite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "de1f64c7258e42be7c60b190c0be85ad2ff620d1ac7ff98aa2a2a1ebfd10e240",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_cobbled_diorite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "dce5224d288ec8c40d4e4bdeabf0818c54ae7537a0e8f6b8b9a5337f0ef2c620",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_cobbled_granite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "39920efb64968c554885eeb9191b196473f8d1ba0f2e095b14aa0a9538167ff8",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_cobbled_tuff": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "f106ea217e1a5e3af4980fdd101dbfb5f36866415bbb1b6ab3977782d9aef1ed",
+      "rounds": 1,
+      "rules": 5
+    },
     "mossy_cobblestone": {
       "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
       "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
       "picture": "e0dcd38831f1ce80927c90e30182fbd09ba187f4764c5a898870dbc77b2930a3",
       "rounds": 2,
       "rules": 3
+    },
+    "mossy_diorite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "b52fb0d2451d85b80764e07df0564d1f19a82027b8b68542c8fedfb9f561ddd8",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_granite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "13404401c029e82ada7f52c5690e2a3ab99fd31fa084555591beaf6ddcbe7f0f",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_stone_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "751b1190c4d7ed4dcf94f9b42b2cbf0de2b456d97f7273b391bf36f34e2e96eb",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_tuff_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "0d864137d77d0352899e5387a254be8067bfa4524f30c091063895911c63565c",
+      "rounds": 1,
+      "rules": 5
     },
     "mud": {
       "notes": "Seen large, laid 8 by 8, in a small place, beside Faithful's. Mended: all were two or three times as contrasted as Faithful's; packed ice was a paved floor, mud coffee beans, blue ice pebbles; the crack of ice made a grid of sparks, blue ice a white comma counted on each block; ice had lost its clearness. directional_bias, meant: drifts of snow, strokes of clay and folds of mud lie level; to be looked at on a large wall in the game. Clay is less even than Faithful's once laid again, the owner prefers it.",
@@ -1421,6 +1664,48 @@
       "picture": "687122ef319d6be2e07bcf2298c49ffe503900b4a0d84ddebfdfbf086102115f",
       "rounds": 1,
       "rules": 3
+    },
+    "polished_andesite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "c222321bd4fe000b58707b6a32c33d3f195cffe4d01b2adb4c0566c50f0c161b",
+      "rounds": 1,
+      "rules": 5
+    },
+    "polished_calcite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "ac593baf3097a5f3bc449539bb8ac73af5448d9093454fd51468d048b3315328",
+      "rounds": 1,
+      "rules": 5
+    },
+    "polished_diorite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "b5bdef5d6a3bdc801521c9f1f8b8ec0a7410de68c09a1a5f351418dbb18af987",
+      "rounds": 1,
+      "rules": 5
+    },
+    "polished_granite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "b8ff1bbaafa54841115e340f99de06f4e901022f1081d0a767ca0a2015b8f79a",
+      "rounds": 1,
+      "rules": 5
+    },
+    "polished_stone": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "298dee1df7b1ad39d726aba483ba4d23a0de41c6bfd55f506689f71c7fc323a9",
+      "rounds": 1,
+      "rules": 5
+    },
+    "polished_tuff": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "01b10a1f59baaeaff78fe173c72a7a91106980f81a5f19038a0526e12f6ceb6d",
+      "rounds": 1,
+      "rules": 5
     },
     "pork": {
       "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
@@ -1788,6 +2073,13 @@
       "rounds": 1,
       "rules": 5
     },
+    "stone_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "e5b76fd5d22f5d25ee1c94ced74185624c898beb7d93ca844c9a9fe41b33b1f1",
+      "rounds": 1,
+      "rules": 5
+    },
     "stone_hoe": {
       "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
       "once": "the owner saw every one beside the old and accepted them",
@@ -1896,29 +2188,40 @@
       "rounds": 0,
       "rules": 3
     },
+    "tuff_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "cd2acbe4ad55e00ce4e3cb2a10fd1f737bb5b9ccf9522b126782aabc830ef138",
+      "rounds": 1,
+      "rules": 5
+    },
     "tuff_coal_ore": {
-      "notes": "Tuff and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "e809d51b0e906b3905bbcca3a147f0d5dfe47a59c40fb8d5d64779b0faddf1a9",
-      "rounds": 0,
-      "rules": 3
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "7fb74c490988767a056775300cf87d97cb02dd411b6b12a1e6cf3f869b9e4b17",
+      "rounds": 1,
+      "rules": 5
     },
     "tuff_copper_ore": {
-      "notes": "Tuff and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "c851686bd2f176cd4d2b720cc127b169dac808dd0e3c229743b65031e9fbb549",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "a7a2bfb480224a19853b4474c9ca34b446bde40ce1cc5257188ddad93508fbe9",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "tuff_gold_ore": {
-      "notes": "Tuff and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "8ceccdfcf551b370ab2aee01c901a18b0d631b1e6427003ce9d8361dc70d8bc1",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "581dbde813b8b8e58e48f5cca36dc08a66a6a42d0c29c66857a392eede78a69f",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "tuff_iron_ore": {
-      "notes": "Tuff and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
-      "picture": "ac25699711c02b9388bda081950a136761db738bd33d50a76f641f843ce26b49",
+      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
+      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "picture": "d450834b98da2c3d6c99fd71cb0a89e17cd1f2472f5af90118f48907b8dc9e30",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "venison": {
       "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",

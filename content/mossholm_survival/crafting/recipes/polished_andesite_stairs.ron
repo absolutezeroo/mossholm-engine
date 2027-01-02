@@ -1,0 +1,14 @@
+// The recipe `mossholm_survival:polished_andesite_stairs` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "S  ",
+        "SS ",
+        "SSS",
+    ],
+    keys: {
+        "S": (item: "mossholm_survival:polished_andesite"),
+    },
+    gives: [(item: "mossholm_survival:polished_andesite_stairs", count: 8)],
+    group: "building",
+)

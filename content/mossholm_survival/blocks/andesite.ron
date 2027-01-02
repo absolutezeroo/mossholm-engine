@@ -1,0 +1,9 @@
+// Block `mossholm_survival:andesite`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// A rock of the ground, as it lies there: broken, it gives its cobbles.
+// `color` is only the map colour; the in-game look is in assets/blocks/andesite.ron.
+(
+    // What it gives when it goes (ADR 0092); a block without `drops` gives itself.
+    drops: [(item: "mossholm_survival:cobbled_andesite")],
+    color: (132, 133, 135), tags: ["mossholm_survival:rock"],
+    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
+)

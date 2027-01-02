@@ -159,7 +159,8 @@ at = strokes(face.toned((6, 18, 34, 29, 13)), seed, 8, (2, 4), way=-4)          
 image = picture(at, materials.STONE.calm(2, 2))                                                  # the matter's tones, close together as a block wants them
 ```
 
-- Other bodies: `courses` (dressed stones), `ridges` (bark), `beds`. `seamed` is a vein met again in the next block; `shaded`, `cut`, `over` set something in a face, with its shade: one or two
+- Other bodies: `courses` (dressed stones), `ridges` (bark), `beds`. A vein, a heap or a leaf of mineral is composed by hand (`art/lodes.py`): left to chance it is a stripe on a
+  wall. `shaded`, `cut`, `over` set something in a face, with its shade: one or two
   tones, no more, the game lights the block too.
 - **A matter's tones come from `materials.py`**, for a tool, a block and a rivet alike. One lacking goes there.
 - Say several before mending one: give the picture `varies=(make, {argument: values})`, then `studio.py variants NAME --many 8`, `--hold moss=0.3` for what is right already, `--quiet` to take
