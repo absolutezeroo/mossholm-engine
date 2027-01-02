@@ -833,9 +833,8 @@
       "rules": 5
     },
     "gold_ore": {
-      "notes": "composed by hand after veins left to chance made stripes; iron thickened so that it is seen from afar. inconsistent_density: the marks are larger than Faithful's as those before were, for a heap, a leaf and a vein are large things. insufficient_contrast and lost_at_distance: the copper is told from the rock by its hue, and has more of both than the one before",
-      "once": "chosen by the owner among studies drawn in four rounds",
-      "picture": "e3b2f425cc1b78d14ca4324f755b316c74df5fc35aa3a571d14f6c822fa965e3",
+      "notes": "the owner saw white leavings on the gold: the quartz was too small to be read as rock, so it is gone and the metal makes the vein itself. inconsistent_density: a vein and its heaps are large marks, as before",
+      "picture": "d5e454f51be1f98d968410f1c16461694ee7221534a5b5eee14d8fd3824bd422",
       "rounds": 1,
       "rules": 5
     },

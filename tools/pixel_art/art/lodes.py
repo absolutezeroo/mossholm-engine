@@ -1,7 +1,8 @@
 """The minerals as they lie in the earth, each in a way of its own, so that one is told from another by its form before its colour.
 
 Coal is heaps of black blocks with corners. Iron is lenses of rust laid level, in leaves that slipped one on the other. Copper came up a crack: a vein that forks, swells
-and is pinched, and goes on in the next block, green where water stood. Gold came with quartz: a pale vein that begins and ends, and the metal torn in it.
+and is pinched, and goes on in the next block, green where water stood. Gold is torn: heaps
+of it, and the thread that goes from one to the next. (It lay in a vein of white quartz at first: so small, the white looked like what a rubber leaves.)
 
 Where they lie is composed by hand: a vein left to chance is a stripe on a wall, and four of them are one drawing."""
 import numpy as np
@@ -11,10 +12,6 @@ import relief as R
 from art.rocks import BLOCKS, GLEAMS, GREEN, MINERALS, ROCKS, TONES_IN
 from drawing.face import merged, small
 from picture import Picture
-
-QUARTZ = ("#8f8b88", "#aeaaa4", "#c9c6bd", "#e2dfd4")
-# White in a white rock is nothing: smoky there.
-SMOKY = ("#5b5359", "#756c70", "#918888", "#afa6a2")
 
 
 def along(paths, seed=1, uneven=0.45):
@@ -74,14 +71,6 @@ def wet(mask, seed, share=16):
     return mask & merged((mask & (field > np.percentile(field[mask], 100 - share))).astype(int), 3).astype(bool)
 
 
-def quartz(inside, seed):
-    """{pixel: how light} of a pale vein, in facets."""
-    mask = pixels(inside > 0, 4)
-    light = R.lit(1.6 * np.clip(inside, 0, 1.5) + 0.7 * R.rough(seed + 73, 1.2), 0, 0.9, 0.5, 0.0)
-    order = light[mask].argsort().argsort() / max(1, mask.sum())
-    return dict(zip([(int(x), int(y)) for y, x in np.argwhere(mask)], map(float, order)))
-
-
 # Where each lies in stone.
 COAL = ((7, 5, 7.5, 3.4), (24, 11, 6.5, 3.2), (8, 18, 5.5, 3.0), (22, 24, 8.0, 3.6), (4, 28, 3.0, 2.0))
 IRON = ((8, 3, 7.5, 2), (25, 8, 5.5, 1), (17, 13, 7.0, 2), (4, 19, 5.5, 2), (23, 22, 7.5, 2), (11, 28, 5.0, 1))
@@ -91,23 +80,24 @@ GOLD = ((((2, 5, 0.3), (8, 8, 1.9), (14, 12, 1.5), (19, 18, 2.3), (25, 21, 1.5),
         ((8, 8, 2.4), (13, 12, 1.5), (19.5, 18.5, 2.7), (25, 21, 1.5), (20, 7, 1.9), (9.5, 25, 1.9), (29, 12, 1.5), (3, 15, 1.1), (27, 29, 1.2)))
 
 
-def nuggets(places, inside, seed):
-    """Torn metal: the heaps of `places` (x, y, half across), and threads that leave them along the vein."""
-    out = np.zeros((R.N, R.N), bool)
-    for k, (x, y, size) in enumerate(places):
-        dx, dy = R.near(x, y)
+def torn(vein, heaps_, seed=1, thin=0.55):
+    """Metal torn along its own vein: heaps of it at `heaps_` (x, y, half across), and between them a thread, `thin` as wide as `vein` says, broken here and there."""
+    thread = along(tuple(tuple((x, y, max(0.35, wide * thin)) for x, y, wide in path) for path in vein), seed, 0.35) > 0
+    out = thread & (R.rough(seed + 5, 2.2) > -1.0)
+    for k, (x, y, size) in enumerate(heaps_):
+        dx, dy = R.near(x % 32, y % 32)
         out |= np.hypot(dx * 0.85 + 0.25 * dy, dy * 1.1) < size * (1 + 0.5 * R.rough(seed * 7 + k, 1.0))
-    return pixels(out | (inside > 0.1) & (inside < 0.9) & (R.rough(seed + 5, 1.6) > 1.0), 3)
+    return pixels(out, 4)
 
 
 # Of several of each, the one that was kept after looking.
 SEEDS = {
-    "coal": 5, "iron": 4, "copper": 2, "gold": 1,
-    ("andesite", "coal"): 7, ("andesite", "iron"): 9, ("andesite", "copper"): 12, ("andesite", "gold"): 6,
-    ("diorite", "coal"): 4, ("diorite", "iron"): 8, ("diorite", "copper"): 10, ("diorite", "gold"): 6,
-    ("granite", "coal"): 3, ("granite", "iron"): 2, ("granite", "copper"): 6, ("granite", "gold"): 1,
-    ("calcite", "coal"): 6, ("calcite", "iron"): 2, ("calcite", "copper"): 12, ("calcite", "gold"): 8,
-    ("tuff", "coal"): 3, ("tuff", "iron"): 10, ("tuff", "copper"): 12, ("tuff", "gold"): 4,
+    "coal": 5, "iron": 4, "copper": 2, "gold": 2,
+    ("andesite", "coal"): 7, ("andesite", "iron"): 9, ("andesite", "copper"): 12, ("andesite", "gold"): 3,
+    ("diorite", "coal"): 4, ("diorite", "iron"): 8, ("diorite", "copper"): 10, ("diorite", "gold"): 2,
+    ("granite", "coal"): 3, ("granite", "iron"): 2, ("granite", "copper"): 6, ("granite", "gold"): 11,
+    ("calcite", "coal"): 6, ("calcite", "iron"): 2, ("calcite", "copper"): 12, ("calcite", "gold"): 7,
+    ("tuff", "coal"): 3, ("tuff", "iron"): 10, ("tuff", "copper"): 12, ("tuff", "gold"): 1,
 }
 
 
@@ -122,7 +112,7 @@ def moved(places, rock):
 def lode(mineral, rock="stone", seed=None):
     _, tones, shares, facets = MINERALS[mineral]
     seed = seed or SEEDS.get((rock, mineral), SEEDS[mineral])
-    green = host = light = None
+    green = light = None
     if mineral == "coal":
         shares = (20, 28, 26, 18, 8)
         mask, light = heaps(moved(COAL, rock), seed)
@@ -132,10 +122,9 @@ def lode(mineral, rock="stone", seed=None):
         mask = pixels(along(moved(COPPER, rock), seed) > 0, 4)
         green = wet(mask, seed)
     else:
-        inside = along(moved(GOLD[0], rock), seed)
-        mask, host = nuggets(moved(GOLD[1], rock), inside, seed), (quartz(inside, seed), SMOKY if rock in ("diorite", "calcite") else QUARTZ)
+        mask = torn(moved(GOLD[0], rock), moved(GOLD[1], rock), seed)
     held = {(int(x), int(y)): "g" if green is not None and green[y, x] else "#" for y, x in np.argwhere(mask)}
-    return ore.set_in(ROCKS[rock](), held, TONES_IN.get((rock, mineral), tones), shares, facets, seed, GREEN, GLEAMS.get(mineral), host, light)
+    return ore.set_in(ROCKS[rock](), held, TONES_IN.get((rock, mineral), tones), shares, facets, seed, GREEN, GLEAMS.get(mineral), light)
 
 
 def _beside(*names):
