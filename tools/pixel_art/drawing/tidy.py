@@ -60,3 +60,27 @@ def gathered(layer, but=None, rounds=2):
                 layer.paint(layer.sheet.pixels((x, y)), kinds[many.argmax()])
                 changed = changed | layer.sheet.pixels((x, y))
     return changed
+
+
+def swept(layer, least=3, but=None):
+    """Every patch of one tone smaller than `least` pixels goes into the patch it touches most, the smallest first: a form is read by its large tones. `but`:
+    those that are meant. Gives the pixels that changed."""
+    changed = layer.sheet.none()
+    for _ in range(200):
+        tone, small = np.floor(layer.tone + 0.5), []
+        for value in np.unique(tone[layer.shape.mask]):
+            small += [(len(part), part) for part in Shape((tone == value) & layer.shape.mask).parts() if len(part) < least and not (but and part & but)]
+        # What has a patch beside it to go into.
+        for _, part in sorted(small, key=lambda one: one[0]):
+            near = tone[(part.halo(corners=False) & layer.shape).mask]
+            if len(near):
+                # A tone near its own if there is one: a light inside must not be eaten by the edge.
+                own = tone[part.mask][0]
+                kin = near[abs(near - own) < 1.5]
+                kinds, many = np.unique(kin if len(kin) else near, return_counts=True)
+                layer.paint(part, kinds[many.argmax()])
+                changed = changed | part
+                break
+        else:
+            return changed
+    return changed
