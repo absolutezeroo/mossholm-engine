@@ -39,6 +39,8 @@ use game_worldgen::{Overview, WorldGenerator};
 
 #[path = "support/journeys.rs"]
 mod journeys;
+#[path = "support/provinces.rs"]
+mod provinces;
 #[path = "support/world_report.rs"]
 mod world_report;
 
@@ -54,7 +56,7 @@ worldmap: top-down PNG map of a region of the world generator.
                     courses (the land with its watercourses and hollows, each drawn a pixel wide
                     or more) |
                     a field of the settings, by name (ns:field: blue at its lowest, red at its
-                    highest) | biome | height (the fluid of the courses over it, darker where
+                    highest) | biome | provinces (the countries of rock) | height (the fluid of the courses over it, darker where
                     it is deep) |
                     trees (the biomes, dark where a tree covers the column: use --scale 1) |
                     slice (horizontal cut at --y: blocks and fluids by map colour, cave air dark) |
@@ -94,6 +96,8 @@ enum Layer {
     /// The land with its watercourses and its hollows, drawn wide enough to be seen.
     Courses,
     Biome,
+    /// The provinces of the rocks, the sea darker.
+    Provinces,
     Height,
     /// One field of the settings, read alone.
     Field,
@@ -112,6 +116,7 @@ impl Layer {
             "land" => Self::Land,
             "courses" => Self::Courses,
             "biome" => Self::Biome,
+            "provinces" => Self::Provinces,
             "height" => Self::Height,
             "trees" => Self::Trees,
             "slice" => Self::Slice,
@@ -407,6 +412,7 @@ mod tests {
         .unwrap();
         for name in [
             "biome",
+            "provinces",
             "height",
             "mossholm_survival:detail",
             "mossholm_survival:base_height",
@@ -420,8 +426,12 @@ mod tests {
                 y: 0,
                 center: (-100, 50),
                 size: 64,
-                // A biome is wider than 256 blocks.
-                scale: if name == "biome" { 64 } else { 4 },
+                // A biome is wider than 256 blocks, and a province.
+                scale: if matches!(name, "biome" | "provinces") {
+                    64
+                } else {
+                    4
+                },
             };
             let hashes: Vec<u64> = (0..2)
                 .map(|_| {

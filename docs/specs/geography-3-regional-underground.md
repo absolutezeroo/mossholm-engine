@@ -177,15 +177,17 @@ the rock of the place, any of them in a list. `enum Matter { Block(BlockId), Roc
 
 Settings version 31.
 
-**Blocks** (`granite`, `diorite`, `andesite`, `calcite`, `tuff`), each `blocks/<name>.ron` and `assets/blocks/<name>.ron` like `stone`'s, tag
-`mossholm_survival:rock`, dropping themselves, `mining` of stone's tool; `ticks` 90 for granite and diorite, 80 andesite, 50 calcite, 40 tuff. Words in
-English and French.
+**Blocks.** `granite`, `diorite`, `andesite`, `calcite` and `tuff` came with the work on textures, each dropping its cobbles as stone does.
+Here they only get their hardness: `ticks` 90 for granite and diorite, 80 andesite, 50 calcite, 40 tuff, the cobbles too.
 
-**Recipes.** A new item tag `mossholm_survival:tool_rock`: cobblestone and the five. The five stone tools, the sword and the furnace take
-`"#mossholm_survival:tool_rock"`. The others keep cobblestone: stone lies under every province.
+**Recipes.** A new tag of blocks, `mossholm_survival:tool_rock`: cobblestone and the five cobbles (an item is in the tags of the block it places). The
+five stone tools, what mends them, and the furnace take `"#mossholm_survival:tool_rock"`. The others keep cobblestone: stone lies under every
+province.
 
 **Provinces**, by `crust` (how much of the earth's crust is raised: a noise of 7,000 blocks, 2 octaves, and half of `massif`) and `age` (a noise of
-5,000 blocks, 2 octaves). `fold`: a noise of 700 blocks, 2 octaves, ±28. The middle, where every world begins, is the basin.
+5,000 blocks, 2 octaves). `fold`: a noise of 700 blocks, 2 octaves, ±28. The middle, where every world begins, is the basin. Both axes are 0 there and
+grow to what they are over 1,500 blocks. Boxes, measured on the noise itself for four seeds: the basin has 30 % of the land, the others 14 to 21 %
+each; about 1,000 blocks across; half of the massifs are granite.
 
 | Province | Where | Layers, from the top down (`from`) |
 |---|---|---|

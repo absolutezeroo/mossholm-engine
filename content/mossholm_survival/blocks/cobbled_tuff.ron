@@ -2,6 +2,6 @@
 // What is left of `tuff` when it is broken; heat makes it whole again.
 // `color` is only the map colour; the in-game look is in assets/blocks/cobbled_tuff.ron.
 (
-    color: (109, 110, 104), tags: ["mossholm_survival:rock"],
-    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
+    color: (109, 110, 104), tags: ["mossholm_survival:rock", "mossholm_survival:tool_rock"],
+    mining: (ticks: 40, tool: "mossholm_survival:pickaxe", requires_tool: true),
 )

@@ -7,7 +7,7 @@
         "CCC",
     ],
     keys: {
-        "C": (item: "mossholm_survival:cobblestone"),
+        "C": (item: "#mossholm_survival:tool_rock"),
     },
     gives: [(item: "mossholm_survival:furnace")],
     group: "things",
