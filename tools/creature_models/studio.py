@@ -28,7 +28,7 @@ import looks  # noqa: E402
 import play  # noqa: E402
 import render as R  # noqa: E402
 import stage  # noqa: E402
-from animation import feel, gaits, journeys, runtime  # noqa: E402
+from animation import feel, gaits, journeys, runtime, skeleton  # noqa: E402
 
 WORKERS = 6
 RATES = (30, 60, 120, 144, "varies")
@@ -125,6 +125,8 @@ def main():
         for name in asked.names:
             stage.sheet([name], True)
         return
+    if footless := [name for name in asked.names if not skeleton.Rig(known[name]).legs]:
+        parser.error(f"{', '.join(footless)}: no foot to follow over the ground; see `clips`")
     there = [at for at, one in enumerate(runtime.journeys(1, 2)) if (asked.of or "") in one.name]
     jobs = [(name, at) for name in asked.names for at in there] if asked.command == "film" else asked.names
     with ProcessPoolExecutor(WORKERS) as pool:
