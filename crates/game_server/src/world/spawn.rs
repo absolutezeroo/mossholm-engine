@@ -43,7 +43,7 @@ pub const MAX_SPAWN_PREGEN_RADIUS: i32 = 8;
 
 /// Feet position of a newly spawned player, before `session::placement` lifts it onto what was
 /// built there.
-#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct SpawnPoint(pub SubBlockPos);
 
 /// The world at startup: the generator, the spawn point and the spawn area, each chunk loaded
@@ -431,12 +431,12 @@ impl ServerWorld {
         }
         // Nobody holds a chunk yet: nothing to tell.
         sky.take_changes();
-        app.insert_resource(sky)
+        app.insert_main(sky)
             .insert_main(RealmBlocks(self.voxels))
-            .insert_resource(messages)
-            .insert_resource(self.spawn)
+            .insert_main(messages)
+            .insert_main(self.spawn)
             .insert_resource(self.generator)
-            .insert_resource(ChunkResidency::pinned(self.spawn_area));
+            .insert_main(ChunkResidency::pinned(self.spawn_area));
     }
 }
 

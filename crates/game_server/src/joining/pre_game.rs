@@ -295,7 +295,7 @@ pub(crate) fn run_pre_game(
     stopping: Option<Res<'_, crate::schedule::Stopping>>,
     limits: Res<'_, JoinLimits>,
     tick: Res<'_, Tick>,
-    mut join: JoinContext<'_>,
+    mut join: JoinContext<'_, '_>,
     mut commands: Commands<'_, '_>,
     mut no_content_logged: Local<'_, bool>,
 ) {
@@ -600,7 +600,7 @@ fn violation(violations: &mut PreGameViolations, link: Entity, what: &str) {
 /// Disconnection needs no code: the player is `ControlledBy` this link with
 /// `Lifetime::SessionBased`, so lightyear despawns it when the link gets `Disconnected`.
 fn begin_join(
-    join: &mut JoinContext<'_>,
+    join: &mut JoinContext<'_, '_>,
     commands: &mut Commands<'_, '_>,
     link: Entity,
     peer: PeerId,

@@ -1459,7 +1459,7 @@ fn step_creatures(
     ),
     (mut above, danger): (Above<'_, '_>, Option<Res<'_, WorldDanger>>),
     (players, modes, items): (Query<'_, '_, Sensed>, PlayModes<'_>, Option<Res<'_, Items>>),
-    (rules, safe): (Res<'_, BodyRules>, SafePlaces<'_>),
+    (rules, safe): (Res<'_, BodyRules>, SafePlaces<'_, '_>),
     (mut creatures, mut struck): (ResMut<'_, Creatures>, ResMut<'_, StruckPlayers>),
 ) {
     let danger = danger.map_or(DangerRules::PLAIN, |danger| danger.rules());

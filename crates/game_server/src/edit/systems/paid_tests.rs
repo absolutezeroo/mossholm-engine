@@ -82,14 +82,14 @@ impl Bench {
 
         let mut app = App::new();
         app.insert_main(RealmBlocks(world))
-            .insert_resource(messages)
+            .insert_main(messages)
             .insert_resource(Blocks(packs.registry.clone()))
             .insert_resource(Items(packs.items.clone()))
             .insert_resource(Recipes(shipped_recipes()))
             .insert_resource(Bodies::with_players(BodyMotion::DEFAULT))
             .insert_resource(ServerRights::builtin())
             .insert_resource(Tick(1_000))
-            .init_resource::<ChunkResidency>()
+            .init_main::<ChunkResidency>()
             .init_resource::<Sessions>()
             .init_resource::<FrameEdits>()
             .init_resource::<EditJudge>()

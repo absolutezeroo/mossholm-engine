@@ -57,7 +57,7 @@ fn ticks_go_on_while_generation_is_pending_and_caps_hold() {
     let mut expected = wanted.clone();
     expected.sort_unstable();
     assert_eq!(loaded(&app), expected);
-    let messages = app.world().resource::<ChunkMessages>();
+    let messages = app.world().main_state::<ChunkMessages>().unwrap();
     for &pos in &wanted {
         assert_eq!(messages.revision(pos), Some(ChunkRevision(0)));
     }
@@ -237,7 +237,8 @@ fn a_late_result_never_replaces_a_loaded_chunk() {
         .unwrap()
         .insert_chunk(origin, edited.clone());
     app.world_mut()
-        .resource_mut::<ChunkMessages>()
+        .main_state_mut::<ChunkMessages>()
+        .unwrap()
         .0
         .insert(origin, message);
     gate.open();
@@ -253,7 +254,10 @@ fn a_late_result_never_replaces_a_loaded_chunk() {
         Some(&edited)
     );
     assert_eq!(
-        app.world().resource::<ChunkMessages>().revision(origin),
+        app.world()
+            .main_state::<ChunkMessages>()
+            .unwrap()
+            .revision(origin),
         Some(ChunkRevision(3))
     );
 }
@@ -336,7 +340,7 @@ fn a_chunk_no_player_wants_any_more_is_cancelled_and_frees_its_slot() {
         tick(&mut app);
     }
     let world = app.world().main_state::<RealmBlocks>().unwrap();
-    let messages = app.world().resource::<ChunkMessages>();
+    let messages = app.world().main_state::<ChunkMessages>().unwrap();
     for &pos in &old {
         assert!(world.chunk(pos).is_none(), "{pos:?} loaded");
         assert!(!messages.0.contains_key(&pos), "{pos:?} cached");

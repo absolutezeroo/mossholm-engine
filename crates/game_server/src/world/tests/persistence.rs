@@ -1,7 +1,7 @@
 //! The world database under the pipeline: explored chunks are saved and come back without
 //! the generator; a failed load is retried after its back-off and never generated over.
 
-use crate::realm::RealmBlocks;
+use crate::realm::{Main, RealmBlocks};
 use bevy::ecs::system::RunSystemOnce;
 use game_persistence::{DbSettings, Request, TickBatch, WorldDb};
 use game_voxel::{ChunkRevision, LocalPos};
@@ -181,7 +181,7 @@ fn send(app: &mut App, stream: Entity) -> Vec<ChunkPos> {
     app.world_mut()
         .run_system_once(
             move |mut streams: Query<'_, '_, &mut ChunkStream>,
-                  messages: Res<'_, ChunkMessages>,
+                  messages: Main<'_, '_, ChunkMessages>,
                   generation: Res<'_, ChunkGeneration>| {
                 let mut stream = streams.get_mut(stream).unwrap();
                 let sent = stream.next_messages(&*messages, |pos| generation.not_waited_for(pos));
@@ -419,7 +419,7 @@ fn time_goes_on_for_a_chunk_that_is_not_loaded() {
     tick_until(&mut app, |app| loaded(app).contains(&centre));
     let world = app.world().main_state::<RealmBlocks>().unwrap();
     assert_eq!(world.block(centre.block(cell)), Some(last));
-    let messages = app.world().resource::<ChunkMessages>();
+    let messages = app.world().main_state::<ChunkMessages>().unwrap();
     assert_eq!(messages.revision(centre), Some(ChunkRevision(2)));
     assert_eq!(followed(&app), 0, "it stays as it is");
     tick_until(&mut app, |app| {

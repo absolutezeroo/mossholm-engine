@@ -40,7 +40,7 @@ enum Answered {
     Stale(PlayerId),
 }
 
-impl JoinContext<'_> {
+impl JoinContext<'_, '_> {
     /// Starts the join of `link` (identity `identity`, netcode peer `peer`, the view
     /// distance its client asked for before `Ready`, the `address` a new player is counted for):
     /// refused (counted and logged here, told to the client by the caller), done at once (no world

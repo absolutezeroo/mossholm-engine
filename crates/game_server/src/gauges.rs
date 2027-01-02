@@ -347,7 +347,7 @@ fn step(
     rules: Option<Res<'_, GaugeRules>>,
     content: Res<'_, BodyRules>,
     (clock, tick, recap): (Res<'_, WorldClock>, Res<'_, Tick>, Res<'_, DeathRecap>),
-    (safe_places, modes): (SafePlaces<'_>, PlayModes<'_>),
+    (safe_places, modes): (SafePlaces<'_, '_>, PlayModes<'_>),
     mut players: Query<
         '_,
         '_,

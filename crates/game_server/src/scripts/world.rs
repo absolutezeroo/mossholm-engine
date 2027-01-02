@@ -127,7 +127,7 @@ impl Lent {
     /// Moves everything out, marking nothing as changed. Nothing may run before [`Self::give_back`].
     pub fn take(
         world: &mut MainMut<'_, '_, RealmBlocks>,
-        messages: &mut ResMut<'_, ChunkMessages>,
+        messages: &mut MainMut<'_, '_, ChunkMessages>,
         containers: &mut ScriptContainers<'_, '_>,
         fluids: &mut BlockWrites<'_>,
         ground: &mut ItemSystem<'_, '_>,
@@ -148,7 +148,7 @@ impl Lent {
     pub fn give_back(
         self,
         world: &mut MainMut<'_, '_, RealmBlocks>,
-        messages: &mut ResMut<'_, ChunkMessages>,
+        messages: &mut MainMut<'_, '_, ChunkMessages>,
         containers: &mut ScriptContainers<'_, '_>,
         fluids: &mut BlockWrites<'_>,
         ground: &mut ItemSystem<'_, '_>,

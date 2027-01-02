@@ -126,7 +126,7 @@ fn reports_go_to_the_host_while_it_asks() {
     let mut app = app(game);
     app.add_plugins(plugin)
         .init_resource::<Bodies>()
-        .init_resource::<crate::world::ServerSky>();
+        .init_main::<crate::world::ServerSky>();
     let (asks, gives) = (Arc::clone(&wanted), Arc::clone(&got));
     publish_block_reports(
         &mut app,

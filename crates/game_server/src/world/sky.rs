@@ -23,6 +23,7 @@
 //! ([`send_sky_changes`]). Never a sweep: the cost follows arrivals and edits (ADR 0029), at
 //! most one walk of 32 layers per arrival and per changed chunk column a frame.
 
+use crate::realm::{MainMut, MainState as _};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -85,7 +86,7 @@ fn ground_layer(predicted: &[ColumnMask]) -> Option<i32> {
 }
 
 /// The server's sky (module doc).
-#[derive(Resource, Default, Debug)]
+#[derive(Component, Default, Debug)]
 pub struct ServerSky {
     /// Each loaded chunk's blockers.
     blockers: BTreeMap<ChunkPos, ColumnMask>,
@@ -549,7 +550,7 @@ fn cell_blocks(registry: &BlockRegistry, cell: Cell) -> bool {
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.init_resource::<ServerSky>().add_systems(
+    app.init_main::<ServerSky>().add_systems(
         Update,
         // After the tick's arrivals and edits, the dispatcher (which may edit too) and the
         // command names (both send on the world channel), before the chunk sends.
@@ -564,7 +565,7 @@ pub(super) fn plugin(app: &mut App) {
 /// queued chunk goes out later with its cached mask). After the tick's arrivals and edits,
 /// before the chunk sends.
 pub(crate) fn send_sky_changes(
-    mut sky: ResMut<'_, ServerSky>,
+    mut sky: MainMut<'_, '_, ServerSky>,
     mut senders: Query<
         '_,
         '_,

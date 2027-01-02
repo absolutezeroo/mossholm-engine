@@ -3,7 +3,7 @@
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use game_protocol::Edit;
-use game_server::{ChunkMessages, MainState as _, RealmBlocks, SkyFacts, chunk_data};
+use game_server::{ChunkMessages, MainState as _, RealmBlocks, ServerSky, SkyFacts, chunk_data};
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkStorage, Face};
 
 use super::{FAR, Game, NEAR};
@@ -148,22 +148,19 @@ fn a_roof_above_the_held_chunks_darkens_them_through_the_servers_sky() {
         .collect();
     let set_roof = |game: &mut Game, block: BlockId| {
         let world = game.server.world_mut();
-        world.resource_scope(|world, mut sky: Mut<'_, game_server::ServerSky>| {
-            for &pos in &roofs {
-                let chunk = ChunkStorage::Uniform(block);
-                let message = chunk_data(pos, &chunk).unwrap();
-                world.resource_mut::<ChunkMessages>().0.insert(pos, message);
-                let mut blocks = world.main_state_mut::<RealmBlocks>().unwrap();
-                blocks.insert_chunk(pos, chunk);
-                let blockers = if block == BlockId::AIR {
-                    game_voxel::chunk::ColumnMask::EMPTY
-                } else {
-                    game_voxel::chunk::ColumnMask::FULL
-                };
-                let mut messages = world.resource_mut::<ChunkMessages>();
-                sky.integrate(pos, blockers, SkyFacts::default(), &mut messages);
-            }
-        });
+        let mut realm = world.query::<(&mut ServerSky, &mut ChunkMessages, &mut RealmBlocks)>();
+        let (mut sky, mut messages, mut blocks) = realm.single_mut(world).unwrap();
+        for &pos in &roofs {
+            let chunk = ChunkStorage::Uniform(block);
+            messages.0.insert(pos, chunk_data(pos, &chunk).unwrap());
+            blocks.insert_chunk(pos, chunk);
+            let blockers = if block == BlockId::AIR {
+                game_voxel::chunk::ColumnMask::EMPTY
+            } else {
+                game_voxel::chunk::ColumnMask::FULL
+            };
+            sky.integrate(pos, blockers, SkyFacts::default(), &mut messages);
+        }
     };
     set_roof(&mut game, stone);
     game.step_until(|game| (0..2).all(|i| sky(game, i) == Some(0)));
@@ -179,8 +176,8 @@ fn breaking_a_columns_only_blocker_opens_it_below_on_the_server() {
     let below = ChunkPos::new(0, -1, 0);
     let cached = |game: &Game| match game
         .server
-        .world()
-        .resource::<ChunkMessages>()
+        .main_state::<ChunkMessages>()
+        .unwrap()
         .0
         .get(&below)
     {

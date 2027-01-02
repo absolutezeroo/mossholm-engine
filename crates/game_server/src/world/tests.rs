@@ -5,7 +5,7 @@
 //! generation, unloading, persistence across sessions, fills, and the model of a chunk's
 //! life.
 
-use crate::realm::{MainState as _, RealmBlocks};
+use crate::realm::RealmBlocks;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -94,7 +94,7 @@ fn app(generator: ChunkGenerator, limits: WorldLimits) -> App {
     .insert_resource(limits)
     .insert_resource(generator)
     .init_main::<RealmBlocks>()
-    .init_resource::<ChunkMessages>()
+    .init_main::<ChunkMessages>()
     .init_resource::<Tick>();
     app
 }

@@ -2,6 +2,7 @@
 
 use game_net::IntentChannel;
 use game_protocol::{ClientIntent, FarToClient};
+use game_server::MainState as _;
 use game_server::{
     FarLimits, Interest, ServerSurface, SpawnPoint, StreamingLimits, TileGenerator, TileStream,
 };
@@ -244,7 +245,13 @@ fn an_edit_reaches_the_far_view_as_a_newer_tile_at_every_level() {
     });
     net.own_player();
     // A column every level samples: x and z multiples of 16, near the spawn point.
-    let spawn = net.server.world().resource::<SpawnPoint>().0.block();
+    let spawn = net
+        .server
+        .world()
+        .main_state::<SpawnPoint>()
+        .unwrap()
+        .0
+        .block();
     let (x, z) = (spawn.x.div_euclid(16) * 16, spawn.z.div_euclid(16) * 16);
     let stand = |y: i32| {
         let corner = SubBlockPos::from_block(BlockPos::new(x, y, z));

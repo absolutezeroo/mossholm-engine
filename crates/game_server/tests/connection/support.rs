@@ -190,7 +190,8 @@ impl Net {
     pub(crate) fn spawn_chunk(&self) -> ChunkPos {
         self.server
             .world()
-            .resource::<SpawnPoint>()
+            .main_state::<SpawnPoint>()
+            .unwrap()
             .0
             .block()
             .chunk()

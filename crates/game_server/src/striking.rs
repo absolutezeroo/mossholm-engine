@@ -311,7 +311,7 @@ fn strike(
     ),
     (bodies, kinds, weapons, harms, limits): Rules<'_>,
     modes: PlayModes<'_>,
-    (areas, safe): (Option<Res<'_, Areas>>, SafePlaces<'_>),
+    (areas, safe): (Option<Res<'_, Areas>>, SafePlaces<'_, '_>),
     (server, rights): (Option<Res<'_, ServerRights>>, Query<'_, '_, &Rights>),
     (mut creatures, creature_kinds, mut judge): (
         ResMut<'_, Creatures>,
@@ -544,7 +544,7 @@ fn strike(
 /// players, only what the other could give back: nobody strikes from where they may not be struck.
 pub(crate) fn is_spared(
     areas: Option<&Areas>,
-    safe: &SafePlaces<'_>,
+    safe: &SafePlaces<'_, '_>,
     by: &Attacker,
     (who, feet): (Met, SubBlockPos),
 ) -> bool {

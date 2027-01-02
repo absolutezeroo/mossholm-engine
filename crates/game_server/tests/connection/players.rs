@@ -60,7 +60,7 @@ fn a_join_waits_for_its_load_then_spawns_the_saved_player_where_it_was() {
     assert_eq!(load.identity(), &IdentityKey::dev_client(1));
     assert!(manual.next().is_none(), "one load at a time");
 
-    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let spawn = net.server.world().main_state::<SpawnPoint>().unwrap().0;
     let saved = SubBlockPos::new(spawn.x + 3 * game_voxel::SUB_BLOCK_UNITS, spawn.y, spawn.z);
     load.answer(Ok(game_persistence::PlayerLookup::Found(stored_player(
         7, 3, saved,
@@ -286,7 +286,7 @@ fn placing(net: &mut Net) -> bool {
 #[test]
 fn a_returning_player_inside_blocks_is_lifted_out() {
     let (mut net, manual) = Net::with_manual_player_loads(NetOptions::default());
-    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let spawn = net.server.world().main_state::<SpawnPoint>().unwrap().0;
     let buried = SubBlockPos::new(spawn.x, spawn.y - 3 * game_voxel::SUB_BLOCK_UNITS, spawn.z);
     rejoin_saved_at(&mut net, &manual, buried);
     let (_, feet) = session_player(&mut net).unwrap();
@@ -297,7 +297,7 @@ fn a_returning_player_inside_blocks_is_lifted_out() {
 /// Twenty blocks (more than a returning player may be lifted) built over the spawn point;
 /// returns the place on top of them.
 fn build_over_the_spawn_point(net: &mut Net) -> SubBlockPos {
-    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let spawn = net.server.world().main_state::<SpawnPoint>().unwrap().0;
     let ground = spawn.block();
     let mut world = net
         .server
@@ -336,7 +336,7 @@ fn a_new_player_stands_on_what_was_built_over_the_spawn_point() {
 #[test]
 fn a_returning_player_saved_outside_the_world_goes_to_the_spawn_point() {
     let (mut net, manual) = Net::with_manual_player_loads(NetOptions::default());
-    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let spawn = net.server.world().main_state::<SpawnPoint>().unwrap().0;
     let outside = SubBlockPos::new(spawn.x, game_voxel::WORLD_MAX_Y << 12, spawn.z);
     rejoin_saved_at(&mut net, &manual, outside);
     let (_, feet) = session_player(&mut net).unwrap();
@@ -350,7 +350,7 @@ fn a_returning_player_saved_outside_the_world_goes_to_the_spawn_point() {
 #[test]
 fn a_returning_player_waits_unmoved_until_its_chunks_are_loaded() {
     let (mut net, manual) = Net::with_manual_player_loads(NetOptions::default());
-    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let spawn = net.server.world().main_state::<SpawnPoint>().unwrap().0;
     let far = SubBlockPos::new(
         spawn.x + 12 * 32 * game_voxel::SUB_BLOCK_UNITS,
         spawn.y + 40 * game_voxel::SUB_BLOCK_UNITS,
@@ -376,7 +376,7 @@ fn a_returning_player_stuck_in_blocks_goes_to_the_spawn_point() {
         },
         ..NetOptions::default()
     });
-    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let spawn = net.server.world().main_state::<SpawnPoint>().unwrap().0;
     let buried = SubBlockPos::new(spawn.x, spawn.y - 3 * game_voxel::SUB_BLOCK_UNITS, spawn.z);
     rejoin_saved_at(&mut net, &manual, buried);
     let (_, feet) = session_player(&mut net).unwrap();
@@ -441,7 +441,7 @@ fn a_player_restored_flying_never_stops_flying_on_the_server() {
         ..NetOptions::default()
     });
     hold_buttons(&mut net, MoveInput::FLY);
-    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let spawn = net.server.world().main_state::<SpawnPoint>().unwrap().0;
     let aloft = SubBlockPos::new(spawn.x, spawn.y + 8 * game_voxel::SUB_BLOCK_UNITS, spawn.z);
     let load = loop {
         if let Some(load) = manual.next() {
@@ -467,7 +467,7 @@ fn a_player_restored_flying_never_stops_flying_on_the_server() {
 /// Server: drops the client's player `blocks` east of the spawn point and steps until it
 /// rests on the ground; returns its feet there (never the spawn point).
 fn move_and_settle(net: &mut Net, blocks: i32) -> SubBlockPos {
-    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let spawn = net.server.world().main_state::<SpawnPoint>().unwrap().0;
     net.teleport(SubBlockPos::new(
         spawn.x + blocks * game_voxel::SUB_BLOCK_UNITS,
         spawn.y + game_voxel::SUB_BLOCK_UNITS,

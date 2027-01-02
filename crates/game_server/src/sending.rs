@@ -1,7 +1,7 @@
 //! The chunks sent (ADR 0014): every link's stream (`streaming`) served once per tick, from what the world holds. It
 //! is above both: a stream knows nothing of the world, and the world asks the streams what their clients want.
 
-use crate::realm::{Main, RealmBlocks};
+use crate::realm::{Main, MainMut, RealmBlocks};
 use bevy::prelude::*;
 use game_net::{UnconfirmedBytes, WorldChannel};
 use game_protocol::WorldToClient;
@@ -46,12 +46,12 @@ fn stream_chunks(
         (With<ClientOf>, With<Connected>),
     >,
     players: Query<'_, '_, (&SimPos, &ControlledBy, Option<&PlayerInput>)>,
-    mut messages: ResMut<'_, ChunkMessages>,
-    mut stale: ResMut<'_, StaleChunks>,
+    mut messages: MainMut<'_, '_, ChunkMessages>,
+    mut stale: MainMut<'_, '_, StaleChunks>,
     world: Main<'_, '_, RealmBlocks>,
     generation: Res<'_, ChunkGeneration>,
     mut orders: ResMut<'_, SendOrders>,
-    sky: Option<Res<'_, ServerSky>>,
+    sky: Option<Main<'_, '_, ServerSky>>,
     mut holders: ResMut<'_, ChunkHolders>,
 ) {
     orders.begin_tick();

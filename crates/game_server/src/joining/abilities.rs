@@ -89,7 +89,7 @@ pub(crate) struct Rescue<'w, 's> {
     blocks: Option<Res<'w, Blocks>>,
     bodies: Option<Res<'w, Bodies>>,
     generation: Option<Res<'w, ChunkGeneration>>,
-    spawn: Option<Res<'w, SpawnPoint>>,
+    spawn: Option<Main<'w, 's, SpawnPoint>>,
     limits: Option<Res<'w, JoinLimits>>,
     tick: Option<Res<'w, Tick>>,
 }

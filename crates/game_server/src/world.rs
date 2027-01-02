@@ -38,6 +38,7 @@ pub(crate) mod started;
 mod store;
 mod unload;
 
+use crate::realm::MainState as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -127,7 +128,7 @@ pub(crate) use unload::{LoadedChunks, unload_idle_chunks};
 /// revision at most). A position without an entry is a chunk the server has not loaded. The
 /// revision and the sky are always current; the bytes of a chunk changed since they were encoded
 /// are not (`StaleChunks`): the server reads them through `CurrentBytes`.
-#[derive(Resource, Clone, Debug, Default)]
+#[derive(Component, Clone, Debug, Default)]
 pub struct ChunkMessages(pub BTreeMap<ChunkPos, WorldToClient>);
 
 impl ChunkMessages {
@@ -153,7 +154,7 @@ impl ChunkMessages {
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<WorldLimits>()
-        .init_resource::<StaleChunks>()
+        .init_main::<StaleChunks>()
         .add_plugins((
             generation::plugin,
             unload::plugin,

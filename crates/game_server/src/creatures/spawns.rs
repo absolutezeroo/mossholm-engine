@@ -697,7 +697,10 @@ type Playing = (
 pub(super) fn make_spawns(
     (world, blocks, bodies): (Main<'_, '_, RealmBlocks>, Res<'_, Blocks>, Res<'_, Bodies>),
     (kinds, limits, spawns): (Res<'_, Kinds>, Res<'_, CreatureLimits>, Res<'_, Spawns>),
-    (sky, generator): (Option<Res<'_, ServerSky>>, Option<Res<'_, ChunkGenerator>>),
+    (sky, generator): (
+        Option<Main<'_, '_, ServerSky>>,
+        Option<Res<'_, ChunkGenerator>>,
+    ),
     (day, clock, daylight): (
         Option<Res<'_, WorldDay>>,
         Option<Res<'_, WorldClock>>,

@@ -282,15 +282,15 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
         .init_resource::<WorldLimits>()
         .init_resource::<Tick>()
         .init_main::<RealmBlocks>()
-        .init_resource::<StaleChunks>()
+        .init_main::<StaleChunks>()
         .insert_resource(WorldDatabase(client))
-        .insert_resource(messages_with(pos, 1, 4));
+        .insert_main(messages_with(pos, 1, 4));
     let cell = pos.block(LocalPos::new(1, 1, 1).unwrap());
     let other = pos.block(LocalPos::new(2, 1, 1).unwrap());
 
     // Tick 1: two edits of the never-saved chunk, to revisions 1 and 2 (the cached chunk is
     // at revision 2 after them): the checkpoint must be at the last one's revision.
-    app.insert_resource(messages_with(pos, 2, 4));
+    app.insert_main(messages_with(pos, 2, 4));
     app.world_mut().resource_mut::<ChunkSaves>().record(
         [record(cell, 1), record(cell, 2)],
         DEFAULT_CHECKPOINT_EDITS,
@@ -302,7 +302,7 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
         !app.world().resource::<ChunkSaves>().is_unconfirmed(pos)
     });
     // Tick 2: an edit to revision 3, a journal row only.
-    app.insert_resource(messages_with(pos, 3, 4));
+    app.insert_main(messages_with(pos, 3, 4));
     app.world_mut().resource_mut::<ChunkSaves>().record(
         [record(other, 3)],
         DEFAULT_CHECKPOINT_EDITS,

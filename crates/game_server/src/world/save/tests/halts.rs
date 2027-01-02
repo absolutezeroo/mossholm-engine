@@ -249,8 +249,8 @@ fn a_final_save_that_could_not_send_everything_says_it_is_lost() {
         .init_resource::<Tick>()
         .insert_resource(WorldDatabase(client))
         .init_main::<RealmBlocks>()
-        .init_resource::<StaleChunks>()
-        .insert_resource(messages_of([1]))
+        .init_main::<StaleChunks>()
+        .insert_main(messages_of([1]))
         .insert_resource(saves);
     let report = crate::shutdown::final_save(&mut app, Instant::now());
     assert!(!report.saved && report.lost, "{report:?}");
@@ -299,8 +299,8 @@ fn the_final_save_uses_its_time_left_for_explored_chunks() {
         .init_resource::<Tick>()
         .insert_resource(WorldDatabase(client))
         .init_main::<RealmBlocks>()
-        .init_resource::<StaleChunks>()
-        .insert_resource(messages_of(0..chunks))
+        .init_main::<StaleChunks>()
+        .insert_main(messages_of(0..chunks))
         .insert_resource(saves)
         .insert_resource(Stopping);
     let report = crate::shutdown::final_save(&mut app, Instant::now() + WAIT);

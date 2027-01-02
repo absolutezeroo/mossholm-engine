@@ -34,7 +34,7 @@ pub(super) struct ScriptCreatures<'w, 's> {
     kinds: Option<Res<'w, Kinds>>,
     limits: Option<Res<'w, CreatureLimits>>,
     harms: Option<Res<'w, BodyRules>>,
-    near_spawn: NearSpawn<'w>,
+    near_spawn: NearSpawn<'w, 's>,
     remains: Option<ResMut<'w, Remains>>,
     /// The kinds the reads look at: copied once, their names and rules never change.
     read: Local<'s, Option<Arc<Kinds>>>,
