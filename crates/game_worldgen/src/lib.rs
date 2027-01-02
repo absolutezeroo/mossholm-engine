@@ -58,7 +58,7 @@ use column::{COLUMNS, ColumnCache, ColumnData, ColumnSampler};
 use features::{Anchor, FeatureView, Features, Surface};
 use game_content::ContentError;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, WORLD_MIN_Y};
-use ground::{Cover, Ground};
+use ground::{Cover, Ground, Matter};
 use rocks::{RockColumn, Rocks};
 use sea::{Beside, Fluid, Sea, Seal};
 use veins::Veins;
@@ -349,8 +349,16 @@ impl WorldGenerator {
             Some(b) if column.height <= b.top && column.height <= b.top_at(self.seed, x, z) => {
                 b.block
             }
-            _ => self.ground(column).top,
+            _ => self.block_of(self.ground(column).top, x, column.height, z),
         }
+    }
+
+    /// The block of what the ground is made of, in the cell `(x, y, z)`.
+    fn block_of(&self, matter: Matter, x: i32, y: i32, z: i32) -> BlockId {
+        matter.block().unwrap_or_else(|| {
+            let rocks = self.rocks.as_ref();
+            rocks.map_or(self.blocks.default_block, |rocks| rocks.alone(x, y, z))
+        })
     }
 
     /// The blocks of a column down to the rock: those of the surface rule covering it, else the shore
@@ -380,6 +388,7 @@ impl WorldGenerator {
     fn biome_ground(&self, column: &Column) -> Ground<'_> {
         let b = &self.blocks;
         let filled = |top, filler| Ground::filled(top, filler, self.surface_depth);
+        let shore_block = Matter::Block(b.shore_block);
         match b.biomes.get(usize::from(column.biome.0)) {
             Some(layers) if layers.under || column.height > column.level.saturating_add(1) => {
                 Ground::layered(layers.top, &layers.layers)
@@ -389,10 +398,10 @@ impl WorldGenerator {
                 let own = layers
                     .shore
                     .filter(|&(_, depth)| column.height >= column.level.saturating_sub(depth));
-                let shore = own.map_or(b.shore_block, |(block, _)| block);
+                let shore = own.map_or(shore_block, |(matter, _)| matter);
                 filled(shore, shore)
             }
-            None => filled(b.shore_block, b.shore_block),
+            None => filled(shore_block, shore_block),
         }
     }
 }

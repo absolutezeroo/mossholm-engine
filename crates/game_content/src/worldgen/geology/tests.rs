@@ -270,3 +270,19 @@ fn packs_give_a_geology_to_a_land_without() {
     assert_eq!(names(&land), ["other:all"]);
     assert_eq!(land.geology.unwrap().fold.as_deref(), Some("t:fold"));
 }
+
+/// The word is taken where the ground is made of something, and nowhere else.
+#[test]
+fn the_ground_may_be_the_rock() {
+    let mut settings = land();
+    let rock = || ROCK.to_owned();
+    let biome = &mut settings.biomes[0];
+    (biome.top, biome.filler) = (rock(), rock());
+    settings.surface[0].top = rock();
+    settings.features.placements[0].ground = vec![rock()];
+    settings.features.scatters[0].ground = vec![rock()];
+    assert_eq!(paths(&settings), [""; 0]);
+    settings.default_block = rock();
+    settings.shore_block = rock();
+    assert_eq!(paths(&settings), ["default_block", "shore_block"]);
+}

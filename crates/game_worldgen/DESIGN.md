@@ -91,6 +91,8 @@ Near a course no column stands alone: whoever needs one asks its whole chunk col
 
 A chunk of one rock must stay uniform, or the saves and the network carry it whole: `Rocks::only` proves it from the least and the most fold of each province there. Two provinces meet along an upright face for that reason: a slanted one would cross many more chunks.
 
+A biome, its shore or a surface rule may be made of `"rock"` (`ground::Matter`): the chunk writes its pile's block there, and who knows one column alone (the far tiles, what stands on the ground) asks `Rocks::alone` for that top and no other. In a list of grounds the word is every rock there may be.
+
 ### Blocks by name
 
 **Blocks by name**, all from `worldgen.ron`, resolved once in `new` after the `game_content` validation re-run there: an unknown block or any other invalid setting gives `WorldGenError::Invalid` (`MissingBlock` stays as a defensive fallback), a land higher than the world included (`ContentError::LandOutOfWorld`), never a panic or a hard-coded id. Only `BlockId::AIR` is fixed.

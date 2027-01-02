@@ -12,6 +12,9 @@ use super::FieldGraph;
 use super::validate::{check_field, check_land_block};
 use crate::ContentError;
 
+/// In the place of a block's name, where the ground is made of something (`top`, `filler`, `layers`, a shore): the
+/// rock of the place. In a list of `ground`: any of them.
+pub const ROCK: &str = "rock";
 /// Provinces at most.
 pub const MAX_PROVINCES: usize = 16;
 /// Layers of a province at most: each border of two costs every chunk it crosses.

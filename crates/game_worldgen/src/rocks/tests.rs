@@ -1,13 +1,17 @@
 //! Which rock lies where, against the definition: each province and each layer measured one by one, and a
 //! column alone against its chunk column.
 
-use game_content::worldgen::WorldgenSettings;
+use game_content::worldgen::{
+    FeatureScatter, ROCK, ScatterBase, ScatterStack, Span, SurfaceRule, WorldgenSettings,
+};
 use game_voxel::registry::BlockDef;
-use game_voxel::{BlockFlags, ChunkPos, ChunkStorage, LocalPos};
+use game_voxel::{
+    BlockFlags, BlockPos, ChunkPos, ChunkStorage, LocalPos, TILE_SAMPLES, far::TileKey,
+};
 
 use super::*;
-use crate::WorldGenerator;
 use crate::fields::Program;
+use crate::{TilePath, WorldGenerator};
 
 /// What the frozen settings name, then four rocks.
 fn registry() -> BlockRegistry {
@@ -256,4 +260,134 @@ fn a_generator_names_the_province_of_a_place() {
         assert_eq!(land.province(x, z), rocks.name(rocks.province(x, z)));
     }
     assert_eq!(crate::tests::generator().province(0, 0), None);
+}
+
+/// Rock on the slopes from `low` up, top and filler.
+fn bare(low: f32) -> SurfaceRule {
+    SurfaceRule {
+        name: "t:bare".into(),
+        priority: 0,
+        biomes: Vec::new(),
+        height: None,
+        offset: None,
+        slope: Some((low, 1024.0)),
+        course: None,
+        mask: None,
+        top: ROCK.into(),
+        filler: Some(ROCK.into()),
+        layers: Vec::new(),
+    }
+}
+
+/// Where the ground is the rock, each block of it is the one of its own height.
+#[test]
+fn a_cliff_shows_its_layers() {
+    let mut settings = land();
+    settings.surface = vec![bare(1.0)];
+    let (land, rocks) = (generator(&settings), rocks(&settings));
+    let (mut cliffs, mut met) = (0, std::collections::BTreeSet::new());
+    let mut chunks = std::collections::BTreeMap::new();
+    for (x, z) in places(6000) {
+        let column = land.column(x, z);
+        if column.rule.is_none() || cliffs == 80 {
+            continue;
+        }
+        cliffs += 1;
+        for y in column.height - 6..=column.height {
+            let (chunk, local) = BlockPos::new(x, y, z).split();
+            let chunk = chunks
+                .entry(chunk)
+                .or_insert_with(|| land.generate_chunk(chunk));
+            let block = chunk.get(local);
+            if block != BlockId::AIR {
+                assert_eq!(block, rocks.alone(x, y, z), "({x}, {y}, {z})");
+                met.insert(block);
+            }
+        }
+    }
+    assert!(cliffs > 50 && met.len() > 2, "{cliffs} with {met:?}");
+}
+
+/// Near and far show the rock the chunks hold, over the borders of the provinces too.
+#[test]
+fn near_and_far_show_one_rock() {
+    let mut settings = land();
+    settings.surface = vec![bare(0.0)];
+    let (land, rocks) = (generator(&settings), rocks(&settings));
+    let mut chunks = std::collections::BTreeMap::new();
+    let mut borders = 0;
+    for (tx, tz) in [(0, 0), (-3, 2), (5, 1), (-7, -6), (11, -4), (2, 9)] {
+        for (level, path) in [
+            (1, TilePath::Exact),
+            (1, TilePath::Estimated),
+            (4, TilePath::Estimated),
+        ] {
+            let key = TileKey::new(level, tx, tz).unwrap();
+            let tile = land.surface_tile(key, path);
+            let mut met = [false; 3];
+            for (sx, sz) in (0..TILE_SAMPLES).flat_map(|z| (0..TILE_SAMPLES).map(move |x| (x, z))) {
+                let ((x, z), top) = (key.sample_column(sx, sz), tile.get(sx, sz));
+                let y = i32::from(top.height);
+                met[usize::from(rocks.province(x, z))] = true;
+                assert_eq!(top.block, rocks.alone(x, y, z), "{path:?}: ({x}, {y}, {z})");
+                if matches!(path, TilePath::Exact) {
+                    let (chunk, local) = BlockPos::new(x, y, z).split();
+                    let chunk = chunks
+                        .entry(chunk)
+                        .or_insert_with(|| land.generate_chunk(chunk));
+                    assert_eq!(chunk.get(local), top.block, "({x}, {y}, {z})");
+                }
+            }
+            borders += u32::from(met.iter().filter(|&&met| met).count() > 1);
+        }
+    }
+    assert!(borders > 2, "{borders}");
+}
+
+#[test]
+fn without_geology_rock_is_the_default_block() {
+    let mut settings = land();
+    settings.geology = None;
+    settings.fields.remove("t:in_red");
+    settings.surface = vec![bare(0.0)];
+    let land = generator(&settings);
+    let stone = registry().id_of(&settings.default_block).unwrap();
+    for (x, z) in places(20) {
+        let column = land.column(x, z);
+        assert_eq!(land.layers(&column), (stone, stone));
+        let (chunk, local) = BlockPos::new(x, column.height, z).split();
+        assert_eq!(land.generate_chunk(chunk).get(local), stone);
+    }
+}
+
+/// What lies on the rock lies on each of them, and on nothing else.
+#[test]
+fn a_list_that_names_the_rock_takes_them_all() {
+    let mut settings = land();
+    settings.surface = vec![bare(1.0)];
+    settings.features.scatters = vec![FeatureScatter {
+        salt: "t:strewn".into(),
+        biomes: settings.biomes.iter().map(|b| b.name.clone()).collect(),
+        ground: vec![ROCK.into()],
+        chance: 1.0,
+        groves: None,
+        depth: None,
+        on: ScatterBase::Ground,
+        stacks: vec![ScatterStack {
+            block: "mossholm_survival:dirt".into(),
+            top: None,
+            height: Span { min: 1, max: 1 },
+            weight: 1,
+        }],
+    }];
+    let land = generator(&settings);
+    let mut met = [0; 2];
+    for (x, z) in places(2000).filter(|&(x, z)| x % 4 == 0 || land.column(x, z).rule.is_some()) {
+        let column = land.column(x, z);
+        let (chunk, local) = BlockPos::new(x, 0, z).split();
+        let strewn = land.feature_tops(chunk.x, chunk.z)[local.index() % COLUMNS] > column.height;
+        assert_eq!(strewn, column.rule.is_some(), "({x}, {z})");
+        met[usize::from(strewn)] += 1;
+    }
+    assert!(met.iter().all(|&count| count > 20), "{met:?}");
 }

@@ -10,8 +10,8 @@ use game_voxel::{
 use super::caves::{self, CaveSettings, cave_floor};
 use super::{
     FieldGraph, GroundLayer, MAX_COURSE_RELIEF, MAX_FLOOR_LAYERS, MAX_GROUND_LAYERS, MAX_OCTAVES,
-    MAX_SURFACE_DEPTH, NoiseSettings, WorldgenSettings, biomes, courses, features, fields, geology,
-    surface, veins,
+    MAX_SURFACE_DEPTH, NoiseSettings, ROCK, WorldgenSettings, biomes, courses, features, fields,
+    geology, surface, veins,
 };
 use crate::ContentError;
 
@@ -236,16 +236,23 @@ pub(super) fn check_land_block(
     }
 }
 
-/// A block the land is made of, by its full name (an unknown one is another check's): solid, a
-/// full opaque cube, that needs no support. The generator counts on it without looking at the
-/// block: the sky stops at a column's highest ground, supports, light and sight take the land
-/// for full, and each cell is written without asking what is under it.
-pub(super) fn check_ground(
+/// What the ground is made of: a block of the land, or the rock of the place.
+pub(super) fn check_matter(
     errors: &mut Vec<ContentError>,
     at: String,
     name: &str,
     registry: &BlockRegistry,
 ) {
+    if name != ROCK {
+        check_land_block(errors, at, name, registry);
+    }
+}
+
+/// A block the land is made of, by its full name (an unknown one is another check's): solid, a
+/// full opaque cube, that needs no support. The generator counts on it without looking at the
+/// block: the sky stops at a column's highest ground, supports, light and sight take the land
+/// for full, and each cell is written without asking what is under it.
+fn check_ground(errors: &mut Vec<ContentError>, at: String, name: &str, registry: &BlockRegistry) {
     let Some(id) = registry.id_of(name) else {
         return;
     };
@@ -277,7 +284,7 @@ pub(super) fn check_layers(
     }
     let mut all = 1_i32;
     for (i, layer) in layers.iter().enumerate() {
-        check_land_block(errors, format!("{at}[{i}].block"), &layer.block, registry);
+        check_matter(errors, format!("{at}[{i}].block"), &layer.block, registry);
         if (1..MAX_SURFACE_DEPTH).contains(&layer.thick) {
             all += layer.thick;
         } else {

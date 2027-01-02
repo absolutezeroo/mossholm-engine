@@ -333,8 +333,8 @@ they are.
 | `tags` | list of text | allowed | The groups it is in, of any pack: `tags: ["ns:cold"]`. Whatever lists biomes takes `"#ns:cold"` for all those of the group; one that no biome is in is refused there. At most 16. |
 | `climate` | [BiomeClimate](#biomeclimate) | `BiomeClimate::NOWHERE` | Where it is: each column takes the biome whose climate is nearest to its own. Needed, but by a `place`, which has none. |
 | `place` | [BiomePlace](#biomeplace) | allowed | A local place: what this biome takes over, and where. Left out, its climate says where it is. |
-| `top` | text | refused | Block right under air, by name. |
-| `filler` | text | refused | The next solid blocks under the top one, by name. |
+| `top` | text | refused | Block right under air, by name, or `"rock"`: the rock of the place. |
+| `filler` | text | refused | The next solid blocks under the top one, by name, or `"rock"`. |
 | `layers` | list of [GroundLayer](#groundlayer) | allowed | What lies under the top block, from the top down, in place of the filler and of its depth: after it comes the file's `default_block`. At most 8 layers and 31 blocks. Left out: the filler, as deep as the file's `surface_depth`. |
 | `shore` | [BiomeShore](#biomeshore) | allowed | This biome's own shore; left out, the file's `shore_block`. |
 | `depth` | [Span](#span) | allowed | How deep the ground lies under the sea where this biome is, in blocks of fluid (1 to `1024`); left out, it is one of the land. Where no biome's depth holds a column, and down to the land biome's own `shore`, the land biome of that climate goes on under the sea, over shore blocks. |
@@ -378,7 +378,7 @@ One layer of the ground, under the top block.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `block` | text | refused | By name. |
+| `block` | text | refused | By name, or `"rock"`. |
 | `thick` | whole number | refused | How many blocks of it, 1 to 31. |
 
 ## BiomeShore
@@ -388,7 +388,7 @@ level at most, up to `sea_level + 1` (the file's `shore_block` lies deeper).
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `block` | text | refused | By name. |
+| `block` | text | refused | By name, or `"rock"`. |
 | `depth` | whole number | refused | 0 to 64. |
 
 ## Span
@@ -414,8 +414,8 @@ What covers the columns some conditions select. A condition left out always hold
 | `slope` | `(…)` of number, number | allowed | Lowest and highest rise of the land, in blocks per block (1 is a 45° slope), without its overhangs. |
 | `course` | `(…)` of number, number | allowed | Nearest and farthest distance to the edge of a course, in blocks, negative in its bed: `(-32, 0)` covers the beds, `(0, 3)` the banks. A course is felt as far as its `blend`. |
 | `where` | text | allowed | A field: only where it is above 0. |
-| `top` | text | refused | The solid block right under air. |
-| `filler` | text | allowed | The solid blocks under it; the ones the biome or the shore gives when left out. |
+| `top` | text | refused | The solid block right under air, by name, or `"rock"`: the rock of the place at that height, so that a bare cliff shows its layers. |
+| `filler` | text | allowed | The solid blocks under it, by name, or `"rock"`; the ones the biome or the shore gives when left out. |
 | `layers` | list of [GroundLayer](#groundlayer) | allowed | What lies under the top block, from the top down, in place of a `filler` and of its depth: after it comes the file's `default_block`. At most 8 layers and 31 blocks. Left out with the filler: what the biome or the shore has there. |
 
 ## CourseSettings
@@ -644,7 +644,7 @@ Where features grow: a jittered grid over a biome, one candidate anchor per cell
 | `chance` | number | refused | The chance a cell grows a feature, 0 to 1 (before `groves`). |
 | `groves` | [Groves](#groves) | allowed | Groves: the chance is multiplied by this noise mapped from `low` (0) to `high` (1), clamped; left out, the chance is even. Placements and scatters that write one noise alike, salt included, share its groves. |
 | `max_slope` | whole number | refused | The largest height difference between the anchor's opposite neighbours, in blocks. |
-| `ground` | list of text | refused | The blocks a feature may stand on (the column's top block), by full state key. |
+| `ground` | list of text | refused | The blocks a feature may stand on (the column's top block), by full state key; `"rock"` for every rock of the land. |
 | `above_sea` | [Span](#span) | allowed | The heights of ground it grows on, counted from the sea level (-1024 to 64: below 0 under the sea); left out, any. |
 | `kinds` | list of [KindWeight](#kindweight) | refused | The kinds drawn, each with its weight. |
 | `density` | [ClimateFit](#climatefit) | allowed | Density by climate: the chance is also multiplied by this fit of the anchor's climate; left out, the chance is the same in the whole biome. |
@@ -701,7 +701,7 @@ feature takes, and gives up when that leaves it less than its lowest height.
 |---|---|---|---|
 | `salt` | text | refused | Name hashed into the world seed for its draws: renaming it moves everything it strews. Unique among every salt of the file. |
 | `biomes` | list of text | refused | The biomes it covers, by name or by tag (`"#ns:tag"`). |
-| `ground` | list of text | allowed | The blocks it may lie on or over (the column's top block), by full state key; left out, any. |
+| `ground` | list of text | allowed | The blocks it may lie on or over (the column's top block), by full state key, `"rock"` for every rock of the land; left out, any. |
 | `chance` | number | refused | The chance of each block column, 0 to 1 (before `groves`). |
 | `groves` | [Groves](#groves) | allowed | Patches: the chance is multiplied by this noise mapped from `low` (0) to `high` (1), clamped; left out, the chance is even. |
 | `depth` | [Span](#span) | allowed | How many cells of the sea lie over the ground (1 to `1024`: nowhere in a world without one); left out, only ground without any. |

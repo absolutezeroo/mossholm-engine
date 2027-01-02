@@ -46,9 +46,10 @@ pub struct SurfaceRule {
     /// A field: only where it is above 0.
     #[serde(default, rename = "where")]
     pub mask: Option<String>,
-    /// The solid block right under air.
+    /// The solid block right under air, by name, or `"rock"`: the rock of the place at that height, so that a bare
+    /// cliff shows its layers.
     pub top: String,
-    /// The solid blocks under it; the ones the biome or the shore gives when left out.
+    /// The solid blocks under it, by name, or `"rock"`; the ones the biome or the shore gives when left out.
     #[serde(default)]
     pub filler: Option<String>,
     /// What lies under the top block, from the top down, in place of a `filler` and of its depth: after it comes
@@ -140,19 +141,9 @@ pub(super) fn validate(
                 octaves += graph.octaves_behind(&[node]);
             }
         }
-        let before = errors.len();
-        let blocks = [("top", Some(&rule.top)), ("filler", rule.filler.as_ref())];
-        for (what, block) in blocks {
+        for (what, block) in [("top", Some(&rule.top)), ("filler", rule.filler.as_ref())] {
             if let Some(block) = block {
-                super::check_block(errors, at(what), block, registry);
-            }
-        }
-        // The land's blocks too; one refused above is not reported twice.
-        if errors.len() == before {
-            for (what, block) in blocks {
-                if let Some(block) = block {
-                    super::check_ground(errors, at(what), block, registry);
-                }
+                super::validate::check_matter(errors, at(what), block, registry);
             }
         }
         super::check_layers(errors, &at("layers"), &rule.layers, registry);
