@@ -11,7 +11,7 @@ Nothing leaves this machine, nothing is paid for, nothing approved is changed wi
 
 | Asked for | There already | What is missing |
 |---|---|---|
-| Materials (2) | `forge.HEADS`, `workshop.PALETTES`, `drawing/matter.py`, `palette.ramp`, `timber`, `coat` | **one place**: about 150 ramps are written out by hand in 23 files. An iron tool, an iron block and an iron rivet are three irons |
+| Materials (2) | `forge.HEADS`, `workshop.TONES`, `drawing/matter.py`, `palette.ramp`, `timber`, `coat` | **one place**: about 150 ramps are written out by hand in 23 files. An iron tool, an iron block and an iron rivet are three irons |
 | Primitives (3) | polygon, oval, curves, arcs, limbs that fork, widths, edges by side, distance (`far_from`, `deep`), growth, cuts, layers, volume (`inflated`, `rounded`, `sloped`) | `Shape` **stops at the edge of its sheet**, where a block's face goes round. Marks laid along a grain are written again in each picture |
 | Clusters (4) | `relief.lumps`, `lenses`, `cracks`; `tidy.swept`, `gathered`; `craft.crumbs` | the **three levels**: a face is one field cut in tones, so its large masses, its breaks and its marks all weigh the same. Four functions gather lone pixels, each for its own kind of picture |
 | Light (5) | four lights, one a destination, on purpose: items (upper left), blocks (soft, from above), machines (each step of height), animals (from above, both sides alike) | shade where two things meet, on a block's face |
@@ -38,11 +38,11 @@ fox, a wolf. The sword and the axe were done by the drawing engine, and are in t
 
 | Phase | What | State |
 |---|---|---|
-| 1 | This audit | written |
-| 2 | `drawing/face.py`: a face that goes round, in three levels: masses, breaks, marks | |
-| 3 | `materials.py`: the one place for a matter's tones and manners; items, blocks and coats take theirs from it | |
-| 4 | Shade where things meet, on a face | |
-| 5 | Stone, ore, log, grass, mossy brick, as studies beside the pack's | |
+| 1 | This audit | done |
+| 2 | `drawing/face.py`: a face that goes round, in three levels: masses, breaks, marks | done: `Face.masses`, `courses`, `ridges`, `beds`, `breaks`; `strokes`, `merged` |
+| 3 | `materials.py`: the one place for a matter's tones and manners; items, blocks and coats take theirs from it | nine matters; `forge.HEADS` takes its five from it, not a pixel moved. The ramps of pictures already accepted stay where they are |
+| 4 | Shade where things meet, on a face | done: `face.shaded`, one or two tones under and to the right, for the game lights the block too |
+| 5 | Stone, ore, log, grass, mossy brick, as studies beside the pack's | drawn (`art/boulders.py`), the owner has not chosen. Seen: the pack's stone stays calmer over a hill than the four of ours; the bark, the turf, the veins and the brick hold |
 | 6 | Hair that shows its way: a flow for each region, strands over an undercoat; stag, fox, wolf | |
 | 7 | `studio.py variants`: several of one picture, what changed, what is held; the two new measures | |
 | 8 | The previews that are missing | |
