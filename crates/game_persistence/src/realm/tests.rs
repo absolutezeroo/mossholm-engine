@@ -37,15 +37,15 @@ fn cells() -> impl Strategy<Value = BlockPos> {
 }
 
 proptest! {
-    /// A key says its realm and its chunk, so no two of them share one; and a row of the main realm alone is
-    /// read back.
+    /// A key says its realm and its chunk, so no two of them share one; and a row of any realm is read
+    /// back.
     #[test]
     fn a_chunk_of_any_realm_has_a_key_that_round_trips(realm in realms(), pos in chunks()) {
         let key = ChunkKey::of(realm, pos).unwrap();
         prop_assert!(key.get() >= 0);
         prop_assert_eq!((key.realm(), key.pos()), (realm, pos));
         prop_assert_eq!(ChunkKey::from_raw(key.get()), Some(key));
-        prop_assert_eq!(ChunkKey::from_db("chunk", key.get()).is_ok(), realm.is_main());
+        prop_assert_eq!(ChunkKey::from_db("chunk", key.get()).ok(), Some(key));
     }
 
     /// As [`a_chunk_of_any_realm_has_a_key_that_round_trips`]; and it is the key that its chunks give.
@@ -55,7 +55,7 @@ proptest! {
         prop_assert!(column.get() >= 0);
         prop_assert_eq!((column.realm(), column.x(), column.z()), (realm, pos.x, pos.z));
         prop_assert_eq!(ColumnKey::from_raw(column.get()), Some(column));
-        prop_assert_eq!(ColumnKey::from_db("column_surface", column.get()).is_ok(), realm.is_main());
+        prop_assert_eq!(ColumnKey::from_db("column_surface", column.get()).ok(), Some(column));
         prop_assert_eq!(ColumnKey::of_chunk(ChunkKey::of(realm, pos).unwrap()), column);
     }
 

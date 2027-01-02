@@ -39,7 +39,7 @@ macro_rules! counted {
 /// Every table a backup is compared on: all those of the newest schema but the migrations' own
 /// list, whose highest version is compared instead. A migration that adds a table adds it here
 /// (a test holds this list against the schema).
-const COUNTED_TABLES: [(&str, &str); 40] = counted![
+const COUNTED_TABLES: [(&str, &str); 44] = counted![
     "block_fluid",
     "block_names",
     "block_work",
@@ -74,11 +74,15 @@ const COUNTED_TABLES: [(&str, &str); 40] = counted![
     "player_status",
     "player_way",
     "realm",
+    "realm_bearer",
     "realm_land",
+    "realm_member",
     "realm_meta",
+    "realm_share",
     "sqlite_sequence",
     "timed_cell",
     "timed_chunk",
+    "waiting",
     "world_meta",
 ];
 

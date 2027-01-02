@@ -50,7 +50,12 @@ pub(crate) async fn stacks_from(
     .bind(i64::try_from(MAX_ITEM_NAME_LEN).unwrap_or(i64::MAX))
     .bind(i64::try_from(MAX_STACK_DATA_LEN).unwrap_or(i64::MAX))
     .bind(kind)
-    .bind(i64::from(first))
+    // From the first on, those of a slot that none has too: such a row is refused below, never passed over.
+    .bind(if first == 0 {
+        i64::MIN
+    } else {
+        i64::from(first)
+    })
     .fetch_all(connection)
     .await?;
     let too_many = |what: &str| DbError::corrupt("item", format!("owner {kind}/{owner}: {what}"));

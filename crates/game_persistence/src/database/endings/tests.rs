@@ -661,7 +661,10 @@ fn all_of_it_goes_and_nothing_of_another() {
         )
         .await
         .unwrap();
-        assert_eq!(rows(&db).await, others);
+        // The last count is that of the realms: its own row is gone.
+        let mut left = others;
+        *left.last_mut().unwrap() -= 1;
+        assert_eq!(rows(&db).await, left);
         let areas: Vec<String> = sqlx::query_scalar("SELECT key FROM mod_data ORDER BY key")
             .fetch_all(db.writer())
             .await
