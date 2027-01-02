@@ -56,6 +56,7 @@ fn paths(settings: &WorldgenSettings) -> Vec<String> {
         | ContentError::InvalidId { at, .. }
         | ContentError::DuplicateId { at, .. }
         | ContentError::UnknownName { at, .. }
+        | ContentError::NotGround { at, .. }
         | ContentError::UnknownBlock { at, .. } => at.clone(),
         other => format!("{other:?}"),
     };
