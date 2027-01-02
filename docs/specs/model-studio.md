@@ -104,5 +104,5 @@ A skinned leg is held by one bone more, its hip's. **The cost in the game was no
 | 3 to 5 | Bodies, coats, skins | done by carving, for the 88 animals and the 4 insects |
 | 6, 7 | Sheets, measures | done: `gallery.py sheet`, `stage.py`, `test_sculpt.py`. Left: a turn of 360 degrees |
 | 8 | Every animal in the pack | **done 2027-01-02**; the game itself is still to be looked at |
-| 9 | A weapon, a piece of furniture, a block, out of `tools/modelling/` | not begun |
+| 9 | A weapon, a piece of furniture, a block, out of `tools/modelling/` | weapon: an iron sword in volume, wearing its picture, was shown on 2027-01-02 and **refused**: weapons and tools stay drawn, as thick as the game makes them. Furniture, block: not begun |
 | 10 | The skill, what is no longer used | the three studies are gone (git keeps them: 977b976a3); the skill when phase 9 is done |
