@@ -83,19 +83,24 @@ sheet again after each change and look.
 Asked by the owner on 2027-01-02: one real workshop, "le modélisateur, l'animateur et le peintre", in that order, that Claude pilots and without an interface. The modeller is there:
 
 ```python
-Creature("hyena", "dog", 16, trunk=but("dog", "trunk", rump=0.82, wide=0.42), neck=Neck(0.06, 0.14, 0.5, 0.95), ears=Ears("round", 0.2, 0.17), coat=Coat("#a58c68", back="#5d4a38", marks=(Spots("#5b4535"),)))
+Creature("hyena", "dog", 16, trunk=but("dog", "trunk", rump=0.82, wide=0.42), neck=Neck(0.06, 0.14, 0.5, 0.95), ears=Ears("round", 0.2, 0.17), ...)     # bodies.py
+"hyena": dict(strikes=("bite",))                                                         # ways.py
+"hyena": dict(coat=Coat("#a58c68", back="#5d4a38", marks=(Spots("#5b4535"),)))           # worn.py
 ```
 
 - **It starts from a build** (`LIKE`: dog, cat, deer, horse, ox, boar, bear, elephant) and says only what differs. Seven were measured on the animals of the pack that the owner approved; the elephant is
   drawn by eye. Lengths are shares of the height at the withers, so another `tall` is the same animal, larger.
 - **A neck is said by where the head is carried** (`up`, `ahead`), not by a length and an angle: that is what one sees of an animal from afar, and the first ones, said by their angle, were all dogs.
 - **What it may carry**: a mane, horns, antlers (`Horns(tines=...)`), tusks, a trunk of a nose, humps, spines, a beard, cheeks, five tails.
-- **Out of it comes a whole animal**: boxes with the names that `sculpt.py` carves, `tools/animation/` moves (as the build does, or as `goes` says) and `covering.py` covers. All its clips are there at once.
-- **The loop**: write it in `creations.py`; `atelier.py model NAME` (clay, its shadow, beside the player), then `sheet NAME` (its coat, in motion); open the picture, say what is wrong, mend.
+- **Out of it comes a whole animal**: boxes with the names that `sculpt.py` carves, `tools/animation/` moves (as the build does, or as `ways.py` says) and `covering.py` covers. All its clips are there at once.
+- **Three trades, three files** (the owner, 2027-01-02): `bodies.py` is shape alone, without a colour, a hair or a gait, and `creations.py`, which joins the three, refuses a body that says one;
+  `ways.py` is how each goes; `worn.py` what it wears. Each has its agent (`.claude/agents/`: `modeller`, then `animator`, then `painter`), its sheet, and may not touch the files of the two others.
+- **The loop**: `atelier.py model NAME` (clay: all its sides, its shadow, as it goes and lies), then `stage.py sheet NAME` (its motion), then `atelier.py sheet NAME` (its coat); open the picture, say what is
+  wrong, mend.
 - **A creation is a study**: it is in no pack. What is left to take one there is by hand: its `.ron` files, its speeds, and the sheets of `stage.py` and `gallery.py`.
 
-Left: birds, fish and what has no legs are not described yet; the animator (how it moves, said in the same description) and the painter (a richer grammar of coats) come next. Known now: a mammoth
-walks on legs too bent, for it goes as a moose does.
+Left: birds, fish and what has no legs are not described yet; the mammoth alone went through the three trades, the nine others go as an animal of the pack does and
+wear the plain coats of their first day. A nose that hangs is stiff on its head, for it has no bone.
 
 ## What is checked
 

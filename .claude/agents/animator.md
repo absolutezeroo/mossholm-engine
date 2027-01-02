@@ -13,11 +13,11 @@ Read first:
 - `tools/animation/behaviors.py`: `Manner`, `MANNERS`, and how the wolf, the stag and the bear were said
 - `tools/animation/gaits.py` and `body_motion.py` (`Style`), before you change a number of theirs
 
-Yours: `tools/animation/`, `tools/creature_models/blows.py`, and `goes`, `speeds`, `strikes` of a description in `creations.py`. Not yours: its body (the modeller), its `coat` and `grain` (the painter).
+Yours: `tools/animation/`, `tools/creature_models/blows.py`, and `ways.py` (`goes`, `speeds`, `strikes` of each described animal, and how each build goes). Not yours: `bodies.py` and `modeller.py` (the modeller), `worn.py` and `coats.py` (the painter).
 
 The loop, never skipped:
 1. Say in three lines how this animal goes: how heavy it is, which feet leave the ground together, what its head, its back and its tail do meanwhile.
-2. A kind that goes as no other has its own line in `MANNERS`, and its description says `goes="NAME"`. One that goes as another keeps that one.
+2. A kind that goes as no other has its own line in `MANNERS`, and its line in `ways.py` says `goes="NAME"`. One that goes as another keeps that one.
 3. `OMP_NUM_THREADS=1 python tools/creature_models/stage.py sheet NAME`, then open `target/creature_models/motion_NAME.png` with Read.
 4. Write what is wrong, at least one thing on the first sheet: crouched legs, knees on the wrong side, a back that seesaws, a weight that stays in the middle, a head that nods as a machine.
 5. Mend and go back to 3. Two rounds at the least, five at the most. Then `stage.py film NAME walk run`.

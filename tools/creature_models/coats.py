@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 from beasts import FINE, eye, ragged, side  # (it adds `tools/pixel_art/` to the path)
 import palette
+import fur
 from fur import Lay, hung
 from markings import patch, spots, stripes, waver
 
@@ -95,6 +96,12 @@ class Coat:
 
 # Names that `anatomy.KEPT` keeps where they are drawn, but for the large ones, whose border is of hair.
 NAMES = {Stripes: "stripe", Spots: "spot", Patches: "patch", Saddle: "saddle", Skirt: "skirt"}
+
+
+# The hair of each build of `modeller.LIKE`, and those whose nose is two nostrils and no pad.
+GRAINS = {"dog": fur.fur(3, 0.9), "cat": fur.sleek(0.95, 0.1, 10, 1.2, 0.6), "deer": fur.sleek(1.1, 0.03, 12), "horse": fur.sleek(1.1, 0.03, 12),
+          "ox": fur.sleek(0.9, long=0.9, wide=0.8), "boar": fur.fur(3, 0.8), "bear": fur.fur(3, 1.0), "elephant": fur.sleek(1.0, 0.04, 10)}
+NOSTRILS = {"deer", "horse", "ox", "boar"}
 
 
 def grown(coat, grain):

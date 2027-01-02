@@ -2,7 +2,6 @@
 import sys
 import unittest
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -62,7 +61,14 @@ class Described(unittest.TestCase):
 
     def test_a_coat_names_only_what_there_is(self):
         with self.assertRaises(TypeError):
-            M.modelled(M.Creature("one", coat=replace(M.Creature("one").coat, others={"pale": dict(stripe="#ffffff")})))
+            M.modelled(M.Creature("one", coat=M.coats.Coat(others={"pale": dict(stripe="#ffffff")})))
+
+    def test_a_body_is_shape_alone(self):
+        for said in (dict(coat=M.coats.Coat()), dict(grain=M.coats.GRAINS["dog"]), dict(goes="wolf"), dict(strikes=("bite",))):
+            with self.assertRaisesRegex(ValueError, "one: a body is shape alone"):
+                creations.joined([M.Creature("one", **said)], {}, {})
+        with self.assertRaisesRegex(ValueError, "no body is named other"):
+            creations.joined([M.Creature("one")], {}, {"other": {}})
 
     def test_it_is_in_no_pack_by_being_described(self):
         self.assertFalse({b.name for b in C.every_beast()} & {c.name for c in creations.CREATIONS.values()})

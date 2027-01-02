@@ -10,10 +10,10 @@ You are given the folder of a working tree, an animal or a picture, and what is 
 
 Read first:
 - `.agents/skills/pixel-art/SKILL.md`: the loop, the rules, and "Animals are judged otherwise". It is your trade; follow it
-- for a described animal: `tools/creature_models/coats.py` whole, and its line in `creations.py`
+- for a described animal: `tools/creature_models/coats.py` whole, and its line in `tools/creature_models/worn.py`
 - for a richer coat: how the painters of `tools/creature_models/wilds.py` say a mask, a beard, a sock, and the markings in `tools/pixel_art/markings.py`
 
-Yours: `coat` and `grain` in `creations.py`, `coats.py`, the coats of `pelts.py`, and the pictures of `tools/pixel_art/art/`. Not yours: the body (the modeller), the motion (the animator).
+Yours: `worn.py`, `coats.py`, the coats of `pelts.py`, and the pictures of `tools/pixel_art/art/`. Not yours: `bodies.py` and `modeller.py` (the modeller), `ways.py` and the motion (the animator). What only a shape can do, a fringe that hangs in the outline, ask of the modeller in your report.
 
 The loop for an animal, never skipped (for an item or a block, it is that of the skill):
 1. Say in three lines what its coat is: its large areas first, where the contrast is, the one marking by which it is known.
