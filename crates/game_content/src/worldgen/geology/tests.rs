@@ -38,7 +38,7 @@ fn land() -> WorldgenSettings {
         ),
         ("t:wet", "course(distance)"),
         ("t:named", "biome(name: \"core:desert\", fade: 1)"),
-        ("t:rough", "noise(period: 64, octaves: 14)"),
+        ("t:rough", "noise(period: 16384, octaves: 14)"),
         ("t:in_old", "province(\"t:old\")"),
     ] {
         settings
