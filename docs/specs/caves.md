@@ -26,6 +26,10 @@ Taken on the owner's behalf with the report's recommendation (the report's O-lis
 
 Left to the owner: the density budget once C0 measures the baseline, the look (slices and a flight at C4 and C6), the darkness floor and underground fog.
 
+Since 2027-01-02 (`docs/specs/geography-3-regional-underground.md`, ADR 0110), what is in the caves is told where: `where` on each term and each family of pools, a field above 0; `also` on
+the region, a field that opens caves where its noise does not; `within` and `provinces` on a cave biome, those that say so before the others. The fields are read at the corners of squares of 16 blocks as the rocks are, so a block column
+has one answer whoever asks: at the edge of their place pools stay held by rock. A term that is nowhere in a chunk costs nothing in it.
+
 ## Steps
 
 Each step: failure modes written as tests first, mutation checks on new rules, measurements before and after, docs (ADR, GLOSSARY, crate AGENTS, ROADMAP).

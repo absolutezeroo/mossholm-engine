@@ -263,6 +263,16 @@ pub(crate) fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
+/// Side of the squares whose corners are asked for what lies under the ground (the rocks, where a part of the caves
+/// is), in blocks: a chunk's is a multiple of it.
+pub(crate) const SQUARE: i32 = 16;
+
+/// What the corners `[north-west, north-east, south-west, south-east]` of a square are worth `across` of it, from 0 to 1
+/// along x and z.
+pub(crate) fn between([a, b, c, d]: [f32; 4], across: (f32, f32)) -> f32 {
+    lerp(lerp(a, b, across.0), lerp(c, d, across.0), across.1)
+}
+
 /// The lattice interpolated in x and z at one block column, one value per node layer.
 /// Reused between columns to avoid allocating.
 #[derive(Default)]

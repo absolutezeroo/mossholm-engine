@@ -73,7 +73,8 @@ class Rig:
             if own.bone == foot:
                 at = points(self.beast, own)
                 z0, z1 = min(z0, at[:, 2].min()), max(z1, at[:, 2].max())
-        bends = -1 if back or self.beast.gait.get("biped") else 1
+        # One that `kneels` has its hind knees low and forward, as ours are: an elephant shows no hock.
+        bends = -1 if back and not self.beast.gait.get("kneels") or self.beast.gait.get("biped") else 1
         leg = Leg(name, side, back, self.parent[high], self.joint[high], self.joint[low], self.joint[foot],
                    np.array((x, 0, z0)), np.array((x, 0, z1)), bends, foot)
         hams = [points(self.beast, one) - leg.top for one in self.beast.boxes if one.bone == high]

@@ -11,8 +11,8 @@
 use game_voxel::{WORLD_MAX_Y, WORLD_MIN_Y};
 use serde::Deserialize;
 
-use super::NoiseSettings;
-use super::validate::check_noise;
+use super::validate::{check_mask, check_noise};
+use super::{BiomeSettings, FieldGraph, GeologySettings, NoiseSettings};
 use crate::ContentError;
 
 mod biomes;
@@ -45,6 +45,9 @@ pub const MAX_CAVE_TAPER: i32 = 256;
 /// octave at about 400 lattice nodes): the work bound of a pack, about three times a dense
 /// set of every kind.
 pub const MAX_CAVE_OCTAVES: u32 = 32;
+/// The most noise octaves behind every `where` and `also` of the caves together: a chunk column asks each at the
+/// corners of squares of 16 blocks.
+pub const MAX_CAVE_FIELD_OCTAVES: u32 = 192;
 // The validation messages spell these bounds out (`&'static str`): changing a constant must
 // change its message too.
 const _: () = assert!(
@@ -52,6 +55,7 @@ const _: () = assert!(
         && MAX_CAVE_CLEARANCE == 64
         && MAX_CAVE_TAPER == 256
         && MAX_CAVE_OCTAVES == 32
+        && MAX_CAVE_FIELD_OCTAVES == 192
 );
 
 /// `caves: (band: (..), region: .., terms: [..])`; left out, no cave is carved.
@@ -97,6 +101,9 @@ pub struct CaveRegion {
     pub noise: NoiseSettings,
     /// Caves where the noise is above this, -1 to 1.
     pub threshold: f32,
+    /// A field: caves where it is above 0 too, whatever the noise. It is read as a term's `where`.
+    #[serde(default)]
+    pub also: Option<String>,
 }
 
 /// One engine kind that carves (or keeps) cave cells.
@@ -114,6 +121,10 @@ pub enum CaveTerm {
         y_scale: f32,
         /// How near zero: 0 to 0.5 (wider tubes).
         width: f32,
+        /// A field: this term is only where it is above 0, read each 16 blocks and straight between. It may read the
+        /// biomes and the provinces, not the courses. Left out, everywhere.
+        #[serde(default, rename = "where")]
+        mask: Option<String>,
     },
     /// Thin tunnels in patches: tunnels where a third noise, `gate`, is above `gate_threshold`.
     Noodles {
@@ -129,6 +140,10 @@ pub enum CaveTerm {
         y_scale: f32,
         /// How near zero both must be, above 0 to 0.5: more makes wider tunnels.
         width: f32,
+        /// A field: this term is only where it is above 0, read each 16 blocks and straight between. It may read the
+        /// biomes and the provinces, not the courses. Left out, everywhere.
+        #[serde(default, rename = "where")]
+        mask: Option<String>,
     },
     /// Large cavities ("cheese"): where a noise is above `threshold`, the threshold rising to 1
     /// over the `taper` blocks below the band's top, so chambers shrink toward the surface.
@@ -141,6 +156,10 @@ pub enum CaveTerm {
         threshold: f32,
         /// 0 to 256 blocks.
         taper: i32,
+        /// A field: this term is only where it is above 0, read each 16 blocks and straight between. It may read the
+        /// biomes and the provinces, not the courses. Left out, everywhere.
+        #[serde(default, rename = "where")]
+        mask: Option<String>,
     },
     /// Rock kept inside caves where a noise is above `threshold`: columns and ribs.
     Pillars {
@@ -150,6 +169,10 @@ pub enum CaveTerm {
         y_scale: f32,
         /// -1 to 1.
         threshold: f32,
+        /// A field: this term is only where it is above 0, read each 16 blocks and straight between. It may read the
+        /// biomes and the provinces, not the courses. Left out, everywhere.
+        #[serde(default, rename = "where")]
+        mask: Option<String>,
     },
 }
 
@@ -172,6 +195,17 @@ impl CaveTerm {
             Self::Noodles { .. } => "noodles",
             Self::Chambers { .. } => "chambers",
             Self::Pillars { .. } => "pillars",
+        }
+    }
+
+    /// The field that says where it is.
+    #[must_use]
+    pub fn mask(&self) -> Option<&String> {
+        match self {
+            Self::Tunnels { mask, .. }
+            | Self::Noodles { mask, .. }
+            | Self::Chambers { mask, .. }
+            | Self::Pillars { mask, .. } => mask.as_ref(),
         }
     }
 
@@ -227,12 +261,22 @@ fn finest_wavelength(noise: &NoiseSettings, y_scale: f32) -> Option<f32> {
     shortest.is_finite().then_some(shortest)
 }
 
+/// What of the rest of the settings the caves read.
+#[derive(Clone, Copy)]
+pub(super) struct Land<'a> {
+    /// `None` when it is refused: its errors are already listed.
+    pub graph: Option<&'a FieldGraph>,
+    pub biomes: &'a [BiomeSettings],
+    pub geology: Option<&'a GeologySettings>,
+}
+
 /// Pushes every violation of the caves' rules onto `errors` (salts are checked by
 /// `validate_worldgen` with the file's others). `floor` is the lowest y a cave may reach: above
 /// the floor layers when the file has a floor.
 pub(super) fn validate_caves(
     caves: &CaveSettings,
     floor: i32,
+    land: Land<'_>,
     registry: &game_voxel::BlockRegistry,
     errors: &mut Vec<ContentError>,
 ) {
@@ -261,6 +305,12 @@ pub(super) fn validate_caves(
                 "a number from -1 to 1",
             );
         }
+        check_mask(
+            errors,
+            "caves.region.also".into(),
+            region.also.as_ref(),
+            land.graph,
+        );
     }
     if caves.terms.is_empty() {
         errors.push(ContentError::EmptyTable("caves.terms".into()));
@@ -270,6 +320,7 @@ pub(super) fn validate_caves(
     for (i, term) in caves.terms.iter().enumerate() {
         let kind = term.kind();
         let at = |what: &str| format!("caves.terms[{i}].{kind}.{what}");
+        check_mask(errors, at("where"), term.mask(), land.graph);
         let y_scale = term.y_scale();
         let y_valid = y_scale.is_finite() && (0.25..=4.0).contains(&y_scale);
         if !y_valid {
@@ -351,11 +402,36 @@ pub(super) fn validate_caves(
             "at least one term that carves (tunnels, noodles or chambers)",
         );
     }
-    biomes::validate(&caves.biomes, registry, errors);
+    biomes::validate(&caves.biomes, land, registry, errors);
     if let Some(entrances) = &caves.entrances {
         entrances::validate(entrances, errors);
     }
-    pools::validate(&caves.pools, registry, errors);
+    pools::validate(&caves.pools, land.graph, registry, errors);
+    check_told(caves, land.graph, errors);
+}
+
+/// What the conditions ask together: each asks its own field, and is counted for it.
+fn check_told(caves: &CaveSettings, graph: Option<&FieldGraph>, errors: &mut Vec<ContentError>) {
+    let Some(graph) = graph else {
+        return;
+    };
+    let told = caves.terms.iter().filter_map(CaveTerm::mask);
+    let told = told.chain(
+        caves
+            .region
+            .iter()
+            .filter_map(|region| region.also.as_ref()),
+    );
+    let told = told.chain(caves.pools.iter().filter_map(|pool| pool.mask.as_ref()));
+    let nodes = told.filter_map(|name| graph.field(name));
+    let octaves: u32 = nodes.map(|node| graph.octaves_behind(&[node])).sum();
+    if octaves > MAX_CAVE_FIELD_OCTAVES {
+        push(
+            errors,
+            "caves".into(),
+            "at most 192 noise octaves in all behind the fields of `where` and `also`",
+        );
+    }
 }
 
 fn push(errors: &mut Vec<ContentError>, at: String, expected: &'static str) {

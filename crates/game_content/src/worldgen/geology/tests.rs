@@ -29,10 +29,14 @@ const PLAIN: &str = r#"(
 /// The shipped land, over the rocks of [`PLAIN`].
 fn land() -> WorldgenSettings {
     let mut settings = load_worldgen(SHIPPED_WORLDGEN, &shipped_registry()).unwrap();
-    // The game's own provinces, and what is there alone.
-    let of_the_place = |_: &String, node: &mut FieldNode| !matches!(node, FieldNode::Province(_));
-    settings.fields.retain(of_the_place);
+    // The game's own provinces are not there: no place is in one.
+    for node in settings.fields.values_mut() {
+        if matches!(node, FieldNode::Province(_)) {
+            *node = FieldNode::Const(-1.0);
+        }
+    }
     settings.veins.clear();
+    settings.caves = None;
     for (name, node) in [
         ("t:crust", "noise(period: 900, octaves: 2)"),
         ("t:age", "noise(period: 700, octaves: 2)"),
