@@ -22,7 +22,63 @@ const ASIDE: i32 = 55;
 ///
 /// `cargo nextest run -p game_worldgen --test generate rivers` fails with the lines to write here and
 /// the fingerprint to write in [`super::moved_goldens_ask_for_a_new_generator_version`].
-pub(super) const GOLDEN: &[Pinned] = &[];
+pub(super) const GOLDEN: &[Pinned] = &[
+    ("every course of the world", (0, 0, 0), 0xEB132A790ADF3855),
+    (
+        "the side of a valley, cut in a hill",
+        (429, 0, -56),
+        0x175658B44EA927F0,
+    ),
+    (
+        "the side of a valley, cut in a hill",
+        (908, 0, -360),
+        0xF4A639B95BBB28FF,
+    ),
+    (
+        "a dyke, raised along a river",
+        (429, 0, 22),
+        0x617A7B54EE398A80,
+    ),
+    (
+        "a dyke, raised along a river",
+        (425, 0, 23),
+        0x544BBA7F3DEA2A91,
+    ),
+    ("a place beside a river", (429, 0, 22), 0x617A7B54EE398A80),
+    ("a place beside a river", (425, 0, 23), 0x544BBA7F3DEA2A91),
+    (
+        "a place along the end of a river",
+        (357, 0, -669),
+        0x302434C3BC5C2C69,
+    ),
+    (
+        "a place along the end of a river",
+        (946, 0, 207),
+        0x297F7879799E04FF,
+    ),
+    ("a meander", (-394, 0, -815), 0xA3ABFB7FA807E9B6),
+    ("a meander", (567, 0, 699), 0x9CE81AB6D2AF0A7D),
+    (
+        "an arm of a river, and the land it lays in the sea",
+        (747, 0, 77),
+        0xF0D99944583FDCAF,
+    ),
+    (
+        "an arm of a river, and the land it lays in the sea",
+        (940, 0, 384),
+        0x359309F25307AE73,
+    ),
+    (
+        "the shore of a pool without a river",
+        (-692, 0, -1016),
+        0xFFA65717FA6BB1D0,
+    ),
+    (
+        "the shore of a pool without a river",
+        (-336, 0, -1018),
+        0xFBEE5CCE79699DA7,
+    ),
+];
 
 struct Rivers {
     made: Water,
