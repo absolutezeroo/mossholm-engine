@@ -206,6 +206,7 @@ fn the_world_ceiling_is_solid_not_unknown() {
 fn the_edge_of_a_land_is_a_wall() {
     let mut world = air_world();
     world.insert_chunk(ChunkPos::new(1, 0, 0), ChunkStorage::default());
+    world.insert_chunk(ChunkPos::new(-2, 0, 0), ChunkStorage::default());
     world.set_edge(game_voxel::LandEdge::at(1).unwrap());
     let from = feet(31 * U, U, U / 2);
     for collide in [Collide::Blocks, Collide::BorderOnly] {

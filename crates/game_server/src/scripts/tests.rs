@@ -34,13 +34,13 @@ fn who_comes_and_goes_is_kept_in_order() {
     );
 }
 
-/// Of a player in another realm, what has a place is not told, and the rest is: its coordinates would be taken for those
-/// of the main one.
+/// What has a place in another realm says which: only the packs that know of realms are told it, for its coordinates would be
+/// taken for those of the main one. What has none is for all.
 #[test]
-fn what_happens_somewhere_in_another_realm_is_not_heard() {
+fn what_happens_somewhere_in_another_realm_is_heard_as_of_that_realm() {
     use crate::inventory::ContainerUsed;
 
-    for (realm, heard) in [(0, 3), (4, 1)] {
+    for (realm, of_realms) in [(0, 0), (4, 2)] {
         let mut app = App::new();
         app.init_resource::<Heard>()
             .add_observer(used_item)
@@ -63,7 +63,11 @@ fn what_happens_somewhere_in_another_realm_is_not_heard() {
             count: 1,
             put: true,
         });
-        assert_eq!(app.world().resource::<Heard>().0.len(), heard);
+        let heard = &app.world().resource::<Heard>().0;
+        let of_realm =
+            |one: &&Happened| matches!(one, Happened::Came(event) if event.is_of_realms());
+        let counts = (heard.len(), heard.iter().filter(of_realm).count());
+        assert_eq!(counts, (3, of_realms), "{heard:?}");
     }
 }
 

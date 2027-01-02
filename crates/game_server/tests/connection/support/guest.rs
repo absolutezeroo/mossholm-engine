@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use game_net::{DEV_PRIVATE_KEY, IntentChannel, NetClientPlugin, PROTOCOL_ID};
 use game_protocol::ClientIntent;
+use game_server::LanError;
 use game_sim::{Blocks, LocalTickPlugin, SimPlugin};
 use lightyear::prelude::client::{Client, Connect, NetcodeClient};
 use lightyear::prelude::server::NetcodeServer;
@@ -34,7 +35,11 @@ impl Guest {
             .single(world)
             .unwrap();
         let local = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0);
-        let bound = game_server::open_lan(net.server.world_mut(), server, local).unwrap();
+        // Open still, if another guest came before.
+        let bound = match game_server::open_lan(net.server.world_mut(), server, local) {
+            Err(LanError::AlreadyOpen(bound)) => bound,
+            opened => opened.unwrap(),
+        };
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, NetClientPlugin))
             .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())

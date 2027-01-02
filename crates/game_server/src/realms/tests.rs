@@ -192,7 +192,7 @@ impl Running {
 
     /// Somebody is in the realm `number`, shown the land around its middle.
     fn enters(&mut self, number: RealmId) -> Entity {
-        let interest = Interest::new(1, 1).unwrap();
+        let interest = Interest::new(2, 1).unwrap();
         let mut stream = ChunkStream::new(&StreamingLimits {
             interest,
             ..StreamingLimits::default()
@@ -495,12 +495,13 @@ fn the_biomes_of_a_realm_go_by_the_numbers_of_all_lands() {
     let mut main = land.clone();
     main.biomes.rotate_left(1);
     main.caves.as_mut().unwrap().biomes.rotate_left(1);
-    let generator = WorldGenerator::new(5, &land, &registry).unwrap();
+    let fluids = game_content::test_support::shipped_fluids();
+    let generator = WorldGenerator::with_fluids(5, &land, &registry, &fluids).unwrap();
     let registry = Arc::new(registry);
     let maker = LandMaker {
         registry: Arc::clone(&registry),
         items: ItemRegistry::default(),
-        fluids: BTreeMap::new(),
+        fluids,
         skies: PackSkies::default(),
         biomes: WorldBiomes::of(&main),
         columns: LandColumns::new(1),
@@ -850,10 +851,12 @@ fn a_block_that_is_gone_makes_no_land() {
         flags: BlockFlags::default(),
         ..gone("mossholm:air")
     };
-    let registry = BlockRegistry::new(vec![air, gone("mossholm_survival:stone")]).unwrap();
-    let named = |name| game_content::realms::block_named(&registry, name);
-    assert!(named("mossholm_survival:stone").is_err());
-    assert_eq!(named("mossholm:air"), Ok(BlockId::AIR));
+    const STONE: &str = "mossholm_survival:stone";
+    let registry = BlockRegistry::new(vec![air, gone(STONE)]).unwrap();
+    assert!(game_content::realms::block_named(&registry, STONE).is_err());
+    let (registry, _) = shipped_content();
+    let stone = game_content::realms::block_named(&registry, STONE);
+    assert_eq!(stone.ok(), registry.id_of(STONE));
 }
 
 /// What players would do there would be lost.

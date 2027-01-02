@@ -30,8 +30,9 @@ use crate::support::{
     worldgen,
 };
 
+/// The first that the world's database makes.
 fn beside() -> RealmId {
-    RealmId::new(3).unwrap()
+    RealmId::new(1).unwrap()
 }
 
 /// Opens the realm [`beside`] the main one, on the same land.
@@ -91,6 +92,10 @@ impl Apart {
     fn open(path: &Path) -> Self {
         if !path.exists() {
             let (mut net, writer, host) = open(path);
+            // For its name and its number, which are kept: the land below is opened in its place.
+            describe_arena(&mut net, 40);
+            net.step_until(|net| arena(net).is_some());
+            assert_eq!(arena(&mut net), Some(beside()));
             let mut guest = Guest::join(&mut net);
             let (entity, player) = other(&mut net, host);
             let mut joined = net.server.world_mut().entity_mut(entity);
@@ -375,7 +380,7 @@ fn a_script_that_knows_of_realms_acts_in_the_one_it_names() {
                 local there = at.realm and realms.players(at.realm) or realms.players()
                 assert(#there == 1 and there[1] == event.player)
                 local elsewhere = { x = at.x, y = at.y, z = at.z }
-                if not at.realm then elsewhere.realm = 3 end
+                if not at.realm then elsewhere.realm = 1 end
                 assert(blocks.get(elsewhere) == event.block, "the other is whole")
                 blocks.set(at, event.block)
                 if at.realm then areas.protect("here", at, at, {}) end
@@ -474,10 +479,13 @@ pub(crate) fn arena(net: &mut Net) -> Option<RealmId> {
     let world = net.server.world_mut();
     let (limits, now) = (*world.resource::<RealmLimits>(), *world.resource::<Tick>());
     let of = RealmName::only("mymod:arena");
-    match world.resource_mut::<WorldRealms>().ask(&of, &limits, now) {
-        Ok(RealmState::Open(number)) => Some(number),
-        Ok(RealmState::Opening) => None,
-        Err(why) => panic!("{why}"),
+    let state = world
+        .resource_mut::<WorldRealms>()
+        .ask(&of, &limits, now)
+        .unwrap();
+    match state {
+        RealmState::Open(number) => Some(number),
+        RealmState::Opening => None,
     }
 }
 

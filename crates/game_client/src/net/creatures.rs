@@ -53,7 +53,13 @@ pub(super) fn plugin(app: &mut App) {
     app.init_resource::<CreaturesTold>()
         .init_resource::<CreaturesTake>()
         .init_resource::<ShownRealm>()
-        .add_systems(Update, receive.in_set(crate::schedule::ClientSet::Receive));
+        .add_systems(
+            Update,
+            // Both mark what came of the land shown (`ShownRealm`).
+            receive
+                .in_set(crate::schedule::ClientSet::Receive)
+                .before(crate::terrain::far::FarMessages),
+        );
     crate::session::land::reset_with_land::<CreaturesTold>(app);
     crate::session::reset_on_leave::<CreaturesTake>(app);
 }

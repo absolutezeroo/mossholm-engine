@@ -88,15 +88,8 @@ fn ask_back(net: &mut Net) {
     sender.send::<IntentChannel>(ClientIntent::ComeBack);
 }
 
-/// From the harm to the new life, over the wire: told once what of, inert on both sides, back when it
-/// asks and not before; asked alive, nothing happens.
-#[test]
-fn a_player_dies_and_comes_back_when_it_asks() {
-    let mut net = Net::with(NetOptions {
-        allow_cheats: true,
-        ..NetOptions::near()
-    });
-    let own = net.own_player();
+/// The server has the harms of the shipped packs.
+pub(crate) fn with_harms(net: &mut Net) {
     let shipped = game_content::test_support::shipped();
     let manifest = game_content::pack::parse_manifest(game_content::test_support::GAME_MANIFEST);
     let harms = game_content::pack_rules::HarmSource {
@@ -113,6 +106,18 @@ fn a_player_dies_and_comes_back_when_it_asks() {
             ..ContentRules::default()
         }),
     );
+}
+
+/// From the harm to the new life, over the wire: told once what of, inert on both sides, back when it
+/// asks and not before; asked alive, nothing happens.
+#[test]
+fn a_player_dies_and_comes_back_when_it_asks() {
+    let mut net = Net::with(NetOptions {
+        allow_cheats: true,
+        ..NetOptions::near()
+    });
+    let own = net.own_player();
+    with_harms(&mut net);
     let owner =
         (net.server.world().resource::<ServerRights>()).rights_of(IdentityProvider::LocalHost);
     net.server.world_mut().entity_mut(net.link).insert(owner);

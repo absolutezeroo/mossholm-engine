@@ -25,6 +25,10 @@ const COMMANDS: &[(&str, &str)] = &[
     (r#"players.tell(p, "text", 8)"#, "player=7"),
     ("players.teleport(p, at)", "player=7 at=1,2,3"),
     (r#"players.send(p, "ns:r")"#, "player=7 name=ns:r"),
+    (r#"players.refuse("why")"#, ""),
+    (r#"realms.open("ns:r")"#, "name=ns:r cost=16"),
+    (r#"realms.close("ns:r")"#, "name=ns:r"),
+    ("held.give(p, 1)", "player=7 holds=7"),
     (
         r#"items.give(p, "ns:a", 2)"#,
         "player=7 name=ns:a count=2 stacks holds=7",

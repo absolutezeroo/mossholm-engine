@@ -60,6 +60,7 @@ fn owner_app(cheats: bool, ceiling: i32, bodies: Bodies) -> (App, Entity, Entity
         .init_resource::<ChunkSaves>()
         .init_resource::<Sessions>()
         .init_main::<crate::mechanisms::BlockUpdates>()
+        .init_main::<crate::mechanisms::trace::MechanismTrace>()
         .insert_resource(bodies)
         .insert_resource(Blocks(registry))
         .insert_main(RealmBlocks(voxels));

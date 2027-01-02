@@ -147,7 +147,7 @@ fn help_lists_and_describes_only_runnable_commands() {
         outcome(&mut app, &guest, "help"),
         CommandOutcome::Done(ReplyText::new(
             "mossholm.help.list",
-            &["apart, boom, help, whoami"]
+            &["apart, boom, held, help, whoami"]
         ))
     );
     let host = rights(&app, IdentityProvider::LocalHost);
@@ -157,7 +157,7 @@ fn help_lists_and_describes_only_runnable_commands() {
             "mossholm.help.list",
             // As many names as an argument holds, then the next one.
             &[
-                "apart, boom, danger, grant, help, kick, particle, pvp, remember, revoke, role, scripts, sound",
+                "apart, boom, danger, grant, held, help, kick, particle, pvp, remember, revoke, role, scripts, sound",
                 "vitals, whoami, why"
             ]
         ))

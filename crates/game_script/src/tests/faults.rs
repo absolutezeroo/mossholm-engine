@@ -306,7 +306,7 @@ fn every_event_asked_before_is_known_to_decide() {
             found += usize::from(asked);
         }
     }
-    assert_eq!(found, 15);
+    assert_eq!(found, 16);
 }
 
 /// Several are loaded one after the other, and what was begun for scripts that a reload replaced is left.

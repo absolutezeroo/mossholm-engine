@@ -127,7 +127,8 @@ fn the_block_counters_are_the_rows_own() {
     let mut updates = crate::mechanisms::BlockUpdates::default();
     updates.broken = 4;
     updates.flow.steps = 7;
-    app.insert_main(updates);
+    app.insert_main(updates)
+        .init_main::<crate::realm::RealmBlocks>();
     app.update();
     drop(app);
     let rows = out.rows();

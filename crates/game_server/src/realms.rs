@@ -85,7 +85,8 @@ pub(crate) fn plugin(app: &mut App) {
                     .before(crate::world::collect_generated),
                 ending::end_realms
                     .in_set(ServerSet::Arrive)
-                    .after(open_realms),
+                    .after(open_realms)
+                    .before(crate::world::collect_generated),
                 closing::close_empty_realms.in_set(ServerSet::Unload),
             )
                 .run_if(running),

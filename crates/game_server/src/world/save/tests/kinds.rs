@@ -123,7 +123,7 @@ fn of_chunks() -> Vec<Kind> {
             record: |saves| {
                 saves
                     .of_mut(RealmId::MAIN)
-                    .record_data(here(), cell(), Some(vec![1]))
+                    .record_data(here(), cell(), Some(vec![1]));
             },
             rows: |batch| batch.data.len(),
             keeps: KEEPS,

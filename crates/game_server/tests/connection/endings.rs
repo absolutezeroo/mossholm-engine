@@ -2,7 +2,7 @@
 //! there is theirs again or not, as its file says, and each item is there once, in the game as in the world's database.
 
 use bevy::prelude::*;
-use game_protocol::CommandOutcome;
+use game_protocol::{CommandOutcome, ReplyText};
 use game_server::{InRealm, PackScript, Placing, WorldLimits, WorldRealms, insert_scripts};
 
 use crate::items::{close, command, open};
@@ -125,10 +125,9 @@ fn what_was_left_waits_until_it_is_asked_for() {
         assert_eq!(carried(net), 6, "it waits");
         done(net, "held take");
         net.step_until(|net| carried(net) == 10);
-        let CommandOutcome::Done(said) = command(net, 2, "held") else {
-            panic!("it says what waits");
-        };
-        assert_eq!(said.key.as_str(), "mossholm.held.none");
+        net.steps(10);
+        let none = ReplyText::new("mossholm.held.none", &[]);
+        assert_eq!(command(net, 2, "held"), CommandOutcome::Done(none));
     });
 }
 

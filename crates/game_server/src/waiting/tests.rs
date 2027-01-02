@@ -162,10 +162,18 @@ fn only_the_last_answer_counts() {
     assert!(reads.asked.is_empty());
 }
 
+/// As many as one stack holds of it.
+fn full() -> u16 {
+    let items = &game_content::test_support::shipped().items;
+    let stone = items.id_of(STONE).unwrap();
+    items.get(stone).unwrap().max_stack
+}
+
 /// It comes back by itself as far as there is room, the rest at another turn; what does not, and what a realm's own slots would keep, waits.
 #[test]
 fn what_comes_back_does_as_far_as_there_is_room() {
-    let (mut app, player) = playing(vec![stack(7, 0, 60), stack(8, 1, 64)]);
+    let full = full();
+    let (mut app, player) = playing(vec![stack(7, 0, full - 4), stack(8, 1, full)]);
     app.world_mut()
         .get_mut::<KeptMode>(player)
         .unwrap()
@@ -185,7 +193,7 @@ fn what_comes_back_does_as_far_as_there_is_room() {
     app.update();
     assert_eq!(
         has(&app, player),
-        (vec![(0, 6), (1, 3)], vec![(0, 64), (1, 64)])
+        (vec![(0, 6), (1, 3)], vec![(0, full), (1, full)])
     );
     app.update();
     let ops = app.world().resource::<ChunkSaves>().pending_item_ops();

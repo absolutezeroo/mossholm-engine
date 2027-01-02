@@ -2464,7 +2464,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_net::connection`, `game_net::protocol`, `app_state`, `schedule`, `session`, `texts`
   - used by: `menu::loading`, `menu::multiplayer`, `net`, `net::pre_game`, `net::silence`, `net::world_sync`, `screens::pick`, `settings::layer`, `settings::sections`, `game_client (bin)`, `game::integrated`
 - **`net::creatures`** `crates/game_client/src/net/creatures.rs`: What the server tells of the creatures near the player (ADR 0096), kept until the frame's `Scene` stage, where `crate::creatures` takes it.
-  - uses: `game_voxel::item`, `game_content::creatures`, `game_protocol::creatures`, `game_protocol::names`, `schedule`, `session`, `session::land`
+  - uses: `game_voxel::item`, `game_content::creatures`, `game_protocol::creatures`, `game_protocol::names`, `schedule`, `session`, `session::land`, `terrain::far`
   - used by: `creatures`, `net`, `player::control::touching`
 - **`net::death`** `crates/game_client/src/net/death.rs`: Tells the server that a dead player wants to come back (`AskComeBack`, from the death screen).
   - uses: `game_protocol::edit`, `game_net::protocol`, `net::emotes`, `schedule`
@@ -2949,7 +2949,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::block_id`, `game_voxel::cell`, `game_voxel::emission`, `game_voxel::light::region`, `game_voxel::spatial::coords`, `game_voxel::spatial::face`, `game_protocol::world`, `game_sim`, `game_sim::world`, `terrain::fall`, `terrain::fall::columns`
 - **`terrain::far`** `crates/game_client/src/terrain/far.rs`: The far view (ADR 0046): the surface tiles the server pushes beyond the full chunks, drawn as scaled chunk meshes.
   - uses: `game_protocol::far`, `terrain::far::camera`, `terrain::far::inbox`, `terrain::far::mask`, `terrain::far::meshing`, `terrain::far::tiles`, `terrain::material`
-  - used by: `(crate root)`, `debug::status`, `menu::options::rows`, `net::far_view`, `net::world_sync`, `scene_light::fog`, `scene_light::materials`, `settings::layer`, `settings::sections`, `terrain::far::camera`, `terrain::far::inbox`, `terrain::far::mask` and 2 more
+  - used by: `(crate root)`, `debug::status`, `menu::options::rows`, `net::creatures`, `net::far_view`, `net::world_sync`, `scene_light::fog`, `scene_light::materials`, `settings::layer`, `settings::sections`, `terrain::far::camera`, `terrain::far::inbox` and 3 more
 - **`terrain::far::camera`** `crates/game_client/src/terrain/far/camera.rs`: The camera's far plane follows the far view (ADR 0046).
   - uses: `game_voxel::far`, `game_voxel::spatial::coords`, `schedule`, `terrain::far`
   - used by: `terrain::far`, `video`

@@ -58,7 +58,7 @@ fn a_players_commands_are_answered_in_order_with_its_rights() {
                 1,
                 CommandOutcome::Done(ReplyText::new(
                     "mossholm.help.list",
-                    &["apart, help, whoami"]
+                    &["apart, held, help, whoami"]
                 ))
             ),
             (
@@ -102,7 +102,10 @@ fn a_client_learns_the_commands_it_may_run_and_their_changes() {
 
     let mut net = Net::new();
     net.step_until(|net| !command_name_lists(net).is_empty());
-    assert_eq!(command_name_lists(&net), [vec!["apart", "help", "whoami"]]);
+    assert_eq!(
+        command_name_lists(&net),
+        [vec!["apart", "held", "help", "whoami"]]
+    );
     // The same rights inserted again: the same names, nothing sent.
     let rights = net.server.world().get::<Rights>(net.link).unwrap().clone();
     net.server.world_mut().entity_mut(net.link).insert(rights);

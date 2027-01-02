@@ -1769,7 +1769,6 @@ mod tests {
             ),
             ("rules/harms/x.ron", NOT_RON, "loading the packs' harms"),
             ("rules/dangers/x.ron", NOT_RON, "loading the packs' dangers"),
-            ("world/realms/x.ron", NOT_RON, "loading the packs' realms"),
             (
                 "rules/statuses/x.ron",
                 NOT_RON,
@@ -1780,6 +1779,7 @@ mod tests {
                 NOT_RON,
                 "loading the packs' structures",
             ),
+            ("world/realms/x.ron", NOT_RON, "loading the packs' realms"),
             ("player/emotes/x.ron", NOT_RON, "loading the packs' emotes"),
             (
                 "tags/items/x.ron",

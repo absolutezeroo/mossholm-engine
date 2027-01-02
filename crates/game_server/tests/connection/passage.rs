@@ -16,6 +16,7 @@ use game_server::{
 use game_sim::{Blocks, EDIT_COOLDOWN_TICKS, PlayModes, PlayerMode, SimPos};
 use game_voxel::{BlockId, BlockPos, SUB_BLOCK_UNITS};
 
+use crate::gauges::with_harms;
 use crate::items::{close, command, open};
 use crate::realms::{arena, describe_arena, describe_arena_that, in_arena, leave, other};
 use crate::slots::counts;
@@ -34,14 +35,16 @@ fn done(net: &mut Net, line: &str) {
 /// Why `line` was not done.
 fn refused(net: &mut Net, line: &str) -> String {
     net.steps(10);
-    let CommandOutcome::Failed {
-        failure: CommandFailure::Refused(why),
-        ..
-    } = command(net, 1, line)
-    else {
-        panic!("{line} is done");
+    let outcome = command(net, 1, line);
+    let why = match &outcome {
+        CommandOutcome::Failed {
+            failure: CommandFailure::Refused(why),
+            ..
+        } => Some(why.key.as_str().to_owned()),
+        _ => None,
     };
-    why.key.as_str().to_owned()
+    assert!(why.is_some(), "{line}: {outcome:?}");
+    why.unwrap_or_default()
 }
 
 fn realm_of(net: &Net, player: Entity) -> RealmId {
@@ -343,6 +346,7 @@ fn the_dead_do_not_pass() {
     let temp = TempDir::new("passage-dead");
     let (mut net, writer, host) = open(&temp.path().join("world.sqlite"));
     describe_arena(&mut net, GROUND.y);
+    with_harms(&mut net);
     let player = net.server_players()[0].0;
     // A realm that no thread has made yet: it is dead before it opens.
     send_both(&mut net, ["realm arena", "harm burn 100"]);
@@ -387,6 +391,7 @@ fn a_player_goes_back_the_way_it_came() {
     let path = temp.path().join("world.sqlite");
     let (mut net, writer, host) = open(&path);
     describe_arena(&mut net, GROUND.y);
+    with_harms(&mut net);
     let player = net.server_players()[0].0;
     let stood = net.server.world().get::<SimPos>(player).unwrap().0;
     done(&mut net, "realm arena");

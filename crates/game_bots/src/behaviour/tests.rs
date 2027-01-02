@@ -43,14 +43,19 @@ fn run(
         .collect()
 }
 
+/// All that it decides, whatever it asks for.
+fn decisions(profile: Profile, seed: u64, index: u64) -> Vec<Decision> {
+    let mut behaviour = Behaviour::new(profile, BotRng::for_bot(seed, index), &every(30));
+    (0..500)
+        .map(|_| behaviour.decide(Some(FEET), &[], &[], Some(BLOCK)))
+        .collect()
+}
+
 #[test]
 fn the_same_seed_decides_the_same_way_and_bots_differ() {
     for profile in Profile::ALL {
-        assert_eq!(
-            run(profile, 7, 3, 500),
-            run(profile, 7, 3, 500),
-            "{profile:?}"
-        );
+        let first = decisions(profile, 7, 3);
+        assert_eq!(first, decisions(profile, 7, 3), "{profile:?}");
     }
     assert_ne!(
         run(Profile::Crowd, 7, 3, 500),

@@ -268,12 +268,12 @@ fn whoami_tells_the_console_it_is_the_owner() {
     type_line(&sender, "whoami");
     type_line(&sender, "help");
     dispatch_commands(app.world_mut());
-    // Every command: the owner's rights (a player's `/help` lists only `apart, help, whoami`).
+    // Every command: the owner's rights (a player's `/help` lists only `apart, held, help, whoami`).
     assert_eq!(
         printed.lines(),
         [
             "You are the server console (owner).",
-            "Commands: apart, danger, grant, help, particle, pvp, remember, revoke, role, scripts, sound, vitals, whoami, why",
+            "Commands: apart, danger, grant, held, help, particle, pvp, realms, remember, revoke, role, scripts, sound, vitals, whoami, why",
         ]
     );
 }
