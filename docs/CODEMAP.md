@@ -82,10 +82,10 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `appearance`, `block_id`, `registry`, `shape`, `spatial::coords`
   - used by: `appearance::model`, `mesher::boxes`, `mesher::joins`, `mesher::mesh`, `mesher::models`, `game_content::appearance::entry`, `game_content::appearance::model::placed`, `game_content::appearance::moving::placed`, `game_content::appearance::pack`, `game_content::appearance::turned`, `game_client::character::held::shape`, `game_client::player::aim` and 5 more
 - **`block_id`** `crates/game_voxel/src/block_id.rs`: A block state's number, the one identity of a block that chunks store.
-  - used by: `appearance`, `appearance::model`, `appearance::moving`, `appearance::offset`, `cell`, `chunk::codec`, `chunk::connectivity`, `chunk::fluids`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far` and 211 more
+  - used by: `appearance`, `appearance::model`, `appearance::moving`, `appearance::offset`, `cell`, `chunk::codec`, `chunk::connectivity`, `chunk::fluids`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far` and 212 more
 - **`cell`** `crates/game_voxel/src/cell.rs`: Cells of two parts (ADR 0036 and its amendment of 2026-12-18): a cell holds one block, or two halves of different materials on opposite sides of it (one material's half below, another's above), each breakable on its own.
   - uses: `block_id`
-  - used by: `chunk::connectivity`, `chunk::fluids`, `chunk::supports`, `light::sky`, `light::world::cells`, `mesher`, `mesher::greedy`, `registry::behaviour`, `registry::cells`, `registry::geometry`, `registry::multi_cell`, `registry::signal` and 64 more
+  - used by: `chunk::connectivity`, `chunk::fluids`, `chunk::supports`, `light::sky`, `light::world::cells`, `mesher`, `mesher::greedy`, `registry::behaviour`, `registry::cells`, `registry::geometry`, `registry::linked`, `registry::multi_cell` and 65 more
 - **`chunk`** `crates/game_voxel/src/chunk.rs`: What a chunk holds: paletted block storage, its validated byte encoding, the compressed form of those bytes (zstd), which columns differ between two versions of a chunk, the rules its layers keep about fluids, the removal of missing content from its two layers, the support checks it owes, and which of its faces see each other (cave culling).
 - **`chunk::codec`** `crates/game_voxel/src/chunk/codec.rs`: Byte encoding of `ChunkStorage`, shared by the network and the disk (ADR 0005).
   - uses: `block_id`, `chunk::storage`, `spatial::coords`
@@ -206,7 +206,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_sim::edit::resolve`, `game_client::debug::inspector`, `game_client::debug::overlay::lines`, `game_client::debug::status`, `game_client::happened::players`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control::editing`, `game_client::terrain::chunks::cells`, `game_server::commands::why`, `game_server::creatures::senses`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `block_id`, `fluid`, `registry::state::entry`, `spatial::face`
-  - used by: `appearance::offset`, `chunk::connectivity`, `chunk::fluids`, `chunk::supports`, `far`, `light::sky`, `light::world`, `light::world::cells`, `mesher`, `mesher::boxes`, `mesher::buried`, `mesher::cost` and 259 more
+  - used by: `appearance::offset`, `chunk::connectivity`, `chunk::fluids`, `chunk::supports`, `far`, `light::sky`, `light::world`, `light::world::cells`, `mesher`, `mesher::boxes`, `mesher::buried`, `mesher::cost` and 260 more
 - **`registry::behaviour`** `crates/game_voxel/src/registry/behaviour.rs`: What a block does in the world, read by its state: its light, how it moves a body, its fluid, what a press or its removal makes of it.
   - uses: `block_id`, `cell`, `emission`, `fluid`, `interact`, `mining`, `motion`, `registry`, `registry::state`, `spatial::face`, `surface`
 - **`registry::build`** `crates/game_voxel/src/registry/build.rs`: Builds a registry from its definitions, its types and its tags, or says why it cannot.
@@ -216,6 +216,8 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `block_id`, `cell`, `registry`, `shape`, `spatial::face`
 - **`registry::geometry`** `crates/game_voxel/src/registry/geometry.rs`: What shape a block has where it stands: what it needs and offers, what a body collides with, and the variant its neighbours choose.
   - uses: `block_id`, `cell`, `registry`, `registry::build`, `registry::shapes`, `registry::state`, `registry::state::entry`, `shape`, `spatial::face`
+- **`registry::linked`** `crates/game_voxel/src/registry/linked.rs`: What a block drawn by its neighbours goes by: where a wire goes (ADR 0075), or the sides by which others carry things into one that carries (ADR 0051).
+  - uses: `block_id`, `cell`, `registry`, `registry::signal`, `spatial::face`
 - **`registry::multi_cell`** `crates/game_voxel/src/registry/multi_cell.rs`: Blocks of several cells (ADR 0056, the `multi_cell` component): each cell of one holds a state of its type, told apart by the reserved property `PART`, and the type knows where the cells of its parts lie.
   - uses: `block_id`, `cell`, `registry`, `registry::state`, `registry::state::entry`, `spatial::coords`, `spatial::face`
   - used by: `registry::state`, `registry::state::entry`, `game_content::blocks::components`, `game_content::blocks::components::multi_cell`, `game_content::blocks::components::responds::check`, `game_content::content_hash`, `game_content::report::types`, `game_content::snapshot::decode::types`
@@ -224,7 +226,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `registry::build`, `registry::geometry`, `game_content::content_hash`, `game_content::report::size`, `game_content::snapshot::shapes`
 - **`registry::signal`** `crates/game_voxel/src/registry/signal.rs`: Where a wire goes (ADR 0075): the blocks it is drawn towards, which are also those it gives its signal to.
   - uses: `block_id`, `cell`, `registry`, `registry::state`, `shape`, `spatial::face`
-  - used by: `appearance::model`, `mesher::models`, `registry::build`, `registry::state`, `registry::state::entry`, `game_content::appearance::model`, `game_content::appearance::model::check`, `game_content::blocks::components::signal`, `game_content::content_hash`, `game_content::snapshot::decode::types`, `game_client::character::held::shape`, `game_server::edit::frame::signals` and 1 more
+  - used by: `appearance::model`, `mesher::models`, `registry::build`, `registry::linked`, `registry::state`, `registry::state::entry`, `game_content::appearance::model`, `game_content::appearance::model::check`, `game_content::blocks::components::signal`, `game_content::content_hash`, `game_content::snapshot::decode::types`, `game_server::edit::frame::signals` and 1 more
 - **`registry::state`** `crates/game_voxel/src/registry/state.rs`: Block types and their states (ADR 0033): which block a state id belongs to, its properties, its default state, and how to change one property, all from tables built once when the registry is (struct-of-arrays, no string comparison after load).
   - uses: `emission`, `fluid`, `interact`, `mining`, `motion`, `registry`, `registry::multi_cell`, `registry::signal`, `registry::state_key`, `shape`, `surface`
   - used by: `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy::fluid`, `registry::behaviour`, `registry::build`, `registry::geometry`, `registry::multi_cell`, `registry::signal`, `registry::state::entry`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::components::becomes` and 65 more
@@ -246,7 +248,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::fluids`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `light::hood`, `light::sky` and 321 more
 - **`spatial::face`** `crates/game_voxel/src/spatial/face.rs`: The six faces of a block.
   - uses: `spatial::coords`
-  - used by: `appearance`, `appearance::axes`, `appearance::model`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes`, `mesher::cost` and 105 more
+  - used by: `appearance`, `appearance::axes`, `appearance::model`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes`, `mesher::cost` and 106 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `shape`, `shape::ramp`, `game_content::bodies`, `game_content::bodies::units`, `game_content::items::lying`, `game_content::items::places`, `game_content::items::strikes`, `game_content::modes`, `game_content::projectiles`, `game_content::statuses`, `game_protocol::creatures`, `game_protocol::flight` and 121 more
@@ -1966,7 +1968,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::item`, `game_content::lying_looks`, `game_sim::world`, `character::held`, `coords`, `net::world_sync`, `particles`, `particles::looks`, `particles::pool`, `sounds::looks`, `sounds::voices`
   - used by: `character::held`, `character::held::lying`
 - **`character::held::shape`** `crates/game_client/src/character/held/shape.rs`: The meshes of the items made here: a picture given thickness, and a block as small as a hand holds it.
-  - uses: `game_voxel::appearance`, `game_voxel::appearance::axes`, `game_voxel::appearance::model`, `game_voxel::appearance::offset`, `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::registry::signal`, `game_voxel::spatial::face`, `game_content::item_looks`, `block_textures`, `character::held::shape::icon`, `content`, `shading::lighting`
+  - uses: `game_voxel::appearance`, `game_voxel::appearance::axes`, `game_voxel::appearance::model`, `game_voxel::appearance::offset`, `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::spatial::face`, `game_content::item_looks`, `block_textures`, `character::held::shape::icon`, `content`, `shading::lighting`
   - used by: `character::held`, `character::held::icons`, `character::held::lying`, `character::held::modelled`, `character::held::shape::icon`, `character::portrait`
 - **`character::held::shape::icon`** `crates/game_client/src/character/held/shape/icon.rs`: A block drawn for a slot as it is in the world, seen from above one of its corners.
   - uses: `game_content::item_looks`, `character::held::shape`, `character::raster`, `shading::lighting`

@@ -234,7 +234,7 @@ impl PackAppearances {
             cos,
             sin,
         };
-        let surface = registry.signal_table().surface(id);
+        let surface = registry.drawn_along(id).unwrap_or(Face::NegY);
         let mut faces = Vec::new();
         let own_elements = model.map_or(&[][..], |model| &model.elements);
         let elements = own_elements.iter().chain(&slope);

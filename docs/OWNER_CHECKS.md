@@ -522,7 +522,7 @@ thin boxes. Is each wood known without reading its name? Is one too loud (acacia
 
 **The rocks and the ores are ours** (`tools/pixel_art/art/rocks.py`), looked at in Python only. Faithful's, our first and ours now, side by side: `target/pixel_art/rocks_before_after.png`, where it was made.
 In the game, stone first, for it is what one sees most: in a cave by torchlight, a cliff at noon, a floor: calm, or dull? Do its level beds make stripes at 30 blocks? Then the
-four ores in it: is each known at a glance, copper from iron above all, at ten blocks in the dark? The stone spikes are still shaped from Faithful's: do they match the new
+four ores in it: is each known at a glance, copper from iron above all, at ten blocks in the dark? Do the stone spikes match the
 stone? Gold, copper and iron shine now and then, each block
 at its own time (`gold_ore.mossmeta` and the others; a film: `target/pixel_art/film_gold_ore_and_more.gif`): a shine, or a blink? Too often in a wall full of ore (the first `ms`
 of each)? In the dark it must not show: it is drawn on the metal, which the torch lights. Andesite, diorite, granite, calcite and tuff have no block yet. To go back: revert the commits "Draw the six rocks again, as reliefs" and "Draw the six rocks".
@@ -573,6 +573,12 @@ through as before, its core inside? Copper is also the traces of the gates and t
 **The sea, water and lava are ours** (`tools/pixel_art/art/sea.py`), chosen by the owner in Python (`target/pixel_art/sea_proposals.png`, in motion `film_sea.gif`). In the game: a lake at noon and from
 afar: calm, or rows? Under water, looking up. A fall of water, a fall of lava: do they run down, without a jump? A lake of lava: does one see the block repeat? Kelp of ten blocks: one stalk, whose
 bends go on from block to block? The fans of coral on the ground and the wall. To go back: revert "Draw the sea, water and lava".
+
+**The moving belt turns** (`game_voxel` `registry/linked.rs`, `assets/blocks/conveyor_belt.ron`), neither built nor seen in the game by who wrote it; drawn in Python: `target/pixel_art/movers_proposals.png`,
+`film_movers.gif`. In the game: a belt that turns left, one that turns right, one that gives onto the side of another, two that give onto both sides, facing each way, and across the edge of a chunk. Does
+the bend appear as the belt beside is laid, and go when it is broken? Do the seams go on from block to block without a jump? From afar and aslant, do the bend and the joints flicker (they lie 1/256 of a block over
+the box)? Held and in a slot, it is straight. Carried through a bend, one is still pushed straight along the new way: does it bother? The fan and the lamp of resin (`tools/pixel_art/art/movers.py`): does the
+fan turn, do the lamps breathe each in its own time? To go back: revert "Draw belts that turn, the fan and the lamp of resin".
 
 **How the animals move** (`tools/animation/`, `tools/creature_models/stage.py`), their gaits made again and `fidgets` in the client; neither built nor seen in
 the game yet. Films are made by `python tools/creature_models/stage.py film wolf` (`target/creature_models/film_*.gif`, at their speed and at a quarter of it). In the game:
