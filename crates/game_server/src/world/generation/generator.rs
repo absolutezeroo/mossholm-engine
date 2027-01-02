@@ -19,7 +19,7 @@ static ENCODE: Measure = Measure::new("world.encode");
 
 /// The function that generates a chunk: the world generator in the server, a stand-in in
 /// tests (one that blocks, to show that the tick does not). Cheap to clone (an `Arc`).
-#[derive(Resource, Clone)]
+#[derive(Component, Clone)]
 pub struct ChunkGenerator {
     generate: Arc<dyn Fn(ChunkPos) -> ChunkCells + Send + Sync>,
     /// The top solid block of each column of a chunk column, for the sky (ADR 0042);

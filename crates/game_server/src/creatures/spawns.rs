@@ -699,7 +699,7 @@ pub(super) fn make_spawns(
     (kinds, limits, spawns): (Res<'_, Kinds>, Res<'_, CreatureLimits>, Res<'_, Spawns>),
     (sky, generator): (
         Option<Main<'_, '_, ServerSky>>,
-        Option<Res<'_, ChunkGenerator>>,
+        Option<Main<'_, '_, ChunkGenerator>>,
     ),
     (day, clock, daylight): (
         Option<Res<'_, WorldDay>>,

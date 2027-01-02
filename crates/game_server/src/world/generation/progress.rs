@@ -297,7 +297,12 @@ impl ChunkGeneration {
 
     /// Starts acquiring `pos` from `sources` on the generation pool, built with `threads`
     /// threads if this is the first task. It runs while it has one of the process's places.
-    pub(super) fn start(&mut self, pos: ChunkPos, sources: &AcquireSources<'_>, threads: usize) {
+    pub(super) fn start(
+        &mut self,
+        pos: ChunkPos,
+        sources: &AcquireSources<'_, '_>,
+        threads: usize,
+    ) {
         self.retry_started(pos);
         let work = acquire(
             pos,
