@@ -7,7 +7,7 @@
 use game_voxel::{BlockRegistry, WORLD_MAX_Y, WORLD_MIN_Y};
 use serde::Deserialize;
 
-use super::validate::{check_land_block, check_mask, check_noise};
+use super::validate::{check_block, check_land_block, check_mask, check_noise};
 use super::{BiomeSettings, FieldGraph, NoiseSettings, Span};
 use crate::ContentError;
 
@@ -19,12 +19,16 @@ pub const VEIN_CELLS: [i32; 4] = [16, 32, 64, 128];
 pub const MAX_VEIN_REACH: i32 = 32;
 /// The most points `heights` has.
 pub const MAX_VEIN_HEIGHTS: usize = 16;
+/// The most `shells` a vein has.
+pub const MAX_VEIN_SHELLS: usize = 4;
 /// The most blocks looked at in a chunk for every kind together, on average: the work bound of
 /// the packs.
 pub const MAX_VEIN_WORK: f32 = 1_000_000.0;
 // The validation messages spell these bounds out (`&'static str`), the work too: changing a constant
 // must change its message.
-const _: () = assert!(MAX_VEINS == 64 && MAX_VEIN_REACH == 32 && MAX_VEIN_HEIGHTS == 16);
+const _: () = assert!(
+    MAX_VEINS == 64 && MAX_VEIN_REACH == 32 && MAX_VEIN_HEIGHTS == 16 && MAX_VEIN_SHELLS == 4
+);
 
 /// One kind of vein. The kinds are laid in the order of the file: a later one takes the place of
 /// an earlier one only if its `into` names that one's block.
@@ -74,9 +78,18 @@ pub struct VeinSettings {
     /// How flat its section is, 0.25 to 4: 2 is half as thick up and down as across, a seam.
     #[serde(default = "default_y_scale")]
     pub y_scale: f32,
-    /// The share of its blocks that are there, above 0 to 1: less leaves rock in it.
+    /// The share of its blocks that are there, above 0 to 1: less leaves rock in it. Its shells are whole, and so is a
+    /// `hollow` one: 1.
     #[serde(default = "default_fill")]
     pub fill: f32,
+    /// What lies around its block, from the outside in, at most 4: each takes its part of the `radius`.
+    #[serde(default)]
+    pub shells: Vec<VeinShell>,
+    /// Air in its middle, its block being a wall around it. It opens nothing: near the ground, near a cave or near
+    /// what holds a fluid the wall is whole, and none is where a pool of the caves may be. A kind laid before it, in
+    /// the order of the file, leaves its blocks inside.
+    #[serde(default)]
+    pub hollow: Option<VeinHollow>,
     /// Only where this noise is above its threshold: rich regions, and others without any; left
     /// out, everywhere.
     #[serde(default)]
@@ -158,6 +171,38 @@ pub struct VeinRegion {
     pub threshold: f32,
 }
 
+/// A layer around a vein's block.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VeinShell {
+    /// As the vein's own: a full solid block that needs no support. It is the same in every rock.
+    pub block: String,
+    /// 0.5 to 16 blocks.
+    pub thick: f32,
+}
+
+/// The air in the middle of a vein.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VeinHollow {
+    /// How thick the vein's block is around it, inside the shells: 0.5 to 16 blocks. Where the whole is no thicker
+    /// than its walls, there is no air.
+    pub lining: f32,
+    /// What stands on its floor.
+    #[serde(default)]
+    pub floor: Option<VeinFloor>,
+}
+
+/// What stands on the floor of a hollow vein.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VeinFloor {
+    /// Any block of one cell, in any of its states (`"ns:block[lit=true]"`), that asks for nothing but a floor.
+    pub block: String,
+    /// The chance, above 0 to 1, of each cell of air over the floor.
+    pub chance: f32,
+}
+
 impl VeinSettings {
     /// The farthest one of its blocks is from its middle along any axis, whatever is drawn.
     #[must_use]
@@ -224,6 +269,17 @@ pub(super) fn validate(
             );
         }
         check_mask(errors, at("where"), vein.mask.as_ref(), graph);
+        for (j, shell) in vein.shells.iter().enumerate() {
+            let at = |what: &str| at(&format!("shells[{j}].{what}"));
+            check_land_block(errors, at("block"), &shell.block, registry);
+        }
+        if let Some(floor) = vein
+            .hollow
+            .as_ref()
+            .and_then(|hollow| hollow.floor.as_ref())
+        {
+            check_block(errors, at("hollow.floor.block"), &floor.block, registry);
+        }
         for (j, name) in vein.biomes.iter().enumerate() {
             if !biomes.iter().any(|biome| biome.is_named(name)) {
                 errors.push(ContentError::UnknownName {
@@ -315,6 +371,39 @@ fn broken(vein: &VeinSettings) -> Vec<(&'static str, &'static str)> {
         "fill",
         "a number above 0, at most 1",
     );
+    let thick = |v: f32| (0.5..=16.0).contains(&v);
+    let shells =
+        vein.shells.len() <= MAX_VEIN_SHELLS && vein.shells.iter().all(|shell| thick(shell.thick));
+    let mut around: f32 = vein.shells.iter().map(|shell| shell.thick).sum();
+    check(shells, "shells", "at most 4, each 0.5 to 16 blocks thick");
+    if let Some(hollow) = &vein.hollow {
+        check(
+            thick(hollow.lining),
+            "hollow.lining",
+            "a number from 0.5 to 16",
+        );
+        around += hollow.lining;
+        check(
+            vein.fill >= 1.0,
+            "fill",
+            "1 for a hollow vein: its wall is whole",
+        );
+        if let Some(floor) = &hollow.floor {
+            check(
+                floor.chance > 0.0 && floor.chance <= 1.0,
+                "hollow.floor.chance",
+                "a number above 0, at most 1",
+            );
+        }
+    }
+    // Of numbers that hold only.
+    if shells && radius && around.is_finite() {
+        check(
+            around < vein.radius.max,
+            "radius",
+            "a `max` above what its shells and its lining take together",
+        );
+    }
     if let Some(region) = &vein.region {
         check(
             (-1.0..=1.0).contains(&region.threshold),

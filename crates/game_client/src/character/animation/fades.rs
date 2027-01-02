@@ -8,6 +8,9 @@ use game_content::animations::BodySlot;
 use super::clips::Pose;
 use super::slots::{Slots, loops};
 
+/// Under this share of the pose, what the gaits that show say of their stride is no number to go by.
+const SHOWS: f32 = 1e-4;
+
 /// A clip on its way in, or all the way in.
 #[derive(Clone, Copy, Debug)]
 struct Playing {
@@ -87,12 +90,23 @@ impl Fades {
         self.top.speed = speed;
     }
 
-    /// The stride of the last gait to start, of those still showing.
+    /// How far a cycle goes: the strides of the gaits that show, each by as much as it does. A foot that is down in
+    /// two of them goes back as fast as the body goes on, all along the change from one to the other.
     fn stride(&self, clips: &Slots) -> Option<f32> {
-        let playing = self.under.iter().chain([&self.top]);
-        playing
+        let playing = || self.under.iter().chain([&self.top]);
+        let last = playing()
             .rev()
-            .find_map(|playing| clips.of(playing.anim).stride)
+            .find_map(|playing| clips.of(playing.anim).stride)?;
+        let (stride, shown) = playing().fold((0.0, 0.0), |(stride, shown), playing| {
+            let (own, steps) = (clips.of(playing.anim).stride).map_or((0.0, 0.0), |own| (own, 1.0));
+            let part = playing.shown;
+            (
+                stride + (own - stride) * part,
+                shown + (steps - shown) * part,
+            )
+        });
+        // One that has only just started shows nothing yet.
+        Some(if shown > SHOWS { stride / shown } else { last })
     }
 
     /// Goes on by `seconds`, in which the body went `travelled` blocks (negative: backward).

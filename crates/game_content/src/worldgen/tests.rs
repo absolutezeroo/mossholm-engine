@@ -45,7 +45,7 @@ fn unweighed() -> WorldgenSettings {
 #[test]
 fn shipped_worldgen_loads() {
     let s = core();
-    assert_eq!(s.biomes.len(), 30);
+    assert_eq!(s.biomes.len(), 31);
     let graph = s.field_graph().unwrap();
     // The land's declared range: what the fields could reach together is past it, what they do
     // reach is not (`game_worldgen`'s `tests/seas.rs`).

@@ -618,6 +618,10 @@ bound, hop, charge? Too much rocking, too stiff (`Style` in `tools/animation/bod
 foot, each at its own time, too often or too seldom (`fidgets` of `assets/creatures/*.ron`)? One that sleeps keeps its eyes shut. `/creature frog 4`: it leaps now. F3+P with many: the cost. At night, a cow, a doe, a donkey and a wolf that
 lie down and get up: no leg jumps to the other side half way. A crow, a gull, a heron that rest: on their feet, which hung in the air before.
 
+**From one movement to the next** (`Fades::stride`, `leads` in `character/creatures.rs`), neither built nor seen in the game by who wrote it. Follow a stag, an ibex or a doe as it breaks
+into a run, then slows: do its feet slide less? So do a player's, seen from behind, from a walk to a sprint. An animal that turns: does its head go first, without a jerk as it gets there, and not
+as it stands? To go back: revert "Share the step between the gaits that show, and have a head go first in a turn".
+
 11zzt. **Tools, placements and stacks that say more** (`docs/specs/item-components.md`, C2), neither built nor tested yet: a world with the pack
     `examples_hands` and cheats, in survival. `/give examples_hands:auger`: it digs stone fast, then dirt fast too, though not as much.
     `/give examples_hands:stake 5`: a fence on grass or dirt costs two; on stone nothing happens, nor four blocks away, nor with one stake left. Throw some

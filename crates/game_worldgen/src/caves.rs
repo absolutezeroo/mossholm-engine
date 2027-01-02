@@ -93,6 +93,25 @@ pub(crate) struct Land<'a> {
     pub(crate) geology: Option<&'a GeologySettings>,
 }
 
+/// What the caves are in one chunk, once carved.
+pub(crate) struct Carved<'a> {
+    /// The fluid lying in them.
+    pub(crate) pooled: Option<Pooled<'a>>,
+    /// As [`CaveChunk::field`] gives it, but for the rock the pools keep.
+    field: Vec<u64>,
+    /// The height of bit 0.
+    base: i32,
+}
+
+impl Carved<'_> {
+    /// Whether the cell at height `y` of block column `i` is cave air, seen no farther over and under the chunk than
+    /// the caves' biomes reach: past it, no.
+    pub(crate) fn is_air(&self, i: usize, y: i32) -> bool {
+        let bit = y - self.base;
+        (0..64).contains(&bit) && self.field.get(i).is_some_and(|bits| bits >> bit & 1 != 0)
+    }
+}
+
 /// A cave biome, resolved.
 struct Biome {
     /// By biome of the land, whether it is under that one; `None` for every one.
@@ -441,6 +460,11 @@ impl Caves {
         self.pools.is_some()
     }
 
+    /// Whether a pool, or the rock it keeps under it, may be in the cells from `from` to `to`.
+    pub(crate) fn may_pool(&self, from: BlockPos, to: BlockPos) -> bool {
+        (self.pools.as_ref()).is_some_and(|pools| pools.may_be_in(from, to))
+    }
+
     /// The lowest height a cave may reach.
     pub(crate) fn bottom(&self) -> i32 {
         self.bottom
@@ -450,8 +474,8 @@ impl Caves {
     /// features already there): the air of `chunk`'s field, then each cave biome's covers and
     /// scatters on the floors (a solid cell under cave air) and ceilings (over cave air) it
     /// makes, read from the field `reach` cells beyond the chunk. A cell both floor and ceiling is a
-    /// floor. `rocks`: those under the chunk column. `skip_closed` as [`CaveChunk::field`]. Gives
-    /// the fluid lying in them, `beside` as [`Pools::fill`]'s.
+    /// floor. `rocks`: those under the chunk column. `skip_closed` as [`CaveChunk::field`].
+    /// `beside` as [`Pools::fill`]'s.
     pub(crate) fn apply(
         &self,
         chunk: &CaveChunk,
@@ -461,7 +485,7 @@ impl Caves {
         beside: Option<&[Beside]>,
         blocks: &mut [BlockId],
         skip_closed: bool,
-    ) -> Option<Pooled<'_>> {
+    ) -> Carved<'_> {
         let mut field = chunk.field(origin, skip_closed);
         let base = origin.y - chunk.reach;
         let pooled = self
@@ -469,9 +493,15 @@ impl Caves {
             .as_ref()
             .and_then(|p| p.fill(&mut field, (origin.x, origin.z), base, chunk.reach, beside));
         chunk.write_air(&field, blocks);
+        let carved = Carved {
+            pooled,
+            field,
+            base,
+        };
         if self.biomes.is_empty() {
-            return pooled;
+            return carved;
         }
+        let field = &carved.field;
         let reach = chunk.reach as usize;
         for (i, &bits) in field.iter().enumerate() {
             let Some(column) = columns.columns.get(i).filter(|_| bits != 0) else {
@@ -512,9 +542,9 @@ impl Caves {
                 }
             }
         }
-        self.place_formations(chunk, &field, origin, (columns, rocks), blocks);
-        self.place_columns(chunk, &field, origin, (columns, rocks), blocks);
-        pooled
+        self.place_formations(chunk, field, origin, (columns, rocks), blocks);
+        self.place_columns(chunk, field, origin, (columns, rocks), blocks);
+        carved
     }
 }
 

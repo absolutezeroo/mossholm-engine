@@ -3,7 +3,10 @@
 
 use std::collections::BTreeMap;
 
-use game_content::worldgen::{FieldNode, WorldgenSettings};
+use game_content::worldgen::{
+    FieldNode, Span, VeinHeights, VeinHollow, VeinRadius, VeinSettings, VeinShare, WorldgenSettings,
+};
+use game_voxel::shape::ALL_FACES;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Cell, ChunkPos, Face, LocalPos};
 
 use crate::caves::places::held_in_chunk;
@@ -85,6 +88,74 @@ fn a_pool_told_where_stays_still() {
     });
     assert_eq!(seen.len(), 2, "both fluids: {seen:?}");
     assert!(pooled > 1_000, "{pooled}");
+}
+
+/// Hollows by the hundred in the rock around the pools and under the sea: nothing runs into one, and what hangs or stands
+/// in the caves keeps what it holds to.
+#[test]
+fn no_hollow_lets_anything_run_nor_fall() {
+    let (mut settings, registry) = settings(false);
+    let plain = WorldGenerator::new(42, &settings, &registry).unwrap();
+    let rocks = ["stone", "granite", "diorite", "andesite", "calcite", "tuff"];
+    settings.veins = vec![VeinSettings {
+        salt: "t:hollows".into(),
+        block: "mossholm_survival:amethyst_block".into(),
+        into: rocks
+            .map(|rock| format!("mossholm_survival:{rock}"))
+            .to_vec(),
+        cell: 16,
+        chance: 1.0,
+        heights: VeinHeights::Level(vec![VeinShare { at: 0, share: 1.0 }]),
+        length: Span { min: 0, max: 8 },
+        radius: VeinRadius { min: 3.0, max: 6.0 },
+        taper: 0.6,
+        rise: 1.0,
+        y_scale: 1.0,
+        fill: 1.0,
+        shells: Vec::new(),
+        hollow: Some(VeinHollow {
+            lining: 1.0,
+            floor: None,
+        }),
+        region: None,
+        mask: None,
+        biomes: Vec::new(),
+    }];
+    let generator = WorldGenerator::new(42, &settings, &registry).unwrap();
+    let seen = still(&generator, &registry, |_| {});
+    assert_eq!(seen.len(), 2, "both fluids: {seen:?}");
+    let (mut opened, mut beside_a_cave) = (0, 0);
+    for (cx, cz) in [(0, 0), (-7, 3), (12, -9), (40, 41)] {
+        // By layer, from the lowest chunk up.
+        let column = |generator: &WorldGenerator| -> Vec<BlockId> {
+            let chunks = (-8..=1).map(|cy| generator.generate_chunk(ChunkPos::new(cx, cy, cz)));
+            chunks
+                .flat_map(|chunk| LocalPos::all().map(move |at| chunk.get(at)))
+                .collect()
+        };
+        let (old, new) = (column(&plain), column(&generator));
+        let layer = (CHUNK_SIZE * CHUNK_SIZE) as usize;
+        for i in layer..old.len() - layer {
+            if old[i] == BlockId::AIR || new[i] != BlockId::AIR {
+                continue;
+            }
+            opened += 1;
+            for near in [i - layer, i + layer] {
+                // Was there nothing, or a cave's plant or spike, there would be a wall here.
+                assert!(
+                    registry.occluded_faces(old[near]) == ALL_FACES,
+                    "{:?}",
+                    registry.name(old[near])
+                );
+            }
+            let x = i % CHUNK_SIZE as usize;
+            beside_a_cave += usize::from(x > 0 && old[i - 1] == BlockId::AIR);
+        }
+    }
+    assert!(
+        opened > 1_000 && beside_a_cave > 0,
+        "{opened} opened, {beside_a_cave} beside a cave"
+    );
 }
 
 /// How many cells of each fluid there are in some chunk columns, none of which flows; `check` is given each.

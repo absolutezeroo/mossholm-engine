@@ -253,3 +253,50 @@ fn ice_covers_the_caves_under_a_glacier() {
     println!("{iced} blocks of ice under {} places", places.len());
     assert!(iced > 200, "{iced}");
 }
+
+/// In the ash lands and in the shield, closed or cut by a cave, and nowhere else. Where one is, is printed: it is not
+/// found by chance.
+#[test]
+fn geodes_hide_in_two_countries() {
+    let (registry, settings) = shipped();
+    let generator = generator(42, &registry, &settings);
+    let id = |name: &str| {
+        registry
+            .id_of(&format!("mossholm_survival:{name}"))
+            .unwrap()
+    };
+    let (wall, grown) = (id("amethyst_block"), id("crystal_bud[stage=3]"));
+    for (name, has_some) in [
+        ("ash_lands", true),
+        ("grey_shield", true),
+        ("old_basin", false),
+    ] {
+        let places = inside(&generator, &format!("mossholm_survival:{name}"), 120);
+        assert!(places.len() > 40, "{name}: {}", places.len());
+        let (mut walls, mut crystals, mut first) = (0, 0, None);
+        for &(cx, cz) in &places {
+            for cy in -6..=0 {
+                let pos = ChunkPos::new(cx, cy, cz);
+                let chunk = generator.generate_chunk(pos);
+                for local in LocalPos::all() {
+                    let block = chunk.get(local);
+                    walls += u32::from(block == wall);
+                    if block == grown {
+                        crystals += 1;
+                        first = first.or(Some(pos.block(local)));
+                    }
+                }
+            }
+        }
+        println!("{name}: {walls} blocks of amethyst, {crystals} crystals, one at {first:?}");
+        assert_eq!(
+            walls > 100 && crystals > 0,
+            has_some,
+            "{name}: {walls}, {crystals}"
+        );
+        assert!(
+            has_some || walls + crystals == 0,
+            "{name}: {walls}, {crystals}"
+        );
+    }
+}

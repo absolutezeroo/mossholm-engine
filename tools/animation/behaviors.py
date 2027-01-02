@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from . import breathing, foot_ik, foot_lock, gaits
+from . import breathing, curves, foot_ik, foot_lock, gaits, leaps
 from .body_motion import Style
 from .skeleton import turn
 
@@ -22,6 +22,8 @@ class Manner:
     rushed: float = 1.0       # the same as it runs
     does: tuple = ()          # of `FIDGETS`, beside those that all do
     tail: float = -6.0        # how it carries its tail as it runs
+    leap: leaps.Leap = None   # how it goes up the steps of the land; `None`: as it stands
+    flows: bool = False       # what was written as a few poses goes through them by a curve, not by straight lines
 
 
 _heavy = Style(bounce=0.55, sway=0.75, roll=2.6, yaw=4.0, nod=5.5)
@@ -78,6 +80,33 @@ YOUNG["chick"] = "hen"
 GROWN = {"moose_cow", "snowy_owl"}
 
 
+# The motions on trial, by the animals' own names: `tools/creature_models/studio.py` shows them beside those of the pack, and nothing installs them. One
+# that is approved goes into `MANNERS`, and out of here.
+TRIED = {
+    # At a trot its back is a level line, its head no higher, and nothing of it is lost up and down; it runs with all its back.
+    "wolf": replace(DOG, walk=gaits.TROTS, walks=Style(bounce=0.6, sway=0.15, roll=1.4, yaw=4.5, twist=3.5, arch=0.01, nod=1.2, head=-7.0, steady=0.95, gaze=0.7, gives=0.85, waves=4),
+                    run=gaits.COURSE, runs=Style(bounce=0.8, sway=0.05, roll=0.8, flex=15.0, arch=0.4, nod=3.0, head=-8.0, leap=1.1, sink=0.02, steady=0.9, gaze=0.6, gives=0.85, thrown=1.0, waves=3),
+                    hurried=0.95, rushed=1.0, tail=-16, leap=leaps.Leap(rears=18, trails=0.5), flows=True),
+    # It picks up its feet and sets them down; as it runs it is thrown, and its antlers hardly know.
+    "stag": replace(DEER, walk=gaits.STEPS, walks=Style(bounce=0.45, sway=0.2, roll=0.9, yaw=3.0, twist=2.0, arch=0.01, nod=3.5, head=2.0, steady=0.95, gaze=0.3, waves=4),
+                    run=gaits.SPRINGS, runs=Style(bounce=0.55, sway=0.05, roll=0.4, flex=10.0, arch=0.35, nod=2.0, head=2.0, leap=2.8, steady=1.0, gaze=0.5, thrown=1.0, waves=2),
+                    hurried=0.85, rushed=0.9, leap=leaps.Leap(rears=22, dives=9, tucks=0.62, trails=0.55, gives=0.16, bends=4), flows=True),
+    # All its weight is on one side, then on the other, its head low and swung after it; slow to come down, slow to rise.
+    "bear": replace(BEAR, walk=gaits.SIDES, walks=Style(bounce=0.8, sway=1.5, roll=4.5, yaw=7.0, twist=6.0, arch=0.01, nod=5.0, head=-12.0, steady=0.6, gives=0.7, waves=3),
+                    run=gaits.LUMBERS, runs=Style(bounce=1.3, sway=0.25, roll=2.0, flex=12.0, arch=0.4, nod=8.0, head=-6.0, leap=0.5, sink=0.02, steady=0.6, gives=0.7, thrown=1.0, waves=2),
+                    hurried=0.78, rushed=0.78, leap=leaps.Leap(rears=12, dives=5, tucks=0.34, trails=0.32, gives=0.3, bends=5, rolls=0.6), flows=True),
+}
+# Its feet are picked up and folded, and set down without a sound; its head, as before, stays behind and then is thrown forward.
+TRIED["hen"] = replace(BIRD, walk=replace(gaits.STRIDE, lift=0.23, throws=1.6, softly=0.5), walks=replace(_struts, bounce=0.45, sway=0.55, roll=3.6, waves=3),
+                       run=replace(gaits.DASH, lift=0.34, throws=1.6, softly=0.2), runs=replace(_struts, bounce=0.7, sway=0.7, roll=5.0, leap=0.5, head=-8.0, waves=3, thrown=1.0), flows=True)
+# When the walk of each begins, and how much later than in step with it its run does: where its feet slide the least as it sets off and as it goes from
+# one to the other (measured over sixteen moments of each, `feel.passage`).
+BEGINS = {"wolf": (0.06, 0.125), "stag": (0.0, 0.0), "bear": (0.25, 0.0), "hen": (0.0, 0.0)}
+for _name, _how in TRIED.items():
+    _walk = gaits.begun(_how.walk, BEGINS[_name][0])
+    TRIED[_name] = replace(_how, walk=_walk, run=gaits.begun(gaits.in_step(_how.run, _walk), BEGINS[_name][1]))
+
+
 def manner(name):
     """How the kind `name` goes; the young go as their elders, more lightly and with their heads higher. `None`: one whose legs are not of these."""
     if name in MANNERS:
@@ -87,6 +116,17 @@ def manner(name):
         return elder
     gay = lambda s: replace(s, bounce=1.35 * s.bounce, leap=1.3 * s.leap + 0.2, head=s.head + 4.0, sway=0.6 * s.sway)
     return replace(elder, walks=gay(elder.walks), runs=gay(elder.runs), hurried=1.1 * elder.hurried)
+
+
+for _name in ("wolf_pup", "bear_cub"):
+    # They play what their elders play, by the same look: they have to have the clips. On legs too short to be thrown as far.
+    _leap = TRIED[YOUNG[_name]].leap
+    TRIED[_name] = replace(manner(_name), leap=replace(_leap, trails=0.45 * _leap.trails, tucks=0.7 * _leap.tucks, rolls=0.4))
+
+
+def of(beast):
+    """How this animal goes: as its kind does, or, when it is `tried`, as is on trial for it."""
+    return TRIED[beast.name] if getattr(beast, "tried", False) and beast.name in TRIED else manner(beast.name)
 
 
 # ------------------------------------------------------------------ standing
@@ -349,4 +389,7 @@ def fidgets(rig, how, down):
     """{name: `Fidget`} of all this animal does by itself."""
     made = {"blink": blink(rig), "ear_right": ear(rig, "r"), "ear_left": ear(rig, "l")}
     made.update({name: FIDGETS[name](rig, how, down) for name in (how.does if how else ())})
+    if how and how.flows:
+        # But an eye, which is open or shut.
+        made = {name: one if name == "blink" or not one else replace(one, tracks=curves.flowing(one.tracks, one.length)) for name, one in made.items()}
     return {name: one for name, one in made.items() if one}
