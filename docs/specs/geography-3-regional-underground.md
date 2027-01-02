@@ -208,6 +208,8 @@ each; about 1,000 blocks across; half of the massifs are granite.
 - [ ] **Gate A: owner runs** what task 1 ran, into `census3-after.txt`, then `cargo xtask all` and `cargo xtask perf gate --only worldgen,far`.
   **Stop** if the bytes of the census rise by more than a quarter. Then a look, in a new world: a cliff shows level bands, folded, the same from
   300 blocks away; the five rocks side by side.
+  **Measured on 2027-01-02**, two seeds at three places each: the chunks weigh 5.8 % more in all (4.1 to 9.7 by place), as many are uniform but for 0.2 %,
+  generating one takes as long, and the caves are the same to the cell. Still to run: `cargo xtask all`, the perf gate, the look.
 
 ### Task 5: each ore in its rock
 
