@@ -37,7 +37,7 @@ pub use spawns::{
     LEAVES_AFTER_S_RANGE, LEAVES_BEYOND_RANGE, MAX_ONE_IN, MAX_SPAWN_GROUP, MAX_SPAWN_WITH,
     MAX_SPAWNS, POPULATION_MOST_RANGE, POPULATION_S_RANGE, REGION_RANGE, REGION_STEP,
     SPAWN_AWAY_RANGE, SPAWN_EVERY_S_RANGE, SPAWN_NEAR_RANGE, SpawnBeside, SpawnFile, SpawnLeaves,
-    SpawnOverTime, SpawnPlace, SpawnPopulation, SpawnWithLand, unknown_biomes,
+    SpawnOverTime, SpawnPlace, SpawnPopulation, SpawnWithLand, unknown_biomes, unknown_realms,
 };
 
 /// The most creatures a set of packs may have.

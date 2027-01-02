@@ -39,6 +39,7 @@ use game_worldgen::GENERATOR_VERSION;
 use crate::creatures::Creatures;
 use crate::inventory::OwedGives;
 use crate::lying::Lying;
+use crate::realm::RealmFile;
 use crate::schedule::{ServerSet, running};
 use crate::world::{
     ChunkGeneration, ChunkSaves, SaveMark, WorkPlaces, WorldClock, WorldDatabase, WorldLimits,
@@ -459,7 +460,7 @@ fn make(
     let entity = open_land(world, number, land);
     let lying = Lying::stored_in(lying.into_iter().map(|chunk| chunk.pos()));
     let mut realm = world.entity_mut(entity);
-    realm.insert((lying, owed));
+    realm.insert((lying, owed, RealmFile(Some(name.name.as_str().into()))));
     rules.give(&mut realm, seed);
     if let (Some(mut there), Some(clock)) = (world.get_mut::<Creatures>(entity), clock) {
         there.stored(creatures, clock);

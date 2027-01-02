@@ -112,7 +112,7 @@ pub(crate) use scripted::{
 };
 pub(crate) use senses::HowLoud;
 use senses::{Met, Other, apart, keep_nearest};
-pub(crate) use spawns::Spawns;
+pub(crate) use spawns::WorldSpawns;
 pub(crate) use tell::{KnownCreatures, tell_creatures};
 pub(crate) use touched::{TouchesCreature, answer_touches};
 use way::{Around, Wet};
@@ -1415,7 +1415,7 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<HowLoud>()
         .init_resource::<WorldDaylight>()
         .init_resource::<ways::Ways>()
-        .init_resource::<Spawns>()
+        .init_resource::<WorldSpawns>()
         .init_resource::<BodyRules>()
         .init_resource::<StruckPlayers>();
     Creatures::begin(app.world_mut(), Creatures::default());

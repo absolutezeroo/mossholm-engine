@@ -1,7 +1,7 @@
 //! Where creatures come from (`world/spawns/` of the packs, ADR 0096).
 //!
 //! **With the land**: a piece of 64 blocks by 64 is given its creatures once and for all, when it is first
-//! loaded around a player, in a world made before the pack too. Which ones is drawn from the world's seed, the
+//! loaded around a player, in a world made before the pack too. Which ones is drawn from the world's seed, the realm, the
 //! file and the piece: the same world has the same. That a piece was given them is saved with them, so that what
 //! was hunted there does not come back with the chunk. The files draw apart, so that a new one changes nothing of
 //! what the others give; where those of a biome ask for more in all than the server lets a piece have, some
@@ -18,6 +18,7 @@ use bevy::ecs::query::QueryData;
 use bevy::prelude::*;
 use game_content::creatures::{PackCreatures, SpawnFile, SpawnOverTime, SpawnWithLand};
 use game_content::dangers::DangerRules;
+use game_content::realms::MAIN_REALM;
 use game_content::skies::Daylight;
 use game_content::worldgen::WorldBiomes;
 use game_persistence::{ColumnKey, LandGiven, RealmId};
@@ -39,7 +40,7 @@ use super::{
 };
 use crate::danger::WorldDanger;
 use crate::loot::Places;
-use crate::realm::{InRealm, RealmBlocks, Realms, Turns};
+use crate::realm::{InRealm, RealmBlocks, RealmFile, Realms, Turns};
 use crate::session::SessionPlayer;
 use crate::skies::WorldDay;
 use crate::world::{BlockBiomes, ChunkGenerator, ServerSky, WorldClock};
@@ -62,8 +63,46 @@ const DEEP_WITHIN: u32 = 24;
 /// How far aside of where a player looks one may be and be seen, in degrees: more than any screen shows.
 const SEEN_ASIDE: f32 = 75.0;
 
-/// What the `world/spawns/` files say, for the blocks and the lands of the world.
-#[derive(Resource, Clone, PartialEq, Debug, Default)]
+/// What the `world/spawns/` files say, for the blocks and the lands of the world: those of each realm.
+#[derive(Resource, Clone, Debug, Default)]
+pub(crate) struct WorldSpawns {
+    /// By the name files give to a realm, [`MAIN_REALM`] included: those in which some come.
+    realms: BTreeMap<String, Spawns>,
+    /// Of the others.
+    none: Spawns,
+}
+
+impl WorldSpawns {
+    /// Those of `creatures` whose kind is among `kinds`: the content was checked, so all of them.
+    pub(crate) fn new(
+        creatures: &PackCreatures,
+        kinds: &Kinds,
+        blocks: &BlockRegistry,
+        biomes: &WorldBiomes,
+        seed: u64,
+    ) -> Self {
+        let named = creatures.spawns().flat_map(|(_, says)| &says.realms);
+        let names: BTreeSet<&str> = (named.map(String::as_str)).chain([MAIN_REALM]).collect();
+        let realms = names.into_iter().map(|realm| {
+            let known = (blocks, biomes);
+            let spawns = Spawns::new((creatures, realm), kinds, known, seed);
+            (realm.to_owned(), spawns)
+        });
+        Self {
+            realms: realms.collect(),
+            none: Spawns::default(),
+        }
+    }
+
+    /// Those of the realm that `file` describes.
+    pub(crate) fn of(&self, file: Option<&RealmFile>) -> &Spawns {
+        let name = file.and_then(|file| file.0.as_deref());
+        (self.realms.get(name.unwrap_or(MAIN_REALM))).unwrap_or(&self.none)
+    }
+}
+
+/// What comes in a realm.
+#[derive(Clone, PartialEq, Debug, Default)]
 pub(crate) struct Spawns {
     pub(super) rules: Vec<Spawn>,
     /// How many groups the files that name each biome of the land ask for in all, for one piece.
@@ -100,12 +139,11 @@ pub(super) struct Place {
 }
 
 impl Spawns {
-    /// Those of `creatures` whose kind is among `kinds`: the content was checked, so all of them.
-    pub(crate) fn new(
-        creatures: &PackCreatures,
+    /// Those of `creatures` that come in `realm`.
+    fn new(
+        (creatures, realm): (&PackCreatures, &str),
         kinds: &Kinds,
-        blocks: &BlockRegistry,
-        biomes: &WorldBiomes,
+        (blocks, biomes): (&BlockRegistry, &WorldBiomes),
         seed: u64,
     ) -> Self {
         let ready = |(name, says): (&str, &SpawnFile)| {
@@ -143,7 +181,8 @@ impl Spawns {
                     .map(|population| Population::new(population, says.leaves.is_none())),
             })
         };
-        let rules: Vec<Spawn> = creatures.spawns().filter_map(ready).collect();
+        let here = creatures.spawns().filter(|(_, says)| says.comes_in(realm));
+        let rules: Vec<Spawn> = here.filter_map(ready).collect();
         let mut asked = BTreeMap::new();
         for rule in &rules {
             if rule.place.fluids.is_none()
@@ -380,13 +419,19 @@ impl Creatures {
         let Some(key) = ColumnKey::of(self.kept.realm, x * PIECE, z * PIECE) else {
             return gave;
         };
+        let realm = self.kept.realm;
+        let seed = if realm.is_main() {
+            spawns.seed
+        } else {
+            splitmix64(spawns.seed ^ u64::from(realm.get()))
+        };
         for rule in &spawns.rules {
             let (Some(says), Some(kind)) = (rule.with_land, kinds.get(rule.kind)) else {
                 continue;
             };
             let place = (u64::from(x.cast_unsigned()) << 32) | u64::from(z.cast_unsigned());
-            let name = (rule.name.bytes())
-                .fold(spawns.seed, |hash, byte| splitmix64(hash ^ u64::from(byte)));
+            let name =
+                (rule.name.bytes()).fold(seed, |hash, byte| splitmix64(hash ^ u64::from(byte)));
             let own = name ^ splitmix64(place);
             let mut draws = Draws::new(own);
             if draws.below(says.one_in) != 0 {
@@ -702,6 +747,7 @@ type Playing = (
 #[derive(QueryData)]
 #[query_data(mutable)]
 pub(crate) struct SpawnLand {
+    file: Option<&'static RealmFile>,
     world: &'static RealmBlocks,
     sky: Option<&'static ServerSky>,
     generator: Option<&'static ChunkGenerator>,
@@ -714,7 +760,11 @@ pub(crate) struct SpawnLand {
 pub(super) fn make_spawns(
     mut realms: Realms<'_, '_, SpawnLand>,
     (blocks, bodies): (Res<'_, Blocks>, Res<'_, Bodies>),
-    (kinds, limits, spawns): (Res<'_, Kinds>, Res<'_, CreatureLimits>, Res<'_, Spawns>),
+    (kinds, limits, spawns): (
+        Res<'_, Kinds>,
+        Res<'_, CreatureLimits>,
+        Res<'_, WorldSpawns>,
+    ),
     (clock, daylight): (Option<Res<'_, WorldClock>>, Res<'_, WorldDaylight>),
     players: Query<'_, '_, Playing>,
     mut turns: Local<'_, Turns>,
@@ -736,6 +786,7 @@ pub(super) fn make_spawns(
             continue;
         };
         let creatures = land.creatures.bypass_change_detection();
+        let spawns = spawns.of(land.file);
         let Some(sky) = land.sky.filter(|_| !spawns.rules.is_empty()) else {
             creatures.land_came.clear();
             continue;
@@ -759,8 +810,8 @@ pub(super) fn make_spawns(
                 .comes,
         };
         let most = creatures.most_here(all, limits.most);
-        creatures.give_land(&spawns, &kinds, site, (&limits, most), &mut pieces);
-        creatures.give_time(players, (&spawns, &kinds), site, most);
+        creatures.give_land(spawns, &kinds, site, (&limits, most), &mut pieces);
+        creatures.give_time(players, (spawns, &kinds), site, most);
     }
 }
 

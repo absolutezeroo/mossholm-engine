@@ -159,7 +159,7 @@ fn an_opened_world_goes_whole_into_its_app() {
     // And the content only the server knows.
     assert!(kept.contains_resource::<crate::emotes::EmoteRules>());
     assert!(kept.contains_resource::<crate::creatures::Kinds>());
-    assert!(kept.contains_resource::<crate::creatures::Spawns>());
+    assert!(kept.contains_resource::<crate::creatures::WorldSpawns>());
     assert!(kept.contains_resource::<crate::loot::LootRules>());
     assert!(kept.contains_resource::<crate::ServedAssets>());
     drop(app);

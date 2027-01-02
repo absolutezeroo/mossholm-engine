@@ -25,6 +25,10 @@ pub(super) struct Realm(RealmId);
 #[component(immutable)]
 pub struct InRealm(pub RealmId);
 
+/// The file of the packs that describes a realm, `pack:name`; none for the main one.
+#[derive(Component, Clone, PartialEq, Eq, Debug, Default)]
+pub(crate) struct RealmFile(pub Option<Arc<str>>);
+
 /// A chunk of a realm: what names one wherever all realms are kept together. In the order of the realms, then in
 /// that of the positions.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]

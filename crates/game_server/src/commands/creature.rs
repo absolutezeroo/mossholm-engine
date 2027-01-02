@@ -14,8 +14,8 @@ use game_voxel::BlockPos;
 use super::fluid::feet;
 use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
-use crate::creatures::{CreatureLimits, Creatures, Kinds, Land, NotMade, Spawns, floor_near};
-use crate::realm::{RealmBlocks, Realms};
+use crate::creatures::{CreatureLimits, Creatures, Kinds, Land, NotMade, WorldSpawns, floor_near};
+use crate::realm::{RealmBlocks, RealmFile, Realms};
 use crate::roles::CREATURE;
 use crate::world::ChunkGenerator;
 
@@ -84,12 +84,19 @@ pub(super) fn register(app: &mut App) {
     );
 }
 
+/// What says how many of a kind live in a region of a realm.
+type CountedLand = (
+    Option<&'static RealmFile>,
+    Option<&'static ChunkGenerator>,
+    &'static mut Creatures,
+);
+
 fn creature_region(
     In(call): In<CommandCall>,
     own: OwnPlayer<'_, '_>,
     players: Query<'_, '_, &SimPos>,
-    (kinds, spawns): (Res<'_, Kinds>, Option<Res<'_, Spawns>>),
-    mut realms: Realms<'_, '_, (Option<&'static ChunkGenerator>, &'static mut Creatures)>,
+    (kinds, spawns): (Res<'_, Kinds>, Option<Res<'_, WorldSpawns>>),
+    mut realms: Realms<'_, '_, CountedLand>,
 ) -> CommandResult {
     let word = match call.args.first() {
         Some(ArgValue::Word(word)) => word.as_str(),
@@ -103,13 +110,13 @@ fn creature_region(
     };
     let none = "mossholm.creature.no_player";
     let at = feet(&call, &own, &players, none)?;
-    let (generator, mut creatures) = realms
+    let (file, generator, mut creatures) = realms
         .get_mut(own.realm(&call))
         .ok_or_else(|| ReplyText::new(none, &[]))?;
     let biomes = generator.map_or_else(Default::default, |land| land.biomes_at(at));
     let name = kinds.get(id).map_or(word, |kind| kind.name.as_str());
     let stock = (spawns.as_ref())
-        .and_then(|spawns| creatures.region_stock((id, at), spawns, biomes, missing))
+        .and_then(|spawns| creatures.region_stock((id, at), spawns.of(file), biomes, missing))
         .ok_or_else(|| ReplyText::new("mossholm.creature.no_region", &[name]))?;
     let live = format!("{:.1}", stock.live);
     let (most, to_come) = (stock.most.to_string(), stock.to_come.to_string());

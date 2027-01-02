@@ -32,7 +32,7 @@ use game_worldgen::WorldGenerator;
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 
 use crate::cheats::CheatMark;
-use crate::creatures::{Creatures, HowLoud, Kinds, Perils, Spawns, WorldDaylight, what_hurts};
+use crate::creatures::{Creatures, HowLoud, Kinds, Perils, WorldDaylight, WorldSpawns, what_hurts};
 use crate::emotes::EmoteRules;
 use crate::far::TileGenerator;
 use crate::inventory::DropsOnDeath;
@@ -783,7 +783,7 @@ fn insert_spawns(app: &mut App, creatures: &PackCreatures, biomes: &WorldBiomes,
         world.get_resource::<Kinds>(),
         world.get_resource::<game_sim::Blocks>(),
     ) {
-        (Some(kinds), Some(blocks)) => Spawns::new(creatures, kinds, &blocks.0, biomes, seed),
+        (Some(kinds), Some(blocks)) => WorldSpawns::new(creatures, kinds, &blocks.0, biomes, seed),
         _ => return,
     };
     app.insert_resource(spawns);

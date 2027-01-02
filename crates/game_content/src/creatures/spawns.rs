@@ -7,6 +7,7 @@ use serde::Deserialize;
 use super::PackCreatures;
 use crate::ContentError;
 use crate::between::Between;
+use crate::realms::{MAIN_REALM, PackRealms};
 use crate::worldgen::{WorldgenSettings, biomes_of};
 
 /// The most `world/spawns/` files a set of packs may have.
@@ -57,7 +58,11 @@ pub struct SpawnFile {
     /// Who else comes with each group, beside it, 8 kinds at most: the other sex, the young.
     #[serde(default)]
     pub with: Vec<SpawnBeside>,
-    /// The places they come to: all that is written must hold.
+    /// The realms they come in, 64 at most: `name` of this pack or `pack:name`, files of `world/realms/`, and `main` for the
+    /// land every world has. Without it, `main` alone.
+    #[serde(default)]
+    pub realms: Vec<String>,
+    /// The places they come to there: all that is written must hold.
     #[serde(default, rename = "where")]
     pub place: SpawnPlace,
     /// The hours at which they come over time, `(from, to)`, 0 to 24: `(20, 5)` is the night. Any hour without
@@ -196,6 +201,30 @@ const fn near() -> f32 {
 
 const fn away() -> Between {
     Between::new(24.0, 64.0)
+}
+
+impl SpawnFile {
+    /// Whether they come in `realm`: `pack:name`, or [`MAIN_REALM`].
+    #[must_use]
+    pub fn comes_in(&self, realm: &str) -> bool {
+        if self.realms.is_empty() {
+            return realm == MAIN_REALM;
+        }
+        self.realms.iter().any(|name| name == realm)
+    }
+}
+
+/// The realms that the `world/spawns/` files name and that are none of `realms`.
+pub fn unknown_realms(creatures: &PackCreatures, realms: &PackRealms) -> Vec<ContentError> {
+    let named = (creatures.spawns())
+        .flat_map(|(name, spawn)| spawn.realms.iter().map(move |realm| (name, realm)));
+    named
+        .filter(|(_, realm)| *realm != MAIN_REALM && realms.get(realm).is_none())
+        .map(|(name, realm)| ContentError::Creature {
+            at: format!("spawn `{name}`"),
+            message: format!("`realms`: no pack has the realm `{realm}`"),
+        })
+        .collect()
 }
 
 /// The biomes that the `world/spawns/` files name and that none of `lands` has: `lands` are the generation of the

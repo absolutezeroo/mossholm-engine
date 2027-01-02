@@ -1677,3 +1677,34 @@ fn creatures_come_from_a_group_of_biomes() {
     land.biomes[3].tags = vec!["ns:high".to_owned()];
     assert_eq!(unknown_biomes(&creatures, &[&land]), []);
 }
+
+/// Those of a file that says nothing of realms come in the land every world has, and nowhere else.
+#[test]
+fn creatures_come_in_the_realms_their_file_names() {
+    let spawn = |realms: &str| {
+        let text = format!(r#"(creature: "statue", with_land: (one_in: 5){realms})"#);
+        let files = [("statue.ron", r#"(body: "walker")"#)];
+        load_with(&files, &[("a.ron", text.as_str())])
+    };
+    let comes_in = |realms: &str| {
+        let creatures = spawn(realms).unwrap();
+        let (_, says) = creatures.spawns().next().unwrap();
+        ["main", "mymod:deep", "mymod:void"].map(|realm| says.comes_in(realm))
+    };
+    assert_eq!(comes_in(""), [true, false, false]);
+    assert_eq!(comes_in(r#", realms: ["deep"]"#), [false, true, false]);
+    let both = r#", realms: ["main", "mymod:void"]"#;
+    assert_eq!(comes_in(both), [true, false, true]);
+
+    let none = crate::realms::PackRealms::default();
+    let errors = unknown_realms(&spawn(both).unwrap(), &none);
+    let [error] = &errors[..] else {
+        panic!("{errors:?}");
+    };
+    let error = error.to_string();
+    assert!(
+        error.contains("no pack has the realm `mymod:void`"),
+        "{error}"
+    );
+    assert!(spawn(r#", realms: ["a:b:c"]"#).is_err());
+}

@@ -6,7 +6,7 @@ use game_sim::{
     Blocks, Bodies, MovingPlayer, Tick, VoxelWorld, add_world_systems, fields_are_due, move_player,
 };
 
-use super::{InRealm, MainState as _, Realms};
+use super::{InRealm, MainState as _, RealmFile, Realms};
 
 /// The loaded blocks of a realm.
 #[derive(Component, Deref, DerefMut, Default, Debug)]
@@ -14,7 +14,7 @@ pub struct RealmBlocks(pub VoxelWorld);
 
 /// Before every other plugin that reads the blocks.
 pub(crate) fn plugin(app: &mut App) {
-    app.init_main::<RealmBlocks>();
+    app.init_main::<RealmBlocks>().init_main::<RealmFile>();
     add_world_systems(app, follow_fields, move_players);
 }
 

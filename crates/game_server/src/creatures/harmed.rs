@@ -15,14 +15,14 @@ use super::judged::{Leaving, LeftJudge};
 use super::senses::{Met, Other};
 use super::yields::{Tables, Tool};
 use super::{
-    CreatureDied, CreatureHarmed, CreatureNews, Creatures, KindId, Kinds, NEAR_A_BLOCK, Spawns,
-    corners,
+    CreatureDied, CreatureHarmed, CreatureNews, Creatures, KindId, Kinds, NEAR_A_BLOCK,
+    WorldSpawns, corners,
 };
 use crate::inventory::{Inventory, OwedGives, PlayerNow, PlayerParts, StackData};
 use crate::loot::Drawn;
 use crate::lying::LyingSource;
 use crate::mechanisms::HarmKind;
-use crate::realm::{RealmBlocks, Realms};
+use crate::realm::{RealmBlocks, RealmFile, Realms};
 use crate::world::{ChunkGenerator, ChunkSaves};
 use game_persistence::RealmId;
 
@@ -317,6 +317,7 @@ pub(super) struct Buried {
 #[derive(QueryData)]
 #[query_data(mutable)]
 pub(crate) struct DiedLand {
+    file: Option<&'static RealmFile>,
     world: Option<&'static mut RealmBlocks>,
     generator: Option<&'static ChunkGenerator>,
     creatures: &'static mut Creatures,
@@ -333,7 +334,7 @@ pub(super) fn die(
         Query<'_, '_, (PlayerParts, &Inventory)>,
     ),
     saves: Option<Res<'_, ChunkSaves>>,
-    spawns: Option<Res<'_, Spawns>>,
+    spawns: Option<Res<'_, WorldSpawns>>,
     mut realms: Realms<'_, '_, DiedLand>,
     mut commands: Commands<'_, '_>,
 ) {
@@ -373,7 +374,7 @@ pub(super) fn die(
             if let Some((kind, spawns)) = wild.zip(spawns.as_deref()) {
                 let biomes = land.generator;
                 let biomes = biomes.map_or_else(Default::default, |land| land.biomes_at(cell));
-                creatures.is_missed((kind, cell), spawns, biomes);
+                creatures.is_missed((kind, cell), spawns.of(land.file), biomes);
             }
             let how = match of {
                 DiesOf::Blow(with, _) => (Way::Broken, with),

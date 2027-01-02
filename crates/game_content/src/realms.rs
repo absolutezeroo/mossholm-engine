@@ -22,6 +22,8 @@ use crate::skies::PackSkies;
 use crate::worldgen::{WorldgenSettings, load_worldgen};
 use crate::{ContentError, LoadError, file_stem, parse_ron_with};
 
+/// What names the land every world has, where a file names realms: no file of `world/realms/` is called so.
+pub const MAIN_REALM: &str = "main";
 /// The most realms of a set of packs.
 pub const MAX_REALMS: usize = 64;
 /// The most bytes of one file of `world/realms/`.
@@ -272,6 +274,10 @@ pub fn load_realms<S: AsRef<str>>(
                 });
                 continue;
             };
+            if stem == MAIN_REALM {
+                let message = format!("`{MAIN_REALM}` is the land every world has already");
+                errors.push(problem(&file, message));
+            }
             let name = format!("{}:{stem}", pack.manifest.id);
             if name.len() > MAX_REALM_NAME_BYTES {
                 let message = format!("the name `{name}`: at most {MAX_REALM_NAME_BYTES} bytes");

@@ -31,7 +31,8 @@ pub(crate) use blocks::plugin;
 pub(crate) use follows::{begins_as_main, differs, follow};
 pub use open::{InRealm, RealmChunk, open_realm};
 pub(crate) use open::{
-    RealmCloses, Realms, Turns, begins_as, close_realm, entity_of, is_kept_open, keeps_open,
+    RealmCloses, RealmFile, Realms, Turns, begins_as, close_realm, entity_of, is_kept_open,
+    keeps_open,
 };
 
 /// On the entity of the realm every world has. There is one, made by the first state put in it ([`MainState`]).

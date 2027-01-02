@@ -12,6 +12,7 @@ use crate::creatures::{
     POPULATION_MOST_RANGE, POPULATION_S_RANGE, REGION_RANGE, REGION_STEP, SPAWN_AWAY_RANGE,
     SPAWN_EVERY_S_RANGE, SPAWN_NEAR_RANGE, SpawnFile, SpawnPopulation,
 };
+use crate::realms::{MAIN_REALM, MAX_REALMS};
 
 /// Every file of `packs` that says where a creature comes from, but for those that others replace.
 pub(super) fn all_spawns<S: AsRef<str>>(
@@ -185,6 +186,14 @@ impl Checks<'_> {
                     "`population`: those that died are made up for `over_time`, which is not there"
                         .to_owned(),
                 );
+            }
+        }
+        self.count("realms", spawn.realms.len(), 0..=MAX_REALMS);
+        for realm in &mut spawn.realms {
+            if realm != MAIN_REALM
+                && let Some(whole) = self.name("realms", realm)
+            {
+                *realm = whole;
             }
         }
         let place = &mut spawn.place;

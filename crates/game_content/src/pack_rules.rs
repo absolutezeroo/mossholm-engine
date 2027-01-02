@@ -258,6 +258,8 @@ pub fn settle(loaded: &mut LoadedPacks, packs: &[PackRules]) -> Result<Settled, 
     ))
     .map_err(doing("loading what the packs' creatures throw"))?;
 
+    none_of(creatures::unknown_realms(&creatures, &realms))
+        .map_err(doing("loading where the packs' creatures come from"))?;
     let renames = load_renames(loaded, &creatures, &realms)
         .map_err(doing("loading the names the packs' things had before"))?;
 

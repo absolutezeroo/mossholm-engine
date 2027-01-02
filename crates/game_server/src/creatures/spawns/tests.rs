@@ -1,6 +1,6 @@
 //! Where creatures come and where they do not, and that the land gives its own once.
 
-use game_content::worldgen::load_worldgen;
+use game_content::worldgen::{WorldgenSettings, load_worldgen};
 use game_persistence::CreatureIndex;
 use game_sim::HOUR;
 use game_sim::VoxelWorld;
@@ -107,13 +107,21 @@ impl Game {
 fn spawns(shipped: &Shipped, seed: u64) -> Spawns {
     let land = include_str!("../../../../../content/mossholm_survival/world/worldgen.ron");
     let land = load_worldgen(land, &shipped.blocks).unwrap();
-    Spawns::new(
+    spawns_in(MAIN_REALM, shipped, &land, seed)
+}
+
+/// What comes in `realm`.
+fn spawns_in(realm: &str, shipped: &Shipped, land: &WorldgenSettings, seed: u64) -> Spawns {
+    let biomes = WorldBiomes::of(land);
+    let all = WorldSpawns::new(
         &shipped.creatures,
         &shipped.kinds,
         &shipped.blocks,
-        &WorldBiomes::of(&land),
+        &biomes,
         seed,
-    )
+    );
+    let file = (realm != MAIN_REALM).then(|| realm.into());
+    all.of(Some(&RealmFile(file))).clone()
 }
 
 /// The files of a biome share what its land may have, each in proportion; one that names none takes no part.
@@ -145,6 +153,38 @@ fn the_files_of_a_biome_share_its_land() {
     assert_eq!(spawns.share_of(Some(forest), 50), 1.0);
     assert_eq!(spawns.share_of(Some(plains), 0), 0.0);
     assert_eq!(spawns.share_of(None, 0), 1.0);
+}
+
+/// Each realm has its own files, and shares its land between those alone; the main one has those that name none.
+#[test]
+fn what_comes_in_a_realm_is_what_its_files_say() {
+    let says = |more: &str| {
+        let land = r#"with_land: (one_in: 1), where: (biomes: ["core:plains"])"#;
+        format!(r#"(creature: "statue", {land}{more})"#)
+    };
+    let shipped = shipped_with(
+        &[STATUE],
+        &[
+            ("a.ron", &says("")),
+            ("b.ron", &says(r#", realms: ["deep"]"#)),
+            ("c.ron", &says(r#", realms: ["main", "deep"]"#)),
+        ],
+    );
+    let land = include_str!("../../../../../content/mossholm_survival/world/worldgen.ron");
+    let land = load_worldgen(land, &shipped.blocks).unwrap();
+    let pack = shipped.creatures.spawns().next().unwrap().0;
+    let pack = pack.split(':').next().unwrap();
+    let of = |realm: &str| {
+        let spawns = spawns_in(realm, &shipped, &land, 7);
+        let names: Vec<String> = spawns.rules.iter().map(|rule| rule.name.clone()).collect();
+        (names, spawns.asked.values().copied().collect::<Vec<_>>())
+    };
+    let named = |names: &[&str]| -> Vec<String> {
+        names.iter().map(|name| format!("{pack}:{name}")).collect()
+    };
+    assert_eq!(of(MAIN_REALM), (named(&["a", "c"]), vec![2.0]));
+    assert_eq!(of(&format!("{pack}:deep")), (named(&["b", "c"]), vec![2.0]));
+    assert_eq!(of(&format!("{pack}:void")), (vec![], vec![]));
 }
 
 /// None of the game that is kept with the world is gone for good, nor comes without end.

@@ -16,7 +16,8 @@ one for each kind of place; one that has none comes only by a command.
 | `with_land` | [SpawnWithLand](#spawnwithland) | allowed | Some come with the land: once and for all, when a piece of it first comes into the view of a player, in worlds made before the pack too. |
 | `over_time` | [SpawnOverTime](#spawnovertime) | allowed | Some come over time, out of sight of the players. |
 | `with` | list of [SpawnBeside](#spawnbeside) | allowed | Who else comes with each group, beside it, 8 kinds at most: the other sex, the young. |
-| `where` | [SpawnPlace](#spawnplace) | allowed | The places they come to: all that is written must hold. |
+| `realms` | list of text | allowed | The realms they come in, 64 at most: `name` of this pack or `pack:name`, files of `world/realms/`, and `main` for the land every world has. Without it, `main` alone. |
+| `where` | [SpawnPlace](#spawnplace) | allowed | The places they come to there: all that is written must hold. |
 | `hours` | `(…)` of number, number | allowed | The hours at which they come over time, `(from, to)`, 0 to 24: `(20, 5)` is the night. Any hour without it. |
 | `leaves` | [SpawnLeaves](creatures.md#spawnleaves) | allowed | They are not kept with the world, and go when the players do. Without it, each stays for as long as the world lasts. |
 | `dangerous` | `true` or `false` | allowed | `true`: what comes is there to harm players. How often it comes over time follows the danger of the world (`rules/dangers/`), and in a calm one it does not. |
