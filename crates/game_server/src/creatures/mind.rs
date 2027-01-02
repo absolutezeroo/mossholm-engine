@@ -23,7 +23,7 @@ use std::fmt::Write as _;
 use game_protocol::{ActName, CreatureId, LyingId, MoveInput};
 use game_sim::{DAY_HOURS, GaugesHeld, PlayerState, Sway, TICK_HZ, doing};
 use game_voxel::{BlockId, BlockPos, SubBlockPos};
-use game_worldgen::splitmix64;
+pub(super) use game_worldgen::Draws;
 
 use super::brings::Brings;
 use super::herd::{GATHERS_EVERY, Herd};
@@ -62,52 +62,10 @@ const TRIED: usize = 3;
 /// A deed worth less than this is not begun.
 const LEAST_WORTH: f32 = 0.1;
 
-/// Numbers drawn one after the other, a row of its own for each creature.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) struct Draws(u64);
-
-impl Draws {
-    pub fn new(seed: u64) -> Self {
-        Self(splitmix64(seed))
-    }
-
-    fn next(&mut self) -> u64 {
-        self.0 = splitmix64(self.0);
-        self.0
-    }
-
-    /// Under `most`; 0 when that is 0.
-    pub fn below(&mut self, most: u32) -> u32 {
-        u32::try_from(self.next() % u64::from(most.max(1))).unwrap_or(0)
-    }
-
-    /// From `least` to `most`, both included.
-    pub fn within(&mut self, least: i32, most: i32) -> i32 {
-        let wide = most.abs_diff(least).saturating_add(1);
-        least.saturating_add_unsigned(self.below(wide))
-    }
-
-    /// How many of a group, from the least to the most.
-    pub fn between(&mut self, (least, most): (u8, u8)) -> u32 {
-        u32::from(least) + self.below(u32::from(most.saturating_sub(least)) + 1)
-    }
-
-    /// From 0 to 1, 1 excluded.
-    pub fn share(&mut self) -> f32 {
-        // 24 bits: what an `f32` holds exactly.
-        (self.next() >> 40) as f32 / (1_u32 << 24) as f32
-    }
-
-    /// Between two lengths of time in seconds, in ticks, one at least.
-    pub fn ticks(&mut self, (least, most): (f32, f32)) -> u64 {
-        let s = least + (most - least) * self.share();
-        ticks(s).max(1)
-    }
-
-    pub fn yaw(&mut self) -> u16 {
-        // The high bits: `as` keeps the low ones of what is left.
-        (self.next() >> 48) as u16
-    }
+/// Between two lengths of time in seconds, in ticks, one at least.
+pub(super) fn ticks_between(draws: &mut Draws, (least, most): (f32, f32)) -> u64 {
+    let s = least + (most - least) * draws.share();
+    ticks(s).max(1)
 }
 
 /// Whether `hour` is from the first to the second, midnight between them or not.

@@ -64,7 +64,8 @@ def ram(beast, nod, names):
 
 def maul(beast, nod, names):
     """Its front up from the ground, one paw high, brought down across."""
-    n, deg = LONG["maul"], 17
+    # On the legs of a tortoise, a front that rises is a paw that snaps.
+    n, deg = LONG["maul"], 14 if beast.name == "stonehide" and getattr(beast, "tried", False) else 17
     lift = keys(n, (0.3, deg), (0.5, deg * 0.55), (0.7, deg * 0.25), (0.95, 0))
     hold = lambda k: keys(n, (0.3, k * deg), (0.5, k * deg * 0.55), (0.7, k * deg * 0.25), (0.95, 0))
     out = {"body": {"rotation": lift}, nod: {"rotation": hold(-0.7)}}
@@ -134,4 +135,4 @@ def blows(beast, nod):
     """[(name, seconds, loops, tracks)] of those this animal has."""
     names = {b for b, *_ in beast.bones}
     made = {"bite": snap if beast.name == "wolf" else bite, "ram": ram, "maul": maul, "stomp": stomp, "volley": volley, "hide": hide, "bellow": bellow}
-    return [(way, LONG[way], True, made[way](beast, nod, names)) for way in WAYS.get(beast.name, ())]
+    return [(way, LONG[way], True, made[way](beast, nod, names)) for way in getattr(beast, "strikes", None) or WAYS.get(beast.name, ())]

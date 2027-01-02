@@ -147,6 +147,15 @@ impl Flood {
             .filter(|(node, receiver)| node != receiver)
     }
 
+    /// The node each one drains to in the end: itself for an outlet.
+    pub(super) fn ends(&self) -> Box<[u32]> {
+        let mut ends = self.receivers.clone();
+        for (node, receiver) in self.up() {
+            ends[node] = ends[receiver];
+        }
+        ends
+    }
+
     /// What each node gives and receives in all.
     pub(super) fn gather(&self, supply: &[u32]) -> Box<[u32]> {
         let mut gathered: Box<[u32]> = supply.into();
