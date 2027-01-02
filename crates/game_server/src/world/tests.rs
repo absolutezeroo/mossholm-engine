@@ -92,7 +92,7 @@ fn app(generator: ChunkGenerator, limits: WorldLimits) -> App {
         crate::opening::plugin,
     ))
     .insert_resource(limits)
-    .insert_resource(generator)
+    .insert_main(generator)
     .init_main::<RealmBlocks>()
     .init_main::<ChunkMessages>()
     .init_resource::<Tick>();

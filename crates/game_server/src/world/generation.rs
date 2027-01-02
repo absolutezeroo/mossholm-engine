@@ -147,8 +147,8 @@ impl BlockDataInputs<'_> {
 /// Where acquires come from: the generator, and the world database's loads and block ids
 /// (absent in tests: chunks are then only generated, and every id is accepted).
 #[derive(SystemParam)]
-pub(crate) struct AcquireSources<'w> {
-    generator: Res<'w, ChunkGenerator>,
+pub(crate) struct AcquireSources<'w, 's> {
+    generator: Main<'w, 's, ChunkGenerator>,
     loads: Option<Res<'w, WorldLoads>>,
     database: Option<Res<'w, WorldDatabase>>,
     saved: Option<Res<'w, WorldBlocks>>,
@@ -157,7 +157,7 @@ pub(crate) struct AcquireSources<'w> {
     places: Res<'w, WorkPlaces>,
 }
 
-impl AcquireSources<'_> {
+impl AcquireSources<'_, '_> {
     /// A world database without its load queue (acquiring would generate over saved
     /// chunks) or without the world's registry shared with the tasks (a saved chunk's ids and
     /// mixed cells could not be checked, review of M5): nothing is acquired.
@@ -206,7 +206,7 @@ pub(crate) fn spawn_generation(
     limits: Res<'_, WorldLimits>,
     residency: Main<'_, '_, ChunkResidency>,
     mut saves: ResMut<'_, ChunkSaves>,
-    sources: AcquireSources<'_>,
+    sources: AcquireSources<'_, '_>,
     mut warned_no_loads: Local<'_, bool>,
 ) {
     // A world database without its load queue would generate over saved chunks: never.

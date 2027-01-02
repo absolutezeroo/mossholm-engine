@@ -13,7 +13,7 @@
 
 mod asked;
 
-use crate::realm::{MainMut, RealmBlocks};
+use crate::realm::{Main, MainMut, RealmBlocks};
 use std::cell::OnceCell;
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher as _;
@@ -65,7 +65,7 @@ pub(crate) fn give_blocks(
     ),
     (rules, generator, mut judge): (
         Option<Res<'_, LootRules>>,
-        Option<Res<'_, ChunkGenerator>>,
+        Option<Main<'_, '_, ChunkGenerator>>,
         Option<ResMut<'_, GivesJudge>>,
     ),
     modes: PlayModes<'_>,
