@@ -183,7 +183,7 @@ fn quantile<T: Copy + Default>(sorted: &[T], q: f64) -> T {
         .unwrap_or_default()
 }
 
-fn percent(part: usize, whole: usize) -> String {
+pub fn percent(part: usize, whole: usize) -> String {
     format!("{:.1} %", 100.0 * part as f64 / whole.max(1) as f64)
 }
 
@@ -293,6 +293,21 @@ pub fn measure(
         .map(|s| (s.surface > sea_level).then_some(s.biome.0))
         .collect();
     lines.extend(region_lines(settings, &kinds, side));
+    let provinces: Vec<Option<&str>> = (0..SIDE)
+        .flat_map(|pz| (0..SIDE).map(move |px| (px, pz)))
+        .map(|(px, pz)| generator.province(view.world(0, px), view.world(0, pz)))
+        .collect();
+    let names: Vec<Option<&str>> = samples
+        .iter()
+        .map(|s| (s.surface > sea_level).then_some(s.biome))
+        .map(|biome| generator.biome_name(biome?))
+        .collect();
+    lines.extend(super::provinces::lines(&super::provinces::Cells {
+        provinces: &provinces,
+        biomes: &names,
+        side,
+        scale: view.scale,
+    }));
     lines.push(("noise octaves a column".to_owned(), octaves.to_string()));
     lines.push((
         "time a column (this machine)".to_owned(),

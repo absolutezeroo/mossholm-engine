@@ -137,6 +137,12 @@ fn each_rule_names_its_field() {
             "biomes[0]",
             refused(|v| v.biomes = vec!["test:none".into()]),
         ),
+        ("where", refused(|v| v.mask = Some("test:none".into()))),
+        // It waits for where the fluid goes, which the rock does not.
+        (
+            "where",
+            refused(|v| v.mask = Some("mossholm_survival:is_delta".into())),
+        ),
     ];
     for (field, found) in cases {
         assert_eq!(found, [format!("veins[0].{field}")]);
@@ -203,7 +209,12 @@ fn a_file_without_the_section_has_none() {
 #[test]
 fn the_shipped_land_holds_every_ore() {
     let settings = load_worldgen(SHIPPED_WORLDGEN, &registry()).unwrap();
-    let laid: Vec<&str> = settings.veins.iter().map(|v| v.block.as_str()).collect();
+    // By itself, or as what a vein is in some rock.
+    let rocks = settings.geology.iter().flat_map(|all| &all.rocks);
+    let looks = rocks.flat_map(|rock| &rock.veins);
+    let looks = looks.filter(|(block, _)| settings.veins.iter().any(|vein| vein.block == **block));
+    let laid = settings.veins.iter().map(|vein| vein.block.as_str());
+    let laid: Vec<&str> = laid.chain(looks.map(|(_, look)| look.as_str())).collect();
     let ores = &crate::test_support::GAME_BLOCK_FILES;
     let ores = ores
         .iter()
@@ -214,5 +225,5 @@ fn the_shipped_land_holds_every_ore() {
         assert!(laid.contains(&ore.as_str()), "no vein of `{ore}`");
         count += 1;
     }
-    assert!(count >= 4, "{count} ores");
+    assert!(count >= 18, "{count} ores");
 }

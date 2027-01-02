@@ -243,6 +243,7 @@ fn a_crown_is_the_drawn_features_top_whichever_way_it_turns() {
         &settings.features,
         &settings.biomes,
         false,
+        &[],
         &registry(),
     )
     .unwrap()

@@ -8,6 +8,7 @@ use game_voxel::{BlockId, BlockRegistry, CHUNK_SIZE, light::is_sky_blocker};
 use super::{Groves, Surface, splitmix, unit, unknown};
 use crate::biome::Biome;
 use crate::column::{Column, ColumnData};
+use crate::ground::blocks_of;
 use crate::noise::Noise2d;
 use crate::{WorldGenError, block_id, hash};
 
@@ -78,6 +79,7 @@ impl Scatters {
         settings: &[FeatureScatter],
         biomes: &[BiomeSettings],
         sea: bool,
+        rocks: &[BlockId],
         registry: &BlockRegistry,
     ) -> Result<Self, WorldGenError> {
         let scatters = settings
@@ -110,11 +112,7 @@ impl Scatters {
                         low: groves.low,
                         high: groves.high,
                     }),
-                    ground: scatter
-                        .ground
-                        .iter()
-                        .map(|name| block_id(registry, name))
-                        .collect::<Result<_, _>>()?,
+                    ground: blocks_of(&scatter.ground, rocks, registry)?,
                     depth: scatter.depth.map(|Span { min, max }| (min, max)),
                     on: scatter.on,
                     total: stacks.iter().map(|stack| stack.weight).sum::<u32>().max(1),
