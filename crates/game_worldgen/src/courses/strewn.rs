@@ -13,7 +13,7 @@ use game_voxel::WORLD_HALF_EXTENT;
 use super::heads::{COMPASS, Draws, beside, lobes};
 use super::taken::{ALONE, Taken};
 use super::{Courses, LEVEL_PARTS, Pool};
-use crate::fields::Program;
+use crate::fields::Mask;
 use crate::hash;
 
 /// Where the land of a pool is read: its middle, half way and its edge.
@@ -24,22 +24,17 @@ pub(super) struct Kind {
     salt: u64,
     cell: i32,
     shape: CourseHead,
-    mask: Option<Program<1>>,
+    mask: Mask,
 }
 
 impl Kind {
-    /// `None` with a field that does not exist (a validated file has none).
-    pub(super) fn new(seed: u64, graph: &FieldGraph, pool: &CoursePool) -> Option<Self> {
-        let mask = match &pool.mask {
-            Some(mask) => Some(Program::new(seed, graph, [graph.field(mask)?])),
-            None => None,
-        };
-        Some(Self {
+    pub(super) fn new(seed: u64, graph: &FieldGraph, pool: &CoursePool) -> Self {
+        Self {
             salt: hash::salt(&pool.name),
             cell: pool.cell as i32,
             shape: pool.as_head(),
-            mask,
-        })
+            mask: Mask::new(seed, graph, pool.mask.as_deref()),
+        }
     }
 
     /// The middles it tries, each with what is left to draw, in order.
@@ -59,11 +54,7 @@ impl Kind {
                 Some(((along(column), along(row)), draws))
             })
             .collect();
-        if let Some(mask) = &self.mask {
-            let middles: Vec<(i32, i32)> = tries.iter().map(|&(middle, _)| middle).collect();
-            let mut mask = mask.over(&middles).into_iter();
-            tries.retain(|_| mask.next().is_some_and(|[value]| value > 0.0));
-        }
+        self.mask.retain(&mut tries, |&(middle, _)| middle);
         tries
     }
 }

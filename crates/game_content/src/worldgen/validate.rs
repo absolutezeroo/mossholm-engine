@@ -42,6 +42,24 @@ pub(super) fn check_source(
     }
 }
 
+/// The node of a field named at `at`, or the error that there is none.
+pub(super) fn check_field(
+    errors: &mut Vec<ContentError>,
+    at: String,
+    name: &str,
+    graph: &FieldGraph,
+) -> Option<usize> {
+    let node = graph.field(name);
+    if node.is_none() {
+        errors.push(ContentError::UnknownName {
+            at,
+            kind: "field",
+            name: name.to_owned(),
+        });
+    }
+    node
+}
+
 /// A block the generator writes, by its full name: known, and of one cell, since generation
 /// writes each cell alone and a part without the others goes (ADR 0056).
 pub(super) fn check_block(
@@ -372,12 +390,8 @@ fn check_place(
             });
         }
     }
-    if graph.is_some_and(|graph| graph.field(&place.mask).is_none()) {
-        errors.push(ContentError::UnknownName {
-            at: format!("{at}.where"),
-            kind: "field",
-            name: place.mask.clone(),
-        });
+    if let Some(graph) = graph {
+        check_field(errors, format!("{at}.where"), &place.mask, graph);
     }
 }
 

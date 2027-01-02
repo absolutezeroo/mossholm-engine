@@ -142,13 +142,8 @@ pub(super) fn validate(
             let (Some(field), Some(graph)) = (field, graph) else {
                 continue;
             };
-            match graph.field(field) {
-                Some(node) => octaves += graph.octaves_behind(&[node]),
-                None => errors.push(ContentError::UnknownName {
-                    at: at(what),
-                    kind: "field",
-                    name: field.clone(),
-                }),
+            if let Some(node) = super::validate::check_field(errors, at(what), field, graph) {
+                octaves += graph.octaves_behind(&[node]);
             }
         }
         let before = errors.len();

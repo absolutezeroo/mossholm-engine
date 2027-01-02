@@ -13,7 +13,7 @@ use game_content::worldgen::{CourseMouth, FieldGraph};
 use super::heads::{COMPASS, Draws, beside};
 use super::taken::{Taken, systems};
 use super::{Courses, Reach};
-use crate::fields::Program;
+use crate::fields::Mask;
 use crate::hash;
 
 /// The widest an arm leaves the way of its course: the tangent of 55 degrees.
@@ -76,21 +76,16 @@ struct Piece {
 pub(super) struct Kind {
     salt: u64,
     says: CourseMouth,
-    mask: Option<Program<1>>,
+    mask: Mask,
 }
 
 impl Kind {
-    /// `None` with a field that does not exist (a validated file has none).
-    pub(super) fn new(seed: u64, graph: &FieldGraph, mouth: &CourseMouth) -> Option<Self> {
-        let mask = match &mouth.mask {
-            Some(mask) => Some(Program::new(seed, graph, [graph.field(mask)?])),
-            None => None,
-        };
-        Some(Self {
+    pub(super) fn new(seed: u64, graph: &FieldGraph, mouth: &CourseMouth) -> Self {
+        Self {
             salt: hash::salt(&mouth.name),
             says: mouth.clone(),
-            mask,
-        })
+            mask: Mask::new(seed, graph, mouth.mask.as_deref()),
+        }
     }
 }
 
@@ -158,11 +153,8 @@ impl Kind {
         });
         let open = (coast.sea)(&steps).into_iter().position(|open| open);
         let (x, z) = open.and_then(|i| steps.get(i).copied())?;
-        if let Some(mask) = &self.mask {
-            let [value] = mask.at(x, z);
-            if value <= 0.0 {
-                return None;
-            }
+        if !self.mask.is_at(x, z) {
+            return None;
         }
         let by = ((reach.to.x - from.x) as f32, (reach.to.z - from.z) as f32);
         let length = (by.0 * by.0 + by.1 * by.1).sqrt().max(1.0);

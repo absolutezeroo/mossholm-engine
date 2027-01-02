@@ -34,7 +34,7 @@ use game_content::worldgen::{
 };
 use game_voxel::WORLD_HALF_EXTENT;
 
-use crate::fields::Program;
+use crate::fields::{Mask, Program};
 use crate::hash;
 use crate::noise::Noise2d;
 use crate::spline::Spline;
@@ -272,7 +272,7 @@ pub(crate) struct CoursePlan {
     /// In the order they are tried.
     heads: Box<[CourseHead]>,
     /// Of each, the field that says where it may be.
-    head_masks: Box<[Option<Program<1>>]>,
+    head_masks: Box<[Mask]>,
     /// The kinds of mouths, in the order they are tried.
     mouths: Box<[mouths::Kind]>,
     /// The pools that stand alone, in the order they are laid.
@@ -329,10 +329,7 @@ impl CoursePlan {
         let farthest = (courses.grid / 4).saturating_sub(1);
 
         let heads = course_heads(&courses.heads);
-        let mask = |head: &&CourseHead| {
-            let field = graph.field(head.mask.as_ref()?)?;
-            Some(Program::new(seed, graph, [field]))
-        };
+        let mask = |head: &&CourseHead| Mask::new(seed, graph, head.mask.as_deref());
         let slots = graph.slots();
 
         Some(Self {
@@ -359,11 +356,11 @@ impl CoursePlan {
             heads: heads.into_iter().cloned().collect(),
             mouths: course_mouths(&courses.mouths)
                 .into_iter()
-                .filter_map(|mouth| mouths::Kind::new(seed, graph, mouth))
+                .map(|mouth| mouths::Kind::new(seed, graph, mouth))
                 .collect(),
             strewn: course_pools(&courses.pools)
                 .into_iter()
-                .filter_map(|pool| strewn::Kind::new(seed, graph, pool))
+                .map(|pool| strewn::Kind::new(seed, graph, pool))
                 .collect(),
             heights: Program::new(seed, graph, [slots.height, slots.land_height]),
             shore: courses.shore.clone(),

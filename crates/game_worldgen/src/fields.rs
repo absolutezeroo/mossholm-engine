@@ -21,6 +21,9 @@ use crate::noise::Noise2d;
 use crate::spline::Spline;
 
 mod bounds;
+mod mask;
+
+pub(crate) use mask::{Mask, holds};
 
 /// Registers a program of few operations runs on, and one of more: clearing them all costs, for a single
 /// column above all.

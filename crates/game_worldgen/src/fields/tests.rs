@@ -14,7 +14,7 @@ fn settings(node: &str) -> WorldgenSettings {
 }
 
 /// Settings with each of `fields`, a name and what it is.
-fn settings_of(fields: &[(&str, &str)]) -> WorldgenSettings {
+pub(super) fn settings_of(fields: &[(&str, &str)]) -> WorldgenSettings {
     let fields = fields
         .iter()
         .map(|(name, node)| format!("{name:?}: {node}"));

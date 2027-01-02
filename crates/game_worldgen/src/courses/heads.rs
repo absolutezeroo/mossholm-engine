@@ -17,7 +17,7 @@ use game_voxel::WORLD_HALF_EXTENT;
 
 use super::basins::Basins;
 use super::{LEVEL_PARTS, Reach, side_of};
-use crate::fields::Program;
+use crate::fields::Mask;
 use crate::hash;
 
 /// Half the square root of 2: the turn from one try to the next, an eighth of a circle.
@@ -73,8 +73,8 @@ pub(super) struct Lobe {
 pub(super) struct Heads<'a> {
     /// In the order they are tried.
     pub(super) kinds: &'a [CourseHead],
-    /// Of each kind, the field that says where it may be.
-    pub(super) masks: &'a [Option<Program<1>>],
+    /// Of each kind, where it may be.
+    pub(super) masks: &'a [Mask],
     /// Of the world, for these draws alone.
     pub(super) seed: u64,
     pub(super) salt: u64,
@@ -122,17 +122,11 @@ impl Heads<'_> {
                 reach.from.x,
                 reach.from.z,
             ));
-            let pool = self.kinds.iter().enumerate().find_map(|(kind, head)| {
+            let mut kinds = self.kinds.iter().zip(self.masks).enumerate();
+            let pool = kinds.find_map(|(kind, (head, mask))| {
                 // Drawn whatever comes of it: a kind that fits does not move the next ones.
                 let (chance, size) = (draws.next(), draws.next());
-                let mask = self.masks.get(kind).and_then(Option::as_ref);
-                let allowed = || {
-                    mask.is_none_or(|mask| {
-                        let [value] = mask.at(reach.from.x, reach.from.z);
-                        value > 0.0
-                    })
-                };
-                if chance >= head.chance || !allowed() {
+                if chance >= head.chance || !mask.is_at(reach.from.x, reach.from.z) {
                     return None;
                 }
                 let (least, most) = head.radius;
