@@ -6,7 +6,7 @@ use crate::chunk::time_to_db;
 use crate::creature::{
     CreatureIndex, CreatureRecord, CreatureWrite, LandGiven, LandLack, StoredTrait, StoredTrust,
 };
-use crate::{ChunkKey, DbError, RealmId, StoredGauge, StoredStatus, TickBatch};
+use crate::{ChunkKey, ColumnKey, DbError, RealmId, StoredGauge, StoredStatus, TickBatch};
 
 /// Checked before anything is written, as the rest of the batch.
 pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {

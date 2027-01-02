@@ -569,8 +569,8 @@ fn a_containers_stacks_are_read_by_its_cell() {
         "{committed:?}"
     );
 
-    let load = |cell| {
-        let mut pending = loads.try_load_container(cell).expect("queued");
+    let load_in = |realm, cell| {
+        let mut pending = loads.try_load_container(realm, cell).expect("queued");
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             match pending.try_answer() {
@@ -581,6 +581,7 @@ fn a_containers_stacks_are_read_by_its_cell() {
             std::thread::sleep(Duration::from_millis(1));
         }
     };
+    let load = |cell| load_in(RealmId::MAIN, cell);
     let held: Vec<(u16, u16, String)> = load(cell)
         .expect("read")
         .into_iter()
@@ -592,6 +593,9 @@ fn a_containers_stacks_are_read_by_its_cell() {
     );
     let beside = BlockPos::new(cell.x + 1, cell.y, cell.z);
     assert_eq!(load(beside).expect("read"), []);
+    // The same cell of another realm is another container.
+    let elsewhere = RealmId::new(1).unwrap();
+    assert_eq!(load_in(elsewhere, cell).expect("read"), []);
     let outside = BlockPos::new(0, i32::MAX, 0);
     assert!(matches!(load(outside), Err(DbError::InvalidRead(_))));
     drop(client);

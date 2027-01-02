@@ -9,7 +9,7 @@ use std::path::Path;
 
 use game_content::items::ItemRegistry;
 use game_content::renamed::{NameKind, Renames};
-use game_persistence::{DbError, ItemOwner, RealmId, WorldProbe, latest_schema_version};
+use game_persistence::{DbError, ItemOwner, WorldProbe, latest_schema_version};
 
 use super::{WorldCheckError, hold_lock, in_realm};
 use crate::inventory::most_inside;
@@ -266,7 +266,7 @@ fn place_name(owner: ItemOwner) -> String {
 mod tests {
     use game_content::blocks::{LoadedPacks, PackSource, load_packs};
     use game_content::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST};
-    use game_persistence::{ItemOp, ItemSlot, Stack, TickBatch};
+    use game_persistence::{ItemOp, ItemSlot, RealmId, Stack, TickBatch};
     use game_protocol::ItemId;
     use game_voxel::BlockPos;
     use std::num::{NonZeroU16, NonZeroU32};

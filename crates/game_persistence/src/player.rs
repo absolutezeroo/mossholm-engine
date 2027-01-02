@@ -17,7 +17,7 @@ use std::num::NonZeroU32;
 use game_protocol::PlayerId;
 use game_voxel::SubBlockPos;
 
-use crate::DbError;
+use crate::{DbError, RealmId};
 
 pub use batch::{NewPlayer, PlayerJoin, PlayerSave};
 pub use cooldown::{
