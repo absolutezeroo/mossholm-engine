@@ -73,6 +73,12 @@ def timber(base, darker=3, lighter=3, step=0.035, joint=None):
     return tones if joint is None else (tone(-darker, joint), *tones)
 
 
+def shifted(base, by):
+    """A colour of the same matter, lighter by `by` of OKLCH lightness, darker below 0."""
+    light, chroma, hue = to_oklch(base)
+    return from_oklch(min(max(light + by, 0.12), 0.95), chroma * (0.9 if by < 0 else 0.85), hue)
+
+
 def coat(base, darker=4, lighter=3, step=0.05, turn=2.5):
     """The tones of what covers an animal: close to one another, the base fifth of eight. Near black and near white the
     steps are shorter, so that no two tones are alike; a yellow darkens towards orange, never towards green."""

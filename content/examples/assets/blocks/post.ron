@@ -1,5 +1,4 @@
-// Appearance of `examples:post`: a plate painted in the colour it has on maps.
+// Appearance of `examples:post`: who came, by strokes on a sheet, the same from its four sides.
 (
-    textures: all("painted_plate"),
-    tint: (faces: [up, down, north, south, east, west], color: "#5a82c8"),
+    textures: top_bottom_side(top: "post_top", bottom: "stall_bottom", side: "post_side"),
 )

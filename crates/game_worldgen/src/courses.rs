@@ -26,6 +26,7 @@ mod segment;
 mod settle;
 mod strewn;
 mod taken;
+mod watersheds;
 
 use std::sync::OnceLock;
 
@@ -49,6 +50,7 @@ pub(crate) use channel::Local;
 pub use heads::Pool;
 pub use mouths::{Arm, Fan};
 use near::far_from_all;
+pub use watersheds::Watersheds;
 
 pub(crate) use settle::{DRY, MARGIN, Settled, Spread, Wet, settle};
 
@@ -398,13 +400,19 @@ impl CoursePlan {
         heights.into_iter().map(|[height]| height).collect()
     }
 
+    /// What each of the `side × side` nodes is, which are the sea, and where each drains to.
+    fn flood(&self, side: usize) -> (Nodes, Outlets, Flood) {
+        let nodes = self.nodes(side);
+        let outlets = Outlets::new(&nodes.wet, side, self.outlet_nodes);
+        let flood = Flood::climb(&nodes.order, &outlets, side);
+        (nodes, outlets, flood)
+    }
+
     /// Runs the pass.
     pub(crate) fn run(&self) -> Courses {
         let side = side_of(self.grid);
-        let nodes = self.nodes(side);
+        let (nodes, outlets, flood) = self.flood(side);
         let sea_level = self.sea_level.saturating_mul(LEVEL_PARTS);
-        let outlets = Outlets::new(&nodes.wet, side, self.outlet_nodes);
-        let flood = Flood::climb(&nodes.order, &outlets, side);
         let gathered = flood.gather(&nodes.supply);
         let levels = flood.levels(&nodes.ground, &outlets, self.max_cut, sea_level);
         let kept = flood.courses(&gathered, self.catchment, self.min_length / self.grid);
