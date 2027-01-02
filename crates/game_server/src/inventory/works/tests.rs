@@ -218,7 +218,7 @@ impl Shop {
         .init_resource::<ItemIds>()
         .init_resource::<InventoryLimits>()
         .init_resource::<ChunkSaves>()
-        .init_resource::<BlockWork>()
+        .init_main::<BlockWork>()
         .init_resource::<EditHolds>()
         .init_resource::<WorksLimits>()
         .init_resource::<WorkingBlocks>()
@@ -281,14 +281,22 @@ impl Shop {
     }
 
     fn work(&self, cell: BlockPos) -> Option<WorkRecord> {
-        self.app.world().resource::<BlockWork>().get(cell).cloned()
+        self.app
+            .world()
+            .main_state::<BlockWork>()
+            .unwrap()
+            .get(cell)
+            .cloned()
     }
 
     /// The chunk of `cell` leaves with what its block is at.
     fn leaves(&mut self, cell: BlockPos) -> Option<WorkRecord> {
         let work = self.work(cell);
         let world = self.app.world_mut();
-        world.resource_mut::<BlockWork>().unloaded(cell.chunk());
+        world
+            .main_state_mut::<BlockWork>()
+            .unwrap()
+            .unloaded(cell.chunk());
         work
     }
 
@@ -303,12 +311,11 @@ impl Shop {
         };
         let stored = LoadedWork::read(stored, &storage(block(kind)));
         let world = self.app.world_mut();
-        world.resource_scope(|world, mut kept: Mut<'_, BlockWork>| {
-            world.resource_scope(|world, mut saves: Mut<'_, ChunkSaves>| {
-                let voxels = world.main_state::<RealmBlocks>().unwrap();
-                let registry = &CONTENT.loaded.registry;
-                kept.arrived(cell.chunk(), stored, voxels, registry, &mut saves);
-            });
+        let mut realm = world.query::<(&mut BlockWork, &RealmBlocks)>();
+        world.resource_scope(|world, mut saves: Mut<'_, ChunkSaves>| {
+            let (mut kept, voxels) = realm.single_mut(world).unwrap();
+            let registry = &CONTENT.loaded.registry;
+            kept.arrived(cell.chunk(), stored, voxels, registry, &mut saves);
         });
     }
 

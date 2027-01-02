@@ -93,7 +93,7 @@ impl LoadedData {
 }
 
 /// The data of the blocks of the loaded chunks.
-#[derive(Resource, Clone, Default, Debug)]
+#[derive(Component, Clone, Default, Debug)]
 pub struct BlockData {
     /// Locked for no longer than one call: never held while something else is.
     chunks: Arc<RwLock<Chunks>>,

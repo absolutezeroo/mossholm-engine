@@ -129,7 +129,7 @@ impl Lent {
         world: &mut MainMut<'_, '_, RealmBlocks>,
         messages: &mut MainMut<'_, '_, ChunkMessages>,
         containers: &mut ScriptContainers<'_, '_>,
-        fluids: &mut BlockWrites<'_>,
+        fluids: &mut BlockWrites<'_, '_>,
         ground: &mut ItemSystem<'_, '_>,
         (creatures, lists): (&mut ScriptCreatures<'_, '_>, &mut ResMut<'_, Lists>),
     ) -> Self {
@@ -150,7 +150,7 @@ impl Lent {
         world: &mut MainMut<'_, '_, RealmBlocks>,
         messages: &mut MainMut<'_, '_, ChunkMessages>,
         containers: &mut ScriptContainers<'_, '_>,
-        fluids: &mut BlockWrites<'_>,
+        fluids: &mut BlockWrites<'_, '_>,
         ground: &mut ItemSystem<'_, '_>,
         (creatures, lists): (&mut ScriptCreatures<'_, '_>, &mut ResMut<'_, Lists>),
     ) {

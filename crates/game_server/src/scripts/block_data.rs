@@ -4,6 +4,7 @@
 //! hold, then made once that block is there. So is what it asks of the fluids blocks keep
 //! ([`fluids`]).
 
+use crate::realm::MainMut;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -25,11 +26,11 @@ use crate::world::{BlockData, BlockDataLimits, BlockFluids, ChunkSaves};
 mod fluids;
 
 #[derive(SystemParam)]
-pub(super) struct BlockWrites<'w> {
-    data: Option<ResMut<'w, BlockData>>,
+pub(super) struct BlockWrites<'w, 's> {
+    data: Option<MainMut<'w, 's, BlockData>>,
     keeping: Option<Res<'w, BlocksKeeping>>,
     limits: Option<Res<'w, BlockDataLimits>>,
-    fluids: Option<ResMut<'w, BlockFluids>>,
+    fluids: Option<MainMut<'w, 's, BlockFluids>>,
     updates: Option<ResMut<'w, BlockUpdates>>,
 }
 
@@ -193,7 +194,7 @@ impl Planned {
     }
 }
 
-impl BlockWrites<'_> {
+impl BlockWrites<'_, '_> {
     /// The table, shared with what reads it for the scripts.
     pub(super) fn shared(&self) -> BlockData {
         self.data.as_deref().cloned().unwrap_or_default()
