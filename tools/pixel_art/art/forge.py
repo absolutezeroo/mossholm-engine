@@ -295,7 +295,8 @@ def sword(of):
     long, widths = dict(wooden=(27, (5.4, 5.4, 5.4, 5.2, 3.6)), stone=(26.6, (5, 6.4, 7, 5.8, 1.4)), copper=(27, (4.4, 4.8, 6.2, 6.6, 4.8, 1)), iron=(28.6, (6, 6, 5.8, 5.4, 5, 1)),
                         golden=(28.4, (4.6, 4.6, 5, 5.6, 5.6, 1)))[of]
     grain = piece.strip((1, 0), (long, 0), wide=widths, sawn=False)
-    shape, side, tip = grain.shape, grain.across * grain.half, long - 1 - grain.far
+    # A point that holds by a corner alone is a pixel in the air.
+    shape, side, tip = grain.shape.trimmed(), grain.across * grain.half, long - 1 - grain.far
     edge, away = shape.edge(-1, 0) | shape.edge(0, -1), shape.edge(1, 0) | shape.edge(0, 1)
     if of == "wooden":
         piece.grained(shape, grain.far, side, name="blade", lit=side < 0.2)

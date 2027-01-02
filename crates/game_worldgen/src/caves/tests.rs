@@ -61,7 +61,7 @@ pub(super) fn terrain() -> WorldGenerator {
 }
 
 /// Chunk columns over plains, desert and mountains, and the layers from deep stone to the sky.
-fn sample() -> Vec<ChunkPos> {
+pub(super) fn sample() -> Vec<ChunkPos> {
     let mut chunks = Vec::new();
     for (cx, cz) in [(0, 0), (-1, -1), (3, -9), (2, -2), (-31, 7), (5, 5)] {
         for cy in -7..=3 {
@@ -81,11 +81,12 @@ pub(super) fn reference(generator: &WorldGenerator, pos: ChunkPos) -> ChunkStora
         .blocks;
     let mut blocks: Vec<BlockId> = LocalPos::all().map(|local| terrain.get(local)).collect();
     let caves = generator.caves.as_ref().unwrap();
+    let rocks = generator.rocks_under(pos).map(|(_, column)| column);
     if let Some(cave) = caves.chunk(pos, &columns, false, generator.entrance(pos).as_ref(), None) {
         caves.apply(
             &cave,
             pos.block(LocalPos::default()),
-            &columns,
+            (&columns, rocks.as_deref()),
             None,
             &mut blocks,
             false,
@@ -331,7 +332,10 @@ fn a_closed_region_mask_carves_nothing() {
 /// cell closed too early fails here even in a chunk that has caves elsewhere).
 #[test]
 fn a_cell_proved_closed_holds_no_cave_air() {
-    let generator = caves();
+    no_cave_air_where_proved(&caves());
+}
+
+pub(super) fn no_cave_air_where_proved(generator: &WorldGenerator) {
     let caves_of = generator.caves.as_ref().unwrap();
     let (mut closed, mut open) = (0, 0);
     for pos in sample() {
@@ -529,6 +533,8 @@ fn decorations(
     let caves = generator.caves.as_ref().unwrap();
     let field = whole_field(generator, cx, cz, y0, y1);
     let columns = generator.column_data(ChunkPos::new(cx, 0, cz));
+    let rocks = generator.rocks_under(ChunkPos::new(cx, 0, cz));
+    let rocks = rocks.map(|(_, column)| column);
     let tube = generator.entrance(ChunkPos::new(cx, 0, cz));
     let in_tube = |i: usize, y: i32| tube.as_ref().is_some_and(|t| t.contains(i, y));
     let air = |i: usize, y: i32| (y0..y1).contains(&y) && field[i][(y - y0) as usize];
@@ -554,7 +560,7 @@ fn decorations(
     let origin = ChunkPos::new(cx, 0, cz).block(LocalPos::default());
     let mut cones: std::collections::BTreeMap<(usize, i32), (u64, BlockId)> = Default::default();
     for &(i, floor, ceiling, _, _) in &gaps {
-        let column = &columns.columns[i];
+        let above = Above::of(&columns.columns[i], rocks.as_deref(), i);
         let (lx, lz) = ((i % 32) as i32, (i / 32) as i32);
         let gap = match (floor, ceiling) {
             (Some(f), Some(c)) => c - f - 1,
@@ -563,7 +569,7 @@ fn decorations(
         for (anchor, surface) in [(floor, CaveSurface::Floor), (ceiling, CaveSurface::Ceiling)] {
             let Some(anchor) = anchor else { continue };
             let Some((formation, radius, height, key)) =
-                caves.formation_at(column, anchor, origin.x + lx, origin.z + lz, surface)
+                caves.formation_at(&above, anchor, origin.x + lx, origin.z + lz, surface)
             else {
                 continue;
             };
@@ -608,7 +614,7 @@ fn decorations(
         if floor < y0 + 16 || ceiling > y1 - 16 {
             continue;
         }
-        let column = &columns.columns[i];
+        let above = Above::of(&columns.columns[i], rocks.as_deref(), i);
         let (x, z) = (origin.x + (i % 32) as i32, origin.z + (i / 32) as i32);
         let gap = top - floor;
         let mut cells: std::collections::BTreeMap<i32, BlockId> = (bottom..=top)
@@ -618,11 +624,11 @@ fn decorations(
             })
             .collect();
         let hang = caves
-            .column_at(column, ceiling, x, z, CaveSurface::Ceiling)
+            .column_at(&above, ceiling, x, z, CaveSurface::Ceiling)
             .map(|(deco, length)| (deco.top, length.min(gap)));
         let hung = hang.map_or(0, |(_, length)| length);
         let rise = caves
-            .column_at(column, floor, x, z, CaveSurface::Floor)
+            .column_at(&above, floor, x, z, CaveSurface::Floor)
             .map(|(deco, length)| (deco.bottom, length.min(gap - hung)));
         let mut write = |y: i32, block: BlockId| {
             if let Some(cell) = cells.get_mut(&y)
@@ -714,7 +720,7 @@ fn a_block_alone_has_the_cave_biome_its_chunk_has() {
             assert_eq!(alone, (column.climate, column.height), "({x}, {z})");
             for depth in &depths {
                 let y = column.height - depth;
-                let expected = caves.biome_index(&column.climate, column.height, y);
+                let expected = caves.biome_index(&Above::of(&column, None, 0), y);
                 assert_eq!(
                     generator.cave_biome_at(x, y, z),
                     expected,

@@ -28,6 +28,8 @@
         "mossholm_survival:foothills": (cold_above: 115),
         "mossholm_survival:frozen_sea": (precipitation: cold),
         "mossholm_survival:glacier": (precipitation: cold),
+        // Named for the steam, which a client shows in the biomes it is told of.
+        "mossholm_survival:hot_springs": (),
         "mossholm_survival:marsh": (),
         "mossholm_survival:oasis": (precipitation: nothing),
         "mossholm_survival:snowy_peaks": (precipitation: cold),

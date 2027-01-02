@@ -30,6 +30,7 @@ mod ground;
 mod hash;
 mod noise;
 mod overview;
+mod pieces;
 mod places;
 mod rocks;
 mod sea;
@@ -44,16 +45,17 @@ use std::sync::Arc;
 pub use biome::Biome;
 pub use climate::Climate;
 pub use column::{Column, ColumnEstimate, DEFAULT_COLUMN_CACHE};
-pub use courses::{Arm, Courses, Fan, Hollow, LEVEL_PARTS, Pool, Reach, Stop};
+pub use courses::{Arm, Courses, Fan, Hollow, LEVEL_PARTS, Pool, Reach, Stop, Watersheds};
 pub use far::TilePath;
 pub use field_sampler::FieldSampler;
 pub use hash::splitmix64;
 pub use overview::{Overview, shade};
+pub use pieces::{Draws, PIECE, PIECE_MARGIN, PIECE_TRIES, piece_seed};
 pub use sea::Generated;
 pub use work::GenerationWork;
 
 use biome::Layers;
-use caves::{Caves, Tube};
+use caves::{Above, Caves, Tube};
 use column::{COLUMNS, ColumnCache, ColumnData, ColumnSampler};
 use features::{Anchor, FeatureView, Features, Surface};
 use game_content::ContentError;
@@ -243,7 +245,17 @@ impl WorldGenerator {
     pub fn cave_biome_at(&self, x: i32, y: i32, z: i32) -> Option<usize> {
         let caves = self.caves.as_ref()?;
         let (climate, top) = self.sampler.climate_and_top(x, z);
-        caves.biome_index(&climate, top, y)
+        // Asked only for who asks: both are noises more.
+        let (asks_biome, asks_province) = caves.ask();
+        let biome = asks_biome.then(|| self.sampler.estimate(x, z).biome);
+        let rocks = self.rocks.as_ref().filter(|_| asks_province);
+        let above = Above {
+            climate: &climate,
+            top,
+            biome: biome.unwrap_or(Biome(0)),
+            province: rocks.map(|rocks| rocks.province(x, z)),
+        };
+        caves.biome_index(&above, y)
     }
 
     /// The watercourses of the whole world, `None` without any in the settings: computed anew at
@@ -252,6 +264,12 @@ impl WorldGenerator {
     #[must_use]
     pub fn courses(&self) -> Option<Courses> {
         self.sampler.courses().map(|land| land.plan().run())
+    }
+
+    /// Which land drains where, `None` without courses in the settings: for a map, computed anew at each call.
+    #[must_use]
+    pub fn watersheds(&self) -> Option<Watersheds> {
+        self.sampler.courses().map(|land| land.plan().watersheds())
     }
 
     /// The same generator reading the courses `other` found, or will find: that pass over the

@@ -54,6 +54,8 @@ const IN_A_FRAME: usize = 8;
 const EMPTIED_FRAMES: u8 = 2;
 /// The speed across under which a body leans less than it rises, in units per tick: half a block a second.
 const LEVEL_UNDER: f32 = 68.0;
+/// How far a body has to be from the way it goes for its head to go first, in radians: a few degrees.
+const LEADS_FROM: f32 = 0.05;
 /// The colour of the box that stands for one without a model.
 const BOX: Color = Color::srgb(0.62, 0.55, 0.5);
 
@@ -390,7 +392,9 @@ fn draw(
             state: creature.state,
             body: creature.held(),
             act: creature.act.clone(),
-            faces: looks_at.and_then(|way| faces(way, yaw)),
+            faces: looks_at
+                .and_then(|way| faces(way, yaw))
+                .or_else(|| leads(&creature.state, heads - yaw)),
         };
         if let Some(mut before) = all.remove(&id) {
             // Drawn as it was while its other look is not read yet, or has no turn in this frame.
@@ -510,6 +514,17 @@ fn faces(way: Vec3, yaw: f32) -> Option<Faces> {
         yaw: (facing_yaw(way.x, way.z) - yaw + PI).rem_euclid(TAU) - PI,
         pitch: way.y.atan2(flat),
     })
+}
+
+/// Where the head of one that goes as `state` says looks by itself, its body still `turns` radians from the way it goes: there
+/// first, and its body comes after. `None` once it is nearly there, for one that stands and for one off the ground.
+fn leads(state: &PlayerState, turns: f32) -> Option<Faces> {
+    let walks = state.movement.on_ground && !state.movement.clinging();
+    if !walks || (state.vel.x, state.vel.z) == (0, 0) {
+        return None;
+    }
+    let yaw = (turns + PI).rem_euclid(TAU) - PI;
+    (yaw.abs() > LEADS_FROM).then_some(Faces { yaw, pitch: 0.0 })
 }
 
 /// From `yaw` the short way to `to`, `share` of it.

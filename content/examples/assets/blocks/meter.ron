@@ -1,5 +1,4 @@
-// Appearance of `examples:meter`: a plate painted in the colour it has on maps.
+// Appearance of `examples:meter`: the cable, and a dial on each side.
 (
-    textures: all("painted_plate"),
-    tint: (faces: [up, down, north, south, east, west], color: "#3caa6e"),
+    textures: all("meter"),
 )
