@@ -9,9 +9,10 @@ use crate::realm::{Main, RealmBlocks};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::describe::FACE_NAMES;
-use game_sim::{Blocks, FULL_SPEED, TICK_HZ, Tick};
+use game_sim::{Blocks, Bodies, FULL_SPEED, TICK_HZ, Tick};
 use game_voxel::{BlockId, BlockPos, ChunkPos, Face};
 
+use crate::creatures::{Above, Land};
 use crate::mechanisms::BlockUpdates;
 use crate::mechanisms::around::{Standing, standing};
 use crate::mechanisms::matches::Holds;
@@ -20,7 +21,7 @@ use crate::mechanisms::responses::Event;
 use crate::mechanisms::signals::{Asks, COMPARES, Comes, WAYS};
 use crate::mechanisms::trace::{Cause, Entry, Hindrance, MechanismTrace, Outcome, Watcher};
 use crate::protected::Areas;
-use crate::schedule::ServerSet;
+use crate::schedule::{ServerSet, Step};
 use crate::world::{BlockFluids, WorldClock};
 
 mod fluids;
@@ -37,6 +38,8 @@ pub struct BlockReport {
     /// The cell asked about.
     pub pos: BlockPos,
     pub lines: Vec<String>,
+    /// The light that creatures go by on it, and the cell where they would stand ([`Above::light_on`]).
+    pub light: Option<(BlockPos, u8)>,
 }
 
 type Wanted = Box<dyn FnMut() -> Option<BlockPos> + Send + Sync>;
@@ -69,9 +72,11 @@ pub fn publish_block_reports(
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
         Update,
-        // After the edits and the commands: it says what this tick left.
+        // After the edits and the commands: it says what this tick left. After the sky's changes too, which are
+        // sent before the chunks.
         report_blocks
             .in_set(ServerSet::Send)
+            .after(Step::SendChunks)
             .run_if(resource_exists::<BlockReports>),
     );
 }
@@ -80,6 +85,7 @@ fn report_blocks(
     mut reports: ResMut<'_, BlockReports>,
     mut trace: ResMut<'_, MechanismTrace>,
     explains: Explains<'_, '_>,
+    (mut above, bodies): (Above<'_, '_>, Option<Res<'_, Bodies>>),
 ) {
     let now = explains.tick.0;
     let reports = &mut *reports;
@@ -99,7 +105,9 @@ fn report_blocks(
     } else {
         vec!["too many watch the blocks at once".to_owned()]
     };
-    (reports.sink)(BlockReport { pos, lines });
+    let land = bodies.as_deref().map(|bodies| explains.land(bodies));
+    let light = land.and_then(|land| above.light_on(land, pos));
+    (reports.sink)(BlockReport { pos, lines, light });
 }
 
 /// What a text about a block is made from.
@@ -157,6 +165,15 @@ fn signal(comes: Comes) -> String {
 }
 
 impl Explains<'_, '_> {
+    /// The blocks as what creatures live in.
+    pub(crate) fn land<'a>(&'a self, bodies: &'a Bodies) -> Land<'a> {
+        Land {
+            world: &self.world,
+            blocks: &self.blocks,
+            bodies,
+        }
+    }
+
     /// The state `id` as its file names it.
     pub(crate) fn name(&self, id: BlockId) -> String {
         self.blocks

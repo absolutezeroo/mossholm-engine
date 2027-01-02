@@ -399,6 +399,17 @@ class Workshop(unittest.TestCase):
         self.assertTrue(np.array_equal(right[:, :29], middle[:, :29]))
         self.assertTrue(np.array_equal(alone[:, :29], left[:, :29]))
 
+    def test_a_belt_goes_on_through_its_bend(self):
+        from art.movers import PICTURES
+        straights, bends = (np.asarray(PICTURES[name].draw().convert("RGB"), int).reshape(16, 32, 32, 3) for name in ("conveyor_belt_top", "conveyor_belt_top_bend"))
+        for k, (straight, bend) in enumerate(zip(straights, bends)):
+            # It comes in by the left, where the belt before it ends, and leaves by the bottom, where the next begins.
+            for end, other in ((bend[::-1, 0], straight[0]), (bend[31], straight[31])):
+                self.assertLess(abs(end[3:29] - other[3:29]).mean(), 30, k)
+                self.assertTrue((end[2] == other[2]).all() and (end[29] == other[29]).all(), k)
+            # Each picture is the one before, two pixels on, and the last leads to the first.
+            self.assertTrue(np.array_equal(straight[:, 3:29], np.roll(straights[k - 1][:, 3:29], 2, 0)), k)
+
     def test_a_ledge_is_at_the_top_of_a_wall_of_sandstone_alone(self):
         from art.quarry import PICTURES
         for name in ("sandstone", "red_sandstone"):

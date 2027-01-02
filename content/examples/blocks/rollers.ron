@@ -1,0 +1,11 @@
+// Low rollers that carry what stands on them to their back. Their look shows the sides others carry into
+// them from: see `assets/blocks/rollers.ron`.
+(
+    color: (120, 110, 90),
+    opaque: false,
+    components: [
+        orientable(family: horizontal),
+        shape(collision: boxes([(0, 0, 0, 16, 2, 16)])),
+        carries(speed: 2, direction: back),
+    ],
+)

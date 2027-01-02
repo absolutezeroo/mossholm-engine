@@ -111,8 +111,10 @@ fn the_toon_and_lighting_sections_of_older_files_are_removed() {
     assert_eq!(loaded.warnings.len(), 2, "{:?}", loaded.warnings);
     assert_eq!(loaded.settings.sections.fog.start_fraction, 0.7);
     let rewritten = loaded.rewrite.unwrap();
-    assert!(!rewritten.contains("outlines"), "{rewritten}");
-    assert!(!rewritten.contains("sun_illuminance"), "{rewritten}");
+    // As settings: the words may be in the comments of others.
+    for gone in ["toon:", "outlines:", "lighting:", "sun_illuminance:"] {
+        assert!(!rewritten.contains(gone), "{gone} {rewritten}");
+    }
     assert!(rewritten.contains("start_fraction: 0.7"), "{rewritten}");
 }
 
