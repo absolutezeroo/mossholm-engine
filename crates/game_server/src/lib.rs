@@ -52,6 +52,7 @@ mod metrics;
 mod mode_switch;
 mod opening;
 mod pack_files;
+mod pack_lab;
 mod player_interest;
 mod protected;
 mod rate;
@@ -188,6 +189,13 @@ pub mod creature_lab {
     pub use crate::creatures::lab::{
         CreatureLab, CreatureLabError, CreatureLabReport, DeedReport, GaugeReport, KindReport,
         run_creature_lab,
+    };
+}
+
+/// What the files of a pack promise, played, and what nobody checked (`docs/specs/playtesting.md`).
+pub mod pack_checks {
+    pub use crate::pack_lab::{
+        Count, Entry, Ledger, Outcome, PackLab, PackLabError, run_pack_lab,
     };
 }
 

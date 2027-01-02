@@ -14,7 +14,7 @@ ledger. An example and `xtask` are its command line, as for `creature-lab` and `
 
 **Spec:** [`playtesting.md`](playtesting.md), "The pack lab".
 
-**Status:** written 2027-01-02, awaits the owner's yes.
+**Status:** approved by the owner on 2027-01-02. Tasks 1 to 3 written the same day, neither compiled nor tested: task 4 waits for their run.
 
 ## Global constraints
 
@@ -67,19 +67,19 @@ ledger. An example and `xtask` are its command line, as for `creature-lab` and `
 
 **Interfaces:** produces
 `pub struct ItemSections(BTreeMap<String, Vec<&'static str>>)` with `pub fn of(&self, item: &str) -> &[&'static str]` (empty for an
-item without a file) and `pub fn changed_by(&self, item: &str) -> &BTreeSet<String>`, the ids of the packs whose `item_changes/` change it; the field
-`sections: ItemSections` of `ItemRules` and of `ServerRules`, beside `consumed`.
+item without a file) and `pub fn is_changed_by(&self, item: &str, pack: &str) -> bool`, whether a file of `item_changes/` of that pack changes it; the field
+`sections` of `ItemRules`, `item_sections` of `ServerRules`.
 
-- [ ] **Step 1: Write the failing tests**, with the small packs of `items/tests.rs`:
+- [x] **Step 1: Write the failing tests**, with the small packs of `items/tests.rs`:
   - `the_sections_of_an_item_are_those_its_file_says`: those of
     `(durability: (max: 3), tool: (class: "m:cut", tier: 1, speed: 200))` are `["durability", "tool"]`; `()` has none; an item that only a block makes has none.
-  - `a_section_that_another_pack_adds_is_there`: a file of `item_changes/` that adds `cooldown` gives `cooldown` too, and `changed_by` has that pack's id alone.
-- [ ] **Step 2: Implement** `fn said(file: &ItemFile) -> Vec<&'static str>` in `load.rs`, beside `ItemFile`, which is private to it. It
+  - `a_section_that_another_pack_adds_is_there`: a file of `item_changes/` that adds `cooldown` gives `cooldown` too, and `is_changed_by` says that pack alone.
+- [x] **Step 2: Implement** `fn said(file: &ItemFile) -> Vec<&'static str>` in `load.rs`, beside `ItemFile`, which is private to it. It
   takes `ItemFile` apart **without `..`**, so that a field more does not compile until it is named; `spares_blocks` counts when
   true, `tags` when not empty. Call it on `read` before anything is taken out of it, once the changes are laid over it.
-- [ ] **Step 3: Say in the `//!` of `sections.rs`** that it is the server's alone: neither in the snapshot nor in the content hash.
+- [x] **Step 3: Say in the `//!` of `sections.rs`** that it is the server's alone: neither in the snapshot nor in the content hash.
 - [ ] **Step 4: Owner runs** `cargo nextest run -p game_content -E 'test(section)'`: 2 passed; then the whole crate: no golden moved.
-- [ ] **Step 5: Commit**: "Keep which sections the file of an item says".
+- [x] **Step 5: Commit**: "Keep which sections the file of an item says".
 
 ### Task 2: the ledger, and what a pack says of it
 
@@ -127,7 +127,7 @@ A file of `tests/lab/`, unknown fields refused, 64 KiB at most:
 )
 ```
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   - `a_hole_is_neither_exercised_nor_passed`: six passed, one failed, two blocked, one missing:
     `Count { applicable: 10, exercised: 7, passed: 6 }`, and the text has `7/10 exercised, 6/10 passed`.
   - `nothing_to_check_is_not_all_checked`: two excluded: applicable 0, the text has `N/A`, never `0/0` nor `100`.
@@ -135,17 +135,17 @@ A file of `tests/lab/`, unknown fields refused, 64 KiB at most:
   - `the_text_tells_what_to_look_at`: a failure reads `FAILED   m:saw: 3 uses, expected 2`; passed and excluded ones are counted, not listed.
   - `a_note_on_nothing_is_an_error`: an unknown thing, an unknown check, a scenario that is no file, an empty `why` and a
     check noted twice each give one error that names the file.
-- [ ] **Step 2: Implement.** The text groups by check, in the order of its name: `<check>  <exercised>, <passed>`, then its lines `FAILED`, `BLOCKED`, `MISSING`,
+- [x] **Step 2: Implement.** The text groups by check, in the order of its name: `<check>  <exercised>, <passed>`, then its lines `FAILED`, `BLOCKED`, `MISSING`,
   `ELSEWHERE`. One last line counts everything.
 - [ ] **Step 3: Owner runs** `cargo nextest run -p game_server -E 'test(pack_lab)'`: 5 passed. `cargo xtask deps-check`: no link goes up.
-- [ ] **Step 4: Commit**: "Count what was checked of a pack, and what was not".
+- [x] **Step 4: Commit**: "Count what was checked of a pack, and what was not".
 
 ### Task 3: the bench, and the stacks
 
 The one uncertain task: no test of the crate runs the whole `ServerPlugin` with a link made by hand. The next tasks wait for its run.
 
 **Files:** create `pack_lab/bench.rs`, `pack_lab/items.rs`; modify `pack_lab.rs`, `pack_lab/tests.rs`, `lib.rs`
-(`pub mod pack_lab_report { pub use crate::pack_lab::{PackLab, PackLabError, run_pack_lab, Ledger}; }`).
+(`pub mod pack_checks`, what the example uses).
 
 **Interfaces:** consumes `ItemSections`, `Ledger`, `Notes`. Produces
 
@@ -172,31 +172,31 @@ impl Bench {
 }
 ```
 
-- [ ] **Step 1: Write the failing tests**, on a pack `m` written in a temporary folder beside the engine's:
+- [x] **Step 1: Write the failing tests**, on a pack `m` written in a temporary folder beside the engine's:
   - `the_bench_gives_and_reads_a_stack`: `m:coin` of `(stack: (max: 4))`; `give("m:coin", 5)` is 5, and `stacks()` is
     `[(0, "m:coin", 4), (1, "m:coin", 1)]`.
   - `one_who_is_new_has_nothing`: after `someone_new`, `stacks()` is empty.
   - `a_section_the_lab_does_not_know_is_missing`: `checks_of` with the section `"glows"` gives `"glows"`, and the ledger says `Missing`.
   - `a_panic_is_one_failure`: a case of the tests that panics between two that pass: one `Failed` whose `found` has the panic's words, two `Passed`.
   - `without_a_mode_that_pays_all_is_blocked`: a pack whose only mode has `free_items: true`: every played check is `Blocked`.
-- [ ] **Step 2: Implement `Bench::new`** as `tests/connection/support/start.rs` builds its server, line for line where both do the
+- [x] **Step 2: Implement `Bench::new`** as `tests/connection/support/start.rs` builds its server, line for line where both do the
   same: `MinimalPlugins`, `ServerPlugin`, `insert_world_registry`, `insert_content_rules` (`ContentRules::new` of `content.rules`),
   `insert_loot`, then `ServerWorld::new` with a generator of seed 7 and a pregenerated radius of 1, `ItemIds::default()`, `finish`, `cleanup`, and
   `start_netcode` with `()` as transport, which binds nothing. Not `AsksNoInventory`: here the inventory is what is asked. `EditLimits` with
   `mining_tolerance_ticks: 0`. No scripts, no creatures, no database.
   The floor: 9 x 9 of the first block that is a whole cube and that a player may place, set over the land at the spawn, with 4 blocks of air on it.
-- [ ] **Step 3: Implement `someone_new`** as `join` of `edit/systems/paid_tests.rs` makes a link and its player (`ClientOf`, `EditLimiter`,
+- [x] **Step 3: Implement `someone_new`** as `join` of `edit/systems/paid_tests.rs` makes a link and its player (`ClientOf`, `EditLimiter`,
   `LinkIdentity`, `Rights`; `ControlledBy`, known to `Sessions`), with `player_bundle`, `PlayerGauges::entering` and
   `Inventory::default()`, whose required components bring the rest. No `Placing`: it stands there already. Its mode is the first whose
   rules have neither `free_items` nor `breaks_at_once`; with none, `Err`.
-- [ ] **Step 4: Implement `tick`**: `now += TICK_DURATION`, `TimeUpdateStrategy::ManualInstant(now)`, `update()`, as `Net::server_step`.
-- [ ] **Step 5: Implement `run_pack_lab`**: the items of the pack asked, and those it changes (`changed_by`); for each check, a note of the
+- [x] **Step 4: Implement `tick`**: `now += TICK_DURATION`, `TimeUpdateStrategy::ManualInstant(now)`, `update()`, as `Net::server_step`.
+- [x] **Step 5: Implement `run_pack_lab`**: the items of the pack asked, and those it changes (`is_changed_by`); for each check, a note of the
   pack, or its case, or `Missing`. The section `tags` is `Excluded("a name that others aim at")`. Each case runs in
   `catch_unwind(AssertUnwindSafe(..))`; after a panic the bench is thrown away and made again.
-- [ ] **Step 6: Implement the check `stack`**: give `max_stack + 1`; expected `[(0, max), (1, 1)]`. For an item whose stack is 1, two are given.
+- [x] **Step 6: Implement the check `stack`**: give `max_stack + 1`; expected `[(0, max), (1, 1)]`. For an item whose stack is 1, two are given.
 - [ ] **Step 7: Owner runs** `cargo nextest run -p game_server -E 'test(pack_lab)'`: 10 passed. **If the bench does not start**, stop
   and say what it asks for: the other way is the harness's client in memory, whose features only tests and examples have, and it is the owner's to choose.
-- [ ] **Step 8: Commit**: "Stand a player on a bench, and check how items stack".
+- [x] **Step 8: Commit**: "Stand a player on a bench, and check how items stack".
 
 ### Task 4: tools, and the wear of mining
 
