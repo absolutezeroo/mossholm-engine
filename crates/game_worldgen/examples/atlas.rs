@@ -22,9 +22,9 @@ use std::error::Error;
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 
-use content::{Content, load_content, merged};
+use content::{Content, load_content, merged, merged_from};
 use cut::{Plane, cut};
-use game_content::worldgen::{ProvinceSettings, load_worldgen};
+use game_content::worldgen::ProvinceSettings;
 use game_voxel::{BlockPos, WORLD_MAX_Y, WORLD_MIN_Y};
 use game_worldgen::{GENERATOR_VERSION, WorldGenerator};
 use ores::ores;
@@ -113,14 +113,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     let Content {
         registry,
         fluids,
-        settings: mut base,
+        settings: base,
         fragments,
     } = load_content(Path::new("content"), &packs)?;
-    if let Some(path) = other {
-        let text = std::fs::read_to_string(&path).map_err(|e| format!("reading {path}: {e}"))?;
-        base = load_worldgen(&text, &registry).map_err(|e| format!("{path}: {e}"))?;
-    }
-    let settings = merged(&base, &fragments, &registry)?;
+    let settings = match other {
+        Some(path) => merged_from(Path::new(&path), &fragments, &registry)?,
+        None => merged(&base, &fragments, &registry)?,
+    };
     let provinces = settings.geology.as_ref();
     let provinces = provinces
         .map(|geology| geology.provinces.as_slice())

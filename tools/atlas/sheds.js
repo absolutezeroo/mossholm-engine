@@ -26,6 +26,7 @@ export function readSheds(data) {
   reaches.push([0,4,8,12].map(i=>data.getInt32(p+i,true)).concat(data.getFloat32(p+16,true)));
  return {
   ...noSheds,
+  grid,
   // By where it ends: the same in two lands when they drain to one place.
   ids:largest.map(([end])=>'outlet '+end),
   names:largest.map(([,n],rank)=>'No. '+(rank+1)+' · '+(n*grid*grid/1e6).toFixed(1)+' km²'),

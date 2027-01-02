@@ -31,7 +31,7 @@ use std::path::{Path, PathBuf};
 
 use caves::walked;
 use census::{census, climate_census, entrances};
-use content::{Content, load_content, merged};
+use content::{Content, load_content, merged, merged_from};
 use drawing::{draw, image_of};
 use game_content::{blocks::FluidRule, worldgen::WorldgenSettings};
 use game_voxel::BlockRegistry;
@@ -232,12 +232,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut settings = merged(&base, &fragments, &registry)?;
     let mut compared = vec![("content".to_owned(), settings.clone())];
     if let Some(path) = worldgen {
-        let src = std::fs::read_to_string(&path)
-            .map_err(|e| format!("reading {}: {e}", path.display()))?;
         // The fragments on it too: only the game pack's file is replaced.
-        settings = game_content::worldgen::load_worldgen(&src, &registry)
-            .and_then(|other| merged(&other, &fragments, &registry))
-            .map_err(|e| format!("{}: {e}", path.display()))?;
+        settings = merged_from(&path, &fragments, &registry)?;
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
         compared.push((name.into_owned(), settings.clone()));
     }

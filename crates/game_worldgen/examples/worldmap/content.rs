@@ -112,6 +112,19 @@ pub(super) fn merged(
     game_content::worldgen::merge_worldgen(base, &sources, registry)
 }
 
+/// The settings of the file at `path` in the place of the game pack's own, with the packs' fragments on it.
+pub(super) fn merged_from(
+    path: &Path,
+    fragments: &[Fragment],
+    registry: &BlockRegistry,
+) -> Result<WorldgenSettings, String> {
+    let text =
+        std::fs::read_to_string(path).map_err(|e| format!("reading {}: {e}", path.display()))?;
+    game_content::worldgen::load_worldgen(&text, registry)
+        .and_then(|base| merged(&base, fragments, registry))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
 /// The `(file name, is a folder)` pairs of `dir`, unsorted and unfiltered (the rule is
 /// [`game_content::listing::folder_listing`]'s, or [`game_content::listing::pack_folders`]'s).
 fn folder_entries(dir: &Path) -> Result<Vec<(String, bool)>, String> {

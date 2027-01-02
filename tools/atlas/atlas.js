@@ -1,7 +1,7 @@
 import {makeCut} from './cut.js';
 import {makeRegions} from './regions.js';
 import {noSheds, readSheds} from './sheds.js';
-import {between, tell} from './change.js';
+import {NUMBERS, between, tell} from './change.js';
 const $ = id => document.getElementById(id);
 const canvas = $('map'), ctx = canvas.getContext('2d');
 // Cells of a tile and of its halo, and the bytes of each.
@@ -71,7 +71,7 @@ function paint({tile,other,a,b}) {
  const d=tile.data, image=document.createElement('canvas');
  image.width=image.height=side;
  const c=image.getContext('2d'), pixels=c.createImageData(side,side);
- const height=p=>d.getInt32(p+2,true), sea=now().meta.sea;
+ const height=p=>NUMBERS.height.read(d,p), sea=now().meta.sea;
  const compare=shown===2&&between(layer,kind,kinds(lands[1]),ramp);
  for(let j=0;j<side;j++) for(let i=0;i<side;i++) {
    const p=offset(i,j), id=kind.of(d,p,a+i*step,b+j*step), y=height(p)-sea;
@@ -79,7 +79,7 @@ function paint({tile,other,a,b}) {
    if(compare) color=compare(d,other.data,p,a+i*step,b+j*step).color;
    else if(layer==='height') color=ramp(layer,y < 0 ? .49+y/250:.5+y/360);
    else if(layer==='rock') color=y>0?color:color.map((v,c)=>v*.45+[8,24,80][c]*.55);
-   else if(!['biome','sheds'].includes(layer)) color=ramp(layer,.5+d.getInt16(p+({temp:6,rain:8,erosion:10})[layer],true)/17000);
+   else if(!['biome','sheds'].includes(layer)) color=ramp(layer,.5+NUMBERS[layer].read(d,p)/1.7);
    if(!compare && d.getUint8(p+1) && ['height','biome'].includes(layer)) color=[59,146,176];
    const slope=(height(p+record)-height(p-record)+height(p+row*record)-height(p-row*record))/step;
    let k=shade?1+clamp(slope*.105,-.30,.22):1;
@@ -155,6 +155,7 @@ function draw() {
  }
  $('badge').textContent=missing.some(t=>failures.has(t.key))?'Tile failed · reload to retry':
     missing.length?'Mapping · '+visible.filter(t=>t.tile).length+' / '+visible.length:
+    seeking&&wanted().some(land=>land.lost===seed)?'Watersheds failed · reload to retry':
     seeking?'Finding where the whole world drains…':
     'Seed '+seed+'   ·   '+step+' block'+(step===1?'':'s')+' / sample';
  $('find').disabled=!!missing.length || shown===2 || !$('filter').value;
@@ -377,7 +378,7 @@ function controls(){
      const p=offset(Math.floor((a-t.a)/t.s),Math.floor((b-t.b)/t.s)),d=t.tile.data;
      const said=(land,tile)=>{
        const of=what=>what?.names[what.of(tile,p,a,b)], kind=kinds(land);
-       return (of(kind)||of(land.biomes))+' · Y ≈ '+tile.getInt32(p+2,true);
+       return (of(kind)||of(land.biomes))+' · Y ≈ '+NUMBERS.height.read(tile,p);
      };
      text+=' · '+said(now(),d);
      if(shown===2)text+=' | Other: '+said(lands[1],t.other.data);
@@ -438,7 +439,7 @@ function findSheds(){
      land.sheds=readSheds(data);
      if(!land.sheds.ids.length)toast('No watercourse in this land');
      fillFilter();schedule();
-   }).catch(e=>toast(e.message));
+   }).catch(e=>{land.lost=own;toast(e.message);schedule()});
  }
  return wanted().every(land=>land.sheds);
 }

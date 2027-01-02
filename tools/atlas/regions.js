@@ -2,6 +2,7 @@
 import {signed} from './change.js';
 const REGION = 128, COLUMNS = 16, AROUND = 4;
 const $ = id => document.getElementById(id);
+// In the order the worker says them.
 const WORK = {
  time:['ms a chunk column',d=>d.getUint32(0,true)/1000/COLUMNS,2],
  filled:['chunks filled',d=>d.getUint32(4,true),0],
@@ -14,15 +15,17 @@ const WORK = {
 // lands() gives those looked at, this one first: with two, what is told is how much more this one has.
 export function makeRegions({sample, view, lands, pretty, changed, toast, ramp, ramps, list}) {
  let squares=[], side=REGION, run=0;
+ const layers=land=>(land.meta.high-land.meta.low)/32;
  // The blocks of an ore in a layer of chunks of a region, for each chunk column.
  function laid(land,data,name,layer) {
-  const ore=land.meta.ores.indexOf(name), layers=(land.meta.high-land.meta.low)/32;
-  return ore<0?0:data.getUint32(24+4*(ore*layers+layer),true)/COLUMNS;
+  const ore=land.meta.ores.indexOf(name);
+  // After the counts of the work, a number each.
+  const at=Object.keys(WORK).length+ore*layers(land)+layer;
+  return ore<0?0:data.getUint32(4*at,true)/COLUMNS;
  }
  function measure() {
   const key=$('measure').value, work=WORK[key];
   if(work) return {unit:work[0],read:(_,data)=>work[1](data),places:work[2]};
-  const layers=land=>(land.meta.high-land.meta.low)/32;
   return {unit:'blocks a chunk column',places:1,ore:key,read(land,data) {
    let all=0;
    for(let layer=0;layer<layers(land);layer++) all+=laid(land,data,key,layer);
@@ -45,8 +48,8 @@ export function makeRegions({sample, view, lands, pretty, changed, toast, ramp, 
  function depths({ore}) {
   const rows=[];
   if(ore&&squares.length) {
-   const {low,high}=squares[0].lands[0].meta;
-   for(let layer=(high-low)/32-1;layer>=0;layer--) {
+   const land=squares[0].lands[0], {low}=land.meta;
+   for(let layer=layers(land)-1;layer>=0;layer--) {
     const mean=squares.reduce((sum,s)=>sum+value(s,(land,data)=>laid(land,data,ore,layer)),0)/squares.length;
     if(mean) rows.push([low+32*layer,mean]);
    }

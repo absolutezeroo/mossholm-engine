@@ -1,5 +1,6 @@
 // What is not the same in two lands: this one, and the other it is held against.
-const NUMBERS = {
+// The layers that are a number: where a tile holds it, and how far two lands are told apart.
+export const NUMBERS = {
  height:{read:(d,p)=>d.getInt32(p+2,true),most:64,unit:' blocks',places:1},
  temp:{read:(d,p)=>d.getInt16(p+6,true)/10000,most:.5,unit:'',places:3},
  rain:{read:(d,p)=>d.getInt16(p+8,true)/10000,most:.5,unit:'',places:3},
@@ -15,6 +16,8 @@ export function between(layer,kind,old,ramp) {
   const by=number.read(d,p)-number.read(e,p);
   return {same:!by,by,color:by?ramp('change',.5+by/number.most/2):SAME};
  };
+ // The nodes of two grids have nothing to do with each other.
+ if(kind.grid!==old.grid) return ()=>({same:true,color:SAME});
  return (d,e,p,x,z)=>{
   const is=kind.of(d,p,x,z), was=old.of(e,p,x,z);
   const same=kind.ids[is]===old.ids[was];
@@ -23,6 +26,7 @@ export function between(layer,kind,old,ramp) {
 }
 // The lines under the map's list: each a text, its share or value, and a colour.
 export function tell(layer,kind,old,cells) {
+ if(kind.grid!==old.grid) return [['Other grids: not to be compared','']];
  const share=n=>(100*n/Math.max(1,cells.length)).toFixed(1)+'%', number=NUMBERS[layer];
  const moved=cells.filter(c=>!c.same), lines=[['Changed here',share(moved.length)]];
  if(number) {
