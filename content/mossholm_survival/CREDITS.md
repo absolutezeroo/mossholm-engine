@@ -40,14 +40,14 @@ models of `tools/plants/flora.py`:
 ## Items
 
 Our own, no third-party pixels, in `assets/textures/items/`, all of them: the `pickaxe`, `axe`, `shovel`, `hoe` and `sword` of `wooden_`, `stone_`, `copper_`, `iron_` and
-`golden_` (`tools/pixel_art/art/tools.py`), `wooden_hammer.png` (`tools/pixel_art/art/hammer.py`),
+`golden_`, and `wooden_hammer.png` (`tools/pixel_art/art/forge.py`),
 `raw_copper.png`, `raw_iron.png`, `raw_gold.png`, `coal.png`, `charcoal.png`, `copper_ingot.png`, `iron_ingot.png`, `gold_ingot.png` (`tools/pixel_art/art/metals.py`),
 `apple.png`, `golden_apple.png`, `bread.png`, `egg.png`, `bowl.png`, `mushroom_stew.png`, `dried_kelp.png`, and `beef.png`, `pork.png`, `mutton.png`, `chicken.png`,
 `rabbit_meat.png`, `venison.png` and their `cooked_` ones (`tools/pixel_art/art/food.py`),
 `bucket.png`, `water_bucket.png`, `lava_bucket.png`, `milk_bucket.png`, `glass_bottle.png`, `honey_bottle.png`, each `potion_of_*.png`, `stick.png`, `leather.png`,
-`feather.png`, `shears.png`, `hay.png`, `seeds.png` (`tools/pixel_art/art/supplies.py`), the bow and its pulled pictures and
-`arrow.png` (`tools/pixel_art/art/bow.py`), `quill.png` (`tools/pixel_art/art/quill.py`), `antler.png` and the bow of
-antler (`tools/pixel_art/art/antler.py`), `salmon.png`, `trout.png`, `sardine.png` and their `cooked_` ones
+`feather.png`, `shears.png`, `hay.png`, `seeds.png` (`tools/pixel_art/art/supplies.py`), the bow, the bow of antler, their pulled pictures and
+`arrow.png` (`tools/pixel_art/art/archery.py`), `quill.png` (`tools/pixel_art/art/quill.py`), `antler.png`
+(`tools/pixel_art/art/antler.py`), `salmon.png`, `trout.png`, `sardine.png` and their `cooked_` ones
 (`tools/pixel_art/art/fish.py`).
 
 ## Blocks

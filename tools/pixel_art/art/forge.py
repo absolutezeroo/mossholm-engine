@@ -11,7 +11,7 @@ from drawing import tidy
 from drawing.canvas import Canvas
 from drawing.paths import Limb, smooth, traced
 from drawing.shape import far_from
-from picture import among, of_parts
+from picture import ITEMS, among, of_parts
 from rules import Excuse
 
 SHAFT = ("#211015", "#43221f", "#673a28", "#8c5731", "#b17d45")
@@ -358,8 +358,10 @@ def hammer(of="wooden"):
     return piece.shaded_by("head")
 
 
-THREE = (Excuse("excessive_palette", "wood, a binding and a head: three matters, each with its own tones", most=20),)
+THREE = (Excuse("excessive_palette", "wood, a binding and a head: three matters, each with its own tones", most=17),)
+# Those that show every tone of all three.
+FULL = {"copper_pickaxe", "iron_axe", "iron_pickaxe", "iron_hoe", "golden_pickaxe"}
 SHAPES = {"axe": axe, "pickaxe": pickaxe, "shovel": shovel, "hoe": hoe, "sword": sword}
-PICTURES = {f"study_{of}_{name}": of_parts(lambda make=make, of=of: make(of), beside=among(*(f"{of}_{other}" for other in SHAPES if other != name), "wooden_hammer"), excused=THREE)
-            for of in HEADS for name, make in SHAPES.items()} | {
-    "study_wooden_hammer": of_parts(hammer, beside=among("wooden_axe", "wooden_pickaxe", "stone_axe", "stick"), excused=THREE)}
+PICTURES = {f"{of}_{name}": of_parts(lambda make=make, of=of: make(of), f"{ITEMS}{of}_{name}.png", excused=THREE if f"{of}_{name}" in FULL else (),
+                                    beside=among(*(f"{of}_{other}" for other in SHAPES if other != name), "wooden_hammer")) for of in HEADS for name, make in SHAPES.items()} | {
+    "wooden_hammer": of_parts(hammer, ITEMS + "wooden_hammer.png", beside=among("wooden_axe", "wooden_pickaxe", "stone_axe", "stick"))}

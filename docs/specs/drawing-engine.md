@@ -89,7 +89,7 @@ State: *written*, *tested*, *seen* (its pictures were opened), *by the owner*.
 | DRAW-05 | Outlines, light, bevels | begun: round, bevelled, relief. Left: glow, glass, shade of one part on another |
 | DRAW-06 | Brushes: marks laid along a grain (cracks, scratches, rust, moss, stitches, fur), and the correction of one place | not begun |
 | DRAW-07 | Matters: bronze, gold, bone, cloth, rope, glass, crystal; those of `art/` that serve twice | begun: horn, wood, leather, steel |
-| DRAW-08 | Weapons and tools: **four axes** (`study_axe_*`), then a sword, the bow in its four states; families, what must touch what | the owner accepted the manner on three pieces of iron; now in it, drawn: the 25 tools and swords, the hammer (`art/forge.py`), the arrow and both bows in four states (`art/archery.py`), each matter built its own way; seen, no fault measured, **wait for the owner** before they take the place of `art/{tools,hammer,bow}.py` |
+| DRAW-08 | Weapons and tools: **four axes** (`study_axe_*`), then a sword, the bow in its four states; families, what must touch what | the owner accepted the manner on three pieces of iron; now in it, drawn: the 25 tools and swords, the hammer (`art/forge.py`), the arrow and both bows in four states (`art/archery.py`), each matter built its own way; **in the pack since 2027-01-02**, in the place of three scripts of grids; not seen in the game yet |
 | DRAW-09 | A plant, an ore in several rocks, the gravity crystal with its glow | not begun |
 | DRAW-10 | Variants of one thing (what changes, what does not), the sheet to choose from; the catalogue of the tools in pictures | not begun |
 | DRAW-11 | The brief of a picture, families on the sheets, parts that must touch | begun: `profiles.py`, the rule `enlarged` |

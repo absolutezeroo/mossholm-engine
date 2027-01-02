@@ -318,11 +318,14 @@ class Kept(unittest.TestCase):
         self.assertRaises(SystemExit, studio.draw_together, ["bow", "oak_planks"])
         self.assertRaises(SystemExit, studio.draw_together, ["oak_planks", "bow"])
 
-    def test_a_tool_has_one_shape_in_every_matter(self):
-        from art.tools import HEADS, SHAPES, tool
-        for shape in SHAPES:
-            drawn = {np.asarray(tool(shape, matter))[..., 3].tobytes() for matter in HEADS}
-            self.assertEqual(len(drawn), 1, shape)
+    def test_a_tool_has_a_shape_of_its_own_in_each_matter_and_is_held_at_one_place(self):
+        from art.forge import HEADS, SHAPES
+        for shape, make in SHAPES.items():
+            drawn = [np.asarray(make(matter).image())[..., 3] > 0 for matter in HEADS]
+            self.assertEqual(len({one.tobytes() for one in drawn}), len(HEADS), shape)
+            # Its foot, which the hand holds: the lower left corner.
+            feet = [np.argwhere(one[22:, :12]).mean(0) for one in drawn]
+            self.assertLess(np.ptp(feet, axis=0).max(), 1.5, shape)
 
     def test_what_waits_for_a_block_is_not_in_the_pack(self):
         name, kept = "andesite_copper_ore", studio.reviews()

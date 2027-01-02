@@ -12,7 +12,7 @@ from art.forge import HEADS as HEADS_OF
 from drawing import matter, tidy
 from drawing.canvas import Canvas
 from drawing.paths import Limb
-from picture import among, of_parts
+from picture import ITEMS, among, of_parts
 from rules import Excuse
 
 # A limb of wood, from tip to tip.
@@ -161,8 +161,8 @@ def bow(draw=None, horn=False):
     return canvas
 
 
-MANY = (Excuse("excessive_palette", "limbs, grip, string and an arrow of wood, steel and feather", most=34),)
+MANY = (Excuse("excessive_palette", "limbs, grip, string and an arrow of wood, steel and feather", most=24),)
 SIDE = among("bow", "antler_bow", "arrow", "iron_sword", "wooden_sword")
-PICTURES = {"study_arrow": of_parts(arrow, beside=SIDE, excused=MANY)} | {
-    f"study_{name}{f'_pulled_{k}' if k else ''}": of_parts(lambda draw=draw, horn=horn: bow(draw, horn), beside=SIDE, excused=MANY)
+PICTURES = {"arrow": of_parts(arrow, ITEMS + "arrow.png", beside=SIDE)} | {
+    (full := f"{name}{f'_pulled_{k}' if k else ''}"): of_parts(lambda draw=draw, horn=horn: bow(draw, horn), f"{ITEMS}{full}.png", beside=SIDE, excused=MANY if k else ())
     for name, horn in (("bow", False), ("antler_bow", True)) for k, draw in enumerate(DRAWS)}

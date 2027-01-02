@@ -74,10 +74,9 @@ PICTURES = {"study_axe": of_parts(lambda: canvas, beside=among("iron_axe"))}    
 Two tones that touch differ by about 0.12 of OKLCH lightness in an item, 0.05 in a block: a face as contrasted as an
 item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
 
-- **Handle**: `wood.shaft`, the tones of the pack's own. A thin limb (a bow) is 3 pixels: lit edge, light in touches of
-  2 or 3, dark edge. **String**: dark grey, never cream, or it is lost on a pale ground.
-- **Tool** (`art/tools.py`): the handle of the pack's own, where theirs lies; a head lashed to it (cord for wood and stone, leather for metal), its edge polished,
-  its matter told by grain or flakes set by hand. Arms that answer each other bend alike; a ball behind a blade makes a hammer of it. Show the family before it goes in.
+- **Handle**: `Piece.handle` (`art/forge.py`): three long tones and a dark edge. A bow (`art/archery.py`) is said by how far its string is held, nothing else.
+- **Tool** (`art/forge.py`): each matter its own build and shape, never one shape in five colours: wood carved and tied with cord, stone in large facets under crossed cord, copper
+  cast and bound in leather, iron ground and riveted, gold thin, curled and ringed. The foot of the handle stays at one place, for the hand. Show the family before it goes in.
 - **Lump** (raw ore, coal; `art/metals.py`): several broken pieces one against the other, the shade in their joints near the outline's tone, a glint near white on two of
   them. One round body is a ball, a smooth one a potato, flat facets a gem. Too little contrast is what the owner sees first in an item.
 - **Food** (`art/food.py`): a cut of its own for each meat, known in white (chop, drumstick, roast in string), never one slice in other tones; fat pale and in a rim; cooked, the
