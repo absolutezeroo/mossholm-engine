@@ -29,7 +29,7 @@ pub use shape::{
 };
 
 /// At most this many nodes once names are resolved and equal nodes merged.
-pub const MAX_FIELD_NODES: usize = 256;
+pub const MAX_FIELD_NODES: usize = 512;
 /// At most this many noise octaves over the distinct noises of the fields the slots read: they
 /// are nearly all the cost of a block column.
 pub const MAX_FIELD_OCTAVES: u32 = 48;
@@ -46,7 +46,7 @@ pub const FIELD_COORDINATE_LIMIT: i32 = 2 * WORLD_HALF_EXTENT;
 pub(super) const MAX_SPLINE_POINTS: usize = 64;
 // The messages below spell these out.
 const _: () = assert!(
-    MAX_FIELD_NODES == 256
+    MAX_FIELD_NODES == 512
         && MAX_FIELD_OCTAVES == 48
         && MAX_FIELD_DEPTH == 32
         && MAX_SPLINE_POINTS == 64
@@ -125,7 +125,7 @@ pub enum FieldNode {
         fade: f32,
     },
     /// How far inside a province of the `geology` a place is, by its full name: above 0 in it, 0 on its border,
-    /// under 0 outside. In the units of the axes that choose it: how much farther the nearest other is.
+    /// under 0 outside, and everywhere in a world without a `geology`. In the units of the axes that choose it: how much farther the nearest other is.
     Province(String),
     /// What the nearest fluid is like: a course, a hollow that fills up or a pool, as far as
     /// `courses.near`. Nothing that decides where the fluid goes may read it: not the climate, the

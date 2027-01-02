@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::worldgen::{
-    FragmentSource, WorldgenSettings, load_worldgen, merge_worldgen, validate_worldgen,
+    FieldNode, FragmentSource, WorldgenSettings, load_worldgen, merge_worldgen, validate_worldgen,
 };
 use crate::{LoadError, parse_ron, test_support::shipped_registry};
 
@@ -29,6 +29,10 @@ const PLAIN: &str = r#"(
 /// The shipped land, over the rocks of [`PLAIN`].
 fn land() -> WorldgenSettings {
     let mut settings = load_worldgen(SHIPPED_WORLDGEN, &shipped_registry()).unwrap();
+    // The game's own provinces, and what is there alone.
+    let of_the_place = |_: &String, node: &mut FieldNode| !matches!(node, FieldNode::Province(_));
+    settings.fields.retain(of_the_place);
+    settings.veins.clear();
     for (name, node) in [
         ("t:crust", "noise(period: 900, octaves: 2)"),
         ("t:age", "noise(period: 700, octaves: 2)"),
@@ -181,9 +185,13 @@ fn a_field_names_a_province_there_is() {
     let unknown = parse_ron("province(\"t:gone\")").unwrap();
     settings.fields.insert("t:in_old".into(), unknown);
     assert_eq!(paths(&settings), ["fields.\"t:in_old\""]);
+    // In a land of one rock no place is in a province, and nothing that asks is wrong.
     settings = land();
     settings.geology = None;
-    assert_eq!(paths(&settings), ["fields.\"t:in_old\""]);
+    assert_eq!(paths(&settings), [""; 0]);
+    let node = settings.field_graph().unwrap();
+    let node = (node.field("t:in_old")).and_then(|field| node.bounds(field));
+    assert_eq!(node, Some((-1.0, -1.0)));
 }
 
 fn merged(base: &WorldgenSettings, files: &[(&str, &str)]) -> Result<WorldgenSettings, String> {
@@ -238,10 +246,7 @@ fn a_pack_adds_replaces_and_takes_away() {
         "{error}"
     );
     let none = ("other", "(without: [geology])");
-    // The field of a province has none to read then.
-    let mut bare = base.clone();
-    bare.fields.remove("t:in_old");
-    assert_eq!(merged(&bare, &[none]).unwrap().geology, None);
+    assert_eq!(merged(&base, &[none]).unwrap().geology, None);
     let gone = ("other", r#"(geology: Some((disable: ["t:gone"])))"#);
     assert!(merged(&base, &[gone]).unwrap_err().contains("t:gone"));
     let foreign = (

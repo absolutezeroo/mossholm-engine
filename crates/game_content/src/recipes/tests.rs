@@ -690,7 +690,9 @@ fn every_shipped_rock_is_dressed_alike() {
             (format!("drops of {}", any(block)), any(&said))
         });
         let all = recipes.chain(drops);
-        all.filter(|(name, _)| name.contains("ROCK")).collect()
+        // An ore is not dressed.
+        all.filter(|(name, _)| name.contains("ROCK") && !name.ends_with("_ore"))
+            .collect()
     };
     let stone = dressed("stone");
     for rock in ["andesite", "diorite", "granite", "calcite", "tuff"] {

@@ -2,7 +2,8 @@
 //! column alone against its chunk column.
 
 use game_content::worldgen::{
-    FeatureScatter, ROCK, ScatterBase, ScatterStack, Span, SurfaceRule, WorldgenSettings,
+    FeatureScatter, ROCK, RockSettings, ScatterBase, ScatterStack, Span, SurfaceRule, VeinHeights,
+    VeinRadius, VeinSettings, VeinShare, WorldgenSettings,
 };
 use game_voxel::registry::BlockDef;
 use game_voxel::{
@@ -13,7 +14,7 @@ use super::*;
 use crate::fields::Program;
 use crate::{TilePath, WorldGenerator};
 
-/// What the frozen settings name, then four rocks.
+/// What the frozen settings name, then four rocks, a mineral and what it is in one of them.
 fn registry() -> BlockRegistry {
     let names = [
         "mossholm:air",
@@ -26,6 +27,8 @@ fn registry() -> BlockRegistry {
         "t:white",
         "t:black",
         "t:grey",
+        "t:ore",
+        "t:red_ore",
     ];
     let defs = names.iter().enumerate().map(|(i, name)| BlockDef {
         name: (*name).to_owned(),
@@ -390,4 +393,71 @@ fn a_list_that_names_the_rock_takes_them_all() {
         met[usize::from(strewn)] += 1;
     }
     assert!(met.iter().all(|&count| count > 20), "{met:?}");
+}
+
+/// In a rock with a look of its mineral a vein wears that look; it goes round a rock that is known and says nothing of
+/// it, unless it asks for that one by name; every other takes its own block.
+#[test]
+fn a_vein_wears_the_rock_it_is_in() {
+    let id = |name: &str| registry().id_of(name).unwrap();
+    let mut settings = land();
+    let (mine, look) = ("t:ore".to_owned(), "t:red_ore".to_owned());
+    settings.geology.as_mut().unwrap().rocks = vec![
+        RockSettings {
+            block: "t:red".into(),
+            veins: [(mine.clone(), look)].into(),
+        },
+        RockSettings {
+            block: "t:white".into(),
+            veins: [].into(),
+        },
+    ];
+    let plain = generator(&settings);
+    for named in [false, true] {
+        settings.veins = vec![VeinSettings {
+            salt: "t:veins".into(),
+            block: mine.clone(),
+            into: if named {
+                vec!["t:white".into(), "t:red".into()]
+            } else {
+                Vec::new()
+            },
+            cell: 16,
+            chance: 1.0,
+            heights: VeinHeights::Level(vec![VeinShare { at: 0, share: 1.0 }]),
+            length: Span { min: 6, max: 14 },
+            radius: VeinRadius { min: 1.5, max: 3.0 },
+            taper: 0.6,
+            rise: 1.0,
+            y_scale: 1.0,
+            fill: 1.0,
+            region: None,
+            mask: None,
+            biomes: Vec::new(),
+        }];
+        let veined = generator(&settings);
+        let mut met = std::collections::BTreeMap::new();
+        for (cx, cz) in places(30).map(|(x, z)| (x.div_euclid(32), z.div_euclid(32))) {
+            for cy in [-8, -7, -2, -1] {
+                let pos = ChunkPos::new(cx, cy, cz);
+                let (new, old) = (veined.generate_chunk(pos), plain.generate_chunk(pos));
+                for at in LocalPos::all().filter(|&at| new.get(at) != old.get(at)) {
+                    *met.entry((old.get(at), new.get(at))).or_insert(0) += 1;
+                }
+            }
+        }
+        let met: Vec<(BlockId, BlockId)> = met.into_keys().collect();
+        let taken = if named {
+            vec![("t:red", "t:red_ore"), ("t:white", "t:ore")]
+        } else {
+            vec![
+                ("mossholm_survival:stone", "t:ore"),
+                ("t:red", "t:red_ore"),
+                ("t:black", "t:ore"),
+                ("t:grey", "t:ore"),
+            ]
+        };
+        let taken: Vec<_> = (taken.iter().map(|&(rock, laid)| (id(rock), id(laid)))).collect();
+        assert_eq!(met, taken, "named: {named}");
+    }
 }

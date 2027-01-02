@@ -214,14 +214,17 @@ each; about 1,000 blocks across; half of the massifs are granite.
 ### Task 5: each ore in its rock
 
 **Blocks.** An ore in another rock is a block of its own, that drops and is mined like the first, tag `ores`. Pictures: `art/lodes.py`, those
-accepted on 2027-01-02, put in the pack by its `install`; none is drawn here. Twelve pairs, not twenty:
+accepted on 2027-01-02, put in the pack by its `install`; none is drawn here. Fourteen pairs, not twenty: a rock that lacks an ore is a country that
+lacks it. (Twelve at first: the massif, all granite and diorite, would have had no coal.)
 
 | | granite | diorite | andesite | calcite | tuff |
 |---|---|---|---|---|---|
-| coal | | | x | x | x |
+| coal | x | x | x | x | x |
 | iron | x | x | x | x | |
 | copper | | x | x | | x |
 | gold | x | | | | x |
+
+Sandstone has none: a vein goes round it.
 
 **Interfaces:** `RockSettings.veins: BTreeMap<String, String>` (task 2 reads it, nothing uses it before). A vein that takes a cell of a rock writes what
 that rock makes of its block; a rock that says nothing of it is left as it is, the vein goes round it. The `default_block` and a rock not in `rocks` take the

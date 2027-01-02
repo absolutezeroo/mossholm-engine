@@ -49,6 +49,7 @@ fn plenty() -> VeinSettings {
         y_scale: 1.5,
         fill: 0.8,
         region: None,
+        mask: None,
         biomes: vec![],
     }
 }
@@ -342,6 +343,28 @@ fn veins_keep_to_their_biomes_and_regions() {
         assert_eq!(somewhere.biome_name(biome), Some("core:desert"));
         assert!(noise.sample(x, z) > *threshold);
     }
+}
+
+/// A field keeps the veins whose middle is where it is above 0, and moves none.
+#[test]
+fn a_vein_stays_where_it_is_told() {
+    let mut vein = plenty();
+    vein.cell = 128;
+    let middles = |vein: &VeinSettings| -> Vec<BlockPos> {
+        let generator = generator(vec![vein.clone()]);
+        let found = drawn(&generator, 16);
+        found.iter().map(|vein| vein.middle).collect()
+    };
+    let all = middles(&vein);
+    vein.mask = Some("core:erosion".into());
+    let there = middles(&vein);
+    let field = crate::FieldSampler::new(42, &settings(), "core:erosion");
+    let field = field.unwrap().unwrap();
+    let expected: Vec<BlockPos> = (all.iter().copied())
+        .filter(|at| field.at(at.x, at.z) > 0.0)
+        .collect();
+    assert_eq!(there, expected);
+    assert!(there.len() > 50 && there.len() < all.len() - 50);
 }
 
 /// A lump is a ball; a long one is thinner at its ends, and a flat one lower than wide.

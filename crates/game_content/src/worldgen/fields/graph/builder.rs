@@ -139,8 +139,10 @@ impl<'a> Builder<'a> {
 
     /// How far inside the province `name` a place is.
     fn province(&mut self, name: &str, at: &str, depth: usize) -> Option<GraphNode> {
-        let known = self.geology;
-        let provinces = known.map_or(&[] as &[_], |geology| geology.provinces.as_slice());
+        let Some(geology) = self.geology else {
+            return Some(GraphNode::Const(-1.0));
+        };
+        let provinces = &geology.provinces;
         let Some(own) = provinces.iter().position(|province| province.name == name) else {
             self.errors.push(ContentError::UnknownName {
                 at: at.to_owned(),
@@ -149,7 +151,7 @@ impl<'a> Builder<'a> {
             });
             return None;
         };
-        let (first, second) = &known?.axes;
+        let (first, second) = &geology.axes;
         // Resolved first: an axis that reads a province is a cycle, told as one.
         let first = self.named_outside(first, "geology.axes.0", at, depth);
         let second = self.named_outside(second, "geology.axes.1", at, depth);
@@ -415,7 +417,7 @@ impl<'a> Builder<'a> {
             return None;
         }
         if self.nodes.len() == MAX_FIELD_NODES {
-            self.refuse("fields".into(), "at most 256 nodes in all");
+            self.refuse("fields".into(), "at most 512 nodes in all");
             return None;
         }
         self.nodes.push(node);

@@ -29,6 +29,7 @@ pub(crate) use mask::{Mask, holds};
 /// column above all.
 const FEW_REGISTERS: usize = 40;
 const MORE_REGISTERS: usize = 128;
+const MANY_REGISTERS: usize = 256;
 /// Places a program is run over in one go ([`Program::over`]).
 const BATCH: usize = 32;
 
@@ -394,6 +395,8 @@ impl<const OUT: usize> Program<OUT> {
             self.run_on::<N, FEW_REGISTERS, T>(xs, zs, near, ask)
         } else if count <= MORE_REGISTERS {
             self.run_on::<N, MORE_REGISTERS, T>(xs, zs, near, ask)
+        } else if count <= MANY_REGISTERS {
+            self.run_on::<N, MANY_REGISTERS, T>(xs, zs, near, ask)
         } else {
             self.run_on::<N, MAX_FIELD_NODES, T>(xs, zs, near, ask)
         }

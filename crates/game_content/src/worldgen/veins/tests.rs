@@ -137,6 +137,12 @@ fn each_rule_names_its_field() {
             "biomes[0]",
             refused(|v| v.biomes = vec!["test:none".into()]),
         ),
+        ("where", refused(|v| v.mask = Some("test:none".into()))),
+        // It waits for where the fluid goes, which the rock does not.
+        (
+            "where",
+            refused(|v| v.mask = Some("mossholm_survival:is_delta".into())),
+        ),
     ];
     for (field, found) in cases {
         assert_eq!(found, [format!("veins[0].{field}")]);

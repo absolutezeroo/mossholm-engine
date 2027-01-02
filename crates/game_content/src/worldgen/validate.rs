@@ -203,7 +203,13 @@ pub fn validate_worldgen(
         let floor = cave_floor(settings.floor.as_ref().map(|b| b.max_layers));
         caves::validate_caves(caves, floor, registry, &mut errors);
     }
-    veins::validate(&settings.veins, &settings.biomes, registry, &mut errors);
+    veins::validate(
+        &settings.veins,
+        &settings.biomes,
+        graph.as_ref(),
+        registry,
+        &mut errors,
+    );
     // Last, on settings that hold: their numbers are bounded, so these are exact.
     if errors.is_empty()
         && let Some(graph) = &graph
