@@ -230,7 +230,8 @@ fn ice_covers_the_caves_under_a_glacier() {
         let biome = generator.estimate(x, z).biome;
         generator.biome_name(biome) == Some("mossholm_survival:glacier")
     };
-    let heads = generator.courses().unwrap().pools().iter();
+    let courses = generator.courses().unwrap();
+    let heads = courses.pools().iter();
     let around = heads.flat_map(|pool| {
         [(50, 0), (-50, 0), (0, 50), (0, -50)].map(|(dx, dz)| (pool.x + dx, pool.z + dz))
     });
