@@ -77,8 +77,7 @@ fn the_runs_server_ron_fits_its_bots() {
             bots: 1_024,
             ..Options::default()
         },
-        false,
-        "",
+        None,
     );
     assert!(capped.contains("max_players: 1024,"), "{capped}");
     let flags = bots_args(&options).join(" ");
