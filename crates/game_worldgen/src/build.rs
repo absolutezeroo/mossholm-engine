@@ -119,6 +119,11 @@ impl WorldGenerator {
             seed,
             &settings.veins,
             &every_rock,
+            settings
+                .geology
+                .as_ref()
+                .map_or(&[], |geology| &geology.rocks),
+            &graph,
             &settings.biomes,
             registry,
         )?;

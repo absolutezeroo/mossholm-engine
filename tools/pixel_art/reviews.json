@@ -71,10 +71,10 @@
       "rules": 5
     },
     "andesite_copper_ore": {
-      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
-      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "notes": "unchanged since the owner accepted them, each a drawing of its own beside its rock. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue",
+      "once": "the pictures the owner accepted on 2027-01-02, unchanged: their blocks exist now",
       "picture": "1ffdd18199654afa6fac85cd5d874e693d323cf8bce81a155e6a09e45330c3f4",
-      "rounds": 1,
+      "rounds": 0,
       "rules": 5
     },
     "andesite_gold_ore": {
@@ -85,10 +85,10 @@
       "rules": 5
     },
     "andesite_iron_ore": {
-      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
-      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "notes": "unchanged since the owner accepted them, each a drawing of its own beside its rock. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue",
+      "once": "the pictures the owner accepted on 2027-01-02, unchanged: their blocks exist now",
       "picture": "c2d4a43312876a081a17d0a374387342bf828fc5581d75fd72f4189698d4e14e",
-      "rounds": 1,
+      "rounds": 0,
       "rules": 5
     },
     "antler": {
@@ -359,10 +359,10 @@
       "rules": 5
     },
     "calcite_iron_ore": {
-      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
-      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "notes": "unchanged since the owner accepted them, each a drawing of its own beside its rock. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue",
+      "once": "the pictures the owner accepted on 2027-01-02, unchanged: their blocks exist now",
       "picture": "70e074d2733a3575432357fd195c89c72251ae61dcab7c229232b634682052cd",
-      "rounds": 1,
+      "rounds": 0,
       "rules": 5
     },
     "charcoal": {
@@ -801,10 +801,10 @@
       "rules": 5
     },
     "diorite_copper_ore": {
-      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
-      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "notes": "unchanged since the owner accepted them, each a drawing of its own beside its rock. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue",
+      "once": "the pictures the owner accepted on 2027-01-02, unchanged: their blocks exist now",
       "picture": "04328d50b76767ed851154103318648fa8fd24b19b85b7bd657a40902317c3ca",
-      "rounds": 1,
+      "rounds": 0,
       "rules": 5
     },
     "diorite_gold_ore": {
@@ -815,10 +815,10 @@
       "rules": 5
     },
     "diorite_iron_ore": {
-      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
-      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "notes": "unchanged since the owner accepted them, each a drawing of its own beside its rock. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue",
+      "once": "the pictures the owner accepted on 2027-01-02, unchanged: their blocks exist now",
       "picture": "366135bc69a8fc90b2752bf61c7aca6eb9d2c6607a840c02b67c33c05d165d0f",
-      "rounds": 1,
+      "rounds": 0,
       "rules": 5
     },
     "dirt": {
@@ -1055,17 +1055,17 @@
       "rules": 5
     },
     "granite_gold_ore": {
-      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
-      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "notes": "unchanged since the owner accepted them, each a drawing of its own beside its rock. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue",
+      "once": "the pictures the owner accepted on 2027-01-02, unchanged: their blocks exist now",
       "picture": "3dfd76a6e7b397ef18a1be1a2a85ea22e89075ecfb3526b559eda206acd5732b",
-      "rounds": 1,
+      "rounds": 0,
       "rules": 5
     },
     "granite_iron_ore": {
-      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
-      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "notes": "unchanged since the owner accepted them, each a drawing of its own beside its rock. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue",
+      "once": "the pictures the owner accepted on 2027-01-02, unchanged: their blocks exist now",
       "picture": "f31669a9b480c251e2b6259cd69667c4d4625aa6cf2743ace8f3b046db81d512",
-      "rounds": 1,
+      "rounds": 0,
       "rules": 5
     },
     "grass_block_side_overlay": {
@@ -2193,17 +2193,17 @@
       "rules": 5
     },
     "tuff_copper_ore": {
-      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
-      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "notes": "unchanged since the owner accepted them, each a drawing of its own beside its rock. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue",
+      "once": "the pictures the owner accepted on 2027-01-02, unchanged: their blocks exist now",
       "picture": "a7a2bfb480224a19853b4474c9ca34b446bde40ce1cc5257188ddad93508fbe9",
-      "rounds": 1,
+      "rounds": 0,
       "rules": 5
     },
     "tuff_gold_ore": {
-      "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
-      "once": "the same lodes the owner chose in stone, looked at in each rock",
+      "notes": "unchanged since the owner accepted them, each a drawing of its own beside its rock. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue",
+      "once": "the pictures the owner accepted on 2027-01-02, unchanged: their blocks exist now",
       "picture": "581dbde813b8b8e58e48f5cca36dc08a66a6a42d0c29c66857a392eede78a69f",
-      "rounds": 1,
+      "rounds": 0,
       "rules": 5
     },
     "tuff_iron_ore": {

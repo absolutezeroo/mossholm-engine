@@ -51,7 +51,8 @@ pub struct GeologySettings {
     pub provinces: Vec<ProvinceSettings>,
 }
 
-/// A rock, and the veins in it. One that meets a rock that says nothing of its block goes round it.
+/// A rock, and the veins in it. A vein that says not where it goes (`into`) goes round a rock that is written here and
+/// says nothing of its block; in one that is not written here it lays its own block.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RockSettings {

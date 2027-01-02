@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_content::worldgen::WorldgenSettings;
-use game_voxel::{BlockPos, BlockRegistry};
+use game_voxel::{BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, LocalPos};
 use game_worldgen::WorldGenerator;
 
 /// What breaks into what a tool is made of (`#mossholm_survival:tool_rock`).
@@ -69,14 +69,101 @@ fn every_start_finds_tool_rock() {
             assert_eq!(around, Some("mossholm_survival:old_basin"), "seed {seed}");
         }
         let top = generator.column(5, 5).height;
+        // The two chunks that hold the thirty blocks, each made once.
+        let mut chunks = BTreeMap::new();
         let found: BTreeSet<&str> = (top - 30..=top)
             .filter_map(|y| {
-                let (chunk, local) = BlockPos::new(5, y, 5).split();
-                registry.name(generator.generate_chunk(chunk).get(local))
+                let (pos, local) = BlockPos::new(5, y, 5).split();
+                let chunk = chunks
+                    .entry(pos)
+                    .or_insert_with(|| generator.generate_chunk(pos));
+                registry.name(chunk.get(local))
             })
             .filter_map(|name| name.strip_prefix("mossholm_survival:"))
             .collect();
         let any = ROCKS.iter().any(|rock| found.contains(rock));
         assert!(any, "seed {seed}: {found:?}");
+    }
+}
+
+const MINERALS: [&str; 4] = ["coal", "iron", "copper", "gold"];
+
+/// The chunk columns, at most `most`, whose four corners and middle are in the province `name`, on the land.
+fn inside(generator: &WorldGenerator, name: &str, most: usize) -> Vec<(i32, i32)> {
+    let places = (0..1000).map(|i| ((i * 97) % 1000 - 500, (i * 61) % 1000 - 500));
+    let within = places.filter(|&(cx, cz)| {
+        let (x, z) = (cx * CHUNK_SIZE, cz * CHUNK_SIZE);
+        let around = [(0, 0), (31, 0), (0, 31), (31, 31), (16, 16)];
+        generator.estimate(x + 16, z + 16).surface > 4
+            && (around.iter()).all(|&(dx, dz)| generator.province(x + dx, z + dz) == Some(name))
+    });
+    within.take(most).collect()
+}
+
+/// Under each country one finds what the first tools need, and each is best at one mineral; but for the limestone,
+/// whose caves are the reason to go there.
+#[test]
+fn each_province_has_what_it_needs_and_what_is_its_own() {
+    let (registry, settings) = shipped();
+    let generator = generator(42, &registry, &settings);
+    let mineral = |block| {
+        let name = registry.name(block)?.strip_suffix("_ore")?;
+        MINERALS.iter().position(|mineral| name.ends_with(mineral))
+    };
+    let provinces = &settings.geology.as_ref().unwrap().provinces;
+    let mut each: BTreeMap<&str, [f64; 4]> = BTreeMap::new();
+    for province in provinces {
+        let places = inside(&generator, &province.name, 24);
+        assert!(places.len() > 12, "{}: {}", province.name, places.len());
+        let (mut all, mut shallow) = ([0_u32; 4], [0_u32; 4]);
+        for &(cx, cz) in &places {
+            let ground = generator.estimate(cx * 32 + 16, cz * 32 + 16).surface;
+            let mut near = [false; 4];
+            for cy in -11..=ground.div_euclid(CHUNK_SIZE) {
+                let pos = ChunkPos::new(cx, cy, cz);
+                let chunk = generator.generate_chunk(pos);
+                for at in LocalPos::all() {
+                    if let Some(one) = mineral(chunk.get(at)) {
+                        all[one] += 1;
+                        near[one] |= ground - pos.block(at).y <= 60;
+                    }
+                }
+            }
+            for (count, near) in shallow.iter_mut().zip(near) {
+                *count += u32::from(near);
+            }
+        }
+        // Within a chunk or two of wherever one digs.
+        for one in 0..2 {
+            let found = shallow[one] as usize;
+            let rock = MINERALS[one];
+            assert!(
+                found * 3 > places.len(),
+                "{rock} in {}: {found}",
+                province.name
+            );
+        }
+        let own = all.map(|count| f64::from(count) / places.len() as f64);
+        each.insert(&province.name, own);
+    }
+    println!("blocks of each mineral in a chunk column: {each:#?}");
+    for (name, best) in [
+        ("old_basin", 0),
+        ("grey_shield", 1),
+        ("ash_lands", 2),
+        ("granite_massif", 3),
+    ] {
+        let name = format!("mossholm_survival:{name}");
+        let others = each.iter().filter(|&(&other, _)| other != name);
+        let mut others: Vec<f64> = others.map(|(_, all)| all[best]).collect();
+        others.sort_by(f64::total_cmp);
+        // Between the two in the middle.
+        let middle = (others[1] + others[2]) / 2.0;
+        let own = each[name.as_str()][best];
+        assert!(
+            own > 1.5 * middle,
+            "{} in {name}: {own}, elsewhere {middle}",
+            MINERALS[best]
+        );
     }
 }

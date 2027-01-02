@@ -26,6 +26,7 @@ fn vein_generator() -> WorldGenerator {
         y_scale: 1.5,
         fill: 0.8,
         region: None,
+        mask: None,
         biomes: Vec::new(),
     }];
     WorldGenerator::new(SEED, &settings, &full_registry()).unwrap()

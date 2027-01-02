@@ -200,7 +200,7 @@ climate itself may not read it.
 Written `province(…)`, with text.
 
 How far inside a province of the `geology` a place is, by its full name: above 0 in it, 0 on its border,
-under 0 outside. In the units of the axes that choose it: how much farther the nearest other is.
+under 0 outside, and everywhere in a world without a `geology`. In the units of the axes that choose it: how much farther the nearest other is.
 
 ### `course`
 
@@ -985,7 +985,8 @@ The heights of the highest cells of fluid: `lowest`, then one every `every` bloc
 
 ## RockSettings
 
-A rock, and the veins in it. One that meets a rock that says nothing of its block goes round it.
+A rock, and the veins in it. A vein that says not where it goes (`into`) goes round a rock that is written here and
+says nothing of its block; in one that is not written here it lays its own block.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
@@ -1032,8 +1033,8 @@ an earlier one only if its `into` names that one's block.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `salt` | text | refused | Name hashed into the world seed, and what another pack replaces or disables this kind by: renaming it moves every vein. Unique among every salt of the file. |
-| `block` | text | refused | What it is made of, by name: a full solid block that needs no support. |
-| `into` | list of text | allowed | The blocks it takes the place of, by name; left out, the `default_block` alone. The block at the top of a column always stays. |
+| `block` | text | refused | What it is made of, by name: a full solid block that needs no support. In a rock that has its own look of it (`geology.rocks`), that one. |
+| `into` | list of text | allowed | The blocks it takes the place of, by name; left out, the `default_block` and every rock of the `geology`, but for those of its `rocks` that say nothing of this block: it goes round them. The block at the top of a column always stays. |
 | `cell` | whole number | refused | Each cube of this many blocks a side tries one vein: 16, 32, 64 or 128. |
 | `chance` | number | refused | The chance, from 0 to 1, that a cube has one where `heights` says 1. |
 | `heights` | [VeinHeights](#veinheights) | refused | How the chance changes with the height or the depth of the vein's middle. |
@@ -1044,6 +1045,7 @@ an earlier one only if its `into` names that one's block.
 | `y_scale` | number | `1.0` | How flat its section is, 0.25 to 4: 2 is half as thick up and down as across, a seam. |
 | `fill` | number | `1.0` | The share of its blocks that are there, above 0 to 1: less leaves rock in it. |
 | `region` | [VeinRegion](#veinregion) | allowed | Only where this noise is above its threshold: rich regions, and others without any; left out, everywhere. |
+| `where` | text | allowed | A field: only the veins whose middle is where it is above 0. It may read the biomes and the provinces (`province(..)`), not the courses. Left out, everywhere. |
 | `biomes` | list of text | allowed | Only under these biomes, by name or by tag (`"#ns:tag"`); every one when empty. |
 
 ## VeinHeights

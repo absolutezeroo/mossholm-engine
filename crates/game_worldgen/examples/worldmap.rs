@@ -246,10 +246,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         if !(0..=256).contains(&radius) {
             return Err("--entrances takes 0 to 256".into());
         }
-        let veins = settings.veins.iter();
-        let sought: Vec<_> = veins
-            .filter_map(|vein| registry.id_of(&vein.block))
-            .collect();
+        // What a vein is in its own rock, and in each other.
+        let rocks = settings.geology.iter().flat_map(|all| &all.rocks);
+        let looks = rocks.flat_map(|rock| rock.veins.values());
+        let veins = settings.veins.iter().map(|vein| &vein.block);
+        let sought = veins.chain(looks).filter_map(|name| registry.id_of(name));
+        let sought: Vec<_> = sought.collect();
         let mut text = entrances(&generator, view.center, radius);
         text += &walked(&generator, &registry, &sought, view.center, radius);
         std::io::Write::write_all(&mut std::io::stdout(), text.as_bytes())?;

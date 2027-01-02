@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 31,
+    version: 32,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -116,6 +116,11 @@
             const(28.0),
             noise(salt: Some("mossholm_survival:rock_fold"), period: 700.0, octaves: 2),
         ]),
+        // Above 0 in one country, for what is there alone.
+        "mossholm_survival:in_old_basin": province("mossholm_survival:old_basin"),
+        "mossholm_survival:in_granite_massif": province("mossholm_survival:granite_massif"),
+        "mossholm_survival:in_ash_lands": province("mossholm_survival:ash_lands"),
+        "mossholm_survival:in_grey_shield": province("mossholm_survival:grey_shield"),
         // Patches of ground, a house or a garden wide.
         "mossholm_survival:ground_patches": noise(salt: Some("mossholm_survival:ground_patches"), period: 24.0, octaves: 2),
         // Above 0 in the middle of some of them, about a tenth of the ground.
@@ -834,6 +839,35 @@
     geology: Some((
         axes: ("mossholm_survival:crust", "mossholm_survival:rock_age"),
         fold: Some("mossholm_survival:rock_fold"),
+        // What each ore is in a rock of its own; it goes round one that says nothing of it. Stone, which is not here, has
+        // them all.
+        rocks: [
+            (block: "mossholm_survival:granite", veins: {
+                "mossholm_survival:coal_ore": "mossholm_survival:granite_coal_ore",
+                "mossholm_survival:iron_ore": "mossholm_survival:granite_iron_ore",
+                "mossholm_survival:gold_ore": "mossholm_survival:granite_gold_ore",
+            }),
+            (block: "mossholm_survival:diorite", veins: {
+                "mossholm_survival:coal_ore": "mossholm_survival:diorite_coal_ore",
+                "mossholm_survival:iron_ore": "mossholm_survival:diorite_iron_ore",
+                "mossholm_survival:copper_ore": "mossholm_survival:diorite_copper_ore",
+            }),
+            (block: "mossholm_survival:andesite", veins: {
+                "mossholm_survival:coal_ore": "mossholm_survival:andesite_coal_ore",
+                "mossholm_survival:iron_ore": "mossholm_survival:andesite_iron_ore",
+                "mossholm_survival:copper_ore": "mossholm_survival:andesite_copper_ore",
+            }),
+            (block: "mossholm_survival:calcite", veins: {
+                "mossholm_survival:coal_ore": "mossholm_survival:calcite_coal_ore",
+                "mossholm_survival:iron_ore": "mossholm_survival:calcite_iron_ore",
+            }),
+            (block: "mossholm_survival:tuff", veins: {
+                "mossholm_survival:coal_ore": "mossholm_survival:tuff_coal_ore",
+                "mossholm_survival:copper_ore": "mossholm_survival:tuff_copper_ore",
+                "mossholm_survival:gold_ore": "mossholm_survival:tuff_gold_ore",
+            }),
+            (block: "mossholm_survival:sandstone"),
+        ],
         provinces: [
             (
                 // Most of the lowlands, and the start of every world.
@@ -2817,14 +2851,15 @@
     //
     // The way down: coal shows in cliffs and hills, for torches and the furnace; copper is at its
     // best just under the plains, iron deeper, gold under the caves' middle, by the lava. Iron and
-    // copper need a stone pickaxe, gold an iron one (`mining` in each block's file).
+    // copper need a stone pickaxe, gold an iron one (`mining` in each block's file). An ore wears the rock it lies in
+    // (`geology.rocks`).
     veins: [
         (
             // Flat seams, the first thing found.
             salt: "mossholm_survival:coal_seams",
             block: "mossholm_survival:coal_ore",
             cell: 32,
-            chance: 0.9,
+            chance: 0.75,
             heights: level([(at: -160, share: 0.0), (at: -50, share: 1.0), (at: 70, share: 1.0), (at: 200, share: 0.6)]),
             length: (min: 8, max: 18),
             radius: (min: 1.6, max: 3.2),
@@ -2836,7 +2871,7 @@
             salt: "mossholm_survival:copper_veins",
             block: "mossholm_survival:copper_ore",
             cell: 32,
-            chance: 0.8,
+            chance: 0.7,
             heights: level([(at: -200, share: 0.0), (at: -80, share: 1.0), (at: 10, share: 1.0), (at: 100, share: 0.2)]),
             length: (min: 8, max: 18),
             radius: (min: 1.3, max: 2.4),
@@ -2848,7 +2883,7 @@
             salt: "mossholm_survival:iron_veins",
             block: "mossholm_survival:iron_ore",
             cell: 32,
-            chance: 0.9,
+            chance: 0.75,
             heights: level([(at: -340, share: 0.15), (at: -140, share: 1.0), (at: -40, share: 0.8), (at: 40, share: 0.4), (at: 160, share: 0.7)]),
             length: (min: 6, max: 15),
             radius: (min: 1.3, max: 2.4),
@@ -2872,7 +2907,7 @@
             salt: "mossholm_survival:gold_veins",
             block: "mossholm_survival:gold_ore",
             cell: 32,
-            chance: 0.6,
+            chance: 0.5,
             heights: level([(at: -440, share: 0.15), (at: -260, share: 1.0), (at: -140, share: 0.6), (at: -70, share: 0.0)]),
             length: (min: 4, max: 9),
             radius: (min: 1.0, max: 1.7),
@@ -2921,6 +2956,58 @@
                 noise: (salt: "mossholm_survival:copper_region", period: 1024.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
                 threshold: 0.25,
             )),
+        ),
+        (
+            // What each country is the best at, twice as much of it as elsewhere. Coal in the old basin.
+            salt: "mossholm_survival:basin_coal",
+            block: "mossholm_survival:coal_ore",
+            cell: 32,
+            chance: 0.75,
+            heights: level([(at: -160, share: 0.0), (at: -50, share: 1.0), (at: 70, share: 1.0), (at: 200, share: 0.6)]),
+            length: (min: 8, max: 18),
+            radius: (min: 1.6, max: 3.2),
+            rise: 0.4,
+            y_scale: 1.6,
+            fill: 0.85,
+            where: Some("mossholm_survival:in_old_basin"),
+        ),
+        (
+            // Iron in the grey shield.
+            salt: "mossholm_survival:shield_iron",
+            block: "mossholm_survival:iron_ore",
+            cell: 32,
+            chance: 0.75,
+            heights: level([(at: -340, share: 0.15), (at: -140, share: 1.0), (at: -40, share: 0.8), (at: 40, share: 0.4), (at: 160, share: 0.7)]),
+            length: (min: 6, max: 15),
+            radius: (min: 1.3, max: 2.4),
+            fill: 0.8,
+            where: Some("mossholm_survival:in_grey_shield"),
+        ),
+        (
+            // Copper in the ash lands.
+            salt: "mossholm_survival:ash_copper",
+            block: "mossholm_survival:copper_ore",
+            cell: 32,
+            chance: 0.7,
+            heights: level([(at: -200, share: 0.0), (at: -80, share: 1.0), (at: 10, share: 1.0), (at: 100, share: 0.2)]),
+            length: (min: 8, max: 18),
+            radius: (min: 1.3, max: 2.4),
+            rise: 1.2,
+            fill: 0.8,
+            where: Some("mossholm_survival:in_ash_lands"),
+        ),
+        (
+            // Gold in the granite massif.
+            salt: "mossholm_survival:massif_gold",
+            block: "mossholm_survival:gold_ore",
+            cell: 32,
+            chance: 0.5,
+            heights: level([(at: -440, share: 0.15), (at: -260, share: 1.0), (at: -140, share: 0.6), (at: -70, share: 0.0)]),
+            length: (min: 4, max: 9),
+            radius: (min: 1.0, max: 1.7),
+            rise: 3.0,
+            fill: 0.85,
+            where: Some("mossholm_survival:in_granite_massif"),
         ),
     ],
 )

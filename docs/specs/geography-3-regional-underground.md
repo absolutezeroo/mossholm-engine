@@ -205,7 +205,7 @@ each; about 1,000 blocks across; half of the massifs are granite.
 - [ ] **Step 3: Write the failing tests** (`shipped.rs` beside those there): `every_start_finds_tool_rock` (ten seeds, in the 30 blocks under the spawn),
   `a_province_lies_under_three_biomes`, `every_recipe_of_a_start_takes_any_rock`.
 - [ ] **Step 4: Commit**: "Lay five countries of rock under the land".
-- [ ] **Gate A: owner runs** what task 1 ran, into `census3-after.txt`, then `cargo xtask all` and `cargo xtask perf gate --only worldgen,far`.
+- [ ] **Gate A: owner runs** what task 1 ran, into `census3-after.txt`, then `cargo xtask all` and `cargo xtask perf gate --only worldgen`, then `--only far`.
   **Stop** if the bytes of the census rise by more than a quarter. Then a look, in a new world: a cliff shows level bands, folded, the same from
   300 blocks away; the five rocks side by side.
   **Measured on 2027-01-02**, two seeds at three places each: the chunks weigh 5.8 % more in all (4.1 to 9.7 by place), as many are uniform but for 0.2 %,
@@ -214,14 +214,17 @@ each; about 1,000 blocks across; half of the massifs are granite.
 ### Task 5: each ore in its rock
 
 **Blocks.** An ore in another rock is a block of its own, that drops and is mined like the first, tag `ores`. Pictures: `art/lodes.py`, those
-accepted on 2027-01-02, put in the pack by its `install`; none is drawn here. Twelve pairs, not twenty:
+accepted on 2027-01-02, put in the pack by its `install`; none is drawn here. Fourteen pairs, not twenty: a rock that lacks an ore is a country that
+lacks it. (Twelve at first: the massif, all granite and diorite, would have had no coal.)
 
 | | granite | diorite | andesite | calcite | tuff |
 |---|---|---|---|---|---|
-| coal | | | x | x | x |
+| coal | x | x | x | x | x |
 | iron | x | x | x | x | |
 | copper | | x | x | | x |
 | gold | x | | | | x |
+
+Sandstone has none: a vein goes round it.
 
 **Interfaces:** `RockSettings.veins: BTreeMap<String, String>` (task 2 reads it, nothing uses it before). A vein that takes a cell of a rock writes what
 that rock makes of its block; a rock that says nothing of it is left as it is, the vein goes round it. The `default_block` and a rock not in `rocks` take the
