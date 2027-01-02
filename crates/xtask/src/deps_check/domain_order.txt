@@ -311,6 +311,7 @@ crate game_worldgen
 
 domain caches
 domain flat
+domain laid
 domain climate
 domain ground
 domain biome

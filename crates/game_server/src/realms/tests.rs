@@ -50,6 +50,7 @@ fn described(files: &[(&str, &str)]) -> PackRealms {
         manifest: &manifest,
         files,
         lands: &[],
+        plans: &[],
         changes: &[],
     };
     load_realms(&[source], names).unwrap()
@@ -770,6 +771,24 @@ fn a_realm_that_does_not_open_ends_all_the_same() {
     });
     assert_eq!(running.app.world().resource::<Ended>().0, [number.get()]);
     running.close();
+}
+
+/// What the world keeps of a block that no pack has any more is its number alone: the realm made of it stays shut.
+#[test]
+fn a_block_that_is_gone_makes_no_land() {
+    let gone = |name: &str| BlockDef {
+        name: name.to_owned(),
+        flags: BlockFlags::UNKNOWN_BLOCK,
+        color: [0; 3],
+    };
+    let air = BlockDef {
+        flags: BlockFlags::default(),
+        ..gone("mossholm:air")
+    };
+    let registry = BlockRegistry::new(vec![air, gone("mossholm_survival:stone")]).unwrap();
+    let named = |name| game_content::realms::block_named(&registry, name);
+    assert_eq!(named("mossholm_survival:stone"), None);
+    assert_eq!(named("mossholm:air"), Some(BlockId::AIR));
 }
 
 /// What players would do there would be lost.

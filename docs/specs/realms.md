@@ -532,13 +532,15 @@ who leaves: nobody is kept in one. It is asked before the realm opens, so a refu
 
 **Limits**: `realms_made_per_hour` and `pack_realms_made_per_hour`, for those that are made and not for those that open again, and `realm_may_destroy_items`.
 
-**A land cannot be built by scripts as it opens**: no chunk is loaded before somebody comes. `plan` is for that.
+**A land cannot be built by scripts as it opens**: no chunk is loaded before somebody comes. `generation: plan("name")` is for that: `world/realm_plans/<name>.ron` draws rooms, layer by layer and a letter a
+block, as `world/structures/` does, and lays each where it says, one over the others. A space is air, a dot leaves what was laid before. 64 rooms of 64 blocks a side at most, laid 256 times in all. The world keeps the file
+as it was with the realm. Chunks, the sky's tops and the far view are made from the rooms that reach them (`game_worldgen::LaidLand`): nothing is remembered. No fluid, which would flow, and each cell of a block of several is drawn.
 
 **Order**, each line one commit:
 1. **Written**: the migration, the endings in the writer, the counts, what waits: pure persistence, with its kill test.
 2. **Written**: the files, the server that asks for endings and sends players back, `/held`, `way_back`.
 3. **Written**: the scripts: `realms.open`, `close`, `key`, `find` and its events, `players.on_going`, the module `held` (`on_added`, `on_taken`, `on_expired`); `mod-test`; the example `trial`.
-4. `plan`, a land laid out room by room in a file.
+4. **Written**: `plan`, a land laid out room by room in a file.
 5. A realm follows the world again (`/time`, `/weather`, `/danger`, `/pvp`).
 
 **Failure modes with a test**: killed in any step; the same key opened while the one before ends; a holder with stacks inside; an answer that comes after its player left and came back;

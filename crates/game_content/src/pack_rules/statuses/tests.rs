@@ -427,6 +427,7 @@ fn a_realm_gives_what_it_alone_decides_of() {
             manifest: &manifest,
             files: &[("moon.ron", file.as_str())],
             lands: &[],
+            plans: &[],
             changes: &[],
         };
         let names = crate::realms::RealmNames {

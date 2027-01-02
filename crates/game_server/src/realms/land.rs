@@ -1,5 +1,5 @@
 //! What makes the land of a realm beside the main one, from what the world keeps of it: a generation as the main land's, in
-//! the same memory for all of them, or layers that compute nothing.
+//! the same memory for all of them, or layers and rooms that compute nothing.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -12,7 +12,7 @@ use game_content::skies::{PackSkies, SkyRules};
 use game_content::worldgen::{WorldBiomes, WorldgenSettings};
 use game_persistence::{RealmId, StoredRealm};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, LandEdge, SUB_BLOCK_UNITS, SubBlockPos};
-use game_worldgen::{ColumnCaches, FlatLand, GENERATOR_VERSION, WorldGenerator};
+use game_worldgen::{ColumnCaches, FlatLand, GENERATOR_VERSION, LaidLand, WorldGenerator};
 
 use crate::far::TileGenerator;
 use crate::realm::{RealmBlocks, open_realm};
@@ -140,6 +140,15 @@ impl LandMaker {
                 let tiles = TileGenerator::flat(&land, &self.registry);
                 let land = ChunkGenerator::flat(Arc::new(land), &self.registry);
                 (land, tiles, ground)
+            }
+            Generation::Plan(plan) => {
+                let land = LaidLand::new(plan);
+                // Its file says where one comes, as an empty one's.
+                (
+                    ChunkGenerator::laid(land.clone(), Arc::clone(&self.registry)),
+                    TileGenerator::laid(land, Arc::clone(&self.registry)),
+                    0,
+                )
             }
             Generation::Empty => {
                 let land = FlatLand::default();

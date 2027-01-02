@@ -61,6 +61,7 @@ pub struct PackRules {
     pub structures: Files,
     pub realms: Files,
     pub realm_lands: Files,
+    pub realm_plans: Files,
     /// What changes the lands, the main one's among them.
     pub land_changes: Files,
     pub emotes: Files,
@@ -96,6 +97,7 @@ impl PackRules {
             structures: read("world/structures")?,
             realms: read("world/realms")?,
             realm_lands: read("world/realm_lands")?,
+            realm_plans: read("world/realm_plans")?,
             land_changes: read("world/worldgen")?,
             emotes: read("player/emotes")?,
             item_tags: read("tags/items")?,
@@ -335,6 +337,7 @@ fn realms_of(packs: &[PackRules], loaded: &LoadedPacks) -> Result<PackRealms, Lo
             manifest,
             files: &pack.realms,
             lands: &pack.realm_lands,
+            plans: &pack.realm_plans,
             changes: &pack.land_changes,
         })
         .collect();

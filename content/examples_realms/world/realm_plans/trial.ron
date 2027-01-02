@@ -1,0 +1,87 @@
+// The rooms of the trial (`world/realms/trial.ron`): a hall where one comes in, and a vault behind a door. Format:
+// `docs/pack-reference/realm-plans.md`. A world keeps the rooms of a realm as they were when it was made: one made later has those of today.
+(
+    // A space is air, and a dot leaves what the rooms laid before have there.
+    keys: {
+        "B": "mossholm_survival:stone_bricks",
+        "P": "mossholm_survival:polished_stone",
+        "L": "mossholm_survival:amber_lamp",
+        "C": "mossholm_survival:chest",
+        // What differs from the state the block is placed in, and both cells of the door.
+        "d": "mossholm_survival:oak_door[facing=east]",
+        "D": "mossholm_survival:oak_door[facing=east,part=1]",
+    },
+    rooms: {
+        // The lowest layer first; in each, the rows from north to south, the letters from west to east.
+        "hall": [
+            [
+                "BBBBBBBBB",
+                "BPPPPPPPB",
+                "BPPPPPPPB",
+                "BPPPPPPPB",
+                "BPPPPPPPB",
+                "BPPPPPPPB",
+                "BPPPPPPPB",
+                "BPPPPPPPB",
+                "BBBBBBBBB",
+            ],
+            [
+                "BBBBBBBBB",
+                "B       B",
+                "B B   B B",
+                "B       B",
+                "B       B",
+                "B       B",
+                "B B   B B",
+                "B       B",
+                "BBBBBBBBB",
+            ],
+            [
+                "BBBBBBBBB",
+                "B       B",
+                "B B   B B",
+                "B       B",
+                "B       B",
+                "B       B",
+                "B B   B B",
+                "B       B",
+                "BBBBBBBBB",
+            ],
+            [
+                "BBBBBBBBB",
+                "B       B",
+                "B B   B B",
+                "B       B",
+                "B       B",
+                "B       B",
+                "B B   B B",
+                "B       B",
+                "BBBBBBBBB",
+            ],
+            [
+                "BBBBBBBBB",
+                "BBBBBBBBB",
+                "BBBBBBBBB",
+                "BBBBBBBBB",
+                "BBBBLBBBB",
+                "BBBBBBBBB",
+                "BBBBBBBBB",
+                "BBBBBBBBB",
+                "BBBBBBBBB",
+            ],
+        ],
+        "vault": [
+            ["BBBBB", "BPPPB", "BPPPB", "BPPPB", "BBBBB"],
+            ["BBBBB", "B   B", "B  CB", "B   B", "BBBBB"],
+            ["BBBBB", "B   B", "B   B", "B   B", "BBBBB"],
+            ["BBBBB", "BBBBB", "BBLBB", "BBBBB", "BBBBB"],
+        ],
+        "door": [["d"], ["D"]],
+    },
+    // One after the other: the vault shares a wall with the hall, and the door goes through it.
+    lays: [
+        (room: "hall", at: (-4, 0, -4)),
+        (room: "vault", at: (4, 0, -2)),
+        (room: "door", at: (4, 1, 0)),
+    ],
+)

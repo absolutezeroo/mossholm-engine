@@ -30,6 +30,7 @@ mod fields;
 mod flat;
 mod ground;
 mod hash;
+mod laid;
 mod noise;
 mod overview;
 mod places;
@@ -53,6 +54,7 @@ pub use far::TilePath;
 pub use field_sampler::FieldSampler;
 pub use flat::FlatLand;
 pub use hash::splitmix64;
+pub use laid::LaidLand;
 pub use overview::{Overview, shade};
 pub use sea::Generated;
 pub use work::GenerationWork;
@@ -63,7 +65,7 @@ use caves::{Caves, Tube};
 use column::{COLUMNS, ColumnData, ColumnSampler};
 use features::{Anchor, FeatureView, Features, Surface};
 use game_content::ContentError;
-use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, WORLD_MIN_Y};
+use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, WORLD_MIN_Y};
 use ground::{Cover, Ground, Matter};
 use rocks::{RockColumn, Rocks};
 use sea::{Beside, Fluid, Sea, Seal};
@@ -100,9 +102,11 @@ pub enum WorldGenError {
     MissingFlow(String),
 }
 
+/// The block `name`: one that no pack has any more is missing, though its world keeps its number.
 fn block_id(registry: &BlockRegistry, name: &str) -> Result<BlockId, WorldGenError> {
     registry
         .id_of(name)
+        .filter(|&id| !registry.is(id, BlockFlags::UNKNOWN))
         .ok_or_else(|| WorldGenError::MissingBlock(name.to_owned()))
 }
 

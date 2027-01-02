@@ -1699,6 +1699,7 @@ fn creatures_come_from_the_biomes_of_their_own_realms() {
             ("void.ron", "(generation: empty, arrival: (0, 0, 0))"),
         ],
         lands: &[("own.ron", own.as_str())],
+        plans: &[],
         changes: &[],
     };
     let names = crate::realms::RealmNames {

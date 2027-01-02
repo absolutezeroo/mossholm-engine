@@ -29,6 +29,7 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`tags/creatures/<name>.ron`](creature-tags.md) | A group of creatures, which each joins from its own file, or by a change. |
 | [`world/spawns/<name>.ron`](spawns.md) | Where a kind of creature comes from: with the land, or over time, and in which places. |
 | [`world/realms/<name>.ron`](realms.md) | A land beside the main one of a world: what makes it, and which rules of the world it changes. |
+| [`world/realm_plans/<name>.ron`](realm-plans.md) | The rooms of a realm, drawn block by block, and where each is laid. |
 | [`screens/<name>.ron`](screens.md) | A screen, on the server's side: what it binds. |
 | [`world/skies/<name>.ron`](skies.md) | The day and the weather of a sky: its rules. |
 | [`assets/skies/<name>.ron`](sky-looks.md) | What a sky looks like, hour by hour, by biome and by weather. |

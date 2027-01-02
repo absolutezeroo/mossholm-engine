@@ -3,16 +3,20 @@
 //! server reads it.
 //!
 //! Its land may be a whole generation, as the game's own: a file of `world/realm_lands/`, written as `world/worldgen.ron`.
-//! It is kept with the files that name it ([`Generation::Land`]), and one that none names is refused.
+//! It is kept with the files that name it ([`Generation::Land`]), and one that none names is refused. Or rooms drawn block by block, a
+//! file of `world/realm_plans/` ([`PlanFile`]), by the same rules.
 //!
 //! An entry is accepted from the day something applies it: a file never says what nothing does.
+
+mod plans;
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use game_voxel::registry::StateKey;
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, LandEdge, WORLD_MAX_Y, WORLD_MIN_Y,
+    BlockFlags, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, LandEdge, WORLD_MAX_Y, WORLD_MIN_Y,
 };
 use serde::{Deserialize, Serialize};
 
@@ -30,6 +34,7 @@ use crate::worldgen::{
 use crate::{ContentError, LoadError, file_stem, parse_ron_with};
 
 pub use crate::worldgen::MAIN_REALM;
+pub use plans::{LayFile, PlanFile, PlanRoom, RealmPlan};
 
 /// The most realms of a set of packs.
 pub const MAX_REALMS: usize = 64;
@@ -72,7 +77,7 @@ pub struct RealmFile {
     #[serde(default)]
     pub extent: Option<i32>,
     /// The cell where players come in it, `(x, y, z)`: they stand there, or above what was built in it since. Without it, on
-    /// the ground nearest the middle of the land. An `empty` one has no ground, and must say it.
+    /// the ground nearest the middle of the land. One that is `empty` or a `plan` must say it.
     #[serde(default)]
     pub arrival: Option<(i32, i32, i32)>,
     /// The sky over it, `pack:name`: a file of `world/skies/` of this pack or of one it depends on. Without it, the sky
@@ -184,6 +189,8 @@ pub enum GenerationFile {
         /// From the highest down, 1 to 32. Under the last there is nothing.
         layers: Vec<FlatLayer>,
     },
+    /// Rooms laid block by block, and air around them: `world/realm_plans/<name>.ron` of this pack.
+    Plan(String),
     /// Nothing at all.
     Empty,
 }
@@ -192,8 +199,8 @@ pub enum GenerationFile {
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FlatLayer {
-    /// The block it is made of (`pack:name`, its state between brackets for another than the one it is placed in). No fluid, which
-    /// would flow, nor a block that needs a support or takes several cells.
+    /// The block it is made of: `pack:name`, with what differs between brackets from the state it is placed in (`[axis=x]`). No fluid,
+    /// which would flow, nor a block that needs a support or takes several cells.
     pub block: String,
     /// How many blocks thick it is.
     pub thick: u16,
@@ -208,6 +215,7 @@ pub enum Generation {
         top: i32,
         layers: Vec<FlatLayer>,
     },
+    Plan(RealmPlan),
     Empty,
 }
 
@@ -229,6 +237,10 @@ enum KeptGeneration<'a> {
         top: i32,
         layers: Cow<'a, [FlatLayer]>,
     },
+    Plan {
+        /// The text of a file of `world/realm_plans/`.
+        text: Cow<'a, str>,
+    },
     Empty,
     /// One of the others, that ends before the world does.
     Within {
@@ -249,6 +261,9 @@ impl Generation {
             Self::Flat { top, layers } => KeptGeneration::Flat {
                 top: *top,
                 layers: Cow::Borrowed(layers),
+            },
+            Self::Plan(plan) => KeptGeneration::Plan {
+                text: Cow::Borrowed(&*plan.text),
             },
             Self::Empty => KeptGeneration::Empty,
         };
@@ -292,6 +307,9 @@ impl Generation {
                 } else {
                     Err(wrong(why))
                 }
+            }
+            KeptGeneration::Plan { text } => {
+                (RealmPlan::read(&text, registry).map(Self::Plan)).map_err(wrong)
             }
             KeptGeneration::Empty => Ok(Self::Empty),
             // One in another was never written.
@@ -408,7 +426,7 @@ impl RealmDef {
     pub fn land(&self) -> Option<&WorldgenSettings> {
         match &self.generation {
             Generation::Land(land) => Some(&*land.settings),
-            Generation::Flat { .. } | Generation::Empty => None,
+            Generation::Flat { .. } | Generation::Plan(_) | Generation::Empty => None,
         }
     }
 }
@@ -455,6 +473,8 @@ pub struct RealmSource<'a, S> {
     pub files: &'a [(S, S)],
     /// Those of `world/realm_lands/`.
     pub lands: &'a [(S, S)],
+    /// Those of `world/realm_plans/`.
+    pub plans: &'a [(S, S)],
     /// Those of `world/worldgen/`, which may be of the main land alone.
     pub changes: &'a [(S, S)],
 }
@@ -487,7 +507,16 @@ pub fn load_realms<S: AsRef<str>>(
     let mut errors = Vec::new();
     let mut all = BTreeMap::new();
     for pack in packs {
-        let mut lands = Lands::of(pack, names.registry, &mut errors);
+        let folder = |folder| (pack.dir, folder);
+        let registry = names.registry;
+        let mut lands = Lands {
+            generated: Named::of(folder("realm_lands"), pack.lands, &mut errors, |text| {
+                read_land(text, registry)
+            }),
+            plans: Named::of(folder("realm_plans"), pack.plans, &mut errors, |text| {
+                RealmPlan::read(text, registry)
+            }),
+        };
         for (path, text) in pack.files {
             let (path, text) = (path.as_ref(), text.as_ref());
             let file = format!("{}/world/realms/{path}", pack.dir);
@@ -515,7 +544,8 @@ pub fn load_realms<S: AsRef<str>>(
                 Err(wrong) => errors.extend(wrong),
             }
         }
-        errors.extend(lands.unnamed());
+        errors.extend(lands.generated.unnamed());
+        errors.extend(lands.plans.unnamed());
     }
     // One that is refused is told once.
     if errors.is_empty() {
@@ -562,9 +592,11 @@ fn change_lands<S: AsRef<str>>(
                 let there = || match all.get(&realm).map(|def| &def.generation) {
                     None => Err(format!("no pack has the realm `{realm}`")),
                     Some(Generation::Land(_)) => Ok(()),
-                    Some(Generation::Flat { .. } | Generation::Empty) => Err(format!(
-                        "nothing makes the land of `{realm}`: it is flat or empty"
-                    )),
+                    Some(Generation::Flat { .. } | Generation::Plan(_) | Generation::Empty) => {
+                        Err(format!(
+                            "`{realm}` is not generated as the game's own land: it is flat, a plan or empty"
+                        ))
+                    }
                 };
                 let named = may_name(pack.manifest, "realm", &realm);
                 if let Err(wrong) = named.and_then(|()| there()) {
@@ -596,24 +628,32 @@ fn change_lands<S: AsRef<str>>(
     }
 }
 
-/// The lands of a pack, and those its realms named so far.
+/// What the realms of a pack name to make their land.
 struct Lands<'a> {
-    dir: &'a str,
+    generated: Named<'a, RealmLand>,
+    plans: Named<'a, RealmPlan>,
+}
+
+/// The files of a folder of a pack, and those its realms named so far.
+struct Named<'a, T> {
+    /// The pack's, as messages show it, and the one in its `world/`.
+    dir: (&'a str, &'static str),
     /// By name; `None` for one that is refused already, which a realm that names it need not be told again.
-    all: BTreeMap<&'a str, Option<RealmLand>>,
+    all: BTreeMap<&'a str, Option<T>>,
     named: BTreeSet<&'a str>,
 }
 
-impl<'a> Lands<'a> {
+impl<'a, T: Clone> Named<'a, T> {
     fn of<S: AsRef<str>>(
-        pack: &RealmSource<'a, S>,
-        registry: &BlockRegistry,
+        dir: (&'a str, &'static str),
+        files: &'a [(S, S)],
         errors: &mut Vec<ContentError>,
+        read: impl Fn(&str) -> Result<T, Vec<String>>,
     ) -> Self {
         let mut all = BTreeMap::new();
-        for (path, text) in pack.lands {
+        for (path, text) in files {
             let (path, text) = (path.as_ref(), text.as_ref());
-            let file = format!("{}/world/realm_lands/{path}", pack.dir);
+            let file = format!("{}/world/{}/{path}", dir.0, dir.1);
             let Some(stem) = file_stem(path, "ron") else {
                 errors.push(ContentError::InvalidFileName {
                     file,
@@ -621,24 +661,36 @@ impl<'a> Lands<'a> {
                 });
                 continue;
             };
-            let land = read_land(text, registry);
-            if let Err(wrong) = &land {
+            let read = read(text);
+            if let Err(wrong) = &read {
                 errors.extend(wrong.iter().map(|why| problem(&file, why.clone())));
             }
-            all.insert(stem, land.ok());
+            all.insert(stem, read.ok());
         }
         Self {
-            dir: pack.dir,
+            dir,
             all,
             named: BTreeSet::new(),
         }
+    }
+
+    /// The one that the `generation` of a realm names, `None` if it is refused; or that there is none, a `what`.
+    fn take(&mut self, name: &str, what: &str) -> Result<Option<T>, String> {
+        let Some((&name, found)) = self.all.get_key_value(name) else {
+            let folder = self.dir.1;
+            return Err(format!(
+                "`generation`: no {what} `{name}`, a file of `world/{folder}/`"
+            ));
+        };
+        self.named.insert(name);
+        Ok(found.clone())
     }
 
     /// Those that no realm names.
     fn unnamed(&self) -> impl Iterator<Item = ContentError> {
         let unnamed = self.all.keys().filter(|name| !self.named.contains(*name));
         unnamed.map(|name| {
-            let file = format!("{}/world/realm_lands/{name}.ron", self.dir);
+            let file = format!("{}/world/{}/{name}.ron", self.dir.0, self.dir.1);
             problem(&file, "no realm of this pack names it".to_owned())
         })
     }
@@ -706,32 +758,45 @@ fn judge<'a>(
             None
         }
     };
-    if arrival.is_none() && generation == GenerationFile::Empty {
-        wrong.push("`arrival`: an `empty` realm has no ground to come on, say the cell".to_owned());
+    if arrival.is_none() {
+        let why = match &generation {
+            GenerationFile::Empty => Some("an `empty` realm has no ground to come on"),
+            GenerationFile::Plan(_) => {
+                Some("a `plan` does not say which of its rooms one comes in")
+            }
+            GenerationFile::Land(_) | GenerationFile::Flat { .. } => None,
+        };
+        wrong.extend(why.map(|why| format!("`arrival`: {why}, say the cell")));
     }
+    // A block of a file of this pack, as it is written.
+    let own_block = |block: &str| {
+        let (name, _) = block.split_once('[').unwrap_or((block, ""));
+        let deaf = names.scripts.lone.contains(name).then(|| {
+            format!("`{name}`: its script would hear nothing there, its pack does not say `realms: true`")
+        });
+        may_name(pack, "block", name).err().into_iter().chain(deaf)
+    };
     let generation = match generation {
-        GenerationFile::Land(name) => match lands.all.get_key_value(name.as_str()) {
-            None => {
-                wrong.push(format!(
-                    "`generation`: no land `{name}`, a file of `world/realm_lands/`"
-                ));
+        GenerationFile::Land(name) => match lands.generated.take(&name, "land") {
+            Ok(land) => land.map(Generation::Land),
+            Err(why) => {
+                wrong.push(why);
                 None
             }
-            Some((&name, land)) => {
-                lands.named.insert(name);
-                land.clone().map(Generation::Land)
+        },
+        GenerationFile::Plan(name) => match lands.plans.take(&name, "plan") {
+            Ok(plan) => {
+                let blocks = plan.iter().flat_map(|plan| plan.names.iter());
+                wrong.extend(blocks.flat_map(|block| own_block(block)));
+                plan.map(Generation::Plan)
+            }
+            Err(why) => {
+                wrong.push(why);
+                None
             }
         },
         GenerationFile::Flat { top, layers } => {
-            for FlatLayer { block, .. } in &layers {
-                let (name, _) = block.split_once('[').unwrap_or((block, ""));
-                wrong.extend(may_name(pack, "block", name).err());
-                if names.scripts.lone.contains(name) {
-                    wrong.push(format!(
-                        "`{name}`: its script would hear nothing there, its pack does not say `realms: true`"
-                    ));
-                }
-            }
+            wrong.extend(layers.iter().flat_map(|layer| own_block(&layer.block)));
             wrong.extend(wrong_layers(top, &layers, names.registry));
             Some(Generation::Flat { top, layers })
         }
@@ -746,6 +811,9 @@ fn judge<'a>(
         ));
     }
     let edge = edge.unwrap_or_default();
+    if let Some(Generation::Plan(plan)) = &generation {
+        wrong.extend(plan.within(edge).err().into_iter().flatten());
+    }
     if let Some(cell) = arrival.filter(|cell| !edge.holds(*cell)) {
         let of = if cell.is_in_world() { "realm" } else { "world" };
         wrong.push(format!("`arrival`: the cell is past the edge of the {of}"));
@@ -967,11 +1035,23 @@ fn thousandths(hour: f64) -> u16 {
     (hour * 1_000.0).round() as u16 % 24_000
 }
 
-/// The block state `name` names, a type alone naming the state it is placed in.
+/// The block state `name` names, one that says no property, or some, being otherwise the state it is placed in. None for a block that
+/// no pack has any more.
 #[must_use]
 pub fn block_named(registry: &BlockRegistry, name: &str) -> Option<BlockId> {
-    let of_type = || registry.default_state(registry.type_of(name)?);
-    registry.id_of(name).or_else(of_type)
+    let known = |&id: &BlockId| !registry.is(id, BlockFlags::UNKNOWN);
+    if let Some(id) = registry.id_of(name) {
+        return Some(id).filter(known);
+    }
+    let key = StateKey::parse(name).ok()?;
+    let block = registry.type_of(key.block())?;
+    let usual = registry.default_state(block)?;
+    (key.properties().iter()).try_fold(usual, |id, (property, value)| {
+        let property = registry.property_id(block, property)?;
+        let values = &(registry.properties(block).get(usize::from(property.0))?).values;
+        let value = values.iter().position(|one| one == value)?;
+        registry.with_property(id, property, u16::try_from(value).ok()?)
+    })
 }
 
 /// What is wrong with the layers of a flat land whose highest block is at `top`.

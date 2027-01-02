@@ -336,7 +336,9 @@ impl WorldRealms {
                         arrival: realm.arrival,
                         land: match &realm.generation {
                             Generation::Land(land) => Some(Arc::clone(&land.settings)),
-                            Generation::Flat { .. } | Generation::Empty => None,
+                            Generation::Flat { .. } | Generation::Plan(_) | Generation::Empty => {
+                                None
+                            }
                         },
                     },
                     rules,

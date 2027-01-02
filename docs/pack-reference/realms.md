@@ -25,7 +25,7 @@ ends.
 |---|---|---|---|
 | `generation` | [GenerationFile](#generationfile) | refused | What makes its land. |
 | `extent` | whole number | allowed | How many blocks it goes from its origin, north, south, east and west: a multiple of 32, up to 32,736. There is nothing beyond, and nobody goes there: a wall, as at the edge of the world. Kept with its land. Without it, as far as the world. |
-| `arrival` | `(…)` of whole number, whole number, whole number | allowed | The cell where players come in it, `(x, y, z)`: they stand there, or above what was built in it since. Without it, on the ground nearest the middle of the land. An `empty` one has no ground, and must say it. |
+| `arrival` | `(…)` of whole number, whole number, whole number | allowed | The cell where players come in it, `(x, y, z)`: they stand there, or above what was built in it since. Without it, on the ground nearest the middle of the land. One that is `empty` or a `plan` must say it. |
 | `sky` | text | allowed | The sky over it, `pack:name`: a file of `world/skies/` of this pack or of one it depends on. Without it, the sky of the world. The hours of a day are those of the world's sky, whatever this one says of them. |
 | `hour` | number | allowed | The hour it is there, always: 0 to 24, 12 being noon. Without it, that of the world as it goes by. |
 | `danger` | text | allowed | How dangerous it is, `pack:name`: a file of `rules/dangers/`. Without it, as dangerous as the world. |
@@ -59,6 +59,12 @@ The same layers everywhere, and air over them.
 | `top` | whole number | allowed | The height of the highest block of the first layer. |
 | `layers` | list of [FlatLayer](#flatlayer) | refused | From the highest down, 1 to 32. Under the last there is nothing. |
 
+### `plan`
+
+Written `plan(…)`, with text.
+
+Rooms laid block by block, and air around them: `world/realm_plans/<name>.ron` of this pack.
+
 ### `empty`
 
 Nothing at all.
@@ -69,7 +75,7 @@ A layer of a flat land.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `block` | text | refused | The block it is made of (`pack:name`, its state between brackets for another than the one it is placed in). No fluid, which would flow, nor a block that needs a support or takes several cells. |
+| `block` | text | refused | The block it is made of: `pack:name`, with what differs between brackets from the state it is placed in (`[axis=x]`). No fluid, which would flow, nor a block that needs a support or takes several cells. |
 | `thick` | whole number, 0 to 65535 | refused | How many blocks thick it is. |
 
 ## ComesBack

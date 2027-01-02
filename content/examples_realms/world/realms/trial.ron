@@ -1,10 +1,8 @@
 // A small land made for each player who asks for it, and gone some time after they left. Format: `docs/pack-reference/realms.md`.
 // `scripts/trial.luau` opens it: with `kept: false` nothing else does, not even `/realm`.
 (
-    generation: flat(
-        top: 0,
-        layers: [(block: "mossholm_survival:stone", thick: 8)],
-    ),
+    // `world/realm_plans/trial.ron`: a hall and a vault, drawn block by block. Nothing is around them.
+    generation: plan("trial"),
     arrival: (0, 1, 0),
     extent: 32,
     hour: 12,

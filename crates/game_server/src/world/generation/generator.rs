@@ -11,7 +11,7 @@ use game_voxel::light::is_sky_blocker;
 use game_voxel::{
     BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, ChunkRevision, ChunkStorage, LandEdge,
 };
-use game_worldgen::{ColumnShare, FlatLand, WorldGenerator};
+use game_worldgen::{ColumnShare, FlatLand, LaidLand, WorldGenerator};
 
 use crate::world::acquire::ChunkCells;
 use crate::world::sky::ColumnTops;
@@ -88,6 +88,20 @@ impl ChunkGenerator {
         let top = highest.map_or(i32::MIN, |(y, _)| y);
         let tops: ColumnTops = vec![top; (CHUNK_SIZE * CHUNK_SIZE) as usize].into();
         Self::from_fn(move |pos| land.generate_chunk(pos)).with_tops(move |_, _| Arc::clone(&tops))
+    }
+
+    /// Rooms laid one by one, made of the blocks of `registry`: likewise.
+    pub fn laid(land: LaidLand, registry: Arc<BlockRegistry>) -> Self {
+        let rooms = land.clone();
+        Self::from_fn(move |pos| rooms.generate_chunk(pos)).with_tops(move |x, z| {
+            let columns = (0..CHUNK_SIZE).flat_map(|dz| (0..CHUNK_SIZE).map(move |dx| (dx, dz)));
+            let tops = columns.map(|(dx, dz)| {
+                let (x, z) = (x * CHUNK_SIZE + dx, z * CHUNK_SIZE + dz);
+                let highest = land.highest(x, z, |block| is_sky_blocker(&registry, block));
+                highest.map_or(i32::MIN, |(y, _)| y)
+            });
+            tops.collect()
+        })
     }
 
     /// This generator up to `edge`: nothing beyond, and no work for it.

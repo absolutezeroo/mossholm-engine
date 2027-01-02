@@ -26,10 +26,11 @@ use game_persistence::{ChunkLoads, ColumnKey, DbError, RealmId, SurfaceEntry};
 use game_profiler::Measure;
 use game_protocol::TilePayload;
 use game_voxel::{
-    BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, LandEdge, SurfaceTile, TILE_SAMPLES, Top,
+    BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, LandEdge, SurfaceTile, TILE_SAMPLES,
+    Top,
     far::{MIN_TILE_LEVEL, TileKey, Under, is_seen_from_afar},
 };
-use game_worldgen::{FlatLand, TilePath, WorldGenerator};
+use game_worldgen::{FlatLand, LaidLand, TilePath, WorldGenerator};
 use tokio::sync::Semaphore;
 
 use super::rings::tile_columns;
@@ -77,13 +78,21 @@ impl TileGenerator {
     /// The tiles of a flat land, all the same.
     #[must_use]
     pub fn flat(land: &FlatLand, registry: &BlockRegistry) -> Self {
-        let highest = land.highest(|block| is_seen_from_afar(registry, block));
-        let top = highest.and_then(|(y, block)| {
-            let height = i16::try_from(y).ok()?;
-            Some(Top { height, block })
-        });
-        let tile = SurfaceTile::from_fn(|_, _| top.unwrap_or(Top::EMPTY));
+        let top = top_of(land.highest(|block| is_seen_from_afar(registry, block)));
+        let tile = SurfaceTile::from_fn(|_, _| top);
         Self::from_fn(move |_| tile.clone())
+    }
+
+    /// The tiles of rooms laid one by one: what is the highest of them in each column.
+    #[must_use]
+    pub fn laid(land: LaidLand, registry: Arc<BlockRegistry>) -> Self {
+        Self::from_fn(move |key| {
+            SurfaceTile::from_samples(|sx, sz| {
+                let (x, z) = key.sample_column(sx, sz);
+                let highest = land.highest(x, z, |block| is_seen_from_afar(&registry, block));
+                (top_of(highest), Under::NOTHING)
+            })
+        })
     }
 
     /// These tiles up to `edge`: nothing beyond, and no work for a tile that is all beyond.
@@ -144,6 +153,15 @@ impl TileGenerator {
     pub(crate) fn tile(&self, key: TileKey) -> SurfaceTile {
         (self.tile)(key)
     }
+}
+
+/// The top of a column whose highest cell that is seen from afar is this one.
+fn top_of(highest: Option<(i32, BlockId)>) -> Top {
+    let top = highest.and_then(|(y, block)| {
+        let height = i16::try_from(y).ok()?;
+        Some(Top { height, block })
+    });
+    top.unwrap_or(Top::EMPTY)
 }
 
 /// Edited block columns by chunk column: each entry's index in its chunk column (`x + 32 z`)

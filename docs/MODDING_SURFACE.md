@@ -369,8 +369,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 
 ### Realms, the lands beside the main one
 
-- **Files**: `realms`
-- **Data**: what makes the land (one as the game's own, flat layers, nothing), how far it goes (`extent`, a wall), the cell one comes in, the
+- **Files**: `realms`, `realm-plans`
+- **Data**: what makes the land (one as the game's own, flat layers, rooms drawn block by block and laid side by side, nothing), how far it goes (`extent`, a wall), the cell one comes in, the
   sky and a fixed hour, the danger, whether players harm one another, what death takes and where the dead come back (`comes_back`). What
   a file does not say is the world's, then and later. And the packs that guard it (`guards`): nobody goes there while a script of one is
   stopped, and each says in its `pack.ron` that it knows of realms (`realms: true`), as any whose scripts are to hear of them. Who is there stays.
@@ -397,7 +397,8 @@ What is written here was read in the two references and in the code on 2026-12-3
   `held.on_expired`, so that a pack shows it on a screen of its own. For
   the other packs there is the main realm alone: nothing of another is told to them, read nor changed by them, and a block that names one of their
   scripts is placed in no other, for it would do nothing there. What is made together in one call is in one realm. Of `time` and
-  `weather`, the events are of the main realm alone. Nobody builds in a realm before a player is there: its file says what it is made of. No block leads to one.
+  `weather`, the events are of the main realm alone. Nobody builds in a realm before a player is there: its file says what it is made of, and may draw its rooms (what a chest has in it is
+  a script's to put there, as the first player comes). No block leads to one.
 - **Shown**: the sky of packs; the loading screen, with the name of the realm in the player's language: the key `<pack>.realm.<name>` of any pack's
   language file. Who asked for a realm that does not take them is told so, in words of the engine's language file.
 - **Kept**: a realm keeps the land it was made with and how far it goes, as the world does; without its pack it is kept, and does not open:
@@ -412,7 +413,8 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Example**: `content/examples_realms`: a quarry with a land of its own, what grows and lives in it, and a flat arena at night, with a wall
   around it, slots of its own and a status; its script, `content/examples_realms/scripts/arena.luau`, which guards it, and that script played,
   `content/examples_realms/tests/arena.ron`. A lock that locks in every realm: `content/examples/scripts/lock.luau`, `content/examples/tests/lock.ron`.
-  A land made for each who asks, and ended: `content/examples_realms/world/realms/trial.ron`, its script `content/examples_realms/scripts/trial.luau`, that script played
+  A land made for each who asks, and ended: `content/examples_realms/world/realms/trial.ron`, its rooms
+  `content/examples_realms/world/realm_plans/trial.ron`, its script `content/examples_realms/scripts/trial.luau`, that script played
   `content/examples_realms/tests/trial.ron`
 - **Holes**: `MS-42`
 

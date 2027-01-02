@@ -525,6 +525,42 @@ fn a_flat_land_is_told_as_it_is_made() {
     assert!(tile.tops().iter().all(|&top| top == Top::EMPTY));
 }
 
+/// Rooms laid one by one tell the sky and the far view what is the highest of them in each column, and nothing beside them.
+#[test]
+fn a_land_of_rooms_is_told_as_it_is_made() {
+    use crate::far::TileGenerator;
+    use game_content::realms::Generation;
+    use game_voxel::{BlockPos, Top, far::TileKey};
+    use game_worldgen::LaidLand;
+
+    let registry = Arc::new(game_content::test_support::shipped_registry());
+    let stone = registry.id_of("mossholm_survival:stone").unwrap();
+    let plan = r#"plan(text: "(keys: {\"S\": \"mossholm_survival:stone\"}, rooms: {\"hall\": [[\"SS\"], [\"S \"]]}, lays: [(room: \"hall\", at: (31, 40, 3))])")"#;
+    let (Generation::Plan(plan), _) = Generation::of_kept(plan, &registry).unwrap() else {
+        panic!("no plan");
+    };
+    let land = LaidLand::new(plan);
+    let generator = ChunkGenerator::laid(land.clone(), Arc::clone(&registry));
+    let (chunk, local) = BlockPos::new(32, 40, 3).split();
+    assert_eq!(generator.generate(chunk).blocks.get(local), stone);
+    let near = generator.tops(0, 0).unwrap();
+    assert_eq!(
+        (near.len(), near[31 + 32 * 3], near[30 + 32 * 3]),
+        (1024, 41, i32::MIN)
+    );
+    assert_eq!(generator.tops(1, 0).unwrap()[32 * 3], 40);
+
+    let tiles = TileGenerator::laid(land, registry);
+    let tile = tiles.tile(TileKey::containing(1, 31, 3).unwrap());
+    let seen: Vec<Top> = (tile.tops().iter().copied())
+        .filter(|&top| top != Top::EMPTY)
+        .collect();
+    assert!(
+        seen.iter()
+            .all(|top| top.block == stone && [40, 41].contains(&top.height))
+    );
+}
+
 /// Past the edge of a land there is nothing, near and from afar, and nothing is made for it.
 #[test]
 fn a_land_ends_at_its_edge() {

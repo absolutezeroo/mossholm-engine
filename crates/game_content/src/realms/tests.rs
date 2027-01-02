@@ -11,6 +11,11 @@ fn load(files: &[(&str, &str)], lands: &[(&str, &str)]) -> Result<PackRealms, Ve
     load_with(files, lands, &[])
 }
 
+/// The same, with these `plans` of `world/realm_plans/`.
+fn load_plans(files: &[(&str, &str)], plans: &[(&str, &str)]) -> Result<PackRealms, Vec<String>> {
+    load_all(files, (&[], plans), &[])
+}
+
 /// `mymod:heavy`, and `mymod:winged`, which lets fly.
 fn statuses() -> PackStatuses {
     let status = |text| ron::from_str(text).unwrap();
@@ -29,6 +34,14 @@ fn statuses() -> PackStatuses {
 fn load_with(
     files: &[(&str, &str)],
     lands: &[(&str, &str)],
+    changes: &[(&str, &str)],
+) -> Result<PackRealms, Vec<String>> {
+    load_all(files, (lands, &[]), changes)
+}
+
+fn load_all(
+    files: &[(&str, &str)],
+    (lands, plans): (&[(&str, &str)], &[(&str, &str)]),
     changes: &[(&str, &str)],
 ) -> Result<PackRealms, Vec<String>> {
     let manifest = parse_manifest(
@@ -56,6 +69,7 @@ fn load_with(
         manifest: &manifest,
         files,
         lands,
+        plans,
         changes,
     };
     load_realms(&[source], names).map_err(|error| match error {
@@ -477,6 +491,60 @@ fn a_realm_is_guarded_by_packs_that_can() {
 }
 
 /// A lock whose script hears nothing of the realm would lock nothing there.
+const ROOMS: &str = r#"(
+    keys: { "S": "mossholm_survival:stone" },
+    rooms: { "hall": [["SSS"], ["   "]] },
+    lays: [(room: "hall", at: (-1, 64, 0)), (room: "hall", at: (30, 64, 0))],
+)"#;
+
+/// A plan is a file of the pack of who names it, held to the realm it is of, and kept whole with it.
+#[test]
+fn a_realm_is_laid_by_a_plan() {
+    let of = |rest: &str| format!(r#"(generation: plan("rooms"), {rest})"#);
+    let load = |text: &str, rooms: &str| load_plans(&[("x.ron", text)], &[("rooms.ron", rooms)]);
+    let whole = of("arrival: (0, 65, 0)");
+    let realms = load(&whole, ROOMS).unwrap();
+    let realm = realms.get("mymod:x").unwrap();
+    let Generation::Plan(plan) = &realm.generation else {
+        panic!("{:?}", realm.generation);
+    };
+    assert_eq!((plan.rooms.len(), plan.lays.len()), (1, 2));
+    let registry = &shipped().registry;
+    let text = realm.generation.to_kept(realm.edge).unwrap();
+    let (kept, _) = Generation::of_kept(&text, registry).unwrap();
+    assert_eq!(kept, realm.generation);
+
+    let door = ROOMS.replace("stone", "oak_door");
+    let other = ROOMS.replace("mossholm_survival", "elsewhere");
+    for (text, rooms, why) in [
+        (of("extent: 64"), ROOMS, "`arrival`: a `plan` does not say"),
+        (
+            of("extent: 32, arrival: (0, 65, 0)"),
+            ROOMS,
+            "the room at (30, 64, 0) goes past the edge of the realm",
+        ),
+        (whole.clone(), &other, "no block `elsewhere:stone`"),
+        // Its script does not hear of realms.
+        (whole.clone(), &door, "its script would hear nothing there"),
+        (
+            whole.replace("rooms", "halls"),
+            ROOMS,
+            "no plan `halls`, a file of `world/realm_plans/`",
+        ),
+        (
+            whole.replace("rooms", "halls"),
+            ROOMS,
+            "no realm of this pack names it",
+        ),
+    ] {
+        let wrong = load(&text, rooms).unwrap_err();
+        assert!(
+            wrong.iter().any(|one| one.contains(why)),
+            "{why}: {wrong:?}"
+        );
+    }
+}
+
 #[test]
 fn no_layer_is_of_a_block_whose_script_knows_the_main_realm_alone() {
     let wrong = refused(

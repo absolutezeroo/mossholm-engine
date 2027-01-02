@@ -861,7 +861,7 @@ lie down and get up: no leg jumps to the other side half way. A crow, a gull, a 
     block, creature, sound or sky of the land left should show in the other, not even for a moment; look far away too, with the far view turned up.
 15r. **Scripts in the realms** (ADR 0109), its tests not run yet. The same world with the pack `examples` too: `/duel` leads to the arena and back without a right; nothing of its floor breaks, and
     you are told why. In the quarry, put a strongbox of `examples` down where one is in the world too, at the same numbers: each locks by itself. `cargo xtask mod-test examples` and `cargo xtask mod-test examples_realms`.
-15s. **A realm made and ended** (ADR 0109), its tests not run yet. The same world: with stone in your slots, `/trial` is refused, and told why; without, it leads to a small land of your own. Put things in a chest
+15s. **A realm made and ended** (ADR 0109), its tests not run yet. The same world: with stone in your slots, `/trial` is refused, and told why; without, it leads to a hall of stone with a vault behind a door, and nothing around. Put things in a chest
     there and on the ground, `/realm back`, then `/trial` again within ten minutes: all is where it was. `/trial end`: you are sent back at once, and within some seconds told what you left, which is in your slots
     again; fill your slots first, and `/held` says what waits, `/held take` takes it once there is room. Is it clear to somebody who knows nothing of it?
 

@@ -441,6 +441,7 @@ pub(crate) fn describe_arena_that(net: &mut Net, ground: i32, says: &str) {
         manifest: &manifest,
         files: &[("arena.ron", file.as_str())],
         lands: &[],
+        plans: &[],
         changes: &[],
     };
     let names = RealmNames {
