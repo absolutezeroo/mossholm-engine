@@ -14,6 +14,8 @@
     reason = "a drawing and measuring tool: it reads the clock, and its floats reach no world"
 )]
 
+#[path = "worldmap/caves.rs"]
+mod caves;
 #[path = "worldmap/census.rs"]
 mod census;
 #[path = "worldmap/content.rs"]
@@ -27,6 +29,7 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
+use caves::walked;
 use census::{census, climate_census, entrances};
 use content::{Content, load_content, merged};
 use drawing::{draw, image_of};
@@ -36,6 +39,8 @@ use game_worldgen::{Overview, WorldGenerator};
 
 #[path = "support/journeys.rs"]
 mod journeys;
+#[path = "support/provinces.rs"]
+mod provinces;
 #[path = "support/world_report.rs"]
 mod world_report;
 
@@ -51,7 +56,7 @@ worldmap: top-down PNG map of a region of the world generator.
                     courses (the land with its watercourses and hollows, each drawn a pixel wide
                     or more) |
                     a field of the settings, by name (ns:field: blue at its lowest, red at its
-                    highest) | biome | height (the fluid of the courses over it, darker where
+                    highest) | biome | provinces (the countries of rock) | height (the fluid of the courses over it, darker where
                     it is deep) |
                     trees (the biomes, dark where a tree covers the column: use --scale 1) |
                     slice (horizontal cut at --y: blocks and fluids by map colour, cave air dark) |
@@ -71,7 +76,9 @@ worldmap: top-down PNG map of a region of the world generator.
                     climate value over land and over all, each biome's share of the land,
                     and how often two biomes touch (N 1 to 4096)
   --entrances R     no image: list the cave entrances of the (2R + 1)² chunk columns around
-                    --center (each mouth's middle and its top; R 0 to 256)
+                    --center (each mouth's middle and its top; R 0 to 256), then how many mouths there
+                    are, how deep a body can walk from them, whether it comes back, and the ores it
+                    sees on its way
   --report DIR      no image of a layer: draw and measure the whole world (seas, ponds, distance
                     to the sea, heights, biomes, cost) into DIR/report.md and one PNG a world,
                     for each of --seeds and, with --worldgen, the content's settings beside the
@@ -89,6 +96,8 @@ enum Layer {
     /// The land with its watercourses and its hollows, drawn wide enough to be seen.
     Courses,
     Biome,
+    /// The provinces of the rocks, the sea darker.
+    Provinces,
     Height,
     /// One field of the settings, read alone.
     Field,
@@ -107,6 +116,7 @@ impl Layer {
             "land" => Self::Land,
             "courses" => Self::Courses,
             "biome" => Self::Biome,
+            "provinces" => Self::Provinces,
             "height" => Self::Height,
             "trees" => Self::Trees,
             "slice" => Self::Slice,
@@ -236,7 +246,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         if !(0..=256).contains(&radius) {
             return Err("--entrances takes 0 to 256".into());
         }
-        let text = entrances(&generator, view.center, radius);
+        // What a vein is in its own rock, and in each other.
+        let rocks = settings.geology.iter().flat_map(|all| &all.rocks);
+        let looks = rocks.flat_map(|rock| rock.veins.values());
+        let veins = settings.veins.iter().map(|vein| &vein.block);
+        let sought = veins.chain(looks).filter_map(|name| registry.id_of(name));
+        let sought: Vec<_> = sought.collect();
+        let mut text = entrances(&generator, view.center, radius);
+        text += &walked(&generator, &registry, &sought, view.center, radius);
         std::io::Write::write_all(&mut std::io::stdout(), text.as_bytes())?;
         return Ok(());
     }
@@ -397,6 +414,7 @@ mod tests {
         .unwrap();
         for name in [
             "biome",
+            "provinces",
             "height",
             "mossholm_survival:detail",
             "mossholm_survival:base_height",
@@ -410,8 +428,12 @@ mod tests {
                 y: 0,
                 center: (-100, 50),
                 size: 64,
-                // A biome is wider than 256 blocks.
-                scale: if name == "biome" { 64 } else { 4 },
+                // A biome is wider than 256 blocks, and a province.
+                scale: if matches!(name, "biome" | "provinces") {
+                    64
+                } else {
+                    4
+                },
             };
             let hashes: Vec<u64> = (0..2)
                 .map(|_| {

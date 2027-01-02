@@ -199,7 +199,7 @@ def vulpine_cub(name, ramps, short, socks):
     def head(t):
         if found := gaze(t, 1, "iris"):
             return found
-        if t.face == "north" and t.row > 1 and (t.col in (0, t.w - 1) or t.row > 2) or side(t) and t.row > 2:
+        if t.face == "north" and t.row > 1 and (t.col in (0, t.w - 1) or t.row > 2) or side(t) and t.row > 2 or t.face == "down":
             return "white", 0.62
         return "coat", 0.62
     brush = lambda t: ("white", 0.62) if t.z > t.box.b[5] - 1.2 - jagged(t, 0.8) else ("coat", 0.57)
@@ -226,7 +226,7 @@ def lynx_kitten():
     def head(t):
         if found := gaze(t, 1, "iris"):
             return found
-        if t.face == "north" and t.row > 1 or side(t) and t.row > 2:
+        if t.face == "north" and t.row > 1 or side(t) and t.row > 2 or t.face == "down":
             return "white", 0.62
         return ("spot" if t.face == "up" and t.frow % 4 == 1 or t.face == "north" and t.row == 0 and t.col in (1, t.w - 2) else "coat"), 0.62
     a = round_one("lynx_kitten", {"coat": "#c7a47a", "deep": "#8e6a47", "spot": "#5d4533", "white": "#f1e8d8", "iris": "#8fa3b0", "ear": "#d3b99c"}, 4.6, (2.4, 4.9, 8), (4.9, 4.5, 4), (2.2, 1.8, 1),
