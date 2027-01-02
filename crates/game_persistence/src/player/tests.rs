@@ -375,6 +375,7 @@ fn the_players_migration_goes_down_and_up_again() {
             "player_role",
             "player_state",
             "player_status",
+            "player_way",
         ];
         assert_eq!(player_tables(&db).await, all);
         execute(&db, PLAYER, vec![Int(3), Int(0)]).await.unwrap();
