@@ -4,8 +4,8 @@ use bevy::prelude::*;
 use game_persistence::RealmId;
 
 use super::{
-    InRealm, Main, MainMut, MainRealm, MainState as _, RealmBlocks, Realms, begins_as, open_realm,
-    plugin,
+    InRealm, Main, MainMut, MainRealm, MainState as _, RealmBlocks, Realms, Turns, begins_as,
+    open_realm, plugin,
 };
 
 #[derive(Component, Default, PartialEq, Debug)]
@@ -150,6 +150,42 @@ fn a_system_goes_through_the_realms_by_number() {
     let found = &app.world().resource::<Found>().0;
     assert_eq!(*found, [(MAIN, 1), (realm(2), 3), (realm(7), 8)]);
     assert_eq!(app.main_state::<Count>(), Some(&Count(1)));
+}
+
+/// Each has its turn to be the first, and one that opens takes its place among them.
+#[test]
+fn a_bounded_work_begins_with_another_realm_each_time() {
+    #[derive(Resource, Default)]
+    struct Orders(Vec<Vec<u32>>);
+    let mut app = App::new();
+    app.init_main::<Count>().init_resource::<Orders>();
+    open_realm(app.world_mut(), realm(4));
+    app.add_systems(
+        Update,
+        |realms: Realms<'_, '_, &'static Count>,
+         mut turns: Local<'_, Turns>,
+         mut orders: ResMut<'_, Orders>| {
+            let order = turns.of(&realms).into_iter().map(RealmId::get);
+            orders.0.push(order.collect());
+        },
+    );
+    app.update();
+    app.update();
+    open_realm(app.world_mut(), realm(2));
+    app.update();
+    app.update();
+    app.update();
+    let orders = &app.world().resource::<Orders>().0;
+    assert_eq!(
+        *orders,
+        [
+            vec![0, 4],
+            vec![4, 0],
+            vec![0, 2, 4],
+            vec![2, 4, 0],
+            vec![4, 0, 2]
+        ]
+    );
 }
 
 /// What the main realm was given since is its own; the default is what the others begin with, and once.

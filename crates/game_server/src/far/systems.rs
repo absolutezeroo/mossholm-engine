@@ -4,7 +4,7 @@
 //! stored rows read and written, dirty tiles bumped), [`stream_tiles`] (each link's tiles
 //! sent), then [`spawn_tile_builds`] (the tiles the streams wait for, nearest first).
 
-use crate::realm::{InRealm, Realms};
+use crate::realm::{InRealm, Realms, Turns};
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
@@ -62,10 +62,9 @@ pub(crate) fn update_surface(
     database: Option<Res<'_, WorldDatabase>>,
     tick: Res<'_, Tick>,
     mut streams: Query<'_, '_, (&mut TileStream, &InRealm)>,
-    mut first: Local<'_, Option<RealmId>>,
+    mut turns: Local<'_, Turns>,
 ) {
-    let turns: Vec<RealmId> = realms.numbers_after(*first).collect();
-    *first = turns.first().copied();
+    let turns = turns.of(&realms);
     let loading = turns.iter().filter_map(|&realm| realms.get(realm));
     let loading: usize = loading.map(ServerSurface::rows_loading).sum();
     let mut room = limits.max_build_tasks().saturating_sub(loading);

@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::realm::{InRealm, MainState as _, RealmBlocks, Realms};
+use crate::realm::{InRealm, MainState as _, RealmBlocks, Realms, Turns};
 use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -613,14 +613,12 @@ pub(crate) fn settle_edits(
     by: SettlesBy<'_>,
     mut saves: ResMut<'_, ChunkSaves>,
     mut struck: ResMut<'_, BodiesStruck>,
-    mut first: Local<'_, Option<RealmId>>,
+    mut turns: Local<'_, Turns>,
 ) {
     let players = standings.by_realm();
     let nobody = Present::default();
     let mut budget = by.limits.clamped().of_a_tick();
-    let turns: Vec<RealmId> = realms.numbers_after(*first).collect();
-    *first = turns.first().copied();
-    for realm in turns {
+    for realm in turns.of(&realms) {
         if let Some(land) = realms.get_mut(realm) {
             let present = players.get(&realm).unwrap_or(&nobody);
             let saves = (&mut *saves, realm);

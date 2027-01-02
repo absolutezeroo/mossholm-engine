@@ -33,7 +33,7 @@
 // (S4b-9) now back the saves: both caps can be raised and the quota can follow the player's
 // resident chunks (`PlayerId`) rather than the connection, as `docs/ROADMAP.md` schedules.
 
-use crate::realm::{InRealm, MainMut, MainState as _, RealmBlocks, RealmChunk, Realms};
+use crate::realm::{InRealm, MainMut, MainState as _, RealmBlocks, RealmChunk, Realms, Turns};
 use game_persistence::RealmId;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -313,12 +313,10 @@ pub(crate) fn unload_idle_chunks(
     mut realms: Realms<'_, '_, UnloadedLand>,
     by: UnloadsBy<'_>,
     mut saves: ResMut<'_, ChunkSaves>,
-    mut first: Local<'_, Option<RealmId>>,
+    mut turns: Local<'_, Turns>,
 ) {
     let mut left = SWEEP_PER_TICK;
-    let turns: Vec<RealmId> = realms.numbers_after(*first).collect();
-    *first = turns.first().copied();
-    for realm in turns {
+    for realm in turns.of(&realms) {
         if let Some(land) = realms.get_mut(realm) {
             let shown = streams.iter().filter(|(_, shown)| shown.0 == realm);
             let streams = shown.map(|(stream, _)| stream);

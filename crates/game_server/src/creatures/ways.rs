@@ -2,7 +2,7 @@
 //! chunks around, never in the tick (INV-09): a search may read thousands of places. The answer comes some ticks
 //! later, to a creature that stands meanwhile; one that no longer waits for it does not hear of it.
 
-use crate::realm::{RealmBlocks, Realms};
+use crate::realm::{RealmBlocks, Realms, Turns};
 use std::collections::{BTreeMap, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
@@ -36,8 +36,8 @@ pub(super) struct Ways {
     /// One for each creature at most, with the number it asked it by: a creature's own number is its realm's. Before
     /// the pool: dropped first.
     looked_for: BTreeMap<(RealmId, CreatureId), (u32, Task<Found>)>,
-    /// The realm of the last search begun: the next is another's, when another asks for one.
-    last: Option<RealmId>,
+    /// Which realm begins one first.
+    turns: Turns,
     /// The blocks of the world, for the threads.
     blocks: Option<Arc<BlockRegistry>>,
     pool: Option<TaskPool>,
@@ -121,7 +121,7 @@ pub(super) fn look_for_ways(
     }
     let at_once = TICKS_AT_ONCE * limits.ways_per_tick;
     let mut left = limits.ways_per_tick;
-    let mut turns: VecDeque<RealmId> = realms.numbers_after(ways.last).collect();
+    let mut turns = VecDeque::from(ways.turns.of(&realms));
     while left > 0
         && ways.looked_for.len() < at_once
         && let Some(realm) = turns.pop_front()
@@ -137,7 +137,6 @@ pub(super) fn look_for_ways(
             continue;
         };
         turns.push_back(realm);
-        ways.last = Some(realm);
         left -= 1;
         let search = Search {
             world: snapshot(world, region(asked.from, &asked.goal)),

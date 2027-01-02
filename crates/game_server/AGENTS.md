@@ -63,7 +63,7 @@ the value as an argument, or move what is needed to the lower one.
   `Option` of them), never with Bevy's `Single` by itself: it skips the system without a word. What handles any realm asks `Realms`, by
   the number a player says (`InRealm`) or through `numbers`, never in the order of a query.
 - A bound of a tick is the server's, never a realm's: a loop over the realms hands on what is left (`mechanisms::TickBudget`)
-  and begins one realm further each tick (`Realms::numbers_after`).
+  and begins one realm further each tick (`realm::Turns`).
 - Never `app.run()`: both binaries call `game_server::run` (one update per tick, then the
   stopping frames and the `FinalSave` schedule).
 - Nothing blocks in a system. The world database only through `WorldDatabase` (`try_send` on a
