@@ -248,7 +248,7 @@ fn a_branch_costs_only_who_asks_for_it() {
 /// However many places are asked for at once, each has its own value, by the fluid near itself.
 #[test]
 fn a_list_of_places_gives_each_its_own() {
-    let noise = "product([noise(period: 90, octaves: 2), x])";
+    let noise = r#"product([noise(salt: Some("t:n"), period: 90, octaves: 2), x])"#;
     let settings = settings_of(&[("t:a", noise), ("t:wet", "sum([x, course(width)])")]);
     let graph = settings.field_graph().unwrap();
     let node = |name: &str| graph.field(name).unwrap();
