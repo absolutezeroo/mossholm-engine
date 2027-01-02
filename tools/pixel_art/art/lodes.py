@@ -13,6 +13,8 @@ from drawing.face import merged, small
 from picture import Picture
 
 QUARTZ = ("#8f8b88", "#aeaaa4", "#c9c6bd", "#e2dfd4")
+# White in a white rock is nothing: smoky there.
+SMOKY = ("#5b5359", "#756c70", "#918888", "#afa6a2")
 
 
 def along(paths, seed=1, uneven=0.45):
@@ -99,20 +101,27 @@ def nuggets(places, inside, seed):
 
 
 # Of several of each, the one that was kept after looking.
-SEEDS = {"coal": 5, "iron": 4, "copper": 2, "gold": 1}
+SEEDS = {
+    "coal": 5, "iron": 4, "copper": 2, "gold": 1,
+    ("andesite", "coal"): 7, ("andesite", "iron"): 9, ("andesite", "copper"): 12, ("andesite", "gold"): 6,
+    ("diorite", "coal"): 4, ("diorite", "iron"): 8, ("diorite", "copper"): 10, ("diorite", "gold"): 6,
+    ("granite", "coal"): 3, ("granite", "iron"): 2, ("granite", "copper"): 6, ("granite", "gold"): 1,
+    ("calcite", "coal"): 6, ("calcite", "iron"): 2, ("calcite", "copper"): 12, ("calcite", "gold"): 8,
+    ("tuff", "coal"): 3, ("tuff", "iron"): 10, ("tuff", "copper"): 12, ("tuff", "gold"): 4,
+}
 
 
 def moved(places, rock):
-    """`places` as they lie in another rock: seen from behind, and farther, or the ores of six rocks are one drawing."""
+    """`places` as they lie in another rock: seen from behind, upside down, and farther, or the ores of six rocks are one drawing."""
     k = list(ROCKS).index(rock)
     if isinstance(places[0][0], tuple):
         return tuple(moved(path, rock) for path in places)
-    return tuple(((32 - x if k % 2 else x) + 11 * k, y + 7 * k, *rest) for x, y, *rest in places)
+    return tuple(((32 - x if k % 2 else x) + 11 * k, (32 - y if k // 2 % 2 else y) + 7 * k, *rest) for x, y, *rest in places)
 
 
 def lode(mineral, rock="stone", seed=None):
     _, tones, shares, facets = MINERALS[mineral]
-    seed = (seed or SEEDS[mineral]) + 20 * list(ROCKS).index(rock)
+    seed = seed or SEEDS.get((rock, mineral), SEEDS[mineral])
     green = host = light = None
     if mineral == "coal":
         shares = (20, 28, 26, 18, 8)
@@ -124,7 +133,7 @@ def lode(mineral, rock="stone", seed=None):
         green = wet(mask, seed)
     else:
         inside = along(moved(GOLD[0], rock), seed)
-        mask, host = nuggets(moved(GOLD[1], rock), inside, seed), (quartz(inside, seed), QUARTZ)
+        mask, host = nuggets(moved(GOLD[1], rock), inside, seed), (quartz(inside, seed), SMOKY if rock in ("diorite", "calcite") else QUARTZ)
     held = {(int(x), int(y)): "g" if green is not None and green[y, x] else "#" for y, x in np.argwhere(mask)}
     return ore.set_in(ROCKS[rock](), held, TONES_IN.get((rock, mineral), tones), shares, facets, seed, GREEN, GLEAMS.get(mineral), host, light)
 
