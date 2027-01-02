@@ -5,12 +5,12 @@ use std::collections::BTreeSet;
 use bevy::prelude::*;
 use game_protocol::Edit;
 use game_server::{
-    ChunkMessages, CollapseRules, ContentRules, Interest, StreamingLimits, chunk_data,
+    ChunkMessages, CollapseRules, ContentRules, Interest, MainState as _, StreamingLimits,
+    chunk_data,
 };
-use game_sim::VoxelWorld;
 use game_voxel::{BlockId, BlockPos, Cell, ChunkPos, Face};
 
-use super::game::SPAWN_AREA;
+use super::game::{SPAWN_AREA, blocks_of};
 use super::{Game, NEAR, flat_world};
 use crate::net::world_sync::ChunkRevisions;
 use crate::terrain::fall::StructureFell;
@@ -93,7 +93,7 @@ fn blocks_come_down_for_everyone() {
                     .all(|(app, _)| column(app, foot) == expected)
         });
         assert_eq!(column(&game.server, foot), expected);
-        let messages = game.server.world().resource::<ChunkMessages>();
+        let messages = game.server.main_state::<ChunkMessages>().unwrap();
         for (app, _) in &game.clients {
             let revisions = app.world().resource::<ChunkRevisions>();
             assert!(revisions.stale().is_empty(), "{:?}", revisions.stale());
@@ -187,7 +187,7 @@ fn a_push_is_the_same_for_everyone() {
             game.pending(0) == 0 && game.clients.iter().all(|(app, _)| line(app) == expected)
         });
         assert_eq!(line(&game.server), expected);
-        let messages = game.server.world().resource::<ChunkMessages>();
+        let messages = game.server.main_state::<ChunkMessages>().unwrap();
         for (app, _) in &game.clients {
             let revisions = app.world().resource::<ChunkRevisions>();
             assert!(revisions.stale().is_empty(), "{:?}", revisions.stale());
@@ -325,8 +325,8 @@ fn a_felled_structure_falls_on_every_client_in_one_event() {
     let chunk = base.chunk();
     let server_revision = game
         .server
-        .world()
-        .resource::<ChunkMessages>()
+        .main_state::<ChunkMessages>()
+        .unwrap()
         .revision(chunk);
     for (app, _) in &game.clients {
         let revisions = app.world().resource::<ChunkRevisions>();
@@ -406,7 +406,7 @@ fn a_flow_is_the_same_on_every_client() {
         game.step();
     }
     let fluids = |app: &App| {
-        let world = app.world().resource::<VoxelWorld>();
+        let world = blocks_of(app);
         let axis = || SPAWN_AREA.clone();
         axis()
             .flat_map(|x| axis().map(move |z| ChunkPos::new(x, 0, z)))
@@ -428,8 +428,8 @@ fn a_flow_is_the_same_on_every_client() {
         assert_eq!(
             revisions.get(chunk),
             game.server
-                .world()
-                .resource::<ChunkMessages>()
+                .main_state::<ChunkMessages>()
+                .unwrap()
                 .revision(chunk)
         );
     }
