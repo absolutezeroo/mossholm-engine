@@ -14,7 +14,7 @@ ledger. An example and `xtask` are its command line, as for `creature-lab` and `
 
 **Spec:** [`playtesting.md`](playtesting.md), "The pack lab".
 
-**Status:** approved by the owner on 2027-01-02. Tasks 1 to 3 are done: the owner ran their own tests, which pass (the whole of `game_content` is still to run). Tasks 4 and 5 too: 18 tests pass. Task 6 is written, neither compiled nor tested; its review is done ("After the review").
+**Status:** done on 2027-01-02, but for the whole of `game_content`, still to run. The 23 tests of the lab and the 281 of `xtask` pass. `cargo xtask qa content`: 152 of the 223 checks of the game pack played, all passed; what is missing is listed there.
 
 ## Global constraints
 
@@ -280,7 +280,7 @@ the packs do not load, and says which of the two. Writes `target/qa/content/<pac
   (`is: "snare"`), whose end is a script's, and says in a comment what the folder is for. Not of its `durability.throw`, as first
   planned: the scenario never looks at the wear, so that check stays missing.
 - [x] **Step 4: The pages**, and `cargo xtask codemap`, `modding-surface`, `engine-names`, `deps-check`, `quality diff`, which an agent may run.
-- [ ] **Step 5: Owner runs** `cargo nextest run -p game_server -p xtask -E 'test(pack_lab) + test(qa)'`, then `cargo xtask qa content`.
+- [x] **Step 5: Owner runs** `cargo nextest run -p game_server -p xtask -E 'test(pack_lab) + test(qa)'`, then `cargo xtask qa content`.
   A failure on a shipped item is a finding, not a test to relax: it is told to the owner before anything is changed.
 - [ ] **Step 6: Review**: the `reviewer` agent on the whole branch, then `maintainer` if `quality diff` holds a REVIEW signal.
 - [x] **Step 7: Commit**: "Check the items of any pack by one command".
