@@ -519,6 +519,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
   "Put the oak, the turf and three coats in the pack". The same of the bears, the boar, the moose and its female, the reindeer, the ibex, the roebuck, the doe, the arctic fox (in its three
   coats: does its shoulder still flicker?), the marmot and the badger: revert "Give twelve more animals the new hair"; and of the roe, the female of the
   ibex, the wolf pup and the cubs of the two bears: revert "Give two females and three young the new hair".
+- **A sleek coat for cattle, horses and asses** (2027-01-02): the cow, the bull, the calf, the horse, the foal, the donkey, its foal and the pack donkey, in all their colours: does one see the
+  shoulder and the haunch in the sun and in the shade, and no line where the two halves of a back meet? If not: revert "Put the sleek coats in the packs".
 - **The four ores of stone drawn again** (2027-01-02): in a cave, by a torch, from 3 and from 20 blocks: is each told by its form, the gold in its broken vein, the iron in its leaves? Does the light still go
   over the metal now and then? Where two blocks of copper touch, does the vein go on? To go back: revert "Put the four ores of stone in the pack".
 
