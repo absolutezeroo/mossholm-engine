@@ -112,7 +112,7 @@ def celled(job):
     takes = []
     for text, (its, go) in both:
         seen = played(its, go, name, about, FPS)
-        takes.append((text, seen, seen.world(), journeys.ledge(seen, about), journeys.Camera(its, R, CELL, 75)))
+        takes.append((text, seen, seen.world(), journeys.ledge(seen, about), journeys.Camera(its, R, CELL, 75, 3.1)))
     for k in range(len(takes[0][1].times)):
         R.column([camera.shot(seen, world, k, f"{name}, {text}", step) for text, seen, world, step, camera in takes], 4).save(os.path.join(folder, f"{name}_{k:05}.png"), compress_level=1)
     return len(takes[0][1].times)
