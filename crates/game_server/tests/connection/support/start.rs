@@ -215,7 +215,7 @@ impl Net {
             .unwrap();
             TileGenerator::new(std::sync::Arc::new(generator))
         });
-        server.insert_main(far).insert_main(tiles);
+        server.insert_resource(far).insert_main(tiles);
         game_server::insert_default_role_flight(&mut server, flight);
         server
             .world_mut()

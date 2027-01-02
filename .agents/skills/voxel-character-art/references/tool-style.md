@@ -3,7 +3,7 @@
 Reference set chosen by the developer as "to my taste": the purchased **PrimitiveTools** pack (76 models =
 19 tool types x 4 material variants). Its licence allows use and modification in our games but forbids
 redistribution and public repositories: never copy its files into a skill, a report or anything shareable.
-This guide records what makes its style, so we can build our own tools the same way.
+This guide records what makes its style, so we can build our own tools the same way, from nothing.
 
 Measured with a one-off glTF study (sizes in blocks, 1 model unit = 1 block):
 
@@ -47,8 +47,8 @@ Overall: 36 to 264 triangles (median 168), 16 texels per block, one 256 x 256 at
 
 ## How we apply it
 
-- **Our density is the pack's**, 1/16 of a block, as our characters' (ADR 0043): keep the pack's proportions
-  and shapes. Its licence allows using its files in game, never redistributing them (ADR 0023).
+- **Our density is the pack's**, 1/16 of a block, as our characters' (ADR 0043). Its proportions are a guide; its
+  files are used no more (the owner, 2027-01-02), and nothing of ours derives from them.
 - **Sizes**: follow the pack's lengths rather than a strict ratio: one-hand tools 1.1 to 1.4 blocks, two-hand
   1.5 to 1.8, polearms up to 2.3. The grip convention of `SKILL.md` does not change (origin at the
   grip centre, head toward +Y, striking edge toward -Z).
@@ -62,21 +62,4 @@ Overall: 36 to 264 triangles (median 168), 16 texels per block, one 256 x 256 at
 - **Never generate tool geometry box by box from a script.** A first iron series built that way (straight
   boxes, 7 flat greys, one bevel step) was rejected as far below the reference set: the pack's quality
   comes from hand-shaped silhouettes and about 60 painted colours per material (gradients across each
-  face, edge highlights, chips), which scripted flat fills cannot reach. New tiers start from the pack.
-- **Pick the base geometry by character**: the Obsidian meshes are the sleekest (thin blades, a guarded
-  sword, fewer knots), so forged metals derive from them; the Vine meshes are the most rustic (knapped
-  heads, green bindings), so stone tiers derive from them.
-- **Deriving a new tier from an existing texture** (Flint from Vine, Iron from Obsidian;
-  `tools/item_models/derive_textures.py`, recipes in `RECIPES`, outputs registered in `DERIVED` of
-  `split_glb.py`): classify each opaque texel by
-  hue family (head material, binding, wood, bone), sort each family's colours by value and remap them onto
-  the new material's ramp by value rank, so the painted structure (facets, chips, grain) is kept. Start
-  from the variant whose families are cleanly separated (Vine: brown wood, blue-grey stone, green
-  bindings, neutral bone; not Birch, whose white bark collides with stone). For a material darker than its
-  source (flint, obsidian), push the values down with a gamma (2.2 for flint) so the mass is dark and only
-  the brightest chips keep the light edge tone. Barely tinted highlights belong to their tinted family,
-  not to the neutral one. For a metal lighter than its source (iron from obsidian), lighten with a gamma
-  below 1 (0.6) and turn the saturated accent (copper lashings) into dark leather; keep a family whole
-  rather than splitting it by value (splitting the obsidian shaft's brown into "bands" and "wood" mixed
-  them, since the shading of one overlaps the other). Check the result on the meshes, never on the flat
-  atlas alone: `split_glb.py --preview <png> <filter>`.
+  face, edge highlights, chips), which scripted flat fills cannot reach.
