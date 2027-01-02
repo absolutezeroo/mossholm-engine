@@ -39,7 +39,7 @@ pub(crate) struct Work {
 }
 
 /// What creatures ask of the blocks, and what came of it.
-#[derive(Resource, Default, Debug)]
+#[derive(Component, Default, Debug)]
 pub(crate) struct CreatureWorks {
     pub asked: Vec<Work>,
     /// Whether each did something of what it asked.

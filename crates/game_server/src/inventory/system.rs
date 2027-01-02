@@ -2,6 +2,7 @@
 //! inventory as the server holds it, applied to it, and recorded as the `ItemOp` of the tick's
 //! batch.
 
+use crate::realm::MainMut;
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 
@@ -1711,7 +1712,7 @@ fn destroy(
 
 /// Wears the tools the frame's breaks used, in the tick's batch after their blocks.
 pub(crate) fn wear_tools(
-    mut frame: ResMut<'_, FrameEdits>,
+    mut frame: MainMut<'_, '_, FrameEdits>,
     selected: Query<'_, '_, &SelectedSlot>,
     mut owed: Query<'_, '_, &mut OwedUses>,
     mut items: ItemSystem<'_, '_>,
@@ -1736,7 +1737,7 @@ pub(crate) fn wear_tools(
 /// Takes the item of each block the frame placed out of an inventory, and what each block it worked costs, in
 /// the tick's batch with the block (INV-24).
 pub(crate) fn take_placed(
-    mut frame: ResMut<'_, FrameEdits>,
+    mut frame: MainMut<'_, '_, FrameEdits>,
     selected: Query<'_, '_, &SelectedSlot>,
     blocks: Option<Res<'_, Blocks>>,
     mut items: ItemSystem<'_, '_>,

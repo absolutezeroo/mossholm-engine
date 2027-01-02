@@ -2,6 +2,7 @@
 //! has cost. The new ones are read and compiled off the tick, then take over from the old ones:
 //! what the packs keep, their timers and the areas stay.
 
+use crate::realm::MainMut;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
@@ -97,15 +98,15 @@ pub(crate) struct Profile {
 
 /// What `/scripts` asks of the scripts.
 #[derive(SystemParam)]
-pub(crate) struct Modding<'w> {
+pub(crate) struct Modding<'w, 's> {
     scripts: Option<ResMut<'w, Scripts>>,
     reload: Option<ResMut<'w, Reload>>,
     settings: Option<Res<'w, ScriptSettings>>,
     heard: Option<ResMut<'w, Heard>>,
-    frame: Option<ResMut<'w, FrameEdits>>,
+    frame: Option<MainMut<'w, 's, FrameEdits>>,
 }
 
-impl Modding<'_> {
+impl Modding<'_, '_> {
     /// Begins reading the scripts again: they take over once ready.
     pub(crate) fn reload(&mut self) -> Result<(), Unable> {
         let (Some(reload), Some(settings)) = (&mut self.reload, &self.settings) else {

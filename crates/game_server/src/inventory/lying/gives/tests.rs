@@ -32,12 +32,12 @@ const AT: BlockPos = BlockPos::new(5, 0, 5);
 fn giving() -> App {
     let mut app = game();
     app.insert_resource(shipped_rules())
-        .insert_resource(EditHolds {
+        .insert_main(EditHolds {
             blocks: [id(CHEST)].into(),
             ..EditHolds::default()
         })
         .init_resource::<Containers>()
-        .init_resource::<FrameEdits>()
+        .init_main::<FrameEdits>()
         .init_resource::<OwedGives>()
         .init_resource::<Tick>()
         .add_systems(Update, give_blocks.before(lie));
@@ -56,7 +56,7 @@ fn id(name: &str) -> BlockId {
 /// The block `name` of `pos` goes in the next tick.
 fn goes(app: &mut App, pos: BlockPos, name: &str, way: Way, by: Option<Breaker>) {
     let cells = [Cell::single(id(name)), Cell::single(BlockId::AIR)];
-    let mut frame = app.world_mut().resource_mut::<FrameEdits>();
+    let mut frame = app.world_mut().main_state_mut::<FrameEdits>().unwrap();
     frame.went(&BLOCKS, pos, cells, way, by);
 }
 
@@ -317,11 +317,12 @@ fn a_container_put_back_keeps_its_stacks() {
 fn a_frame_that_is_in_no_journal_gives_nothing() {
     let mut app = giving();
     app.world_mut()
-        .resource_mut::<FrameEdits>()
+        .main_state_mut::<FrameEdits>()
+        .unwrap()
         .begin_settling();
     goes(&mut app, AT, STONE, Way::Unsupported, None);
     ticks(&mut app, 1);
-    app.insert_resource(FrameEdits::default());
+    app.insert_main(FrameEdits::default());
     ticks(&mut app, 2);
     assert_eq!(lying(&app), []);
     assert!(recorded(&app).is_empty());
@@ -416,7 +417,11 @@ fn opened_with(app: &mut App, list: Vec<OwedGive>) {
 fn one_item_lies_where_its_player_had_no_room_for_it() {
     let mut app = giving();
     let left = ITEMS.id_of(COBBLE).unwrap();
-    (app.world_mut().resource_mut::<FrameEdits>()).turned(AT, id(STONE), Gives::One(left));
+    (app.world_mut().main_state_mut::<FrameEdits>().unwrap()).turned(
+        AT,
+        id(STONE),
+        Gives::One(left),
+    );
     ticks(&mut app, 1);
     assert_eq!(lying(&app), [here(COBBLE, 1)]);
     assert_eq!(sources(&app), [None], "the block did not give it");
@@ -615,7 +620,7 @@ fn a_chunk_that_left_is_owed_until_it_is_back() {
 fn what_a_turned_block_kept_goes_with_what_it_gives() {
     let mut app = giving();
     let kind = BLOCKS.block_type(id(COBBLE)).unwrap();
-    let mut frame = app.world_mut().resource_mut::<FrameEdits>();
+    let mut frame = app.world_mut().main_state_mut::<FrameEdits>().unwrap();
     frame.turned(AT, id(COBBLE), Gives::Nothing);
     frame.turned(AT, id(COBBLE), Gives::Own);
     frame.lose_data(AT, kind, &[7]);
@@ -640,7 +645,7 @@ fn what_a_block_kept_goes_with_its_own_item() {
         };
         goes(&mut app, AT, name, Way::Broken, Some(by));
         let kind = BLOCKS.block_type(id(name)).unwrap();
-        let mut frame = app.world_mut().resource_mut::<FrameEdits>();
+        let mut frame = app.world_mut().main_state_mut::<FrameEdits>().unwrap();
         frame.lose_data(AT, kind, &[7]);
         ticks(&mut app, 1);
         assert_eq!(lying(&app), [here(COBBLE, 1)], "{name}");
@@ -817,7 +822,7 @@ fn what_a_block_gives_may_be_changed_before_it_is_made() {
     };
     goes(&mut app, AT, COBBLE, Way::Broken, Some(by));
     let kind = BLOCKS.block_type(id(COBBLE)).unwrap();
-    let mut frame = app.world_mut().resource_mut::<FrameEdits>();
+    let mut frame = app.world_mut().main_state_mut::<FrameEdits>().unwrap();
     frame.lose_data(AT, kind, &[7]);
     ticks(&mut app, 1);
     let mut all = lying(&app);
@@ -855,7 +860,7 @@ fn what_gives_nothing_by_the_rules_is_not_asked() {
         at_once: false,
     };
     goes(&mut app, AT, STONE, Way::Broken, Some(by_hand));
-    let mut frame = app.world_mut().resource_mut::<FrameEdits>();
+    let mut frame = app.world_mut().main_state_mut::<FrameEdits>().unwrap();
     frame.turned(AT, id(COBBLE), Gives::Nothing);
     frame.turned(AT, id(COBBLE), Gives::One(ITEMS.id_of(COBBLE).unwrap()));
     ticks(&mut app, 1);

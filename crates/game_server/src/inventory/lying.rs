@@ -1125,7 +1125,7 @@ fn distance(one: SubBlockPos, other: SubBlockPos) -> i64 {
 
 /// Those that rest beside a cell the frame changed, or where it changed what draws them, move again.
 pub(crate) fn wake(
-    frame: Res<'_, FrameEdits>,
+    frame: Main<'_, '_, FrameEdits>,
     world: Option<Main<'_, '_, RealmBlocks>>,
     lying: Option<ResMut<'_, Lying>>,
 ) {

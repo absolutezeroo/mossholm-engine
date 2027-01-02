@@ -1,6 +1,7 @@
 //! What scripts ask of the creatures, and what they hear of them. The creatures are lent to the scripts'
 //! reads for the length of a run, and come back before a command is made.
 
+use crate::realm::MainMut;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -199,7 +200,7 @@ fn player_named(player: u32) -> Result<PlayerId, String> {
 /// One appeared, told after what happened before.
 pub(super) fn creature_came(
     came: On<'_, '_, CreatureCame>,
-    frame: Option<ResMut<'_, FrameEdits>>,
+    frame: Option<MainMut<'_, '_, FrameEdits>>,
     mut heard: ResMut<'_, Heard>,
 ) {
     let (how, was) = match came.how {
@@ -225,7 +226,7 @@ pub(super) fn creature_came(
 /// One was harmed and lives, told after what happened before.
 pub(super) fn creature_harmed(
     harmed: On<'_, '_, CreatureHarmed>,
-    frame: Option<ResMut<'_, FrameEdits>>,
+    frame: Option<MainMut<'_, '_, FrameEdits>>,
     mut heard: ResMut<'_, Heard>,
 ) {
     let event = Event::CreaturesHarmed(CreaturesHarmedEvent {
@@ -245,7 +246,7 @@ pub(super) fn creature_harmed(
 /// One began a told deed, or what became of it.
 pub(super) fn creature_deed(
     deed: On<'_, '_, CreatureDeed>,
-    frame: Option<ResMut<'_, FrameEdits>>,
+    frame: Option<MainMut<'_, '_, FrameEdits>>,
     mut heard: ResMut<'_, Heard>,
 ) {
     let event = Event::CreaturesDeed(CreaturesDeedEvent {
@@ -267,7 +268,7 @@ pub(super) fn creature_deed(
 pub(super) fn creature_died(
     died: On<'_, '_, CreatureDied>,
     items: Option<Res<'_, Items>>,
-    frame: Option<ResMut<'_, FrameEdits>>,
+    frame: Option<MainMut<'_, '_, FrameEdits>>,
     (mut heard, mut remains): (ResMut<'_, Heard>, ResMut<'_, Remains>),
 ) {
     if let Some(data) = &died.data {
@@ -291,7 +292,7 @@ pub(super) fn creature_died(
 pub(super) fn creature_used(
     used: On<'_, '_, CreatureUsed>,
     items: Option<Res<'_, Items>>,
-    frame: Option<ResMut<'_, FrameEdits>>,
+    frame: Option<MainMut<'_, '_, FrameEdits>>,
     mut heard: ResMut<'_, Heard>,
 ) {
     let event = Event::CreaturesUsed(CreaturesUsedEvent {

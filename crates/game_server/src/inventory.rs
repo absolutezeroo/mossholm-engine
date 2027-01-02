@@ -29,6 +29,7 @@ mod tests;
 mod works;
 mod worn;
 
+use crate::realm::MainState as _;
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 use std::ops::RangeInclusive;
@@ -318,7 +319,7 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<crate::screens::ListLimits>()
         .init_resource::<Containers>()
         .init_resource::<ContainerBlocks>()
-        .init_resource::<EditHolds>()
+        .init_main::<EditHolds>()
         .init_resource::<lying::LyingStacks>()
         .init_resource::<OwedGives>()
         .init_resource::<broken::ItemsBroken>()
