@@ -95,7 +95,8 @@ pub struct ModelFace {
     pub texture: FaceTexture,
     /// Seen from behind too, lit as its front.
     pub both_sides: bool,
-    /// Of a wire: how it goes to its sides when this is drawn.
+    /// Of a wire, or a block that carries: how it goes to its sides when this is drawn
+    /// ([`BlockRegistry::drawn_links`](crate::BlockRegistry::drawn_links)).
     pub linked: LinkSet,
 }
 
@@ -233,7 +234,8 @@ impl ModelLooks {
 
     /// The quads drawn of the model of `id`, standing so in a cell whose sides `hidden` (a bit
     /// each, `1 << Face as u8`) are covered by its neighbours. One moved from its place is hidden
-    /// by none. `links`: how it goes to its sides, of a wire.
+    /// by none. `links`: what its `linked` faces go by
+    /// ([`BlockRegistry::drawn_links`](crate::BlockRegistry::drawn_links)).
     pub fn faces(
         &self,
         id: BlockId,

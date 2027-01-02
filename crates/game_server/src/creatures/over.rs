@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use game_content::skies::Daylight;
 use game_sim::{Skies, TICK_HZ, VoxelWorld};
 use game_voxel::light::MAX_LIGHT_LEVEL;
-use game_voxel::{BlockPos, BlockRegistry};
+use game_voxel::{BlockFlags, BlockPos, BlockRegistry};
 
 use super::light::{WorldDaylight, level, of_the_sky};
 use super::{Land, hour};
@@ -156,6 +156,23 @@ impl Above<'_, '_> {
         }
     }
 
+    /// The light that creatures go by for one that would stand on the block at `pos`, and its cell: the one over
+    /// `pos`, or `pos` itself where nothing solid is. `None`: not loaded, or a world that knows no sky.
+    pub(crate) fn light_on(&mut self, land: Land<'_>, pos: BlockPos) -> Option<(BlockPos, u8)> {
+        let over = self.over();
+        over.sky?;
+        let here = land.world.cell(pos)?;
+        let is_solid = |id| land.blocks.is(id, BlockFlags::SOLID);
+        let y = if is_solid(here.first) || is_solid(here.second) {
+            pos.y.checked_add(1)?
+        } else {
+            pos.y
+        };
+        let at = BlockPos::new(pos.x, y, pos.z);
+        land.world.cell(at)?;
+        Some((at, over.light(land, at)))
+    }
+
     /// Works the weather out again once it may be another.
     fn look(&mut self) {
         let (Some(clock), Some(weather), Some(skies)) = (&self.clock, &self.weather, &self.skies)
@@ -181,6 +198,42 @@ mod tests {
 
     use super::super::tests::{field, shipped};
     use super::*;
+
+    /// On a block, where one would stand; in the air, there. The sky's part follows the hour.
+    #[test]
+    fn the_light_on_a_block_is_the_one_over_it() {
+        use bevy::ecs::system::RunSystemOnce;
+
+        use crate::realm::{Main, MainState as _, RealmBlocks};
+
+        let (shipped, mut world) = (shipped(), field());
+        let lamp = (shipped.blocks.ids())
+            .find(|&id| shipped.blocks.emission(id).red() == 15)
+            .unwrap();
+        // A roof wide enough for a dark place under it, and a lamp there.
+        for (x, z) in (-20..=20).flat_map(|x| (-20..=20).map(move |z| (x, z))) {
+            world.set_block(BlockPos::new(x, 3, z), shipped.stone());
+        }
+        world.set_block(BlockPos::new(0, 0, 0), shipped.stone());
+        world.set_block(BlockPos::new(3, 1, 0), lamp);
+        let mut app = App::new();
+        app.insert_main(RealmBlocks(world));
+        let ask = |app: &mut App, pos: BlockPos| {
+            let shipped = super::super::tests::shipped();
+            let said = app.world_mut().run_system_once(
+                move |mut above: Above<'_, '_>, world: Main<'_, '_, RealmBlocks>| {
+                    above.light_on(shipped.land(&world), pos)
+                },
+            );
+            said.unwrap()
+        };
+        let (block, over) = (BlockPos::new(0, 0, 0), BlockPos::new(0, 1, 0));
+        assert_eq!(ask(&mut app, block), None, "a world that knows no sky");
+        app.init_main::<ServerSky>();
+        assert_eq!(ask(&mut app, block), Some((over, 12)));
+        assert_eq!(ask(&mut app, over), Some((over, 12)));
+        assert_eq!(ask(&mut app, BlockPos::new(0, 9999, 0)), None);
+    }
 
     #[test]
     fn light_is_worked_out_a_few_times_a_tick_and_kept_a_moment() {

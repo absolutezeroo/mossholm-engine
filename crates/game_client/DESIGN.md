@@ -22,7 +22,7 @@ the module you change, and update it in the same commit when its behaviour chang
 - [Texts](#texts)
 - [Mod screens](#mod-screens)
 - [Characters](#characters): Material
-- [Debug tools](#debug-tools): F3 overlay, chords and client metrics, What F3 shows, Triangles, Merged faces, F4 free camera and the input gate, Integrated server metrics, One status source, Block inspector
+- [Debug tools](#debug-tools): F3 overlay, chords and client metrics, What F3 shows, Triangles, Merged faces, Light levels, F4 free camera and the input gate, Integrated server metrics, One status source, Block inspector
 - [Agent debug channel](#agent-debug-channel): Methods, Without a window, Security, Tunables, Server metrics need no method
 
 ## Structure and running
@@ -940,6 +940,16 @@ What greedy merging does to the land, and what stops it (`src/debug/merging.rs`;
 - Background threads find them for the chunks within `debug.merged_radius` of the camera, `debug.merged_counts` at a time, the nearest first, and again when a mesh of the chunk is made again (`ChunkEntities::versions_of`). The lines are a `GizmoAsset` for each chunk: nothing is built while nothing changes.
 - A side between two faces is drawn and counted once (`Side::is_again` on the other).
 - `game/merging` answers the same for any loaded chunk or block, worked out on the spot.
+
+### Light levels
+
+Why a place is dark or lit (`src/debug/lighting.rs`; `game_voxel::light::LitCells`): the numbers on the ground and the panel are two elements of F3.
+
+- Both read the light kept for the meshes (`TerrainLight`), so the one drawn. The sky's is that of noon: the hour dims it in the shader.
+- The numbers are written where one can stand (`lighting/numbers.rs`: on a whole block, in the free cell over it; on a lower one, in its own), within `debug.light_radius` blocks, `debug.light_read` saying which light. They are one `GizmoAsset`, turned the way the camera looks, made again when it has gone four blocks or turned a quarter, and when a mesh near it is made again: a light that changes always makes one again.
+- The panel tells of the cell that lights the face aimed at: the one before it, or the block's own where it does not hide that side (`Lit::before`). It follows the strongest colour and the sky's light back to where they begin, and names what took more than a step costs with the field of its file (`dampens`, `sky_cap`). It checks the cells around each time: "WRONG" while no change is still to be lit is a defect of the engine.
+- Creatures go by another light, one number that the server works out by the hour and without `dampens` nor `sky_cap`. In single player the panel has it from the host's report (`BlockReports::light`).
+- `game/light` answers the same for any loaded cell, and checks as far as 16 blocks around.
 
 ### F4 free camera and the input gate
 

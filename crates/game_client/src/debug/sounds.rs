@@ -10,6 +10,7 @@ use std::time::Duration;
 use bevy::prelude::*;
 use bevy::time::Real;
 
+use super::panel::panel;
 use super::seen::{Seen, visibility};
 use crate::debug_options::DebugSettings;
 use crate::debug_options::shown::Entry;
@@ -50,25 +51,12 @@ pub fn plugin(app: &mut App) {
 }
 
 fn spawn_panel(mut commands: Commands<'_, '_>, settings: Res<'_, DebugSettings>) {
-    commands.spawn((
-        Panel,
-        // The default font (`ui::font`) is monospace.
-        Text::new(""),
-        TextFont {
-            font_size: FontSize::Px(settings.graph_font_size),
-            ..default()
-        },
-        TextColor(Color::WHITE),
-        BackgroundColor(settings.overlay_background),
-        Node {
-            position_type: PositionType::Absolute,
-            bottom: px(4),
-            left: px(4),
-            padding: UiRect::all(px(6)),
-            ..default()
-        },
-        Visibility::Hidden,
-    ));
+    let place = Node {
+        bottom: px(4),
+        left: px(4),
+        ..default()
+    };
+    commands.spawn((Panel, panel(&settings, place)));
 }
 
 /// The panel is there while the player wants it.
