@@ -1,6 +1,8 @@
 """The animals described to the modeller (`modeller.py`). None of them is in a pack: they are studies, until the owner chose one."""
-from coats import Coat, Saddle, Spots, Stripes
+from coats import Coat, Saddle, Skirt, Spots, Stripes
+from fur import Lay, pelt
 from modeller import LIKE, Creature, Ears, Head, Horns, Hump, Mane, Muzzle, Neck, Proboscis, Spines, Tail, Tusks, but, modelled
+from pelts import SHAGGY
 
 CREATIONS = {c.name: c for c in (
     Creature("tiger", "cat", 18, trunk=but("cat", "trunk", long=1.2, wide=0.45, legs=0.48), neck=Neck(-0.02, 0.1, 0.5, 0.88), head=Head(0.5, 0.42, 0.34, eyes="front", cheeks=0.3), muzzle=Muzzle(0.52, 0.5, 0.5),
@@ -17,7 +19,9 @@ CREATIONS = {c.name: c for c in (
              coat=Coat("#7c5638", mane="#4b3323", face="#4b3323", muzzle="#3a2a20", feet="#3f2c20", feet_up=0.6, tail_end="#33241a", horn="#5d5247", horn_tip="#2e2823", marks=(Saddle("#4b3323", 1.2, -0.2, 0.42),))),
     Creature("mammoth", "elephant", 46, trunk=but("elephant", "trunk", long=0.98, rump=0.82, legs=0.47), legs=but("elephant", "legs", wide=0.24, deep=0.25), neck=Neck(-0.12, 0.0, 0.46, 0.8, 0.06), head=Head(0.42, 0.52, 0.36, dome=0.1), muzzle=Muzzle(0.54, 0.4, 0.24, 0.1),
              ears=Ears("leaf", 0.24, 0.16, 168, 0.94, 0.3, 66), tusks=Tusks(0.84, 0.08, (140, 112, 84, 56, 26), 36, -18), proboscis=Proboscis(0.66, 0.17), humps=(Hump(0.3, 0.72, 0.1, 0.84, "withers"),),
-             speeds=(1.5, 4.4), strikes=("ram", "stomp"), grain=LIKE["bear"].grain, coat=Coat("#7a5238", back="#5b3c29", mane="#6b4730", feet="#5b3c29", feet_up=0.35, tail_end="#3f2a1e")),
+             speeds=(1.5, 4.4), strikes=("ram", "stomp"), grain=pelt({**SHAGGY, "trunk": Lay(5.0, 1.05, 0.55, 0.3, 0.2, 0.15), "leg": Lay(2.2, 0.8, 0.12, 0.1, 0.05, 0.2)}, 20),
+             coat=Coat("#8a6242", back="#7c573a", face="#86664d", muzzle="#6b4c39", mane="#6e482e", mane_hair=Lay(6.0, 1.3, 0.4, 0.15, 0.05, 0.35), mane_back=0.42, crown=0.22, ears="#4a3226", feet="#775940", feet_up=0.72,
+                       tail_end="#3f2a1e", marks=(Skirt("#573b29", down=0.42),))),
     Creature("camel", "horse", 30, trunk=but("horse", "trunk", legs=0.6, rump=0.96, waist=0.05, long=0.88), neck=Neck(0.26, 0.34, 0.2, 0.52), head=Head(0.2, 0.2, 0.24, 6), muzzle=Muzzle(0.8, 0.74, 0.8),
              ears=Ears("round", 0.07, 0.07, 20, 0.7), humps=(Hump(0.28, 0.34, 0.2, 0.62), Hump(0.7, 0.34, 0.2, 0.62)), mane=Mane(0.04, 0.08), tail=Tail("rope", 0.34, 0.05, 82), legs=but("horse", "legs", foot="pad"),
              coat=Coat("#c19a69", mane="#a47d50", feet="#b08a5c", tail_end="#7c5c3a")),

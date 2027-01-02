@@ -241,7 +241,7 @@ def modelled(creature):
     c, build = settled(creature), LIKE[creature.like]
     tall = c.tall
     paint = coats.Painter(c, build.nose)
-    a = Beast(c.name, c.coat.ramps(), c.grain)
+    a = Beast(c.name, c.coat.ramps(), coats.grown(c.coat, c.grain))
     a.family, a.goes, a.speeds, a.strikes, a.coats = build.family, c.goes, c.speeds, c.strikes, {name: replace(c.coat, **said).ramps() for name, said in c.coat.others.items()}
     a.shaped = {"ear": c.ears.kind, **{f"hump{k}": hump.kind for k, hump in enumerate(c.humps)}}
     a.mounds = {}

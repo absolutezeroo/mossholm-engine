@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 from beasts import FINE, eye, ragged, side  # (it adds `tools/pixel_art/` to the path)
 import palette
+from fur import Lay, hung
 from markings import patch, spots, stripes, waver
 
 
@@ -46,6 +47,16 @@ class Saddle:
 
 
 @dataclass(frozen=True)
+class Skirt:
+    """Long hair that hangs from its flanks, its shoulders and its rump, over the top of its legs."""
+    colour: str
+    up: float = 0.34          # how far up the flank it starts
+    shoulder: float = 0.26    # by how much higher on its shoulders and its chest
+    down: float = 0.3         # how far down its legs the last of it starts: its locks go on from there
+    hair: Lay = Lay(8.0, 1.6, 0.6, 0.35, 0.0, 0.4)
+
+
+@dataclass(frozen=True)
 class Coat:
     coat: str = "#9a7c5c"
     back: str = ""            # a line along its spine
@@ -55,6 +66,9 @@ class Coat:
     muzzle: str = ""
     nose: str = "#211a19"
     mane: str = ""            # its neck, its hump, its beard
+    mane_hair: Lay = None     # how it hangs, when it is long
+    mane_back: float = 0.0    # how far back along the trunk it thins out into the coat; 0, it ends with the hump
+    crown: float = 0.0        # how far down its brow the mane falls, of the height of its head: farther at the back
     ears: str = ""            # inside them
     feet: str = ""
     feet_up: float = 0.3      # how far up the leg
@@ -73,14 +87,22 @@ class Coat:
         out = {"coat": coat, "deep": self.back or darker(coat, -0.10), "belly": self.belly or paler(coat, 0.10), "face": self.face or coat, "jaw": self.muzzle or self.belly or paler(coat, 0.05),
                "mane": self.mane or coat, "nose": self.nose, "ear": self.ears or self.back or darker(coat, -0.06), "sock": self.feet or coat, "hoof": self.hoof, "horn": self.horn, "tip": self.horn_tip,
                "tusk": "#e9dfc8", "claw": "#d8cba8", "end": self.tail_end or self.back or darker(coat, -0.10), "eye": "#17110f", "glint": "#f6eee0",
-               "iris": self.iris or "#17110f", "dark": darker(coat, -0.32)}
+               "line": darker(self.face or coat, -0.07), "iris": self.iris or "#17110f", "dark": darker(coat, -0.32)}
         for k, mark in enumerate(self.marks):
             out[NAMES[type(mark)] + (str(k) if k else "")] = mark.colour
         return out
 
 
 # Names that `anatomy.KEPT` keeps where they are drawn, but for the large ones, whose border is of hair.
-NAMES = {Stripes: "stripe", Spots: "spot", Patches: "patch", Saddle: "saddle"}
+NAMES = {Stripes: "stripe", Spots: "spot", Patches: "patch", Saddle: "saddle", Skirt: "skirt"}
+
+
+def grown(coat, grain):
+    """What covers an animal in this coat: `grain`, and over it the hair of the coat that hangs."""
+    falls = {NAMES[type(mark)] + (str(k) if k else ""): mark.hair for k, mark in enumerate(coat.marks) if isinstance(mark, Skirt)}
+    if coat.mane and coat.mane_hair:
+        falls["mane"] = coat.mane_hair
+    return hung(falls, grain) if falls else grain
 
 
 class Painter:
@@ -119,11 +141,42 @@ class Painter:
                     return name, 0.58
             elif isinstance(mark, Saddle) and not leg and mark.from_ <= along + 0.05 * waver(t.x, t.y, t.z, 3.0) * (mark.to < 1 or mark.from_ > 0) <= mark.to and (t.face == "up" or t.face != "down" and up > 1 - mark.down - 0.12 * waver(t.x, t.y, t.z)):
                 return name, 0.58
+            elif isinstance(mark, Skirt) and (found := self.skirt(t, mark, leg, along, up)) is not None:
+                return name, found
         return None
+
+    def skirt(self, t, mark, leg, along, up):
+        """How light the hair of a skirt is that grows here; None where none does."""
+        if leg:
+            if t.face == "up":
+                return None
+            over = t.y - ((1 - mark.down) * t.box.h + 1.8 * waver(t.x, 0, t.z, 4.0))
+            return 0.47 if over > 0 else None
+        line = mark.up + mark.shoulder * max(0, 1 - along / 0.4) ** 1.5 + 0.1 * max(0, (along - 0.75) / 0.25) + 0.07 * waver(t.x, t.y, t.z, 6.0)
+        if t.face == "up" or up > line:
+            return None
+        return 0.47 if t.face == "down" else 0.60 - 0.13 * min(max((line - up) / line, 0), 1)
+
+    def maned(self, t):
+        """Whether its mane, which comes back from its neck over its withers, is still there: farther back the higher."""
+        b, c = self.body, self.coat
+        up = (t.y - b["low"]) / (b["top"] - b["low"])
+        return (t.z - b["front"]) / (b["back"] - b["front"]) < c.mane_back * min(0.45 + 0.55 * up, 1.1) + 0.07 * waver(t.x, t.y, t.z, 4.0)
+
+    def crowned(self, t):
+        """Whether the hair of its crown falls so far down its head: a fringe on its brow, and behind its cheeks down to its neck."""
+        c = self.coat
+        if not (c.mane and c.crown):
+            return False
+        back = (t.z - t.box.b[4]) / t.box.d
+        falls = c.crown * (1 + 0.15 * waver(t.x, 0, t.z, 9.0)) + 0.9 * max(0, back - 0.45) ** 1.3
+        return t.face == "up" or t.y > t.box.b[3] - falls * t.box.h
 
     # ------------------------------------------------------------------ parts
     def trunk(self, t):
         b, c = self.body, self.coat
+        if c.mane and c.mane_back and t.face != "down" and t.y > b["low"] + 0.4 * (b["top"] - b["low"]) and self.maned(t):
+            return "mane", 0.57
         if c.belly and (t.face == "down" or t.face != "up" and t.y < b["low"] + c.belly_up * (b["top"] - b["low"]) + ragged(t, 1.6)):
             return "belly", 0.53
         if found := self.mark(t):
@@ -144,6 +197,8 @@ class Painter:
         return self.mark(t, along=t.y if stands else t.z) or ("deep" if nape else "coat", 0.57)
 
     def hump(self, t):
+        if self.coat.mane_back and t.box.name != "dome" and not self.maned(t):
+            return self.mark(t) or ("coat", 0.58)
         return ("mane", 0.57) if self.coat.mane else self.mark(t) or ("coat", 0.58)
 
     def mane(self, t):
@@ -159,7 +214,11 @@ class Painter:
         c, foot = self.coat, self.c.legs.foot
         if foot == "hoof" and t.y < 1.5:
             return "hoof", 0.32 if t.face == "north" and t.w > 1 and abs(t.fcol - (t.fw - 1) / 2) < 1 else 0.5
-        if foot in ("claw", "pad") and t.y < 1 and t.face == "north" and t.fcol % 2:
+        if foot == "pad" and t.fw >= 16:
+            # So broad a foot has nails, and no claws.
+            if nail(t):
+                return "claw", 0.25 if t.frow == t.fh - 1 else 0.36
+        elif foot in ("claw", "pad") and t.y < 1 and t.face == "north" and t.fcol % 2:
             return "claw", 0.6
         if c.feet and t.y < c.feet_up * t.box.h - ragged(t):
             return "sock", 0.52
@@ -183,8 +242,10 @@ class Painter:
             elif found := eye(t, min(1, t.box.d - 2), row, "dark", "iris" if self.coat.iris else None):
                 return found
         # Its throat comes up its cheeks a little: a colour that stops at an edge shows the box.
-        if t.face == "north" and t.frow >= t.fh - FINE * muzzle or t.face == "down" or side(t) and t.y < t.box.b[2] + 0.1 * t.box.h + ragged(t, 0.9):
+        if t.face == "north" and t.frow >= t.fh - FINE * muzzle or t.face == "down" or side(t) and t.y < t.box.b[2] + 0.1 * t.box.h + ragged(t, 0.9 * max(1, t.box.h / 10)):
             return "jaw", 0.58
+        if self.crowned(t):
+            return "mane", 0.57
         return self.mark_head(t) or ("face", 0.6)
 
     def mark_head(self, t):
@@ -216,8 +277,10 @@ class Painter:
         return ("face" if side(t) and t.frow < 0.34 * high else "jaw"), 0.58
 
     def nose(self, t):
-        # Folds across it.
-        return "face", 0.5 if t.face in ("north", "south") and t.frow % 4 == 3 else 0.57
+        # Folds across it, that go round it and break here and there.
+        if t.frow % 6 == 4 and t.face not in ("up", "down") and waver(t.x, 2 * t.y, t.z, 6.0) < 0.3:
+            return "line", 0.55
+        return "face", 0.57
 
     def ear(self, t):
         rim = max(1, 0.16 * min(t.fw, t.fh) + (ragged(t, 2) if t.fw > 8 else 0))
@@ -248,6 +311,15 @@ class Painter:
     def tail_end(self, t):
         far = t.z > t.box.b[4] + 0.45 * t.box.d + ragged(t, 1.2) if t.box.d > t.box.h else True
         return ("end", 0.55) if far else self.tail(t)
+
+
+def nail(t, many=4):
+    """Whether the texel is on one of the nails at the front of a broad foot: as many as said, rounded at the top, a gap between two."""
+    if t.face != "north":
+        return False
+    wide = t.fw / many
+    within, up = t.fcol % wide, t.fh - 1 - t.frow
+    return up < 4 and (0.6 if up < 3 else 1.6) <= within < wide - (0.6 if up < 3 else 1.6)
 
 
 def ahead(t, row, iris):
