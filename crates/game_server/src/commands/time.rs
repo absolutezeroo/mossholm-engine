@@ -1,14 +1,16 @@
 //! `/time` (capability `mossholm.time`, a cheat; ADR 0080): says the hour and the day, or moves
 //! them. `set` takes an hour (`18:30`, `18.5`) or the name of a part of the day, and always goes
 //! forward to the next one, so the number of the day never falls; `skip` goes to the next part;
-//! `rate` makes the hours pass faster or slower, `freeze` stops them. Only the sky moves: the
+//! `rate` makes the hours pass faster or slower, `freeze` stops them, `follow` undoes all that in a realm. Only the sky moves: the
 //! world's clock, which what grows is counted in, is never touched.
 
 use crate::realm::EachOwn;
 use bevy::prelude::*;
+use game_persistence::MetaKey;
 use game_protocol::ReplyText;
 use game_sim::{DAY_HOURS, DayAnchor, HOUR, HOURS_PER_THOUSANDTH, MAX_RATE, NORMAL_RATE, Skies};
 
+use super::follow::{FOLLOW, follow};
 use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::roles::TIME;
@@ -16,10 +18,11 @@ use crate::skies::WorldDay;
 use crate::world::{ChunkSaves, WorldClock};
 
 /// What `/time` does, the places of these words being the constants below.
-const ACTIONS: [&str; 4] = ["set", "skip", "rate", "freeze"];
+const ACTIONS: [&str; 5] = ["set", "skip", "rate", "freeze", FOLLOW];
 const SET: usize = 0;
 const SKIP: usize = 1;
 const RATE: usize = 2;
+const FOLLOWS: usize = 4;
 
 pub(super) fn register(app: &mut App) {
     let actions = ACTIONS.map(str::to_owned).to_vec();
@@ -44,7 +47,7 @@ fn time(
     clock: Res<'_, WorldClock>,
     skies: Option<Res<'_, Skies>>,
     (own, mut days): (OwnPlayer<'_, '_>, EachOwn<'_, '_, WorldDay>),
-    mut saves: ResMut<'_, ChunkSaves>,
+    (mut saves, mut commands): (ResMut<'_, ChunkSaves>, Commands<'_, '_>),
 ) -> CommandResult {
     let now = clock.ticks();
     let realm = own.realm(&call);
@@ -53,6 +56,9 @@ fn time(
     let Some(&ArgValue::Choice(action)) = call.args.first() else {
         return Ok(said(day.anchor(), now));
     };
+    if action == FOLLOWS {
+        return follow(&mut commands, &mut saves, realm, MetaKey::DayAnchor);
+    }
     let value = match call.args.get(1) {
         Some(ArgValue::Word(word)) => word.as_str(),
         _ => "",

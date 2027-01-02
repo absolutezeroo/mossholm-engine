@@ -1,11 +1,13 @@
-//! `/pvp [on|off]` (capability `mossholm.pvp`; ADR 0101): says whether players may harm one another in this world, or
+//! `/pvp [on|off|follow]` (capability `mossholm.pvp`; ADR 0101): says whether players may harm one another in this world, or
 //! has it be so from then on. A rule of the world and no cheat: it gives nobody anything. Typed in a realm beside the main
-//! one, it is of that realm.
+//! one, it is of that realm, and `follow` undoes it there.
 
 use crate::realm::EachOwn;
 use bevy::prelude::*;
+use game_persistence::MetaKey;
 use game_protocol::ReplyText;
 
+use super::follow::{FOLLOW, follow};
 use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::between_players::PlayersHarmPlayers;
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
@@ -13,8 +15,9 @@ use crate::roles::PVP;
 use crate::world::ChunkSaves;
 
 /// What it may be, the place of the first word being the constant below.
-const STATES: [&str; 2] = ["on", "off"];
+const STATES: [&str; 3] = ["on", "off", FOLLOW];
 const ON: usize = 0;
+const FOLLOWS: usize = 2;
 
 pub(super) fn register(app: &mut App) {
     let states = STATES.map(str::to_owned).to_vec();
@@ -32,9 +35,17 @@ pub(super) fn register(app: &mut App) {
 fn pvp(
     In(call): In<CommandCall>,
     (own, mut rules): (OwnPlayer<'_, '_>, EachOwn<'_, '_, PlayersHarmPlayers>),
-    mut saves: ResMut<'_, ChunkSaves>,
+    (mut saves, mut commands): (ResMut<'_, ChunkSaves>, Commands<'_, '_>),
 ) -> CommandResult {
     let realm = own.realm(&call);
+    if call.args.first() == Some(&ArgValue::Choice(FOLLOWS)) {
+        return follow(
+            &mut commands,
+            &mut saves,
+            realm,
+            MetaKey::PlayersHarmPlayers,
+        );
+    }
     let mut harm = false;
     if let Some(mut rule) = rules.get_mut(realm) {
         if let Some(&ArgValue::Choice(state)) = call.args.first()

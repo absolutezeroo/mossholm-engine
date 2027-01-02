@@ -541,7 +541,7 @@ as it was with the realm. Chunks, the sky's tops and the far view are made from 
 2. **Written**: the files, the server that asks for endings and sends players back, `/held`, `way_back`.
 3. **Written**: the scripts: `realms.open`, `close`, `key`, `find` and its events, `players.on_going`, the module `held` (`on_added`, `on_taken`, `on_expired`); `mod-test`; the example `trial`.
 4. **Written**: `plan`, a land laid out room by room in a file.
-5. A realm follows the world again (`/time`, `/weather`, `/danger`, `/pvp`).
+5. **Written**: a realm follows the world again: the word `follow` of `/time`, `/weather`, `/danger` and `/pvp`, typed in it, takes out what was kept of its own, and it is as its file says, or as the main one. Scripts have no such word.
 
 **Failure modes with a test**: killed in any step; the same key opened while the one before ends; a holder with stacks inside; an answer that comes after its player left and came back;
 slots full; slots that are lent; a stack cut in two, named there or put in a holder; a name that changed; a realm closed and asked for again at once; a list that waits; two who brought the same type and a third who took it; nothing taken of the realms whose numbers are beside; a whole end over real links, by each of the three policies.

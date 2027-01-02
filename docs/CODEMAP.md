@@ -1298,7 +1298,7 @@ Client <-> server network protocol: message types and versioning.
   - uses: `game_voxel::spatial::coords`, `command`
   - used by: `world`, `game_client::net::world_sync::arrivals`, `game_client::skies::biomes`, `game_server::world`, `game_server::world::generation::generator`
 - **`command`** `crates/game_protocol/src/command.rs`: Commands on the wire (ADR 0031; protocol v12): the client sends the raw line it typed, `ClientIntent::Command`, and the server answers `WorldToClient::CommandReply`.
-  - used by: `appearance`, `biomes`, `command::text`, `creatures`, `edit`, `pre_game`, `ui`, `ui::rows`, `world`, `game_sim::appearance`, `game_sim::physics::statuses`, `game_net::seen` and 67 more
+  - used by: `appearance`, `biomes`, `command::text`, `creatures`, `edit`, `pre_game`, `ui`, `ui::rows`, `world`, `game_sim::appearance`, `game_sim::physics::statuses`, `game_net::seen` and 68 more
 - **`command::text`** `crates/game_protocol/src/command/text.rs`: Command replies as text, pure (no I/O): what the client's console shows and what the dedicated server's operator console prints.
   - uses: `command`, `lan::discovery`
   - used by: `game_client::console::text`, `game_client::hud`, `game_client::screens::tip`, `game_server::commands::console`, `game_server::scripts::items`
@@ -1455,7 +1455,7 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
   - uses: `failpoints`
 - **`meta`** `crates/game_persistence/src/meta.rs`: What the world keeps by name, one text a key: the `world_meta` table; and what a realm has of its own of it: `realm_meta`.
   - uses: `realm`
-  - used by: `batch`, `database`, `database::clock`, `database::rewrite`, `peek`, `probe`, `request`, `writer`, `writer::load::realm`, `game_server::between_players`, `game_server::cheats`, `game_server::danger` and 16 more
+  - used by: `batch`, `database`, `database::clock`, `database::rewrite`, `peek`, `probe`, `request`, `writer`, `writer::load::realm`, `game_server::between_players`, `game_server::cheats`, `game_server::commands::danger` and 21 more
 - **`mod_data`** `crates/game_persistence/src/mod_data.rs`: What mods' scripts keep (ADR 0050), as it is saved: values by pack and key, their bytes never read here.
   - uses: `game_voxel::registry`
   - used by: `batch`, `database::mod_data`, `request`, `writer`, `game_server::inventory::system`, `game_server::opening::database`, `game_server::protected`, `game_server::scripts`, `game_server::scripts::run`, `game_server::scripts::run::make`, `game_server::world::save::record`, `game_server::world::save::rows`
@@ -1496,7 +1496,7 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
   - uses: `game_protocol::item`, `error`, `item`, `probe`
 - **`realm`** `crates/game_persistence/src/realm.rs`: `RealmId`: which of a world's realms a row is of (ADR 0109).
   - uses: `game_protocol::player`, `error`
-  - used by: `chunk::key`, `database::endings`, `database::mod_data`, `database::realms`, `database::shares`, `item`, `item::waiting`, `meta`, `player`, `player::way`, `realm::ends`, `request` and 93 more
+  - used by: `chunk::key`, `database::endings`, `database::mod_data`, `database::realms`, `database::shares`, `item`, `item::waiting`, `meta`, `player`, `player::way`, `realm::ends`, `request` and 94 more
 - **`realm::ends`** `crates/game_persistence/src/realm/ends.rs`: The end of a realm made on demand (ADR 0109): how long it lasts once it is left, and what becomes of what players brought there.
   - uses: `realm`
   - used by: `database::endings`, `database::realms`, `request`, `game_server::realms`, `game_server::realms::ending`
@@ -3199,7 +3199,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `command::parse`
 - **`commands`** `crates/game_server/src/commands.rs`: Commands, the server's side (ADR 0031): who may run what, and running it.
   - uses: `game_protocol::command`, `game_protocol::player`, `game_protocol::world`, `game_sim`, `game_net::protocol`, `cheats`, `command`, `command::parse`, `command::spec`, `commands::apart`, `commands::body`, `commands::builtin`, `commands::console`, `commands::creature`, `commands::danger`, `commands::fluid`, `commands::gauge`, `commands::give`, `commands::harm`, `commands::held`, `commands::improve`, `commands::mode`, `commands::names`, `commands::noclip`, `commands::particle`, `commands::permissions`, `commands::pvp`, `commands::realm`, `commands::realms`, `commands::repair`, `commands::sound`, `commands::status`, `commands::time`, `commands::vitals`, `commands::weather`, `commands::why`, `joining::abilities`, `rights`, `schedule`, `session::identity`, `session::placement`, `session::sessions`
-  - used by: `(crate root)`, `commands::about`, `commands::apart`, `commands::body`, `commands::builtin`, `commands::console`, `commands::creature`, `commands::danger`, `commands::fluid`, `commands::gauge`, `commands::give`, `commands::harm` and 20 more
+  - used by: `(crate root)`, `commands::about`, `commands::apart`, `commands::body`, `commands::builtin`, `commands::console`, `commands::creature`, `commands::danger`, `commands::fluid`, `commands::follow`, `commands::gauge`, `commands::give` and 21 more
 - **`commands::about`** `crates/game_server/src/commands/about.rs`: Which player a command is about, when it takes one: whoever typed it, or the online player of a number, who must rank strictly below.
   - uses: `game_protocol::command`, `game_protocol::player`, `command::parse`, `command::spec`, `commands`, `commands::own`, `commands::permissions`, `roles::rules`, `session::sessions`
   - used by: `commands::held`, `commands::mode`, `commands::realm`
@@ -3219,11 +3219,14 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::spatial::coords`, `game_content::creatures::spawns`, `game_protocol::command`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `commands::fluid`, `commands::own`, `creatures`, `creatures::kinds`, `creatures::spawns`, `realm::blocks`, `realm::open`, `roles::capability`, `world::generation::generator`
   - used by: `commands`
 - **`commands::danger`** `crates/game_server/src/commands/danger.rs`: `/danger name` (capability `mossholm.danger`; ADR 0108): says how dangerous this world is and how it may be, or has it be so from then on, by the name of a file of `rules/dangers/` of its packs.
-  - uses: `game_content::dangers`, `game_protocol::command`, `command::parse`, `command::spec`, `commands`, `commands::own`, `danger`, `realm::follows`, `roles::capability`, `world::save`
+  - uses: `game_content::dangers`, `game_protocol::command`, `game_persistence::meta`, `command::parse`, `command::spec`, `commands`, `commands::follow`, `commands::own`, `danger`, `realm::follows`, `roles::capability`, `world::save`
   - used by: `commands`
 - **`commands::fluid`** `crates/game_server/src/commands/fluid.rs`: `/pour <fluid>` and `/drain radius` (capability `mossholm.fluid`, a cheat; ADR 0047): a source of a fluid where the issuer stands, and the fluid around them removed.
   - uses: `game_voxel::block_id`, `game_voxel::fluid`, `game_voxel::spatial::coords`, `game_protocol::command`, `game_sim::physics::movement`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `commands::own`, `mechanisms::updates`, `realm::blocks`, `realm::open`, `roles::capability`
   - used by: `commands`, `commands::creature`, `commands::particle`
+- **`commands::follow`** `crates/game_server/src/commands/follow.rs`: The word `follow` of `/time`, `/weather`, `/danger` and `/pvp`, typed in a realm beside the main one (ADR 0109): what these commands changed there is undone, and that realm is as its file says, or as in the main one, now and as that changes.
+  - uses: `game_protocol::command`, `game_persistence::meta`, `game_persistence::realm`, `commands`, `realms`, `world::save`
+  - used by: `commands::danger`, `commands::pvp`, `commands::time`, `commands::weather`
 - **`commands::gauge`** `crates/game_server/src/commands/gauge.rs`: `/gauge <name> value` (capability `mossholm.gauge`, a cheat; ADR 0086): what the issuer's own player has of a gauge, or sets it.
   - uses: `game_content::gauges`, `game_protocol::command`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `commands::own`, `gauges`, `gauges::death`, `gauges::explain`, `roles::capability`, `world::clock`
   - used by: `commands`
@@ -3260,8 +3263,8 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`commands::permissions`** `crates/game_server/src/commands/permissions.rs`: `/role`, `/grant` and `/revoke` (ADR 0031): a player's role and its single grants, on an **online** player named by its number (`/whoami` shows it).
   - uses: `game_protocol::command`, `game_protocol::player`, `game_persistence::permission`, `game_persistence::player`, `command::parse`, `command::spec`, `commands`, `roles::role`, `roles::rules`, `session::identity`, `session::sessions`, `world::save`
   - used by: `commands`, `commands::about`
-- **`commands::pvp`** `crates/game_server/src/commands/pvp.rs`: `/pvp on|off` (capability `mossholm.pvp`; ADR 0101): says whether players may harm one another in this world, or has it be so from then on.
-  - uses: `game_protocol::command`, `between_players`, `command::parse`, `command::spec`, `commands`, `commands::own`, `realm::follows`, `roles::capability`, `world::save`
+- **`commands::pvp`** `crates/game_server/src/commands/pvp.rs`: `/pvp on|off|follow` (capability `mossholm.pvp`; ADR 0101): says whether players may harm one another in this world, or has it be so from then on.
+  - uses: `game_protocol::command`, `game_persistence::meta`, `between_players`, `command::parse`, `command::spec`, `commands`, `commands::follow`, `commands::own`, `realm::follows`, `roles::capability`, `world::save`
   - used by: `commands`
 - **`commands::realm`** `crates/game_server/src/commands/realm.rs`: `/realm <name> player` (capability `mossholm.realm`, a cheat; ADR 0109): the issuer's player, or the online player of that number, who must rank strictly below, goes to a realm of the packs, to the main one (`main`), or back where it was before (`back`).
   - uses: `game_content::worldgen::fragments`, `game_protocol::command`, `game_persistence::realm`, `game_sim`, `command::parse`, `command::spec`, `commands`, `commands::about`, `gauges::death`, `passage`, `realm::open`, `realm::wanted`, `realms`, `roles::capability`
@@ -3279,13 +3282,13 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_content::statuses`, `game_protocol::command`, `game_sim`, `game_sim::physics::statuses`, `command::parse`, `command::spec`, `commands`, `commands::own`, `gauges`, `gauges::death`, `gauges::harm`, `gauges::status`, `roles::capability`, `world::clock`
   - used by: `commands`
 - **`commands::time`** `crates/game_server/src/commands/time.rs`: `/time` (capability `mossholm.time`, a cheat; ADR 0080): says the hour and the day, or moves them.
-  - uses: `game_protocol::command`, `game_sim::day`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `commands::own`, `realm::follows`, `roles::capability`, `skies::day`, `world::clock`, `world::save`
+  - uses: `game_protocol::command`, `game_persistence::meta`, `game_sim::day`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `commands::follow`, `commands::own`, `realm::follows`, `roles::capability`, `skies::day`, `world::clock`, `world::save`
   - used by: `commands`
 - **`commands::vitals`** `crates/game_server/src/commands/vitals.rs`: `/vitals gauge` (capability `mossholm.trace`): what the issuer's own gauges do and why (`crate::gauges::Explains`): how fast each goes, what it does that they ask about, its statuses, what it resists, and what last struck it.
   - uses: `game_protocol::command`, `game_sim`, `game_sim::physics::statuses`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `commands::own`, `commands::why`, `gauges`, `gauges::death`, `gauges::explain`, `gauges::harm`, `gauges::status`, `roles::capability`, `world::clock`
   - used by: `commands`
 - **`commands::weather`** `crates/game_server/src/commands/weather.rs`: `/weather` (capability `mossholm.weather`, a cheat; ADR 0081): says what weather it is, or chooses it.
-  - uses: `game_content::skies::rules`, `game_protocol::command`, `game_sim`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `commands::own`, `realm::follows`, `realm::open`, `roles::capability`, `skies`, `skies::weather`, `world::clock`, `world::save`
+  - uses: `game_content::skies::rules`, `game_protocol::command`, `game_persistence::meta`, `game_sim`, `game_sim::world`, `command::parse`, `command::spec`, `commands`, `commands::follow`, `commands::own`, `realm::follows`, `realm::open`, `roles::capability`, `skies`, `skies::weather`, `world::clock`, `world::save`
   - used by: `commands`
 - **`commands::why`** `crates/game_server/src/commands/why.rs`: `/why x y z` (capability `mossholm.trace`): why the block aimed at, or the one there, did what it did: what it hears and waits for, its last decisions and what they follow from (`crate::explain`).
   - uses: `game_voxel::raycast`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_protocol::command`, `game_protocol::input`, `game_persistence::realm`, `game_sim::edit::resolve`, `game_sim::modes`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::statuses`, `command::parse`, `command::spec`, `commands`, `commands::own`, `creatures`, `creatures::kinds`, `creatures::over`, `explain`, `mechanisms::trace`, `realm::open`, `roles::capability`, `session::sessions`
@@ -4040,7 +4043,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `commands::realm`, `joining::join`, `joining::join::comes`, `passage`, `realms`, `realms::ending`, `scripts::run::make`, `session::way`
 - **`realms`** `crates/game_server/src/realms.rs`: The realms beside the main one, opened and closed while the server runs (ADR 0109).
   - uses: `game_voxel::spatial::coords`, `game_work`, `game_content`, `game_content::realms`, `game_protocol::player`, `game_persistence::chunk::key`, `game_persistence::error`, `game_persistence::meta`, `game_persistence::realm`, `game_persistence::realm::ends`, `game_persistence::request`, `game_persistence::writer::load`, `game_persistence::writer::load::realm`, `game_sim`, `game_worldgen`, `creatures`, `creatures::kept`, `inventory::lying::owed`, `lying`, `realm`, `realm::blocks`, `realm::open`, `realm::wanted`, `realms::closing`, `realms::ending`, `realms::land`, `realms::limits`, `realms::rules`, `schedule`, `world`, `world::clock`, `world::database`, `world::generation`, `world::generation::progress`, `world::limits`, `world::places`, `world::save`, `world::save::marks`
-  - used by: `(crate root)`, `commands::realm`, `commands::realms`, `opening::database`, `passage`, `realms::closing`, `realms::ending`, `realms::usage`, `scripts`, `scripts::judge`, `scripts::run::make`, `startup`
+  - used by: `(crate root)`, `commands::follow`, `commands::realm`, `commands::realms`, `opening::database`, `passage`, `realms::closing`, `realms::ending`, `realms::usage`, `scripts`, `scripts::judge`, `scripts::run::make` and 1 more
 - **`realms::closing`** `crates/game_server/src/realms/closing.rs`: A realm closes once it is of no use and nothing of it would be lost: nobody was in it nor asked for it for a while, no state of its own keeps it open (`realm::keeps_open`: its chunks unload as they are saved, what flies there ends), and then all that was recorded is on disk.
   - uses: `game_persistence::realm`, `game_sim`, `far::build`, `realm::open`, `realms`, `realms::limits`, `world`, `world::generation::generator`, `world::generation::progress`, `world::limits`, `world::save`, `world::save::marks`
   - used by: `realms`
@@ -4329,7 +4332,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `opening::database`, `world::store`, `world::store::copying`
 - **`world::save`** `crates/game_server/src/world/save.rs`: Chunk saves, tick side (steps S4b-4 and S4b-6a of `reports/Chunk persistence S4b.md`; ADR 0006 amendment of 2026-12-10 "chunk persistence design"; ADR 0024's ordered stream).
   - uses: `game_voxel::spatial::coords`, `game_protocol::player`, `game_persistence::batch`, `game_persistence::chunk::key`, `game_persistence::realm`, `game_persistence::writer::load`, `game_sim`, `realm::blocks`, `realm::open`, `schedule`, `streaming::bytes`, `world`, `world::clock`, `world::database`, `world::limits`, `world::save::clock`, `world::save::confirm`, `world::save::first_save`, `world::save::journal`, `world::save::marks`, `world::save::of`, `world::save::players`, `world::save::rows`, `world::save::told`, `world::sky`, `world::stale`
-  - used by: `between_players`, `cheats`, `commands::danger`, `commands::permissions`, `commands::pvp`, `commands::time`, `commands::weather`, `config::settings`, `creatures`, `creatures::harmed`, `creatures::kept`, `creatures::yields` and 39 more
+  - used by: `between_players`, `cheats`, `commands::danger`, `commands::follow`, `commands::permissions`, `commands::pvp`, `commands::time`, `commands::weather`, `config::settings`, `creatures`, `creatures::harmed`, `creatures::kept` and 40 more
 - **`world::save::batch`** `crates/game_server/src/world/save/batch.rs`: A tick's batch: made with the checkpoints due, sent to the writer, and its answer.
   - uses: `game_protocol::player`, `game_protocol::world`, `game_persistence::batch`, `game_persistence::chunk::batch`, `game_persistence::chunk::blob`, `game_persistence::chunk::key`, `game_persistence::chunk::surface`, `game_persistence::error`, `game_persistence::realm`, `game_persistence::request`, `game_persistence::writer`, `realm::open`, `streaming::bytes`, `world::save`, `world::save::players`, `world::save::record`, `world::save::rows`, `world::save::schedule`
   - used by: `opening::missing_content::removal`, `opening::prefill`, `opening::scene`, `world::save::schedule`

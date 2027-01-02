@@ -18,10 +18,13 @@ pub(crate) struct AsInMain<T: Component>(PhantomData<fn() -> T>);
 /// since ([`follow`]), until it is given its own ([`differs`]).
 pub(crate) fn begins_as_main<T: Component + Clone + Default>(world: &mut World) {
     world.init_main::<T>();
-    open::begins_by::<T>(world, |_, realm| {
-        let now = realm.world().main_state::<T>().cloned();
-        realm.insert((now.unwrap_or_default(), AsInMain::<T>(PhantomData)));
-    });
+    open::begins_by::<T>(world, |_, realm| follows::<T>(realm));
+}
+
+/// `realm` has the `T` of the main one from now on, whatever it had.
+pub(crate) fn follows<T: Component + Clone + Default>(realm: &mut EntityWorldMut<'_>) {
+    let now = realm.world().main_state::<T>().cloned();
+    realm.insert((now.unwrap_or_default(), AsInMain::<T>(PhantomData)));
 }
 
 /// `realm` has a `T` of its own from now on.

@@ -221,10 +221,18 @@ impl ChunkSaves {
     /// (`false`, nothing recorded) while halted: the change must then not be applied either.
     #[must_use]
     pub(crate) fn record_meta(&mut self, realm: RealmId, key: MetaKey, text: String) -> bool {
+        self.change_meta(realm, key, Some(text))
+    }
+
+    /// `realm` keeps nothing of its own for `key` any more, in the tick's batch. `false` as [`Self::record_meta`].
+    pub(crate) fn forget_meta(&mut self, realm: RealmId, key: MetaKey) -> bool {
+        self.change_meta(realm, key, None)
+    }
+
+    fn change_meta(&mut self, realm: RealmId, key: MetaKey, value: Option<String>) -> bool {
         if self.halted {
             return false;
         }
-        let value = Some(text);
         let change = MetaChange { key, value };
         if realm.is_main() {
             self.rows.meta.retain(|other| other.key != key);

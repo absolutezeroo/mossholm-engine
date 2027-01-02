@@ -12,7 +12,7 @@ use game_voxel::registry::BlockDef;
 use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkPos, LandEdge, LocalPos};
 
 use super::*;
-use crate::realm::{InRealm, entity_of};
+use crate::realm::InRealm;
 use crate::streaming::{ChunkStream, Interest, StreamingLimits};
 use crate::test_support::{TempDir, WriteLock, shipped_content};
 use crate::world::{
@@ -376,6 +376,18 @@ fn a_realm_has_what_its_file_says_and_the_rest_from_the_world() {
     assert_eq!(of(&running, own), (named("hard"), false));
     let hour = running.app.world().get::<WorldDay>(own).unwrap();
     assert_eq!(hour.anchor().hour(0), 0, "its file says the hour");
+
+    // And undone: as its file says, and for the other as in the main one.
+    for (realm, asked, name) in [(own, &night, "calm"), (alike, &arena, "hard")] {
+        let Ok(RealmState::Open(number)) = running.ask(asked) else {
+            panic!("it is not open");
+        };
+        for key in MetaKey::OF_REALMS {
+            follows_again(running.app.world_mut(), number, key);
+        }
+        let harm = realm == own;
+        assert_eq!(of(&running, realm), (named(name), harm));
+    }
     running.close();
 }
 

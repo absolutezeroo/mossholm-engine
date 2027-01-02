@@ -29,6 +29,7 @@ mod console;
 mod creature;
 mod danger;
 mod fluid;
+mod follow;
 mod gauge;
 mod give;
 mod harm;

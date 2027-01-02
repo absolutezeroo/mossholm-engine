@@ -45,7 +45,7 @@ use crate::inventory::OwedGives;
 use crate::lying::Lying;
 pub use crate::realm::RealmName;
 use crate::realm::{
-    MainState as _, RealmBlocks, RealmFile, RealmKey, Realms, Wanted, WantedRealms,
+    MainState as _, RealmBlocks, RealmFile, RealmKey, Realms, Wanted, WantedRealms, entity_of,
 };
 use crate::schedule::{ServerSet, running};
 use crate::world::{
@@ -741,6 +741,19 @@ fn open_realms(
         };
         known.stage = stage;
         tell_refused(name, known, &mut commands);
+    }
+}
+
+/// Undoes what commands changed of `key` in the realm `number`: it is as its file says, or as in the main one, from now on.
+pub(crate) fn follows_again(world: &mut World, number: RealmId, key: MetaKey) {
+    let said = world.get_resource::<WorldRealms>().and_then(|realms| {
+        let of = realms.name_of(number)?;
+        let rules = realms.described.get(&of.name)?.rules.clone();
+        Some((rules, realm_seed(realms.seed, &of.name, &of.key)))
+    });
+    let (rules, seed) = said.unwrap_or_default();
+    if let Some(realm) = entity_of(world, number) {
+        rules.give_again(&mut world.entity_mut(realm), seed, key);
     }
 }
 

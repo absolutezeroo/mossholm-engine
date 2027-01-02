@@ -1023,6 +1023,8 @@
         "mossholm.realm.there": "That is the realm this player is in.",
         "mossholm.realm.dead": "The dead do not go from one realm to another.",
         "mossholm.realm.no_player": "Going to a realm needs a player: you have none. Name one by number.",
+        "mossholm.realm.follows": "What was changed of it in this realm is undone: it is as the realm was made, or as in the main one.",
+        "mossholm.realm.is_followed": "You are in the main realm, which is what the others follow.",
         "mossholm.realms.none": "No pack of this world has a realm.",
         "mossholm.realms.none_open": "No realm is open. There are: {0}.",
         "mossholm.realms.open": "Open, with their players and chunks: {0}. There are: {1}.",

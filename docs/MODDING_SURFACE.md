@@ -403,7 +403,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   language file. Who asked for a realm that does not take them is told so, in words of the engine's language file.
 - **Kept**: a realm keeps the land it was made with and how far it goes, as the world does; without its pack it is kept, and does not open:
   who was there is found where they came from. A renamed file is followed (`former_names`). What `/time`, `/weather`, `/danger` and `/pvp`
-  change in a realm is that realm's alone and stays, whatever its file says since. What a player held in a realm waits there for them. How a realm made on demand ends is
+  change in a realm is that realm's alone and stays, whatever its file says since, until the word `follow` of the same command undoes it there. What a player held in a realm waits there for them. How a realm made on demand ends is
   kept with it as it was made, so that a file that changes, or goes, takes nothing from anybody.
 - **Server**: `realms_open_most`, `realms_opening_at_once`, `realm_memory_mib`, `realm_idle_secs`, `realm_guards`, `realm_passage_cooldown_ms`
   (between two passages of a player that scripts ask for), `realms_made_per_hour` and `pack_realms_made_per_hour`, `realm_may_destroy_items` (without it a realm whose file says

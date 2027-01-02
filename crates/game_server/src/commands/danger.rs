@@ -1,12 +1,14 @@
 //! `/danger [name]` (capability `mossholm.danger`; ADR 0108): says how dangerous this world is and how it may be, or has it be
 //! so from then on, by the name of a file of `rules/dangers/` of its packs. A rule of the world and no cheat. Typed in a realm
-//! beside the main one, it is of that realm.
+//! beside the main one, it is of that realm, and `follow` undoes it there.
 
 use crate::realm::EachOwn;
 use bevy::prelude::*;
 use game_content::dangers::PackDangers;
+use game_persistence::MetaKey;
 use game_protocol::ReplyText;
 
+use super::follow::{FOLLOW, follow};
 use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer, joined};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::danger::WorldDanger;
@@ -28,7 +30,7 @@ pub(super) fn register(app: &mut App) {
 fn danger(
     In(call): In<CommandCall>,
     (own, mut dangers): (OwnPlayer<'_, '_>, EachOwn<'_, '_, WorldDanger>),
-    mut saves: ResMut<'_, ChunkSaves>,
+    (mut saves, mut commands): (ResMut<'_, ChunkSaves>, Commands<'_, '_>),
 ) -> CommandResult {
     let realm = own.realm(&call);
     let none = || ReplyText::new("mossholm.danger.none", &[]);
@@ -36,6 +38,10 @@ fn danger(
     let all = listed(world.all());
     if let Some(ArgValue::Word(word)) = call.args.first() {
         let name = world.all().named(word).map(str::to_owned);
+        // Unless a pack has one of that name.
+        if name.is_none() && word == FOLLOW {
+            return follow(&mut commands, &mut saves, realm, MetaKey::Danger);
+        }
         let name = name.ok_or_else(|| ReplyText::new("mossholm.danger.unknown", &[word, &all]))?;
         if !world.change(&name, realm, &mut saves) {
             return Err(ReplyText::new("mossholm.saves.halted", &[]));

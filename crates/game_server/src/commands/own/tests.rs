@@ -218,3 +218,48 @@ fn a_rule_is_changed_in_the_realm_of_its_player() {
     let harm = world.get::<PlayersHarmPlayers>(other);
     assert_eq!(harm, Some(&PlayersHarmPlayers(true)));
 }
+
+/// What was changed in a realm is undone by one word: it is as the main one again, now and as that changes, and keeps nothing.
+#[test]
+fn a_realm_follows_the_main_one_again() {
+    use crate::between_players::PlayersHarmPlayers;
+    use crate::realm::{begins_as_main, follow};
+
+    let (mut app, link, player) = playing();
+    begins_as_main::<PlayersHarmPlayers>(app.world_mut());
+    app.add_systems(Update, follow::<PlayersHarmPlayers>);
+    let number = RealmId::new(3).unwrap();
+    let other = open_realm(app.world_mut(), number);
+    let rights = app.world().get::<Rights>(link).unwrap().clone();
+    let says = |app: &mut App, line: &str| {
+        let outcome = run(app.world_mut(), link, &rights, line, 256);
+        app.update();
+        match outcome {
+            CommandOutcome::Done(said)
+            | CommandOutcome::Failed {
+                failure: CommandFailure::Refused(said),
+                ..
+            } => said.key.as_str().to_owned(),
+            other => panic!("{line}: {other:?}"),
+        }
+    };
+    assert_eq!(says(&mut app, "pvp follow"), "mossholm.realm.is_followed");
+    app.world_mut().entity_mut(player).insert(InRealm(number));
+    let harm = |app: &App| app.world().get::<PlayersHarmPlayers>(other).unwrap().0;
+    assert_eq!(says(&mut app, "pvp on"), "mossholm.pvp.on");
+    assert!(harm(&app));
+    assert_eq!(says(&mut app, "pvp follow"), "mossholm.realm.follows");
+    assert!(!harm(&app));
+    let kept = app.world().resource::<ChunkSaves>().pending_realm_meta();
+    let kept: Vec<_> = (kept
+        .iter()
+        .map(|kept| (kept.realm, kept.change.value.clone())))
+    .collect();
+    assert_eq!(kept, [(number, None)]);
+    app.world_mut()
+        .entity_mut(player)
+        .insert(InRealm(RealmId::MAIN));
+    assert_eq!(says(&mut app, "pvp on"), "mossholm.pvp.on");
+    app.update();
+    assert!(harm(&app));
+}

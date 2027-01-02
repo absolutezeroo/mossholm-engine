@@ -14,7 +14,7 @@ use crate::danger::WorldDanger;
 use crate::gauges::{BodyRules, RealmGives};
 use crate::inventory::DropsOnDeath;
 use crate::joining::Lent;
-use crate::realm::{MainState as _, differs};
+use crate::realm::{MainState as _, differs, follows};
 use crate::skies::{RealmSky, WorldDay, WorldWeather};
 use crate::world::WorldClock;
 
@@ -71,33 +71,61 @@ impl RealmRules {
         let gives = statuses.filter_map(|name| bodies?.statuses.number(name));
         let gives = RealmGives(gives.collect());
         realm.insert((self.sky, ComesBackTo(self.comes_back), lent, gives));
-        if self.sky != RealmSky::default() {
-            let world = realm.world();
-            let skies = world.get_resource::<Skies>();
-            let rules = skies.and_then(|skies| self.sky.rules(skies));
-            let of_the_world = world.main_state::<WorldWeather>();
-            let weather = (of_the_world.zip(rules))
-                .map_or_else(WorldWeather::default, |(weather, (_, rules))| {
-                    weather.beside(rules, seed)
-                });
-            differs(realm, weather);
-        }
-        if let Some(hour) = self.hour {
-            let hour = u32::from(hour) * HOURS_PER_THOUSANDTH;
-            differs(realm, WorldDay::still(hour));
-        }
-        if let Some(name) = self.danger.clone() {
-            let of_the_world = realm.world().main_state::<WorldDanger>();
-            if let Some(danger) = of_the_world.map(|danger| danger.named(name)) {
-                differs(realm, danger);
-            }
-        }
-        if let Some(harm) = self.players_harm {
-            differs(realm, PlayersHarmPlayers(harm));
+        for key in MetaKey::OF_REALMS {
+            self.give_own(realm, seed, key);
         }
         if let Some(said) = self.on_death {
             differs(realm, DropsOnDeath::of(said));
         }
+    }
+
+    /// What they say of `key`, one of [`MetaKey::OF_REALMS`], if they do.
+    fn give_own(&self, realm: &mut EntityWorldMut<'_>, seed: u64, key: MetaKey) {
+        match key {
+            MetaKey::Weather if self.sky != RealmSky::default() => {
+                let world = realm.world();
+                let skies = world.get_resource::<Skies>();
+                let rules = skies.and_then(|skies| self.sky.rules(skies));
+                let of_the_world = world.main_state::<WorldWeather>();
+                let weather = (of_the_world.zip(rules))
+                    .map_or_else(WorldWeather::default, |(weather, (_, rules))| {
+                        weather.beside(rules, seed)
+                    });
+                differs(realm, weather);
+            }
+            MetaKey::DayAnchor => {
+                if let Some(hour) = self.hour {
+                    let hour = u32::from(hour) * HOURS_PER_THOUSANDTH;
+                    differs(realm, WorldDay::still(hour));
+                }
+            }
+            MetaKey::Danger => {
+                let of_the_world = realm.world().main_state::<WorldDanger>();
+                if let Some((name, danger)) = self.danger.clone().zip(of_the_world) {
+                    let danger = danger.named(name);
+                    differs(realm, danger);
+                }
+            }
+            MetaKey::PlayersHarmPlayers => {
+                if let Some(harm) = self.players_harm {
+                    differs(realm, PlayersHarmPlayers(harm));
+                }
+            }
+            // Of no realm, or as in the world.
+            _ => {}
+        }
+    }
+
+    /// Undoes what commands changed in `realm` of `key`, one of [`MetaKey::OF_REALMS`]: it is as its file and the world say again.
+    pub(super) fn give_again(&self, realm: &mut EntityWorldMut<'_>, seed: u64, key: MetaKey) {
+        match key {
+            MetaKey::Weather => follows::<WorldWeather>(realm),
+            MetaKey::DayAnchor => follows::<WorldDay>(realm),
+            MetaKey::Danger => follows::<WorldDanger>(realm),
+            MetaKey::PlayersHarmPlayers => follows::<PlayersHarmPlayers>(realm),
+            _ => return,
+        }
+        self.give_own(realm, seed, key);
     }
 
     /// Gives `realm` what commands changed in it, which it `kept`, over what its file and the world say.

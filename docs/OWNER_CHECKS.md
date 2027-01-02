@@ -863,7 +863,8 @@ lie down and get up: no leg jumps to the other side half way. A crow, a gull, a 
     you are told why. In the quarry, put a strongbox of `examples` down where one is in the world too, at the same numbers: each locks by itself. `cargo xtask mod-test examples` and `cargo xtask mod-test examples_realms`.
 15s. **A realm made and ended** (ADR 0109), its tests not run yet. The same world: with stone in your slots, `/trial` is refused, and told why; without, it leads to a hall of stone with a vault behind a door, and nothing around. Put things in a chest
     there and on the ground, `/realm back`, then `/trial` again within ten minutes: all is where it was. `/trial end`: you are sent back at once, and within some seconds told what you left, which is in your slots
-    again; fill your slots first, and `/held` says what waits, `/held take` takes it once there is room. Is it clear to somebody who knows nothing of it?
+    again; fill your slots first, and `/held` says what waits, `/held take` takes it once there is room. Is it clear to somebody who knows nothing of it? In `/realm quarry`, `/time set 0`, then
+    `/time follow`: is it the hour of the world again?
 
 ## Stopping (5 minutes)
 

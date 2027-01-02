@@ -1,14 +1,16 @@
 //! `/weather` (capability `mossholm.weather`, a cheat; ADR 0081): says what weather it is, or chooses
 //! it. `set` takes the name of a weather of the world's sky, whole or without its pack where one alone
 //! ends so, and how many seconds it holds, for ever when left out; `free` lets the weather go on by
-//! itself. What it was before stays: only what comes changes.
+//! itself; `follow` undoes all that in a realm. What it was before stays: only what comes changes.
 
 use crate::realm::{EachOwn, Realms};
 use bevy::prelude::*;
 use game_content::skies::SkyRules;
+use game_persistence::MetaKey;
 use game_protocol::{MAX_REPLY_ARG_BYTES, ReplyText};
 use game_sim::{Skies, TICK_HZ};
 
+use super::follow::{FOLLOW, follow};
 use super::{AppCommandExt, CommandCall, CommandResult, OwnPlayer};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::roles::WEATHER;
@@ -16,8 +18,9 @@ use crate::skies::{MAX_FORCED, RealmSky, Refused, WorldWeather};
 use crate::world::{ChunkSaves, WorldClock};
 
 /// What `/weather` does, the place of the first word being the constant below.
-const ACTIONS: [&str; 2] = ["set", "free"];
+const ACTIONS: [&str; 3] = ["set", "free", FOLLOW];
 const SET: usize = 0;
+const FOLLOWS: usize = 2;
 
 /// The longest one may ask for: a week.
 const MOST_SECONDS: i64 = 7 * 24 * 60 * 60;
@@ -49,10 +52,13 @@ fn weather(
     skies: Option<Res<'_, Skies>>,
     (own, of_realms): (OwnPlayer<'_, '_>, Realms<'_, '_, Option<&'static RealmSky>>),
     mut weathers: EachOwn<'_, '_, WorldWeather>,
-    mut saves: ResMut<'_, ChunkSaves>,
+    (mut saves, mut commands): (ResMut<'_, ChunkSaves>, Commands<'_, '_>),
 ) -> CommandResult {
     let now = clock.ticks();
     let realm = own.realm(&call);
+    if call.args.first() == Some(&ArgValue::Choice(FOLLOWS)) {
+        return follow(&mut commands, &mut saves, realm, MetaKey::Weather);
+    }
     let none = || ReplyText::new("mossholm.weather.none", &[]);
     let sky = of_realms.get(realm).flatten().copied().unwrap_or_default();
     let sky = skies.as_deref().and_then(|skies| sky.rules(skies));
