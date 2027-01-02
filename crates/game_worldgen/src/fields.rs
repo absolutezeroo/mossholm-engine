@@ -26,6 +26,8 @@ mod bounds;
 /// column above all.
 const FEW_REGISTERS: usize = 40;
 const MORE_REGISTERS: usize = 128;
+/// Places a program is run over in one go ([`Program::over`]).
+const BATCH: usize = 32;
 
 /// The operations `OUT` nodes of a graph need, then those of its branches.
 pub(crate) struct Program<const OUT: usize> {
@@ -46,6 +48,16 @@ struct Branch {
 
 /// What the fluid near is like in a batch of block columns, in the order of [`CourseValue::ALL`].
 pub(crate) type FluidNear<const N: usize> = [[f32; N]; 4];
+
+/// What the fluid is like near the block columns `(xs[i], zs[i])`, `at` saying it of one.
+pub(crate) fn near_all<const N: usize>(
+    xs: &[i32; N],
+    zs: &[i32; N],
+    at: impl Fn(i32, i32) -> [f32; 4],
+) -> FluidNear<N> {
+    let near: [[f32; 4]; N] = std::array::from_fn(|i| at(xs[i], zs[i]));
+    std::array::from_fn(|value| near.map(|own| own[value]))
+}
 
 /// One operation, and when it may be left out.
 struct Step {
@@ -282,10 +294,36 @@ impl<const OUT: usize> Program<OUT> {
 
     /// The outputs in each of the block columns `(xs[i], zs[i])`, of a program that reads no fluid.
     pub(crate) fn run<const N: usize>(&self, xs: &[i32; N], zs: &[i32; N]) -> [[f32; N]; OUT] {
-        self.run_near(xs, zs, &|| {
-            debug_assert!(self.steps.is_empty(), "run without the fluid it reads");
-            [[0.0; N]; 4]
-        })
+        self.run_near(xs, zs, &|| near_all(xs, zs, |_, _| self.no_fluid()))
+    }
+
+    /// What a program that reads no fluid is told of it: never asked.
+    fn no_fluid(&self) -> [f32; 4] {
+        debug_assert!(self.steps.is_empty(), "run without the fluid it reads");
+        [0.0; 4]
+    }
+
+    /// The outputs at each of `places`, however many, of a program that reads no fluid.
+    pub(crate) fn over(&self, places: &[(i32, i32)]) -> Vec<[f32; OUT]> {
+        self.over_near(places, |_, _| self.no_fluid())
+    }
+
+    /// The outputs at each of `places`, however many. `near` says what the fluid near one of them is like.
+    pub(crate) fn over_near(
+        &self,
+        places: &[(i32, i32)],
+        near: impl Fn(i32, i32) -> [f32; 4],
+    ) -> Vec<[f32; OUT]> {
+        let mut all = Vec::with_capacity(places.len());
+        for batch in places.chunks(BATCH) {
+            // The last batch is filled up with a place nobody reads.
+            let at = |i: usize| batch.get(i).copied().unwrap_or_default();
+            let xs: [i32; BATCH] = std::array::from_fn(|i| at(i).0);
+            let zs: [i32; BATCH] = std::array::from_fn(|i| at(i).1);
+            let outputs = self.run_near(&xs, &zs, &|| near_all(&xs, &zs, &near));
+            all.extend((0..batch.len()).map(|i| outputs.map(|output| output[i])));
+        }
+        all
     }
 
     /// The outputs in each of the block columns `(xs[i], zs[i])`. `near` says what the fluid near them is like:

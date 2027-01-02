@@ -12,7 +12,7 @@ use game_voxel::WORLD_HALF_EXTENT;
 
 use super::heads::{COMPASS, Draws, beside, lobes};
 use super::taken::{ALONE, Taken};
-use super::{BATCH, Courses, LEVEL_PARTS, Pool};
+use super::{Courses, LEVEL_PARTS, Pool};
 use crate::fields::Program;
 use crate::hash;
 
@@ -60,16 +60,9 @@ impl Kind {
             })
             .collect();
         if let Some(mask) = &self.mask {
-            let mut allowed = Vec::with_capacity(tries.len());
-            for batch in tries.chunks(BATCH) {
-                let at = |i: usize| batch.get(i).map(|&(middle, _)| middle).unwrap_or_default();
-                let xs: [i32; BATCH] = std::array::from_fn(|i| at(i).0);
-                let zs: [i32; BATCH] = std::array::from_fn(|i| at(i).1);
-                let [mask] = mask.run(&xs, &zs);
-                allowed.extend(mask.iter().take(batch.len()).map(|&value| value > 0.0));
-            }
-            let mut allowed = allowed.into_iter();
-            tries.retain(|_| allowed.next().unwrap_or(false));
+            let middles: Vec<(i32, i32)> = tries.iter().map(|&(middle, _)| middle).collect();
+            let mut mask = mask.over(&middles).into_iter();
+            tries.retain(|_| mask.next().is_some_and(|[value]| value > 0.0));
         }
         tries
     }

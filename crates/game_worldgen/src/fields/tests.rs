@@ -5,7 +5,7 @@ use proptest::prelude::*;
 
 use game_content::worldgen::WorldgenSettings;
 
-use super::Program;
+use super::{BATCH, Program};
 use crate::FieldSampler;
 
 /// Settings whose only field, `t:a`, is written `node`.
@@ -243,6 +243,26 @@ fn a_branch_costs_only_who_asks_for_it() {
     assert_eq!((found, asked.get()), (([6.0], [15.0]), 0));
     let found = program.run_asking(&[5], &[0], &near, |_, branch| [branch(1), branch(1)]);
     assert_eq!((found, asked.get()), ([[12.0]; 2], 1));
+}
+
+/// However many places are asked for at once, each has its own value, by the fluid near itself.
+#[test]
+fn a_list_of_places_gives_each_its_own() {
+    let noise = "product([noise(period: 90, octaves: 2), x])";
+    let settings = settings_of(&[("t:a", noise), ("t:wet", "sum([x, course(width)])")]);
+    let graph = settings.field_graph().unwrap();
+    let node = |name: &str| graph.field(name).unwrap();
+    let dry = Program::new(42, &graph, [node("t:a")]);
+    let both = Program::new(42, &graph, [node("t:a"), node("t:wet")]);
+    for count in [0, 1, BATCH as i32, 2 * BATCH as i32 + 1] {
+        let places: Vec<(i32, i32)> = (0..count).map(|i| (7 * i - 100, 13 * i)).collect();
+        let alone: Vec<[f32; 1]> = places.iter().map(|&(x, z)| dry.at(x, z)).collect();
+        assert_eq!(dry.over(&places), alone, "{count}");
+        let wet = both.over_near(&places, |_, z| [0.0, 0.0, z as f32, 0.0]);
+        let expected = alone.iter().zip(&places);
+        let expected = expected.map(|(&[a], &(x, z))| [a, (x + z) as f32]);
+        assert_eq!(wet, expected.collect::<Vec<_>>(), "{count}");
+    }
 }
 
 /// Written pieces that nest into any node.
