@@ -147,9 +147,9 @@ fn a_term_stays_where_it_is_told() {
                 assert_eq!(got.get(local), expected, "{which} {pos:?} {local:?}");
                 if free != bare {
                     if there[column] {
-                        inside += 1
+                        inside += 1;
                     } else {
-                        outside += 1
+                        outside += 1;
                     }
                 }
             }
