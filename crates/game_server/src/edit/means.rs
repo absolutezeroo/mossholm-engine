@@ -22,6 +22,7 @@ use super::check::{REACH_SLACK, broken, within_reach, worked};
 use super::stock::{Purse, Spent};
 use super::{Breaker, EditContext, EditLimiter, Editor, FrameEdits};
 use crate::world::{BlockData, BlockDataLimits, ChunkSaves};
+use game_persistence::RealmId;
 
 /// What an edit is made with, as things were before it.
 pub(super) struct Means<'a> {
@@ -250,8 +251,9 @@ impl<'a> Means<'a> {
                     && let Some(kind) = registry.block_type(block)
                 {
                     // What came before is followed first: the cell may have lost a block this frame.
-                    frame.follow_block_data(table, registry, with.saves);
-                    table.set(applied.pos, kind, Some(data), with.saves);
+                    let mut saves = with.saves.of_mut(RealmId::MAIN);
+                    frame.follow_block_data(table, registry, &mut saves);
+                    table.set(applied.pos, kind, Some(data), &mut saves);
                 }
             }
         }

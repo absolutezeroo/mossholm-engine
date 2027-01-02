@@ -4,6 +4,7 @@ use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_voxel::ChunkRevision;
 
 use super::*;
+use crate::world::ChunkSaves;
 use game_persistence::RealmId;
 
 const AT: BlockPos = BlockPos::new(1, 2, 3);
@@ -71,7 +72,7 @@ fn a_chunk_brings_the_work_of_its_blocks_and_drops_that_of_one_that_changed() {
         stored(works),
         &world(works),
         &registry,
-        &mut saves,
+        &mut saves.of_mut(RealmId::MAIN),
     );
     assert_eq!(kept.get(AT), Some(&work(5)));
     assert_eq!(kept.take_arrived(), [AT]);
@@ -87,7 +88,7 @@ fn a_chunk_brings_the_work_of_its_blocks_and_drops_that_of_one_that_changed() {
         stored(works),
         &world(other),
         &registry,
-        &mut saves,
+        &mut saves.of_mut(RealmId::MAIN),
     );
     assert_eq!(kept.get(AT), None);
     assert_eq!(kept.take_arrived(), []);
@@ -101,7 +102,7 @@ fn only_a_change_of_type_takes_the_work_away() {
     let kind = registry.block_type(works).unwrap();
     let mut saves = ChunkSaves::default();
     let mut kept = BlockWork::default();
-    kept.set(AT, kind, work(1), &mut saves);
+    kept.set(AT, kind, work(1), &mut saves.of_mut(RealmId::MAIN));
     assert_eq!(written(&saves), Some(Some(work(1))));
     let record = |block| EditRecord {
         pos: AT,
@@ -110,13 +111,17 @@ fn only_a_change_of_type_takes_the_work_away() {
         second: BlockId::AIR,
         fluid: BlockId::AIR,
     };
-    kept.follow(&[record(works)], &registry, &mut saves);
+    kept.follow(
+        &[record(works)],
+        &registry,
+        &mut saves.of_mut(RealmId::MAIN),
+    );
     assert_eq!(kept.get(AT), Some(&work(1)));
     // Another block came and went in one frame: what was there is gone all the same.
     kept.follow(
         &[record(BlockId::AIR), record(works)],
         &registry,
-        &mut saves,
+        &mut saves.of_mut(RealmId::MAIN),
     );
     assert_eq!(kept.get(AT), None);
     assert_eq!(written(&saves), Some(None));
@@ -125,6 +130,6 @@ fn only_a_change_of_type_takes_the_work_away() {
 #[test]
 fn what_is_at_nothing_writes_nothing() {
     let mut saves = ChunkSaves::default();
-    BlockWork::default().clear(AT, &mut saves);
+    BlockWork::default().clear(AT, &mut saves.of_mut(RealmId::MAIN));
     assert_eq!(written(&saves), None);
 }

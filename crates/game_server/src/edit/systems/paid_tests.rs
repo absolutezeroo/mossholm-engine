@@ -12,7 +12,7 @@ use game_content::blocks::{LoadedPacks, Way};
 use game_content::items::{ItemRegistry, Placing};
 use game_content::modes::ModeRules;
 use game_content::test_support::{shipped, shipped_recipes};
-use game_persistence::{IdentityKey, IdentityProvider, PlayerSession, StoredGrants};
+use game_persistence::{IdentityKey, IdentityProvider, PlayerSession, RealmId, StoredGrants};
 use game_protocol::{ItemId, PlaceAim, SoundName, SoundStarted, StartsAt};
 use game_sim::VoxelWorld;
 use game_sim::{BodyMotion, EDIT_COOLDOWN_TICKS};
@@ -520,7 +520,12 @@ fn a_block_placed_with_its_data_follows_what_was_there() {
     bench.put(ABOVE, block);
     let mut table = BlockData::default();
     let mut saves = bench.app.world_mut().resource_mut::<ChunkSaves>();
-    table.set(ABOVE, kind, Some(old.clone()), &mut saves);
+    table.set(
+        ABOVE,
+        kind,
+        Some(old.clone()),
+        &mut saves.of_mut(RealmId::MAIN),
+    );
     bench.app.insert_main(table);
     let carried = |left| {
         let data = new.clone();

@@ -16,6 +16,7 @@ use super::super::pack_of;
 use super::{SetBlock, block_pos, not_set};
 use crate::edit::{FlowContext, FrameEdits};
 use crate::inventory::{Changes, ItemSystem, label_name};
+use game_persistence::RealmId;
 
 /// The command at fault, and why in words.
 pub(super) type Refused<'c> = (&'c Asked, String);
@@ -158,7 +159,12 @@ impl<'c> Plan<'c> {
         if let Some(last) = self.about_items {
             items::commit(&mut self.changes, inventories, containers).map_err(|why| (last, why))?;
         }
-        writes.commit(self.planned, frame, ctx.registry, inventories.saves());
+        writes.commit(
+            self.planned,
+            frame,
+            ctx.registry,
+            &mut inventories.saves().of_mut(RealmId::MAIN),
+        );
         Ok(())
     }
 

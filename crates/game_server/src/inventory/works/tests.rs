@@ -315,7 +315,13 @@ impl Shop {
         world.resource_scope(|world, mut saves: Mut<'_, ChunkSaves>| {
             let (mut kept, voxels) = realm.single_mut(world).unwrap();
             let registry = &CONTENT.loaded.registry;
-            kept.arrived(cell.chunk(), stored, voxels, registry, &mut saves);
+            kept.arrived(
+                cell.chunk(),
+                stored,
+                voxels,
+                registry,
+                &mut saves.of_mut(RealmId::MAIN),
+            );
         });
     }
 

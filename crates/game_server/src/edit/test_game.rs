@@ -11,7 +11,7 @@ use std::time::Duration;
 use game_content::items::ItemRegistry;
 use game_content::pack_rules::{StructureSource, load_structures};
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
-use game_persistence::StoredTimed;
+use game_persistence::{RealmId, StoredTimed};
 use game_protocol::{ChangedCell, PlayerId, WorldToClient};
 use game_sim::{Tick, VoxelWorld, change_whole};
 use game_voxel::{
@@ -480,7 +480,7 @@ impl Game {
         frame.match_structures(&mut ctx, &mut self.updates.matches, self.matches, &bodies);
         let mut held = Held {
             fluids: &mut self.fluids,
-            saves: &mut self.saves,
+            saves: self.saves.of_mut(RealmId::MAIN),
         };
         frame.pour(
             &mut ctx,
@@ -554,7 +554,11 @@ impl Game {
             self.spreads,
             self.now,
         );
-        frame.follow_block_fluids(&mut self.fluids, &self.registry, &mut self.saves);
+        frame.follow_block_fluids(
+            &mut self.fluids,
+            &self.registry,
+            &mut self.saves.of_mut(RealmId::MAIN),
+        );
         let rows = self.updates.timed.take_writes();
         self.store(rows);
         self.now += 1;

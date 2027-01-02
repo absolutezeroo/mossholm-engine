@@ -84,8 +84,12 @@ fn pile(game: &mut Game, names: &[&str]) {
 /// The block of `pos` holds `amount` of `fluid`, as if it had just been put in.
 fn hold(game: &mut Game, pos: BlockPos, fluid: &str, amount: u32) {
     let kind = game.registry.block_type(game.world.block(pos).unwrap());
-    game.fluids
-        .set((pos, kind.unwrap()), fluid, amount, &mut game.saves);
+    game.fluids.set(
+        (pos, kind.unwrap()),
+        fluid,
+        amount,
+        &mut game.saves.of_mut(RealmId::MAIN),
+    );
     game.updates.reservoirs.changed(pos);
 }
 
@@ -371,7 +375,12 @@ fn a_neighbour_in_a_chunk_that_comes_wakes_it() {
     game.load(HERE, blocks);
     // As its rows bring it: nothing else tells the one above.
     let kind = game.registry.block_type(game.id("tank")).unwrap();
-    game.fluids.set((tank, kind), FLUID, 100, &mut game.saves);
+    game.fluids.set(
+        (tank, kind),
+        FLUID,
+        100,
+        &mut game.saves.of_mut(RealmId::MAIN),
+    );
     game.ticks(ONE_MOVE);
     assert_eq!(held(&game, pump), 100);
 }
@@ -435,7 +444,7 @@ fn nothing_moves_while_the_world_cannot_be_saved() {
     };
     let mut kept = Held {
         fluids: &mut game.fluids,
-        saves: &mut game.saves,
+        saves: game.saves.of_mut(RealmId::MAIN),
     };
     let limits = ReservoirLimits::default();
     let updates = &mut game.updates.reservoirs;

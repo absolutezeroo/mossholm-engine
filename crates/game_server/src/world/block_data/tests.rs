@@ -8,6 +8,7 @@ use game_voxel::{BlockId, ChunkRevision, ChunkStorage};
 
 use super::*;
 use crate::mechanisms::BlocksKeeping;
+use crate::world::ChunkSaves;
 use game_persistence::RealmId;
 
 const AT: BlockPos = BlockPos::new(1, 2, 3);
@@ -87,7 +88,12 @@ fn kept(registry: &BlockRegistry) -> (VoxelWorld, BlockData, ChunkSaves) {
     let mut data = BlockData::default();
     let mut saves = ChunkSaves::default();
     let kind = kind_at(&world, registry);
-    data.set(AT, kind, Some(vec![7].into()), &mut saves);
+    data.set(
+        AT,
+        kind,
+        Some(vec![7].into()),
+        &mut saves.of_mut(RealmId::MAIN),
+    );
     (world, data, saves)
 }
 
@@ -101,7 +107,7 @@ fn what_is_set_is_read_back_and_goes_in_the_batch() {
     assert_eq!(data.cell_bytes(AT.chunk(), AT.split().1), 1);
     assert_eq!(data.chunk_bytes(AT.chunk()), 1);
     let kind = kind_at(&world, &registry);
-    data.set(AT, kind, None, &mut saves);
+    data.set(AT, kind, None, &mut saves.of_mut(RealmId::MAIN));
     assert_eq!(data.get(&world, &registry, AT), None);
     assert_eq!(written(&saves), Some(None));
 }
@@ -119,7 +125,11 @@ fn a_change_of_type_takes_the_data_away() {
     let registry = registry();
     for other in ["mossholm:plain", "mossholm:other", "mossholm:air"] {
         let (world, mut data, mut saves) = kept(&registry);
-        data.follow(&[record(AT, id(&registry, other))], &registry, &mut saves);
+        data.follow(
+            &[record(AT, id(&registry, other))],
+            &registry,
+            &mut saves.of_mut(RealmId::MAIN),
+        );
         assert_eq!(written(&saves), Some(None), "{other}");
         // The cell holds the keeper again: what was there is gone all the same.
         assert_eq!(data.get(&world, &registry, AT), None, "{other}");
@@ -134,7 +144,7 @@ fn a_change_of_the_cell_beside_and_one_of_the_same_type_keep_it() {
     data.follow(
         &[record(AT, keeper), record(BESIDE, BlockId::AIR)],
         &registry,
-        &mut saves,
+        &mut saves.of_mut(RealmId::MAIN),
     );
     assert!(data.get(&world, &registry, AT).is_some());
     assert_eq!(written(&saves), Some(Some(vec![7])));
@@ -163,7 +173,7 @@ fn a_chunk_brings_its_blocks_data_and_drops_that_of_a_block_that_changed() {
             stored(block, &[9]),
             &world,
             &registry,
-            &mut saves,
+            &mut saves.of_mut(RealmId::MAIN),
         );
         assert_eq!(data.get(&world, &registry, AT).as_deref(), Some(&[9][..]));
         assert_eq!(data.chunk_bytes(AT.chunk()), 1);
@@ -181,7 +191,7 @@ fn a_chunk_brings_its_blocks_data_and_drops_that_of_a_block_that_changed() {
             stored(keeper, &[9]),
             &world,
             &registry,
-            &mut saves,
+            &mut saves.of_mut(RealmId::MAIN),
         );
         assert_eq!(data.get(&world, &registry, AT), None, "{name}");
         assert_eq!(written(&saves), Some(None), "{name}: its row is deleted");

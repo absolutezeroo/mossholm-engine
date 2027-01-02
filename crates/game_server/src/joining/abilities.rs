@@ -21,9 +21,10 @@
 //! body again in the same pass, in the posture that fits where it is; where none does, it is
 //! rescued as above.
 
-use crate::realm::{Main, RealmBlocks};
+use crate::realm::{Main, RealmBlocks, RealmChunk};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use game_persistence::RealmId;
 use game_sim::{
     Blocks, Bodies, BodyState, MoveAbilities, MoveState, PlayModes, PlayerMode, PrevSimPos, SimPos,
     SimVel, Tick, abilities_in, overlaps_solid,
@@ -145,7 +146,7 @@ impl Rescue<'_, '_> {
         ) else {
             return Settle::Wait;
         };
-        let missing = |chunk| generation.missing(chunk);
+        let missing = |pos| generation.missing(RealmChunk::new(RealmId::MAIN, pos));
         let placement = place(
             world,
             &blocks.0,

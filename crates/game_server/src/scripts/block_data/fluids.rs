@@ -10,7 +10,7 @@ use game_voxel::{BlockPos, BlockRegistry};
 use super::Planned;
 use crate::mechanisms::reservoirs::Reservoir;
 use crate::mechanisms::{ReservoirRules, ReservoirUpdates};
-use crate::world::{BlockFluids, ChunkSaves};
+use crate::world::{BlockFluids, RealmSaves};
 
 /// What a block holds after a call, not made yet.
 pub(super) struct Poured {
@@ -26,7 +26,7 @@ impl Poured {
         self,
         fluids: &mut BlockFluids,
         updates: &mut ReservoirUpdates,
-        saves: &mut ChunkSaves,
+        saves: &mut RealmSaves<'_>,
     ) {
         fluids.set((self.pos, self.kind), &self.fluid, self.amount, saves);
         updates.changed(self.pos);

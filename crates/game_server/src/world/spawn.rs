@@ -24,7 +24,7 @@ use super::{
     WorldLimits,
 };
 use crate::mechanisms::{ArrivesIn, BlockUpdates, ChunkOwes};
-use crate::realm::{MainState as _, RealmBlocks};
+use crate::realm::{MainState as _, RealmBlocks, RealmChunk};
 
 /// Block column players spawn on: the world origin.
 // ponytail: a constant, computed again at every start (same seed and settings, same spot);
@@ -87,6 +87,7 @@ fn insert_block_data(
     let mut work = world.take_main::<BlockWork>();
     let mut fluids = world.take_main::<BlockFluids>();
     let mut saves = world.get_resource_or_init::<ChunkSaves>();
+    let mut saves = saves.of_mut(RealmId::MAIN);
     for (pos, stored, worked, held) in stored {
         data.arrived(pos, stored, voxels, &blocks, &mut saves);
         work.arrived(pos, worked, voxels, &blocks, &mut saves);
@@ -284,39 +285,43 @@ impl ServerWorld {
         let mut unreadable = Vec::new();
         let area = spawn_area(feet.block().chunk(), pregen_radius);
         for &pos in &area {
-            let (chunk, message, owed, facts) =
-                match acquire_blocking(pos, loads, &generator, saved) {
-                    Acquired::Generated {
-                        chunk,
-                        message,
-                        owes,
-                        sky,
-                    } => (chunk, message, owes, sky),
-                    Acquired::Loaded {
-                        chunk,
-                        message,
-                        journal_rows,
-                        data: stored,
-                        work: worked,
-                        held,
-                        owes,
-                        sky,
-                    } => {
-                        on_disk.push((pos, journal_rows));
-                        data.push((pos, stored, worked, held));
-                        (chunk, message, owes, sky)
-                    }
-                    Acquired::Failed(error) => {
-                        return Err(SpawnAreaError::Generation { pos, error });
-                    }
-                    Acquired::Quarantined(error) => {
-                        unreadable.push((pos, error));
-                        continue;
-                    }
-                    Acquired::Retry(error) => {
-                        return Err(SpawnAreaError::Load { pos, error });
-                    }
-                };
+            let (chunk, message, owed, facts) = match acquire_blocking(
+                RealmChunk::new(RealmId::MAIN, pos),
+                loads,
+                &generator,
+                saved,
+            ) {
+                Acquired::Generated {
+                    chunk,
+                    message,
+                    owes,
+                    sky,
+                } => (chunk, message, owes, sky),
+                Acquired::Loaded {
+                    chunk,
+                    message,
+                    journal_rows,
+                    data: stored,
+                    work: worked,
+                    held,
+                    owes,
+                    sky,
+                } => {
+                    on_disk.push((pos, journal_rows));
+                    data.push((pos, stored, worked, held));
+                    (chunk, message, owes, sky)
+                }
+                Acquired::Failed(error) => {
+                    return Err(SpawnAreaError::Generation { pos, error });
+                }
+                Acquired::Quarantined(error) => {
+                    unreadable.push((pos, error));
+                    continue;
+                }
+                Acquired::Retry(error) => {
+                    return Err(SpawnAreaError::Load { pos, error });
+                }
+            };
             messages.insert(pos, message);
             chunk.insert_into(&mut voxels, pos);
             owes.push((pos, owed));
@@ -405,7 +410,13 @@ impl ServerWorld {
         app.insert_main(updates);
         let mut saves = app.world_mut().resource_mut::<ChunkSaves>();
         for (pos, owed) in self.owes {
-            save_arrival(&mut saves, pos, owed.timed, checkpoint_edits, now);
+            save_arrival(
+                &mut saves.of_mut(RealmId::MAIN),
+                pos,
+                owed.timed,
+                checkpoint_edits,
+                now,
+            );
         }
         if candidates > 0 {
             // Blocks that stopped standing while the world was closed (a stop before their

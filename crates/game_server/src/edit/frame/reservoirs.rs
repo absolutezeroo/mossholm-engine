@@ -21,7 +21,7 @@ use crate::mechanisms::timed::alone;
 use crate::mechanisms::trace::Cause;
 use crate::mechanisms::{ReservoirLimits, ReservoirRules, ReservoirUpdates};
 use crate::protected::Areas;
-use crate::world::{BlockFluids, ChunkSaves};
+use crate::world::{BlockFluids, RealmSaves};
 
 /// Ticks before a source that could not be taken or made, for want of room among the modified chunks, is
 /// tried again.
@@ -30,7 +30,7 @@ const REFUSED_RETRY: u64 = TICK_HZ as u64;
 /// What blocks hold, and who is told of it.
 pub(crate) struct Held<'a> {
     pub fluids: &'a mut BlockFluids,
-    pub saves: &'a mut ChunkSaves,
+    pub saves: RealmSaves<'a>,
 }
 
 impl Held<'_> {
@@ -67,8 +67,9 @@ impl Held<'_> {
         };
         let (fluid, had) = (fluid.to_owned(), there.map_or(0, |(_, had)| had));
         let (left, now) = (has.saturating_sub(amount), had.saturating_add(amount));
-        self.fluids.set((giver, from), &fluid, left, self.saves);
-        self.fluids.set((taker, to), &fluid, now, self.saves);
+        self.fluids
+            .set((giver, from), &fluid, left, &mut self.saves);
+        self.fluids.set((taker, to), &fluid, now, &mut self.saves);
         true
     }
 }
@@ -89,7 +90,7 @@ impl FrameEdits {
             return;
         }
         self.follow_reservoirs(ctx.world, reservoirs);
-        self.follow_block_fluids(held.fluids, ctx.registry, held.saves);
+        self.follow_block_fluids(held.fluids, ctx.registry, &mut held.saves);
         // Nothing moves that could not be journaled: what is due then is done once it can be.
         if self.not_saving {
             return;
@@ -204,7 +205,7 @@ impl FrameEdits {
             .saturating_add(SOURCE_AMOUNT);
         let taken = self.write_fluid(ctx, cell, BlockId::AIR);
         if taken {
-            held.fluids.set((pos, kind), name, now, held.saves);
+            held.fluids.set((pos, kind), name, now, &mut held.saves);
         }
         Some(taken)
     }
@@ -230,7 +231,7 @@ impl FrameEdits {
         let fluid = fluid.to_owned();
         let made = self.write_fluid(ctx, cell, source);
         if made {
-            held.fluids.set((pos, kind), &fluid, left, held.saves);
+            held.fluids.set((pos, kind), &fluid, left, &mut held.saves);
         }
         Some(made)
     }
@@ -256,7 +257,7 @@ impl FrameEdits {
             return;
         }
         self.follow_reservoirs(ctx.world, reservoirs);
-        self.follow_block_fluids(held.fluids, ctx.registry, held.saves);
+        self.follow_block_fluids(held.fluids, ctx.registry, &mut held.saves);
         let rules = Arc::clone(&reservoirs.rules);
         for _ in 0..limits.moves {
             let Some(pos) = reservoirs.next_unseen(clock) else {

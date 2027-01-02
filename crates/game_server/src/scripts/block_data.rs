@@ -21,7 +21,7 @@ use super::items::Written;
 use crate::edit::FrameEdits;
 use crate::inventory::StackData;
 use crate::mechanisms::{BlockUpdates, BlocksKeeping, MatchRules, ReservoirRules};
-use crate::world::{BlockData, BlockDataLimits, BlockFluids, ChunkSaves};
+use crate::world::{BlockData, BlockDataLimits, BlockFluids, RealmSaves};
 
 mod fluids;
 
@@ -186,7 +186,7 @@ impl Planned {
     }
 
     /// Makes the writes, the cells holding the blocks they were worked out for.
-    fn write(self, data: &mut BlockData, saves: &mut ChunkSaves) {
+    fn write(self, data: &mut BlockData, saves: &mut RealmSaves<'_>) {
         for write in self.cells.into_values() {
             let bytes = write.data.map(|data| data.bytes().into());
             data.set(write.pos, write.kind, bytes, saves);
@@ -233,7 +233,7 @@ impl BlockWrites<'_, '_> {
         &mut self,
         frame: &mut FrameEdits,
         registry: &BlockRegistry,
-        saves: &mut ChunkSaves,
+        saves: &mut RealmSaves<'_>,
     ) {
         if let Some(data) = self.data.as_deref_mut() {
             frame.follow_block_data(data, registry, saves);
@@ -286,7 +286,7 @@ impl BlockWrites<'_, '_> {
         mut planned: Planned,
         frame: &mut FrameEdits,
         registry: &BlockRegistry,
-        saves: &mut ChunkSaves,
+        saves: &mut RealmSaves<'_>,
     ) {
         self.follow(frame, registry, saves);
         let poured = std::mem::take(&mut planned.poured);

@@ -8,6 +8,7 @@ use game_script::{BlocksSetCommand, BlocksSetDataCommand, Pos};
 use game_voxel::ChunkStorage;
 
 use super::*;
+use crate::world::ChunkSaves;
 use game_persistence::RealmId;
 
 const AT: BlockPos = BlockPos::new(1, 2, 3);
@@ -86,7 +87,7 @@ impl Blocks {
     fn set(&mut self, pos: BlockPos, value: Option<&[u8]>) -> Result<(), String> {
         let mut planned = Planned::default();
         self.work_out(&mut planned, pos, None, value)?;
-        planned.write(&mut self.data, &mut self.saves);
+        planned.write(&mut self.data, &mut self.saves.of_mut(RealmId::MAIN));
         Ok(())
     }
 

@@ -1,6 +1,7 @@
 //! The acquire rule, the restore of a saved chunk, and blocking acquires against a real world
 //! database with a generator that counts its calls.
 
+use crate::realm::RealmChunk;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -406,7 +407,12 @@ fn a_saved_chunk_is_loaded_an_unreadable_one_quarantined_and_neither_is_generate
         .unwrap();
     let (generator, calls) = counting();
 
-    match acquire_blocking(saved, Some(&loads), &generator, &SavedBlocks::Any) {
+    match acquire_blocking(
+        RealmChunk::main(saved),
+        Some(&loads),
+        &generator,
+        &SavedBlocks::Any,
+    ) {
         Acquired::Loaded {
             chunk,
             message: WorldToClient::ChunkData { revision, .. },
@@ -426,7 +432,12 @@ fn a_saved_chunk_is_loaded_an_unreadable_one_quarantined_and_neither_is_generate
         _ => panic!("the saved chunk was not loaded"),
     }
     assert!(matches!(
-        acquire_blocking(broken, Some(&loads), &generator, &SavedBlocks::Any),
+        acquire_blocking(
+            RealmChunk::main(broken),
+            Some(&loads),
+            &generator,
+            &SavedBlocks::Any
+        ),
         Acquired::Quarantined(UnreadableChunk::Row(DbError::Corrupt { .. }))
     ));
     assert_eq!(
@@ -436,7 +447,12 @@ fn a_saved_chunk_is_loaded_an_unreadable_one_quarantined_and_neither_is_generate
     );
 
     assert!(matches!(
-        acquire_blocking(fresh, Some(&loads), &generator, &SavedBlocks::Any),
+        acquire_blocking(
+            RealmChunk::main(fresh),
+            Some(&loads),
+            &generator,
+            &SavedBlocks::Any
+        ),
         Acquired::Generated { .. }
     ));
     assert_eq!(
@@ -548,7 +564,8 @@ fn a_chunk_tells_what_it_owes_a_change_back() {
         blocks.set(LocalPos::from_index(5).unwrap(), pressed);
         blocks
     });
-    let owed = |pos| match acquire_blocking(pos, Some(&loads), &generator, &known) {
+    let owed = |pos| match acquire_blocking(RealmChunk::main(pos), Some(&loads), &generator, &known)
+    {
         Acquired::Loaded { owes, .. } | Acquired::Generated { owes, .. } => owes.reverts,
         _ => panic!("{pos:?} was not acquired"),
     };

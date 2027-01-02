@@ -1,5 +1,6 @@
 //! The repository's scenes are laid as they are written, and their machines never stop.
 
+use crate::realm::RealmChunk;
 use game_sim::{LyingBody, step_lying};
 use game_voxel::fluid::FluidState;
 use game_voxel::motion::LyingMotion;
@@ -365,7 +366,12 @@ fn a_scene_is_saved_in_its_world() {
     let never = ChunkGenerator::from_fn(|pos| panic!("generated {pos:?}"));
     let saved = SavedBlocks::of(std::sync::Arc::new(store.world.registry.clone()));
     for (pos, cells) in chunks {
-        let acquired = acquire_blocking(pos, Some(&store.world.loads.0), &never, &saved);
+        let acquired = acquire_blocking(
+            RealmChunk::main(pos),
+            Some(&store.world.loads.0),
+            &never,
+            &saved,
+        );
         let Acquired::Loaded { chunk, .. } = acquired else {
             panic!("{pos:?} was not loaded");
         };

@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use game_persistence::{
-    ChunkKey, ChunkLoads, DbError, LoadAnswer, SkyAnswer, SkyRow, StoredChunk, StoredTimed,
+    ChunkLoads, DbError, LoadAnswer, SkyAnswer, SkyRow, StoredChunk, StoredTimed,
 };
 use game_profiler::{Measure, now};
 use game_protocol::WorldToClient;
@@ -30,6 +30,7 @@ use super::block_work::LoadedWork;
 use super::generation::{GenerationError, generate};
 use super::sky::SkyFacts;
 use crate::mechanisms::ChunkOwes;
+use crate::realm::RealmChunk;
 
 use crate::mechanisms::EditRecord;
 use restore::compacted;
@@ -207,21 +208,22 @@ impl Acquire {
 
 /// The acquire task: load (if there is a database), then decode or generate.
 pub(crate) async fn acquire(
-    pos: ChunkPos,
+    chunk: RealmChunk,
     loads: Option<ChunkLoads>,
     generator: ChunkGenerator,
     saved: SavedBlocks,
 ) -> Acquire {
     let started = Instant::now();
     let begun = now();
-    let lookup = match (&loads, ChunkKey::main(pos)) {
+    let pos = chunk.pos;
+    let lookup = match (&loads, chunk.key()) {
         (Some(loads), Some(key)) => Some(loads.load(key).await),
         // No database, or a chunk outside the world (never saved, never generated anyway).
         _ => None,
     };
     // Answered lookups only (found or not): a failure is counted as a failed load.
     let lookup_wait = matches!(lookup, Some(Ok(_))).then(|| started.elapsed());
-    let sky = match (loads, ChunkKey::main(pos)) {
+    let sky = match (loads, chunk.key()) {
         (Some(loads), Some(key)) => Some(loads.load_sky(key).await),
         _ => None,
     };
@@ -237,12 +239,13 @@ pub(crate) async fn acquire(
 
 /// The blocking acquire of the start-up spawn area (before the app runs).
 pub(crate) fn acquire_blocking(
-    pos: ChunkPos,
+    chunk: RealmChunk,
     loads: Option<&ChunkLoads>,
     generator: &ChunkGenerator,
     saved: &SavedBlocks,
 ) -> Acquired {
-    let (lookup, sky) = match (loads, ChunkKey::main(pos)) {
+    let pos = chunk.pos;
+    let (lookup, sky) = match (loads, chunk.key()) {
         (Some(loads), Some(key)) => (
             Some(loads.load_blocking(key)),
             Some(loads.load_sky_blocking(key)),

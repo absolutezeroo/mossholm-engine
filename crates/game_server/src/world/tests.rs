@@ -2,8 +2,8 @@
 //! `ChunkStream` (what `session.rs` puts on a connected link), and a manual `Tick`.
 //! `stream_chunks` is not run: the streams' queues stay as set. The helpers shared by the
 //! domain files are here, with the round robin's test; the tests are in `tests/`:
-//! generation, unloading, persistence across sessions, fills, and the model of a chunk's
-//! life.
+//! generation, unloading, persistence across sessions, fills, several realms, and the model of
+//! a chunk's life.
 
 use crate::realm::RealmBlocks;
 use std::collections::BTreeMap;
@@ -21,6 +21,7 @@ mod fill;
 mod generation;
 mod lifecycle;
 mod persistence;
+mod realms;
 mod unload;
 
 /// Longest a gated generation call waits for its gate.

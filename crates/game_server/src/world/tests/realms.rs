@@ -1,0 +1,165 @@
+//! One generation for every realm (ADR 0109): the same place in two of them is two chunks, each from its own land,
+//! and the bounds of a tick are not multiplied by the realms.
+
+use game_persistence::{ChunkKey, DbSettings, RealmId, Request, TickBatch, WorldDb};
+use game_voxel::ChunkRevision;
+
+use super::*;
+use crate::realm::{InRealm, RealmChunk, open_realm};
+use crate::test_support::{TempDir, uniform_checkpoint};
+
+const HERE: ChunkPos = ChunkPos::new(0, 0, 0);
+
+/// What the other realm's generator makes everywhere: never what [`uniform_at`] makes around [`HERE`].
+const ELSEWHERE: BlockId = BlockId(777);
+
+fn number() -> RealmId {
+    RealmId::new(3).unwrap()
+}
+
+/// Opens a second realm, its land from `generator`.
+fn open_other(app: &mut App, generator: ChunkGenerator) -> Entity {
+    let realm = open_realm(app.world_mut(), number());
+    app.world_mut().entity_mut(realm).insert(generator);
+    realm
+}
+
+fn add_stream_in(app: &mut App, realm: RealmId, centre: ChunkPos) -> Entity {
+    let mut stream = ChunkStream::new(&StreamingLimits {
+        interest: SMALL,
+        ..StreamingLimits::default()
+    });
+    stream.chunks_mut().set_centre(centre);
+    app.world_mut().spawn((stream, InRealm(realm))).id()
+}
+
+/// The blocks at `pos` of the realm of entity `realm`.
+fn blocks_of(app: &App, realm: Entity, pos: ChunkPos) -> Option<&ChunkStorage> {
+    app.world().get::<RealmBlocks>(realm).unwrap().chunk(pos)
+}
+
+/// How many chunks of `realm` are being made around [`HERE`].
+fn making(app: &App, realm: RealmId) -> usize {
+    let generation = app.world().resource::<ChunkGeneration>();
+    (SMALL.wanted(HERE).into_iter())
+        .filter(|&pos| generation.in_progress(RealmChunk::new(realm, pos)))
+        .count()
+}
+
+/// Each realm is filled where its own players are, by its own generator.
+#[test]
+fn the_same_place_of_two_realms_is_two_chunks() {
+    let (generator, _) = counting();
+    let mut app = app(generator, WorldLimits::default());
+    let other = open_other(
+        &mut app,
+        ChunkGenerator::from_fn(|_| ChunkStorage::Uniform(ELSEWHERE)),
+    );
+    add_stream_in(&mut app, number(), HERE);
+    let wanted = SMALL.wanted(HERE);
+    let filled = |app: &App| {
+        (wanted.iter()).all(|&pos| blocks_of(app, other, pos).is_some()) && in_progress(app) == 0
+    };
+    tick_until(&mut app, filled);
+    assert_eq!(loaded(&app), [], "nobody is in the main realm");
+
+    add_stream(&mut app, SMALL, HERE);
+    tick_until(&mut app, |app| loaded(app).len() == wanted.len());
+    let main = app.world().main_state::<RealmBlocks>().unwrap();
+    for &pos in &wanted {
+        assert_eq!(main.chunk(pos), Some(&uniform_at(pos)));
+        let elsewhere = blocks_of(&app, other, pos);
+        assert_eq!(elsewhere, Some(&ChunkStorage::Uniform(ELSEWHERE)));
+    }
+}
+
+/// A chunk saved in one realm comes back there, and is not taken for the one at the same place of the other.
+#[test]
+fn a_saved_chunk_is_read_back_in_its_realm_alone() {
+    let temp = TempDir::new("world", "realms");
+    let WorldDb {
+        mut client,
+        loads,
+        writer,
+        ..
+    } = WorldDb::open(&temp.db(), DbSettings::default()).unwrap();
+    let mut saved = uniform_checkpoint(HERE, ChunkRevision(3), BlockId(2));
+    saved.chunk = ChunkKey::of(number(), HERE).unwrap();
+    client
+        .call_blocking(Request::CommitTick(TickBatch {
+            checkpoints: vec![saved],
+            ..Default::default()
+        }))
+        .unwrap();
+
+    let (generator, _) = counting();
+    let mut app = app(generator, WorldLimits::default());
+    app.insert_resource(WorldLoads(loads))
+        .insert_resource(crate::world::WorldBlocks(crate::world::SavedBlocks::Any));
+    let other = open_other(
+        &mut app,
+        ChunkGenerator::from_fn(|pos| {
+            assert_ne!(pos, HERE, "generated over a saved chunk");
+            ChunkStorage::Uniform(ELSEWHERE)
+        }),
+    );
+    add_stream(&mut app, SMALL, HERE);
+    add_stream_in(&mut app, number(), HERE);
+    tick_until(&mut app, |app| {
+        loaded(app).contains(&HERE) && blocks_of(app, other, HERE).is_some()
+    });
+    let main = app.world().main_state::<RealmBlocks>().unwrap();
+    assert_eq!(main.chunk(HERE), Some(&uniform_at(HERE)));
+    let read = blocks_of(&app, other, HERE);
+    assert_eq!(read, Some(&ChunkStorage::Uniform(BlockId(2))));
+    let saves = app.world().resource::<ChunkSaves>();
+    assert!(saves.of(number()).is_on_disk(HERE));
+    assert!(!saves.of(RealmId::MAIN).is_on_disk(HERE));
+    drop(app);
+    writer.shutdown().unwrap();
+}
+
+/// The caps are the server's: two realms have together what one has alone, and the nearest chunks of both go first.
+#[test]
+fn the_realms_share_the_tasks_of_a_tick() {
+    let (generator, gate, _) = gated();
+    let limits = WorldLimits {
+        generation_tasks_per_tick: 6,
+        generation_max_tasks: 12,
+        ..WorldLimits::default()
+    };
+    let mut app = app(generator.clone(), limits);
+    open_other(&mut app, generator);
+    add_stream(&mut app, SMALL, HERE);
+    add_stream_in(&mut app, number(), HERE);
+    // A column of three layers of each: both are as near.
+    tick(&mut app);
+    assert_eq!(
+        (making(&app, RealmId::MAIN), making(&app, number())),
+        (3, 3)
+    );
+    for _ in 0..5 {
+        tick(&mut app);
+        assert!(in_progress(&app) <= 12, "{}", in_progress(&app));
+    }
+    assert_eq!(in_progress(&app), 12);
+    gate.open();
+}
+
+/// A player of one realm keeps nothing being made at the same place of another.
+#[test]
+fn a_chunk_is_wanted_by_the_players_of_its_realm_alone() {
+    let (generator, gate, _) = gated();
+    let mut app = app(generator.clone(), WorldLimits::default());
+    open_other(&mut app, generator);
+    let leaves = add_stream(&mut app, SMALL, HERE);
+    add_stream_in(&mut app, number(), HERE);
+    tick_until(&mut app, |app| {
+        making(app, RealmId::MAIN) > 0 && making(app, number()) > 0
+    });
+    app.world_mut().despawn(leaves);
+    tick(&mut app);
+    assert_eq!(making(&app, RealmId::MAIN), 0);
+    assert!(making(&app, number()) > 0);
+    gate.open();
+}

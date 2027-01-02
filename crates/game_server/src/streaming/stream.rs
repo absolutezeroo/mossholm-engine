@@ -37,6 +37,7 @@ use game_voxel::ChunkPos;
 use super::interest::MAX_BELOW;
 use super::order::ViewTables;
 use super::{Availability, ChunkBytes, ClientChunks, MAX_STREAMING_RADIUS, MAX_WINDOW};
+use crate::realm::InRealm;
 
 pub use limits::{
     ACK_ABUSE_THRESHOLD_RANGE, DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES,
@@ -138,9 +139,10 @@ pub fn message_cost(message: &WorldToClient) -> usize {
 }
 
 /// Server, on each connected client's link entity: what it has, receives and still needs
-/// ([`ClientChunks`]), its byte budget and its ack counters. Inserted when the client connects.
+/// ([`ClientChunks`]), its byte budget and its ack counters. Inserted when the client connects. Its chunks
+/// are those of one realm, the one the client is shown ([`InRealm`]).
 #[derive(Component, Clone, Debug)]
-#[require(UnconfirmedBytes)]
+#[require(UnconfirmedBytes, InRealm)]
 pub struct ChunkStream {
     chunks: ClientChunks,
     bytes_per_tick: i64,

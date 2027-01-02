@@ -7,12 +7,12 @@
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
-use game_persistence::{RealmId, StoredWork, WorkRecord};
+use game_persistence::{StoredWork, WorkRecord};
 use game_sim::VoxelWorld;
 use game_voxel::registry::BlockType;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, LocalPos};
 
-use super::ChunkSaves;
+use super::RealmSaves;
 use crate::mechanisms::EditRecord;
 
 /// What the blocks of a chunk read back were at, each with the block its cell held as saved, before time
@@ -61,7 +61,7 @@ impl BlockWork {
         stored: LoadedWork,
         world: &VoxelWorld,
         registry: &BlockRegistry,
-        saves: &mut ChunkSaves,
+        saves: &mut RealmSaves<'_>,
     ) {
         if stored.unreadable > 0 {
             warn!(
@@ -82,7 +82,7 @@ impl BlockWork {
                     cells.insert(local, Kept { kind, work });
                     self.arrived.push(at);
                 }
-                None => saves.of_mut(RealmId::MAIN).record_work(pos, local, None),
+                None => saves.record_work(pos, local, None),
             }
         }
         if !cells.is_empty() {
@@ -120,24 +120,22 @@ impl BlockWork {
         pos: BlockPos,
         kind: BlockType,
         work: WorkRecord,
-        saves: &mut ChunkSaves,
+        saves: &mut RealmSaves<'_>,
     ) {
         let (chunk, local) = pos.split();
-        saves
-            .of_mut(RealmId::MAIN)
-            .record_work(chunk, local, Some(work.clone()));
+        saves.record_work(chunk, local, Some(work.clone()));
         let cells = self.chunks.entry(chunk).or_default();
         cells.insert(local, Kept { kind, work });
     }
 
     /// The block of `pos` is at nothing any more, if it was at something.
-    pub(crate) fn clear(&mut self, pos: BlockPos, saves: &mut ChunkSaves) {
+    pub(crate) fn clear(&mut self, pos: BlockPos, saves: &mut RealmSaves<'_>) {
         let (chunk, local) = pos.split();
         let Some(cells) = self.chunks.get_mut(&chunk) else {
             return;
         };
         if cells.remove(&local).is_some() {
-            saves.of_mut(RealmId::MAIN).record_work(chunk, local, None);
+            saves.record_work(chunk, local, None);
         }
         if cells.is_empty() {
             self.chunks.remove(&chunk);
@@ -150,7 +148,7 @@ impl BlockWork {
         &mut self,
         records: &[EditRecord],
         registry: &BlockRegistry,
-        saves: &mut ChunkSaves,
+        saves: &mut RealmSaves<'_>,
     ) {
         for record in records {
             let (chunk, local) = record.pos.split();

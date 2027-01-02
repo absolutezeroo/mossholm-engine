@@ -27,7 +27,8 @@
 // and `Stuck` sends to the spawn point; once areas can be protected (claims), require the
 // cells between the feet and the free place to be filled, or push sideways first.
 
-use crate::realm::{Main, RealmBlocks};
+use crate::realm::{Main, RealmBlocks, RealmChunk};
+use game_persistence::RealmId;
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
@@ -353,7 +354,7 @@ pub(crate) fn place_players(
     tick: Res<'_, Tick>,
     mut commands: Commands<'_, '_>,
 ) {
-    let missing = |chunk: ChunkPos| generation.missing(chunk);
+    let missing = |pos: ChunkPos| generation.missing(RealmChunk::new(RealmId::MAIN, pos));
     let decide = |body: &BodyMotion, mark: Placing, feet: SubBlockPos| {
         let (posture, placement) = if mark.noclip {
             first_fit(body, |body| place_noclipper(&world, body, missing, feet))

@@ -33,6 +33,16 @@ pub struct RealmChunk {
 }
 
 impl RealmChunk {
+    pub const fn new(realm: RealmId, pos: ChunkPos) -> Self {
+        Self { realm, pos }
+    }
+
+    /// `pos` of the main realm.
+    #[cfg(test)]
+    pub(crate) const fn main(pos: ChunkPos) -> Self {
+        Self::new(RealmId::MAIN, pos)
+    }
+
     /// Its key in the database; `None` outside the world.
     pub(crate) const fn key(self) -> Option<ChunkKey> {
         ChunkKey::of(self.realm, self.pos)

@@ -11,7 +11,7 @@ use bevy::prelude::*;
 use game_content::gauges::GaugeTable;
 use game_content::modes::ModeTable;
 use game_content::screens::ValueKind;
-use game_persistence::{ModSpace, ModWrite};
+use game_persistence::{ModSpace, ModWrite, RealmId};
 use game_protocol::{
     EffectName, ParticlesStarted, PlayerId, ScreenValue, SoundName, SoundStarted, StartsAt,
 };
@@ -426,7 +426,11 @@ pub(super) fn run_scripts(
     let moment = Moment::after(*tick, *clock);
     let players = present.seen(&mut inventories, at_tick);
     // What the blocks changed before now kept is gone before a script reads it.
-    writes.follow(&mut frame, registry, inventories.saves());
+    writes.follow(
+        &mut frame,
+        registry,
+        &mut inventories.saves().of_mut(RealmId::MAIN),
+    );
     let lent = Lent::take(
         &mut world,
         &mut messages,
@@ -743,14 +747,18 @@ pub(super) fn run_scripts(
                 | Command::FluidsTake(_)
                 | Command::FluidsMove(_)) => {
                     // What the blocks set before it replaced held is gone.
-                    writes.follow(&mut frame, ctx.registry, inventories.saves());
+                    writes.follow(
+                        &mut frame,
+                        ctx.registry,
+                        &mut inventories.saves().of_mut(RealmId::MAIN),
+                    );
                     let saving = inventories.saves().accepts_edits();
                     let mut planned = Planned::default();
                     let cells = (&*ctx.world, ctx.registry);
                     let done = writes.pour(&mut planned, cells, command, saving);
                     if done.is_ok() {
-                        let saves = inventories.saves();
-                        writes.commit(planned, &mut frame, ctx.registry, saves);
+                        let mut saves = inventories.saves().of_mut(RealmId::MAIN);
+                        writes.commit(planned, &mut frame, ctx.registry, &mut saves);
                     }
                     done.err()
                 }
@@ -923,7 +931,11 @@ pub(super) fn run_scripts(
                 seen.inventory = inventories.lend(seen.entity);
             }
         }
-        writes.follow(&mut frame, &blocks, inventories.saves());
+        writes.follow(
+            &mut frame,
+            &blocks,
+            &mut inventories.saves().of_mut(RealmId::MAIN),
+        );
         looked.lent = Lent::take(
             &mut world,
             &mut messages,

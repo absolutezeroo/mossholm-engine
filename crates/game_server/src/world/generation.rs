@@ -44,11 +44,12 @@ mod generator;
 mod limits;
 mod progress;
 
-use crate::realm::{Main, MainMut, MainState as _, RealmBlocks, RealmChunk};
+use crate::realm::{InRealm, MainState as _, RealmBlocks, RealmChunk, Realms};
 use game_persistence::RealmId;
 use std::cmp::Reverse;
-use std::collections::{BTreeSet, BinaryHeap};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
+use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
@@ -62,8 +63,8 @@ use super::block_fluid::{BlockFluids, LoadedFluids};
 use super::block_work::{BlockWork, LoadedWork};
 use super::sky::{ServerSky, SkyFacts};
 use super::{
-    ChunkMessages, ChunkResidency, ChunkSaves, Retained, WorkPlaces, WorldClock, WorldDatabase,
-    WorldLimits, WorldLoads,
+    ChunkMessages, ChunkResidency, ChunkSaves, RealmSaves, Retained, WorkPlaces, WorldClock,
+    WorldDatabase, WorldLimits, WorldLoads,
 };
 use crate::mechanisms::{ArrivesIn, BlockUpdates, Bounded, MechanismLimits, TimedArrival};
 use crate::round_robin::round_robin;
@@ -113,43 +114,35 @@ pub(super) fn plugin(app: &mut App) {
         );
 }
 
-/// What takes in what the blocks of a loaded chunk keep: for mods, of the work they do alone, and of fluids.
-#[derive(SystemParam)]
-pub(crate) struct BlockDataInputs<'w, 's> {
-    data: Option<MainMut<'w, 's, BlockData>>,
-    work: Option<MainMut<'w, 's, BlockWork>>,
-    fluids: Option<MainMut<'w, 's, BlockFluids>>,
-    blocks: Option<Res<'w, Blocks>>,
-}
+/// What the blocks of a loaded chunk keep, taken in: for mods, of the work they do alone, and of fluids.
+type KeptByBlocks = (
+    Option<&'static mut BlockData>,
+    Option<&'static mut BlockWork>,
+    Option<&'static mut BlockFluids>,
+);
 
-impl BlockDataInputs<'_, '_> {
-    fn arrived(
-        &mut self,
-        pos: ChunkPos,
-        (stored, worked, held): (LoadedData, LoadedWork, LoadedFluids),
-        world: &VoxelWorld,
-        saves: &mut ChunkSaves,
-    ) {
-        let Some(blocks) = &self.blocks else {
-            return;
-        };
-        if let Some(data) = &mut self.data {
-            data.arrived(pos, stored, world, blocks, saves);
-        }
-        if let Some(work) = &mut self.work {
-            work.arrived(pos, worked, world, blocks, saves);
-        }
-        if let Some(fluids) = &mut self.fluids {
-            fluids.arrived(pos, held, world, blocks, saves);
-        }
-    }
-}
+/// What an acquired chunk changes of its realm.
+type ArrivalLand = (
+    &'static mut RealmBlocks,
+    &'static mut ChunkMessages,
+    &'static mut BlockUpdates,
+    &'static mut ServerSky,
+    Option<&'static mut crate::lying::Lying>,
+    Option<&'static mut crate::creatures::Creatures>,
+    KeptByBlocks,
+);
 
-/// Where acquires come from: the generator, and the world database's loads and block ids
+/// What tells which chunks of a realm are to be made, and makes them.
+type GeneratedLand = (
+    &'static RealmBlocks,
+    &'static ChunkResidency,
+    &'static ChunkGenerator,
+);
+
+/// Where acquires of any realm come from, beside its generator: the world database's loads and block ids
 /// (absent in tests: chunks are then only generated, and every id is accepted).
 #[derive(SystemParam)]
-pub(crate) struct AcquireSources<'w, 's> {
-    generator: Main<'w, 's, ChunkGenerator>,
+pub(crate) struct AcquireSources<'w> {
     loads: Option<Res<'w, WorldLoads>>,
     database: Option<Res<'w, WorldDatabase>>,
     saved: Option<Res<'w, WorldBlocks>>,
@@ -158,7 +151,7 @@ pub(crate) struct AcquireSources<'w, 's> {
     places: Res<'w, WorkPlaces>,
 }
 
-impl AcquireSources<'_, '_> {
+impl AcquireSources<'_> {
     /// A world database without its load queue (acquiring would generate over saved
     /// chunks) or without the world's registry shared with the tasks (a saved chunk's ids and
     /// mixed cells could not be checked, review of M5): nothing is acquired.
@@ -183,31 +176,34 @@ impl AcquireSources<'_, '_> {
 fn next_of(
     of: usize,
     scans: &mut [(Entity, GenerationScan)],
-    streams: &mut Query<'_, '_, (Entity, &mut ChunkStream)>,
-    taken: impl FnMut(ChunkPos) -> bool,
+    streams: &mut Streams<'_, '_>,
+    mut taken: impl FnMut(RealmChunk) -> bool,
 ) -> Option<Reverse<Wanted>> {
     let (link, scan) = scans.get_mut(of)?;
-    let (_, mut stream) = streams.get_mut(*link).ok()?;
-    let pos = stream.chunks_mut().next_to_generate(scan, taken)?;
-    Some(Reverse((stream.chunks().rank(pos), pos, Some(of))))
+    let (_, &InRealm(realm), mut stream) = streams.get_mut(*link).ok()?;
+    let chunk = |pos| RealmChunk::new(realm, pos);
+    let pos = (stream.chunks_mut()).next_to_generate(scan, |pos| taken(chunk(pos)))?;
+    Some(Reverse((stream.chunks().rank(pos), chunk(pos), Some(of))))
 }
 
-/// A chunk to generate: its key in the send order of the stream that asks for it, its
-/// position, and that stream's place among the scans (`None`: a failed load tried again).
-type Wanted = (u64, ChunkPos, Option<usize>);
+/// The links' streams, each with the realm its player is shown.
+type Streams<'w, 's> = Query<'w, 's, (Entity, &'static InRealm, &'static mut ChunkStream)>;
+
+/// A chunk to generate: its key in the send order of the stream that asks for it, which it
+/// is, and that stream's place among the scans (`None`: a failed load tried again).
+type Wanted = (u64, RealmChunk, Option<usize>);
 
 /// Cancels the tasks no stream wants any more, then starts generation tasks for the chunks
 /// the clients wait for: within the per-tick cap and the in-flight cap, first in the
 /// interested players' send orders (nearest, favouring where they face), each with the rest of
 /// its chunk column.
 pub(crate) fn spawn_generation(
-    mut streams: Query<'_, '_, (Entity, &mut ChunkStream)>,
-    world: Main<'_, '_, RealmBlocks>,
+    mut streams: Streams<'_, '_>,
+    realms: Realms<'_, '_, GeneratedLand>,
     mut generation: ResMut<'_, ChunkGeneration>,
     limits: Res<'_, WorldLimits>,
-    residency: Main<'_, '_, ChunkResidency>,
     mut saves: ResMut<'_, ChunkSaves>,
-    sources: AcquireSources<'_, '_>,
+    sources: AcquireSources<'_>,
     mut warned_no_loads: Local<'_, bool>,
 ) {
     // A world database without its load queue would generate over saved chunks: never.
@@ -221,24 +217,34 @@ pub(crate) fn spawn_generation(
         }
         return;
     }
-    for pos in std::mem::take(&mut generation.recovered) {
-        for (_, mut stream) in &mut streams {
-            stream.chunks_mut().queue_again(pos);
+    for RealmChunk { realm, pos } in std::mem::take(&mut generation.recovered) {
+        for (_, shown, mut stream) in &mut streams {
+            if shown.0 == realm {
+                stream.chunks_mut().queue_again(pos);
+            }
         }
     }
-    // Every stream is of the main realm.
-    let gone = (saves.take_gone().into_iter()).filter(|chunk| chunk.realm.is_main());
-    for RealmChunk { pos, .. } in gone {
-        for (_, mut stream) in &mut streams {
-            stream.chunks_mut().ask_again(pos);
+    for RealmChunk { realm, pos } in saves.take_gone() {
+        for (_, shown, mut stream) in &mut streams {
+            if shown.0 == realm {
+                stream.chunks_mut().ask_again(pos);
+            }
         }
     }
     // At most `generation_max_tasks` tasks against each stream: bounded work.
-    let retained = Retained::of(
-        streams.iter().map(|(_, stream)| stream),
-        residency.pinned_chunks(),
-    );
-    let cancelled = generation.cancel_unwanted(|pos| retained.wants(pos));
+    let retained: BTreeMap<RealmId, Retained<'_>> = (realms.numbers().iter())
+        .filter_map(|&number| {
+            let (_, residency, _) = realms.get(number)?;
+            let shown = streams.iter().filter(|(_, realm, _)| realm.0 == number);
+            let streams = shown.map(|(_, _, stream)| stream);
+            Some((number, Retained::of(streams, residency.pinned_chunks())))
+        })
+        .collect();
+    // None of a realm that closed.
+    let wants = |chunk: RealmChunk| {
+        (retained.get(&chunk.realm)).is_some_and(|retained| retained.wants(chunk.pos))
+    };
+    let cancelled = generation.cancel_unwanted(wants);
     if cancelled > 0 {
         debug!(
             cancelled,
@@ -253,15 +259,15 @@ pub(crate) fn spawn_generation(
     if free == 0 {
         return;
     }
-    let handled = |generation: &ChunkGeneration, pos: ChunkPos| {
-        world.chunk(pos).is_some()
-            || generation.in_progress(pos)
-            || generation.missing(pos)
-            || generation.load_failed(pos)
+    let handled = |generation: &ChunkGeneration, chunk: RealmChunk| {
+        (realms.get(chunk.realm)).is_none_or(|(world, ..)| world.chunk(chunk.pos).is_some())
+            || generation.in_progress(chunk)
+            || generation.missing(chunk)
+            || generation.load_failed(chunk)
             // Its last save is not confirmed: a load would read what was before it. A chunk
             // is unloaded once confirmed, but for when it left (`record_release`): the
             // streams ask for it again then (`take_gone`).
-            || saves.of(RealmId::MAIN).is_unconfirmed(pos)
+            || saves.of(chunk.realm).is_unconfirmed(chunk.pos)
     };
     // The streams' send orders merged: the first chunk of each, and the next one of a stream
     // only once its first is taken, so the work follows the tasks started, not the players
@@ -270,27 +276,30 @@ pub(crate) fn spawn_generation(
     // and link: deterministic. A chunk several clients wait for counts at its smallest key.
     let mut wanted: BinaryHeap<Reverse<Wanted>> = BinaryHeap::new();
     // The failed loads that are due: never through the streams, which pass them as handled.
-    for pos in generation.due_retries(free) {
-        if retained.wants(pos) {
-            let ranks = streams.iter().map(|(_, stream)| stream.chunks().rank(pos));
-            wanted.push(Reverse((ranks.min().unwrap_or(u64::MAX), pos, None)));
+    for chunk in generation.due_retries(free) {
+        if wants(chunk) {
+            let shown = streams
+                .iter()
+                .filter(|(_, realm, _)| realm.0 == chunk.realm);
+            let ranks = shown.map(|(_, _, stream)| stream.chunks().rank(chunk.pos));
+            wanted.push(Reverse((ranks.min().unwrap_or(u64::MAX), chunk, None)));
         } else {
-            generation.forget_failures(pos);
+            generation.forget_failures(chunk);
         }
     }
     let mut scans: Vec<(Entity, GenerationScan)> = streams
         .iter()
-        .map(|(link, stream)| (link, stream.chunks().generation_scan(SCAN_PER_STREAM)))
+        .map(|(link, _, stream)| (link, stream.chunks().generation_scan(SCAN_PER_STREAM)))
         .collect();
     scans.sort_unstable_by_key(|&(link, _)| link);
     // Whole columns at a time: most of a chunk's cost is what the generator works out for its
     // whole column, and with many players apart its cache has forgotten the column by the time
     // the send order comes to its next layer. What the caps cut of the last column goes first.
     let mut rest = std::mem::take(&mut generation.rest);
-    rest.retain(|&pos| retained.wants(pos) && !handled(&generation, pos));
-    let mut picked: BTreeSet<ChunkPos> = BTreeSet::new();
-    let mut columns: Vec<Vec<ChunkPos>> = Vec::new();
-    let mut take = |mut column: Vec<ChunkPos>, picked: &mut BTreeSet<ChunkPos>| {
+    rest.retain(|&chunk| wants(chunk) && !handled(&generation, chunk));
+    let mut picked: BTreeSet<RealmChunk> = BTreeSet::new();
+    let mut columns: Vec<Vec<RealmChunk>> = Vec::new();
+    let mut take = |mut column: Vec<RealmChunk>, picked: &mut BTreeSet<RealmChunk>| {
         let left = free.saturating_sub(picked.len());
         // One that never fits in the caps is not a column to finish: its next layer waits for
         // its place in the send order.
@@ -307,15 +316,17 @@ pub(crate) fn spawn_generation(
         }));
     }
     while picked.len() < free
-        && let Some(Reverse((_, pos, of))) = wanted.pop()
+        && let Some(Reverse((_, chunk, of))) = wanted.pop()
     {
-        let taken = |at: ChunkPos| picked.contains(&at) || handled(&generation, at);
+        let taken = |at: RealmChunk| picked.contains(&at) || handled(&generation, at);
         // Already picked: another client's, or in the column of a nearer chunk.
-        let column = (!picked.contains(&pos)).then(|| {
-            let mut column = vec![pos];
+        let column = (!picked.contains(&chunk)).then(|| {
+            let mut column = vec![chunk];
             let link = of.and_then(|of| scans.get(of)).map(|&(link, _)| link);
-            if let Some((_, stream)) = link.and_then(|link| streams.get(link).ok()) {
-                column.extend(stream.chunks().column_to_generate(pos, taken));
+            if let Some((_, _, stream)) = link.and_then(|link| streams.get(link).ok()) {
+                let at = |pos| RealmChunk::new(chunk.realm, pos);
+                let layers = (stream.chunks()).column_to_generate(chunk.pos, |pos| taken(at(pos)));
+                column.extend(layers.into_iter().map(at));
             }
             column
         });
@@ -331,8 +342,10 @@ pub(crate) fn spawn_generation(
     // A layer of each column in turn, so that the pool's threads work out different columns
     // instead of the same one side by side.
     for layer in 0..columns.iter().map(Vec::len).max().unwrap_or(0) {
-        for pos in columns.iter().filter_map(|column| column.get(layer)) {
-            generation.start(*pos, &sources, threads);
+        for &chunk in columns.iter().filter_map(|column| column.get(layer)) {
+            if let Some((_, _, generator)) = realms.get(chunk.realm) {
+                generation.start(chunk, generator, &sources, threads);
+            }
         }
     }
     // Here, not after collecting: a burst ends with a tick that leaves nothing in flight,
@@ -346,51 +359,47 @@ pub(crate) fn spawn_generation(
 /// for a task.
 pub(crate) fn collect_generated(
     mut generation: ResMut<'_, ChunkGeneration>,
-    mut world: MainMut<'_, '_, RealmBlocks>,
-    mut messages: MainMut<'_, '_, ChunkMessages>,
+    mut realms: Realms<'_, '_, ArrivalLand>,
     limits: Res<'_, WorldLimits>,
     mechanisms: Res<'_, MechanismLimits>,
     mut saves: ResMut<'_, ChunkSaves>,
-    mut updates: MainMut<'_, '_, BlockUpdates>,
     tick: Res<'_, Tick>,
-    mut sky: SkyInputs<'_, '_>,
-    (mut lying, mut creatures): (
-        Option<MainMut<'_, '_, crate::lying::Lying>>,
-        Option<MainMut<'_, '_, crate::creatures::Creatures>>,
-    ),
-    mut kept: BlockDataInputs<'_, '_>,
+    blocks: Option<Res<'_, Blocks>>,
 ) {
     let cap = limits.results_per_tick();
     let waiting_borders = mechanisms.clamped().flow.waiting;
     let generation = &mut *generation;
     generation.updates = generation.updates.wrapping_add(1);
-    let order: Vec<ChunkPos> = round_robin(&generation.tasks, generation.collect_cursor).collect();
+    let order: Vec<RealmChunk> =
+        round_robin(&generation.tasks, generation.collect_cursor).collect();
     let mut done = Vec::new();
-    for pos in order {
+    for chunk in order {
         if done.len() >= cap {
             break;
         }
         // Polls once; a finished task must not be polled again: removed below.
         if let Some(acquired) = generation
             .tasks
-            .get_mut(&pos)
+            .get_mut(&chunk)
             .and_then(|running| check_ready(&mut running.task))
         {
-            done.push((pos, acquired));
-            generation.collect_cursor = Some(pos);
+            done.push((chunk, acquired));
+            generation.collect_cursor = Some(chunk);
         }
     }
     if done.is_empty() {
         return;
     }
-    for (pos, acquire) in done {
-        if let Some(running) = generation.tasks.remove(&pos) {
+    let blocks = blocks.as_deref();
+    let mut touched = BTreeSet::new();
+    for (at, acquire) in done {
+        if let Some(running) = generation.tasks.remove(&at) {
             let ending = if acquire.has_chunk() {
                 Ending::InTheWorld
             } else {
                 Ending::Failed
             };
-            running.ended(pos, ending, Some(&acquire));
+            running.ended(at, ending, Some(&acquire));
             // 1 for an acquire started in the previous update (no update added).
             let updates = generation.updates.wrapping_sub(running.update);
             let bucket = usize::try_from(updates.saturating_sub(1))
@@ -423,12 +432,21 @@ pub(crate) fn collect_generated(
             }
         }
         if !matches!(outcome, Acquired::Retry(_)) {
-            generation.load_settled(pos);
+            generation.load_settled(at);
         }
+        let RealmChunk { realm, pos } = at;
+        // One that closed meanwhile has no use for it.
+        let Some((mut world, mut messages, mut updates, mut sky, lying, creatures, kept)) =
+            realms.get_mut(realm)
+        else {
+            continue;
+        };
+        touched.insert(realm);
+        let mut saves = saves.of_mut(realm);
         if world.chunk(pos).is_some() {
             // Never: a task starts only for a chunk not loaded, and only it loads the chunk.
             // Keep the loaded one: it may hold edits.
-            error!(?pos, "generated chunk already loaded: result dropped");
+            error!(chunk = ?at, "generated chunk already loaded: result dropped");
             continue;
         }
         match outcome {
@@ -439,13 +457,13 @@ pub(crate) fn collect_generated(
                 sky: facts,
             } => {
                 integrate(&mut world, &mut messages, pos, chunk, message);
-                if let Some(lying) = &mut lying {
+                if let Some(mut lying) = lying {
                     lying.arrived(pos);
                 }
-                if let Some(creatures) = &mut creatures {
+                if let Some(mut creatures) = creatures {
                     creatures.arrived(pos);
                 }
-                sky.integrate(&world, &mut messages, pos, facts);
+                arrived_under(&mut sky, blocks, &world, &mut messages, (pos, facts));
                 updates.chunk_arrived(
                     pos,
                     &owes,
@@ -455,11 +473,11 @@ pub(crate) fn collect_generated(
                         waiting_borders,
                         now: *tick,
                     },
-                    |chunk| generation.missing(chunk),
+                    |pos| generation.missing(RealmChunk::new(realm, pos)),
                 );
                 // Explored: the checkpoint scheduler gives it its first save, so a later
                 // generator cannot change what the players saw.
-                saves.of_mut(RealmId::MAIN).mark_explored(pos);
+                saves.mark_explored(pos);
                 save_arrival(
                     &mut saves,
                     pos,
@@ -482,14 +500,14 @@ pub(crate) fn collect_generated(
                 sky: facts,
             } => {
                 integrate(&mut world, &mut messages, pos, chunk, message);
-                kept.arrived(pos, (data, work, held), &world, &mut saves);
-                if let Some(lying) = &mut lying {
+                keep(kept, blocks, &world, (pos, data, work, held), &mut saves);
+                if let Some(mut lying) = lying {
                     lying.arrived(pos);
                 }
-                if let Some(creatures) = &mut creatures {
+                if let Some(mut creatures) = creatures {
                     creatures.arrived(pos);
                 }
-                sky.integrate(&world, &mut messages, pos, facts);
+                arrived_under(&mut sky, blocks, &world, &mut messages, (pos, facts));
                 updates.chunk_arrived(
                     pos,
                     &owes,
@@ -499,12 +517,12 @@ pub(crate) fn collect_generated(
                         waiting_borders,
                         now: *tick,
                     },
-                    |chunk| generation.missing(chunk),
+                    |pos| generation.missing(RealmChunk::new(realm, pos)),
                 );
                 // Its checkpoint is on disk: its next edit needs none (until its journal is long).
                 // Its rows' age counts from now, whatever tick the resource saw last.
                 saves.set_now(*tick);
-                saves.of_mut(RealmId::MAIN).mark_on_disk(pos, journal_rows);
+                saves.mark_on_disk(pos, journal_rows);
                 save_arrival(
                     &mut saves,
                     pos,
@@ -516,37 +534,37 @@ pub(crate) fn collect_generated(
                 generation.loaded = generation.loaded.saturating_add(1);
             }
             Acquired::Failed(error) => {
-                error!(?pos, %error, "chunk generation failed: chunk never loaded");
-                generation.failed.insert(pos);
+                error!(chunk = ?at, %error, "chunk generation failed: chunk never loaded");
+                generation.failed.insert(at);
             }
             Acquired::Quarantined(error) => {
                 // Never generated over: that would replace a saved chunk with fresh terrain.
                 error!(
-                    ?pos,
+                    chunk = ?at,
                     %error,
                     "saved chunk unreadable: quarantined, never loaded this run (restore a \
                      backup of the world)"
                 );
-                generation.failed.insert(pos);
+                generation.failed.insert(at);
                 generation.quarantined = generation.quarantined.saturating_add(1);
             }
             Acquired::Retry(error) => {
                 // One `warn` per outage, not per chunk (a dead database would fail every
                 // acquire the players' moves start), and none more for a skipped chunk, whose
                 // failures alone say nothing of the database.
-                let failures = generation.retry_later(pos, limits.load_retry_ticks());
+                let failures = generation.retry_later(at, limits.load_retry_ticks());
                 if failures == LOAD_ATTEMPTS && !generation.skipping {
                     warn!(
-                        ?pos,
+                        chunk = ?at,
                         %error,
                         "a chunk does not load after several attempts: the players around it \
                          get the others without it, and it is tried again less often"
                     );
                     generation.skipping = true;
                 } else if failures >= LOAD_ATTEMPTS || generation.loads_failing {
-                    debug!(?pos, %error, failures, "chunk load failed: tried again later");
+                    debug!(chunk = ?at, %error, failures, "chunk load failed: tried again later");
                 } else {
-                    warn!(?pos, %error, "chunk loads are failing: each is tried again later");
+                    warn!(chunk = ?at, %error, "chunk loads are failing: each is tried again later");
                     generation.loads_failing = true;
                 }
                 generation.load_retries = generation.load_retries.saturating_add(1);
@@ -554,53 +572,67 @@ pub(crate) fn collect_generated(
         }
     }
     // Those of the chunks time changed before they came, in the batch that says how.
-    saves.of_mut(RealmId::MAIN).record_sky(sky.sky.take_rows());
+    for realm in touched {
+        if let Some((_, _, _, mut sky, ..)) = realms.get_mut(realm) {
+            saves.of_mut(realm).record_sky(sky.take_rows());
+        }
+    }
 }
 
 /// What time did of the chunk `pos`, just put into the world, before it came is saved:
 /// `saves` knows whether it is on disk.
 pub(super) fn save_arrival(
-    saves: &mut ChunkSaves,
+    saves: &mut RealmSaves<'_>,
     pos: ChunkPos,
     arrival: TimedArrival,
     checkpoint_edits: usize,
     now: Tick,
 ) {
-    saves
-        .of_mut(RealmId::MAIN)
-        .record_arrival(pos, &arrival.edits, checkpoint_edits, now);
+    saves.record_arrival(pos, &arrival.edits, checkpoint_edits, now);
     if arrival.was_away {
-        saves.of_mut(RealmId::MAIN).record_release(pos, None);
+        saves.record_release(pos, None);
     }
-    saves.of_mut(RealmId::MAIN).record_timed(arrival.rows);
+    saves.record_timed(arrival.rows);
 }
 
-/// The server's sky and the registry its blockers are computed with when the acquire had
-/// none (tests; without one either, no blocker).
-#[derive(SystemParam)]
-pub(crate) struct SkyInputs<'w, 's> {
-    sky: MainMut<'w, 's, ServerSky>,
-    blocks: Option<Res<'w, Blocks>>,
+/// Gives what was `kept` of the blocks of a chunk, just put into `world`, to those that keep it, by the world's
+/// registry (none in the tests that keep nothing).
+fn keep(
+    (data, work, fluids): <KeptByBlocks as QueryData>::Item<'_, '_>,
+    blocks: Option<&Blocks>,
+    world: &VoxelWorld,
+    (pos, stored, worked, held): (ChunkPos, LoadedData, LoadedWork, LoadedFluids),
+    saves: &mut RealmSaves<'_>,
+) {
+    let Some(blocks) = blocks else {
+        return;
+    };
+    if let Some(mut data) = data {
+        data.arrived(pos, stored, world, blocks, saves);
+    }
+    if let Some(mut work) = work {
+        work.arrived(pos, worked, world, blocks, saves);
+    }
+    if let Some(mut fluids) = fluids {
+        fluids.arrived(pos, held, world, blocks, saves);
+    }
 }
 
-impl SkyInputs<'_, '_> {
-    /// Tells the sky that `pos`, just put into `world`, arrived with `facts`.
-    fn integrate(
-        &mut self,
-        world: &VoxelWorld,
-        messages: &mut ChunkMessages,
-        pos: ChunkPos,
-        facts: SkyFacts,
-    ) {
-        let blockers = facts.blockers.unwrap_or_else(|| {
-            self.blocks
-                .as_ref()
-                .map_or(game_voxel::chunk::ColumnMask::EMPTY, |blocks| {
-                    world_blockers(world, &blocks.0, pos)
-                })
-        });
-        self.sky.integrate(pos, blockers, facts, messages);
-    }
+/// Tells the `sky` of a realm that the chunk `pos`, just put into its `world`, arrived with `facts`. Its blockers are
+/// computed here when the acquire had no registry (tests; without one either, no blocker).
+fn arrived_under(
+    sky: &mut ServerSky,
+    blocks: Option<&Blocks>,
+    world: &VoxelWorld,
+    messages: &mut ChunkMessages,
+    (pos, facts): (ChunkPos, SkyFacts),
+) {
+    let blockers = facts.blockers.unwrap_or_else(|| {
+        blocks.map_or(game_voxel::chunk::ColumnMask::EMPTY, |blocks| {
+            world_blockers(world, &blocks.0, pos)
+        })
+    });
+    sky.integrate(pos, blockers, facts, messages);
 }
 
 /// The blocker columns of loaded chunk `pos` (`ColumnMask::EMPTY` when it is not loaded).

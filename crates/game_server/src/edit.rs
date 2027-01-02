@@ -94,7 +94,7 @@ pub(crate) use means::Unmet;
 use read_so_far::ReadSoFar;
 
 use crate::mechanisms::EditRecord;
-use crate::world::{BlockData, BlockFluids, BlockWork, ChunkSaves, DataGone};
+use crate::world::{BlockData, BlockFluids, BlockWork, DataGone, RealmSaves};
 #[cfg(test)]
 use crate::world::{ChunkMessages, changed_chunk_payload};
 #[cfg(test)]
@@ -522,7 +522,7 @@ impl FrameEdits {
         &mut self,
         data: &mut BlockData,
         registry: &BlockRegistry,
-        saves: &mut ChunkSaves,
+        saves: &mut RealmSaves<'_>,
     ) {
         let new = self.data_followed.rest_of(&self.records);
         self.data_gone.extend(data.follow(new, registry, saves));
@@ -534,7 +534,7 @@ impl FrameEdits {
         &self,
         work: &mut BlockWork,
         registry: &BlockRegistry,
-        saves: &mut ChunkSaves,
+        saves: &mut RealmSaves<'_>,
     ) {
         work.follow(&self.records, registry, saves);
     }
@@ -545,7 +545,7 @@ impl FrameEdits {
         &mut self,
         fluids: &mut BlockFluids,
         registry: &BlockRegistry,
-        saves: &mut ChunkSaves,
+        saves: &mut RealmSaves<'_>,
     ) {
         let new = self.fluids_followed.rest_of(&self.records);
         fluids.follow(new, registry, saves);

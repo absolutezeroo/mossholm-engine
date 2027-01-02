@@ -7,6 +7,7 @@ use super::super::tests::{app, lines};
 use super::*;
 use crate::edit::test_game::{FLOW, Game, at};
 use crate::protected::{Area, AreaRules};
+use game_persistence::RealmId;
 
 const FLUID: &str = "mossholm:flow";
 const REACHES_NOTHING: &str = "from here a fluid reaches nothing that takes it";
@@ -86,8 +87,12 @@ fn put(game: &mut Game, blocks: &[(BlockPos, &str)]) {
 /// The block of `pos` holds `amount` of `fluid`.
 fn hold(game: &mut Game, pos: BlockPos, fluid: &str, amount: u32) {
     let kind = game.registry.block_type(game.world.block(pos).unwrap());
-    game.fluids
-        .set((pos, kind.unwrap()), fluid, amount, &mut game.saves);
+    game.fluids.set(
+        (pos, kind.unwrap()),
+        fluid,
+        amount,
+        &mut game.saves.of_mut(RealmId::MAIN),
+    );
 }
 
 /// What is said of the fluid of [`START`], without when it next moves some.

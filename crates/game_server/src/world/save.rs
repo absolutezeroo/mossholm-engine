@@ -79,7 +79,8 @@ pub use clock::{
 use confirm::Confirmations;
 use first_save::FirstSaves;
 use journal::JournalIndex;
-pub use of::SavesOf;
+pub use of::RealmSaves;
+use of::SavesOf;
 use players::PlayerRows;
 use rows::TickRows;
 pub(crate) use schedule::SaveSchedule;

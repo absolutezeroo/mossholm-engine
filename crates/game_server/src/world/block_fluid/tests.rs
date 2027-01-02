@@ -4,6 +4,7 @@ use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_voxel::ChunkRevision;
 
 use super::*;
+use crate::world::ChunkSaves;
 use game_persistence::RealmId;
 
 const AT: BlockPos = BlockPos::new(1, 2, 3);
@@ -84,7 +85,7 @@ fn a_chunk_brings_what_its_blocks_hold_and_drops_that_of_one_that_changed() {
         stored(tank),
         &world(tank),
         &registry,
-        &mut saves,
+        &mut saves.of_mut(RealmId::MAIN),
     );
     assert_eq!(kept.get(AT), Some(&held(5)));
     assert_eq!(written(&saves), None, "nothing to write");
@@ -97,7 +98,7 @@ fn a_chunk_brings_what_its_blocks_hold_and_drops_that_of_one_that_changed() {
         stored(tank),
         &world(other),
         &registry,
-        &mut saves,
+        &mut saves.of_mut(RealmId::MAIN),
     );
     assert_eq!(kept.get(AT), None);
     assert_eq!(written(&saves), Some(None));
@@ -114,16 +115,24 @@ fn what_a_block_holds_goes_with_its_type_alone() {
     let fuller = states.find(|&id| id != tank).unwrap();
     let mut saves = ChunkSaves::default();
     let mut kept = BlockFluids::default();
-    kept.set((AT, kind), "ns:flows", 7, &mut saves);
+    kept.set((AT, kind), "ns:flows", 7, &mut saves.of_mut(RealmId::MAIN));
     assert_eq!(kept.get(AT), Some(&held(7)));
     assert_eq!(written(&saves), Some(Some(held(7))));
-    kept.follow(&[record(fuller)], &registry, &mut saves);
+    kept.follow(
+        &[record(fuller)],
+        &registry,
+        &mut saves.of_mut(RealmId::MAIN),
+    );
     assert_eq!(kept.get(AT), Some(&held(7)), "a change of state");
     // Broken, and one of the same type put there in the same tick: a new block, empty.
-    kept.follow(&[record(BlockId::AIR), record(tank)], &registry, &mut saves);
+    kept.follow(
+        &[record(BlockId::AIR), record(tank)],
+        &registry,
+        &mut saves.of_mut(RealmId::MAIN),
+    );
     assert_eq!(kept.get(AT), None);
     assert_eq!(written(&saves), Some(None));
-    kept.set((AT, kind), "ns:flows", 7, &mut saves);
-    kept.set((AT, kind), "ns:flows", 0, &mut saves);
+    kept.set((AT, kind), "ns:flows", 7, &mut saves.of_mut(RealmId::MAIN));
+    kept.set((AT, kind), "ns:flows", 0, &mut saves.of_mut(RealmId::MAIN));
     assert_eq!((kept.get(AT), written(&saves)), (None, Some(None)));
 }

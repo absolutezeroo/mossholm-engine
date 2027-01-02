@@ -1,9 +1,10 @@
 //! The chunks sent (ADR 0014): every link's stream (`streaming`) served once per tick, from what the world holds. It
 //! is above both: a stream knows nothing of the world, and the world asks the streams what their clients want.
 
-use crate::realm::{Main, MainMut, RealmBlocks};
+use crate::realm::{Main, MainMut, RealmBlocks, RealmChunk};
 use bevy::prelude::*;
 use game_net::{UnconfirmedBytes, WorldChannel};
+use game_persistence::RealmId;
 use game_protocol::WorldToClient;
 use game_sim::{PlayerInput, SimPos};
 use lightyear::prelude::server::ClientOf;
@@ -139,7 +140,9 @@ fn stream_chunks(
         if let Some(chunks) = stream.view_answer.take() {
             sender.send::<WorldChannel>(WorldToClient::ViewDistance { chunks });
         }
-        let next = stream.next_messages(&mut bytes, |pos| generation.not_waited_for(pos));
+        let next = stream.next_messages(&mut bytes, |pos| {
+            generation.not_waited_for(RealmChunk::new(RealmId::MAIN, pos))
+        });
         if next.is_empty() {
             continue;
         }

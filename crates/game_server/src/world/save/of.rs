@@ -17,6 +17,9 @@ pub struct SavesOf<S> {
     saves: S,
 }
 
+/// What a system records of one realm.
+pub type RealmSaves<'a> = SavesOf<&'a mut ChunkSaves>;
+
 impl ChunkSaves {
     /// What is known of the chunks of `realm`.
     pub fn of(&self, realm: RealmId) -> SavesOf<&Self> {

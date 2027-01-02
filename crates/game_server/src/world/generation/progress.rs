@@ -6,13 +6,13 @@ use std::time::{Duration, Instant};
 use bevy::prelude::*;
 use bevy::tasks::{Task, TaskPool, TaskPoolBuilder};
 use game_profiler::{Journey, MAX_STAGES, Pool, Trip, now};
-use game_voxel::ChunkPos;
 use game_work::Kind;
 
 use super::{
     ACQUIRE_UPDATE_BUCKETS, AcquireSources, ChunkGenerator, GENERATION_THREAD_NAME, INFO_BURST,
     LOAD_ATTEMPTS, LOOKUP_WAIT_BUCKETS, MAX_LOAD_RETRY_TICKS, SKIPPED_RETRY_FACTOR,
 };
+use crate::realm::RealmChunk;
 use crate::world::acquire::{Acquire, acquire};
 
 static THREADS: Pool = Pool::new("world generation");
@@ -43,7 +43,7 @@ pub struct ChunkGeneration {
     /// One task per chunk being generated (`BTreeMap`: polled in a deterministic order).
     /// Dropping a task cancels it: a queued one never runs, a running one finishes its chunk
     /// and its result is thrown away.
-    pub(super) tasks: BTreeMap<ChunkPos, Running>,
+    pub(super) tasks: BTreeMap<RealmChunk, Running>,
     /// The generation threads, built at the first task. Declared after `tasks`, and struct
     /// fields drop in declaration order: when the server's world is dropped, the tasks are
     /// cancelled first, then `TaskPool`'s `Drop` closes the pool and joins its threads, which
@@ -54,20 +54,20 @@ pub struct ChunkGeneration {
     /// (a panicking generator; an encoded chunk always fits a payload, `game_voxel`'s
     /// `MAX_ENCODED_CHUNK_LEN`); a quarantined chunk is a damaged database row. A subset of the
     /// world's chunks.
-    pub(super) failed: BTreeSet<ChunkPos>,
+    pub(super) failed: BTreeSet<RealmChunk>,
     /// Chunks whose last load failed for a passing reason: never generated, acquired again
     /// later by [`spawn_generation`](super::spawn_generation). Forgotten once loaded, or when no
     /// stream wants them.
-    failed_loads: BTreeMap<ChunkPos, FailedLoad>,
+    failed_loads: BTreeMap<RealmChunk, FailedLoad>,
     /// Those not being acquired again yet, by the update they are due at.
-    retries: BTreeSet<(u64, ChunkPos)>,
+    retries: BTreeSet<(u64, RealmChunk)>,
     /// What the caps cut of the last chunk column started: goes first next time. At most a
     /// cylinder's layers.
-    pub(in crate::world) rest: Vec<ChunkPos>,
+    pub(in crate::world) rest: Vec<RealmChunk>,
     /// Skipped chunks that loaded since: the streams queue them again.
-    pub(super) recovered: Vec<ChunkPos>,
+    pub(super) recovered: Vec<RealmChunk>,
     /// The last chunk `collect_generated` loaded: the next poll starts after it.
-    pub(super) collect_cursor: Option<ChunkPos>,
+    pub(super) collect_cursor: Option<RealmChunk>,
     /// Chunks generated and loaded since startup.
     pub generated: u64,
     /// Tasks cancelled since startup, their chunk wanted by no stream any more.
@@ -123,8 +123,9 @@ pub(super) struct Running {
 }
 
 impl Running {
-    /// Tells the profiler how the acquire of `pos` ended. `made`: what its task says of it.
-    pub(super) fn ended(&self, pos: ChunkPos, ending: Ending, made: Option<&Acquire>) {
+    /// Tells the profiler how the acquire of `chunk` ended. `made`: what its task says of it.
+    pub(super) fn ended(&self, chunk: RealmChunk, ending: Ending, made: Option<&Acquire>) {
+        let pos = chunk.pos;
         let mut moments = [0; MAX_STAGES + 1];
         moments[0] = self.asked;
         if let Some(made) = made {
@@ -163,9 +164,9 @@ impl ChunkGeneration {
         self.tasks.clear();
     }
 
-    /// Whether `pos` is being generated.
-    pub(crate) fn in_progress(&self, pos: ChunkPos) -> bool {
-        self.tasks.contains_key(&pos)
+    /// Whether `chunk` is being generated.
+    pub(crate) fn in_progress(&self, chunk: RealmChunk) -> bool {
+        self.tasks.contains_key(&chunk)
     }
 
     /// Tasks in flight.
@@ -182,37 +183,39 @@ impl ChunkGeneration {
             .all(|running| running.task.is_finished())
     }
 
-    /// Whether the server will never have `pos` this run: outside the world, its generation
+    /// Whether the server will never have `chunk` this run: outside the world, its generation
     /// failed, or its saved bytes are unreadable (quarantined).
-    pub(crate) fn missing(&self, pos: ChunkPos) -> bool {
-        !pos.is_in_world() || self.failed.contains(&pos)
+    pub(crate) fn missing(&self, chunk: RealmChunk) -> bool {
+        !chunk.pos.is_in_world() || self.failed.contains(&chunk)
     }
 
-    /// Whether the last load of `pos` failed: it is acquired again when due, not when a
+    /// Whether the last load of `chunk` failed: it is acquired again when due, not when a
     /// stream asks for it.
-    pub(crate) fn load_failed(&self, pos: ChunkPos) -> bool {
-        self.failed_loads.contains_key(&pos)
+    pub(crate) fn load_failed(&self, chunk: RealmChunk) -> bool {
+        self.failed_loads.contains_key(&chunk)
     }
 
-    /// Whether the loads of `pos` keep failing. Unlike a [`Self::missing`] chunk it may still
+    /// Whether the loads of `chunk` keep failing. Unlike a [`Self::missing`] chunk it may still
     /// come: nothing in the world is judged without it.
-    pub(crate) fn skipped(&self, pos: ChunkPos) -> bool {
-        self.failed_loads.get(&pos).is_some_and(FailedLoad::skipped)
+    pub(crate) fn skipped(&self, chunk: RealmChunk) -> bool {
+        self.failed_loads
+            .get(&chunk)
+            .is_some_and(FailedLoad::skipped)
     }
 
-    /// Whether the streams go on without `pos` instead of waiting for it.
-    pub(crate) fn not_waited_for(&self, pos: ChunkPos) -> bool {
-        self.missing(pos) || self.skipped(pos)
+    /// Whether the streams go on without `chunk` instead of waiting for it.
+    pub(crate) fn not_waited_for(&self, chunk: RealmChunk) -> bool {
+        self.missing(chunk) || self.skipped(chunk)
     }
 
-    /// The load of `pos` failed for a passing reason: due again in `retry_ticks`, later once
+    /// The load of `chunk` failed for a passing reason: due again in `retry_ticks`, later once
     /// it is skipped. Returns its failures in a row.
-    pub(crate) fn retry_later(&mut self, pos: ChunkPos, retry_ticks: u32) -> u32 {
+    pub(crate) fn retry_later(&mut self, chunk: RealmChunk, retry_ticks: u32) -> u32 {
         if self.failed_loads.is_empty() {
             // The skipped ones were left behind: the next one is told again.
             self.skipping = false;
         }
-        let load = self.failed_loads.entry(pos).or_default();
+        let load = self.failed_loads.entry(chunk).or_default();
         load.failures = load.failures.saturating_add(1);
         let delay = if load.skipped() {
             retry_ticks
@@ -222,38 +225,41 @@ impl ChunkGeneration {
             retry_ticks
         };
         load.due = self.updates.saturating_add(delay.into());
-        self.retries.insert((load.due, pos));
+        self.retries.insert((load.due, chunk));
         load.failures
     }
 
     /// The failed loads due now, the first `max` of them.
-    pub(crate) fn due_retries(&self, max: usize) -> Vec<ChunkPos> {
+    pub(crate) fn due_retries(&self, max: usize) -> Vec<RealmChunk> {
         self.retries
             .iter()
             .take_while(|&&(due, _)| due <= self.updates)
             .take(max)
-            .map(|&(_, pos)| pos)
+            .map(|&(_, chunk)| chunk)
             .collect()
     }
 
-    /// `pos` is being acquired again.
-    pub(crate) fn retry_started(&mut self, pos: ChunkPos) {
-        if let Some(load) = self.failed_loads.get(&pos) {
-            self.retries.remove(&(load.due, pos));
+    /// `chunk` is being acquired again.
+    pub(crate) fn retry_started(&mut self, chunk: RealmChunk) {
+        if let Some(load) = self.failed_loads.get(&chunk) {
+            self.retries.remove(&(load.due, chunk));
         }
     }
 
-    /// `pos` loaded, never will, or is wanted by no stream any more: its failures are over.
-    pub(super) fn forget_failures(&mut self, pos: ChunkPos) -> Option<FailedLoad> {
-        let load = self.failed_loads.remove(&pos)?;
-        self.retries.remove(&(load.due, pos));
+    /// `chunk` loaded, never will, or is wanted by no stream any more: its failures are over.
+    pub(super) fn forget_failures(&mut self, chunk: RealmChunk) -> Option<FailedLoad> {
+        let load = self.failed_loads.remove(&chunk)?;
+        self.retries.remove(&(load.due, chunk));
         Some(load)
     }
 
-    /// The acquire of `pos` ended otherwise than by a passing failure.
-    pub(super) fn load_settled(&mut self, pos: ChunkPos) {
-        if self.forget_failures(pos).is_some_and(|load| load.skipped()) {
-            self.recovered.push(pos);
+    /// The acquire of `chunk` ended otherwise than by a passing failure.
+    pub(super) fn load_settled(&mut self, chunk: RealmChunk) {
+        if self
+            .forget_failures(chunk)
+            .is_some_and(|load| load.skipped())
+        {
+            self.recovered.push(chunk);
         }
         if self.skipping && self.failed_loads.is_empty() {
             info!("every chunk loads again");
@@ -267,13 +273,14 @@ impl ChunkGeneration {
         self.updates += updates;
     }
 
-    /// Skips `pos` as if its loads had kept failing, due again at update `due` (tests).
+    /// Skips `chunk` as if its loads had kept failing, due again at update `due` (tests).
     #[cfg(test)]
-    pub(crate) fn skip_until(&mut self, pos: ChunkPos, due: u64) {
-        self.forget_failures(pos);
+    pub(crate) fn skip_until(&mut self, chunk: RealmChunk, due: u64) {
+        self.forget_failures(chunk);
         let failures = LOAD_ATTEMPTS;
-        self.failed_loads.insert(pos, FailedLoad { failures, due });
-        self.retries.insert((due, pos));
+        self.failed_loads
+            .insert(chunk, FailedLoad { failures, due });
+        self.retries.insert((due, chunk));
     }
 
     /// Threads of the generation pool, once built (at the first task).
@@ -295,19 +302,20 @@ impl ChunkGeneration {
         })
     }
 
-    /// Starts acquiring `pos` from `sources` on the generation pool, built with `threads`
+    /// Starts acquiring `chunk` from `sources`, or from the `generator` of its realm, on the generation pool, built with `threads`
     /// threads if this is the first task. It runs while it has one of the process's places.
     pub(super) fn start(
         &mut self,
-        pos: ChunkPos,
-        sources: &AcquireSources<'_, '_>,
+        chunk: RealmChunk,
+        generator: &ChunkGenerator,
+        sources: &AcquireSources<'_>,
         threads: usize,
     ) {
-        self.retry_started(pos);
+        self.retry_started(chunk);
         let work = acquire(
-            pos,
+            chunk,
             sources.loads.as_deref().map(|loads| loads.0.clone()),
-            ChunkGenerator::clone(&sources.generator),
+            generator.clone(),
             sources.saved(),
         );
         let pool = self.pool(threads);
@@ -315,7 +323,7 @@ impl ChunkGeneration {
         let places = &sources.places.0;
         let task = pool.spawn(places.run(Kind::Chunks, pool.thread_num(), work));
         self.tasks.insert(
-            pos,
+            chunk,
             Running {
                 task,
                 update: self.updates,
@@ -334,14 +342,14 @@ impl ChunkGeneration {
     /// Cancels (drops) the task of every chunk `wanted` rejects, finished or not: its result
     /// would only be unloaded again. Frees their slots under `generation_max_tasks`. Returns
     /// how many were cancelled.
-    pub(super) fn cancel_unwanted(&mut self, wanted: impl Fn(ChunkPos) -> bool) -> usize {
+    pub(super) fn cancel_unwanted(&mut self, wanted: impl Fn(RealmChunk) -> bool) -> usize {
         let before = self.tasks.len();
-        self.tasks.retain(|&pos, running| {
-            let keep = wanted(pos);
+        self.tasks.retain(|&chunk, running| {
+            let keep = wanted(chunk);
             if !keep {
-                running.ended(pos, Ending::GivenUp, None);
+                running.ended(chunk, Ending::GivenUp, None);
                 // Not in `retries`: it was being acquired again.
-                self.failed_loads.remove(&pos);
+                self.failed_loads.remove(&chunk);
             }
             keep
         });

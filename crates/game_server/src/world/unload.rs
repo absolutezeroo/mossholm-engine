@@ -33,7 +33,7 @@
 // (S4b-9) now back the saves: both caps can be raised and the quota can follow the player's
 // resident chunks (`PlayerId`) rather than the connection, as `docs/ROADMAP.md` schedules.
 
-use crate::realm::{Main, MainMut, MainState as _, RealmBlocks};
+use crate::realm::{Main, MainMut, MainState as _, RealmBlocks, RealmChunk};
 use game_persistence::RealmId;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -302,7 +302,7 @@ pub(crate) fn unload_idle_chunks(
         mut residency,
     } = chunks;
     if let Some(sky) = sky.as_deref_mut() {
-        sky.forget_idle_columns(|pos| generation.in_progress(pos));
+        sky.forget_idle_columns(|pos| generation.in_progress(RealmChunk::new(RealmId::MAIN, pos)));
     }
     let batch: Vec<ChunkPos> = round_robin(&messages.0, residency.cursor)
         .take(SWEEP_PER_TICK)

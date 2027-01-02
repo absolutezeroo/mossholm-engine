@@ -3,7 +3,7 @@
 //! over a loaded chunk, cancelled when no player wants the chunk any more, on the server's own
 //! threads, and stopped with the server.
 
-use crate::realm::RealmBlocks;
+use crate::realm::{RealmBlocks, RealmChunk};
 use game_voxel::ChunkRevision;
 
 use super::*;
@@ -149,7 +149,7 @@ fn a_column_the_caps_cut_is_finished_first() {
         let generation = app.world().resource::<ChunkGeneration>();
         let mut layers: BTreeMap<(i32, i32), usize> = BTreeMap::new();
         for pos in interest.wanted(ChunkPos::new(0, 0, 0)) {
-            if generation.in_progress(pos) {
+            if generation.in_progress(RealmChunk::main(pos)) {
                 *layers.entry((pos.x, pos.z)).or_default() += 1;
             }
         }
@@ -211,9 +211,9 @@ fn nothing_is_generated_outside_the_world() {
     assert!(calls.lock().unwrap().iter().all(|p| p.is_in_world()));
     assert!(loaded(&app).iter().all(|p| p.is_in_world()));
     let generation = app.world().resource::<ChunkGeneration>();
-    assert!(generation.missing(ChunkPos::new(1024, 15, -1024)));
-    assert!(generation.missing(ChunkPos::new(1023, 16, -1024)));
-    assert!(!generation.missing(corner));
+    assert!(generation.missing(RealmChunk::main(ChunkPos::new(1024, 15, -1024))));
+    assert!(generation.missing(RealmChunk::main(ChunkPos::new(1023, 16, -1024))));
+    assert!(!generation.missing(RealmChunk::main(corner)));
 }
 
 /// A task that finishes after its chunk was loaded (and edited) never replaces it.
@@ -227,7 +227,7 @@ fn a_late_result_never_replaces_a_loaded_chunk() {
     assert!(
         app.world()
             .resource::<ChunkGeneration>()
-            .in_progress(origin)
+            .in_progress(RealmChunk::main(origin))
     );
     // Loaded and edited meanwhile (no path does this today: the guard is defensive).
     let edited = ChunkStorage::Uniform(BlockId(42));
@@ -283,7 +283,11 @@ fn a_panicking_generator_fails_its_chunk_not_the_server() {
     }
     assert!(!loaded(&app).contains(&broken));
     assert_eq!(in_progress(&app), 0, "never retried");
-    assert!(app.world().resource::<ChunkGeneration>().missing(broken));
+    assert!(
+        app.world()
+            .resource::<ChunkGeneration>()
+            .missing(RealmChunk::main(broken))
+    );
 }
 
 /// A client that moves on: the tasks of chunks no stream wants any more (outside every
@@ -308,7 +312,7 @@ fn a_chunk_no_player_wants_any_more_is_cancelled_and_frees_its_slot() {
     let old: Vec<ChunkPos> = SMALL
         .wanted(home)
         .into_iter()
-        .filter(|&pos| generation.in_progress(pos))
+        .filter(|&pos| generation.in_progress(RealmChunk::main(pos)))
         .collect();
     assert_eq!(old.len(), 2, "the cap is full");
 
@@ -319,12 +323,15 @@ fn a_chunk_no_player_wants_any_more_is_cancelled_and_frees_its_slot() {
     tick(&mut app);
     let generation = app.world().resource::<ChunkGeneration>();
     assert_eq!(generation.cancelled, 2);
-    assert!(old.iter().all(|&pos| !generation.in_progress(pos)));
+    assert!(
+        old.iter()
+            .all(|&pos| !generation.in_progress(RealmChunk::main(pos)))
+    );
     let wanted_far = SMALL.wanted(far);
     let running: Vec<ChunkPos> = wanted_far
         .iter()
         .copied()
-        .filter(|&pos| generation.in_progress(pos))
+        .filter(|&pos| generation.in_progress(RealmChunk::main(pos)))
         .collect();
     assert_eq!(
         running.len(),

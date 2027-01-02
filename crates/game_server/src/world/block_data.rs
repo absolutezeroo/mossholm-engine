@@ -12,12 +12,12 @@ use std::ops::RangeInclusive;
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use bevy::prelude::*;
-use game_persistence::{MAX_CELL_DATA_LEN, RealmId, StoredCellData};
+use game_persistence::{MAX_CELL_DATA_LEN, StoredCellData};
 use game_sim::VoxelWorld;
 use game_voxel::registry::BlockType;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, LocalPos};
 
-use super::ChunkSaves;
+use super::RealmSaves;
 use crate::mechanisms::EditRecord;
 
 /// Default of `block_data_bytes` in `server.ron`.
@@ -110,7 +110,7 @@ impl BlockData {
         stored: LoadedData,
         world: &VoxelWorld,
         registry: &BlockRegistry,
-        saves: &mut ChunkSaves,
+        saves: &mut RealmSaves<'_>,
     ) {
         if stored.unreadable > 0 {
             warn!(
@@ -132,7 +132,7 @@ impl BlockData {
                     let data = bytes.into();
                     cells.insert(local, Kept { kind, data });
                 }
-                None => saves.of_mut(RealmId::MAIN).record_data(pos, local, None),
+                None => saves.record_data(pos, local, None),
             }
         }
         if !cells.is_empty() {
@@ -181,14 +181,10 @@ impl BlockData {
         pos: BlockPos,
         kind: BlockType,
         data: Option<Arc<[u8]>>,
-        saves: &mut ChunkSaves,
+        saves: &mut RealmSaves<'_>,
     ) {
         let (chunk, local) = pos.split();
-        saves.of_mut(RealmId::MAIN).record_data(
-            chunk,
-            local,
-            data.as_ref().map(|data| data.to_vec()),
-        );
+        saves.record_data(chunk, local, data.as_ref().map(|data| data.to_vec()));
         self.remove(chunk, local);
         if let Some(data) = data {
             let mut chunks = self.write();
@@ -204,7 +200,7 @@ impl BlockData {
         &mut self,
         records: &[EditRecord],
         registry: &BlockRegistry,
-        saves: &mut ChunkSaves,
+        saves: &mut RealmSaves<'_>,
     ) -> Vec<DataGone> {
         let mut gone = Vec::new();
         for record in records {
@@ -213,7 +209,7 @@ impl BlockData {
             if let Some(Kept { kind, data }) = kept
                 && registry.block_type(record.block) != Some(kind)
             {
-                saves.of_mut(RealmId::MAIN).record_data(chunk, local, None);
+                saves.record_data(chunk, local, None);
                 self.remove(chunk, local);
                 gone.push(DataGone {
                     pos: record.pos,

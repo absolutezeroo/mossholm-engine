@@ -6,12 +6,12 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use bevy::prelude::*;
-use game_persistence::{FluidRecord, RealmId, StoredFluids};
+use game_persistence::{FluidRecord, StoredFluids};
 use game_sim::VoxelWorld;
 use game_voxel::registry::BlockType;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, LocalPos};
 
-use super::ChunkSaves;
+use super::RealmSaves;
 use crate::mechanisms::EditRecord;
 
 /// What the blocks of a chunk read back hold, each with the block its cell held as saved, before time did
@@ -56,7 +56,7 @@ impl BlockFluids {
         stored: LoadedFluids,
         world: &VoxelWorld,
         registry: &BlockRegistry,
-        saves: &mut ChunkSaves,
+        saves: &mut RealmSaves<'_>,
     ) {
         if stored.unreadable > 0 {
             warn!(
@@ -75,7 +75,7 @@ impl BlockFluids {
                 Some(kind) => {
                     cells.insert(local, Kept { kind, held });
                 }
-                None => saves.of_mut(RealmId::MAIN).record_fluid(pos, local, None),
+                None => saves.record_fluid(pos, local, None),
             }
         }
         if !cells.is_empty() {
@@ -100,7 +100,7 @@ impl BlockFluids {
         (pos, kind): (BlockPos, BlockType),
         fluid: &str,
         amount: u32,
-        saves: &mut ChunkSaves,
+        saves: &mut RealmSaves<'_>,
     ) {
         let Some(amount) = NonZeroU32::new(amount) else {
             self.clear(pos, saves);
@@ -111,21 +111,19 @@ impl BlockFluids {
             fluid: fluid.to_owned(),
             amount,
         };
-        saves
-            .of_mut(RealmId::MAIN)
-            .record_fluid(chunk, local, Some(held.clone()));
+        saves.record_fluid(chunk, local, Some(held.clone()));
         let cells = self.chunks.entry(chunk).or_default();
         cells.insert(local, Kept { kind, held });
     }
 
     /// The block of `pos` holds nothing any more, if it held something.
-    fn clear(&mut self, pos: BlockPos, saves: &mut ChunkSaves) {
+    fn clear(&mut self, pos: BlockPos, saves: &mut RealmSaves<'_>) {
         let (chunk, local) = pos.split();
         let Some(cells) = self.chunks.get_mut(&chunk) else {
             return;
         };
         if cells.remove(&local).is_some() {
-            saves.of_mut(RealmId::MAIN).record_fluid(chunk, local, None);
+            saves.record_fluid(chunk, local, None);
         }
         if cells.is_empty() {
             self.chunks.remove(&chunk);
@@ -138,7 +136,7 @@ impl BlockFluids {
         &mut self,
         records: &[EditRecord],
         registry: &BlockRegistry,
-        saves: &mut ChunkSaves,
+        saves: &mut RealmSaves<'_>,
     ) {
         for record in records {
             let (chunk, local) = record.pos.split();

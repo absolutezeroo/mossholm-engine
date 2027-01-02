@@ -18,7 +18,7 @@ use game_content::blocks::{WorkGauge, WorkingBlock};
 use game_content::items::ItemRegistry;
 use game_content::recipes::{Fit, Grid, Recipe, RecipeTable};
 use game_net::UiChannel;
-use game_persistence::{ItemOp, MAX_WORK_NAME_LEN, WorkRecord};
+use game_persistence::{ItemOp, MAX_WORK_NAME_LEN, RealmId, WorkRecord};
 use game_protocol::{ItemId, UiToClient};
 use game_sim::{Blocks, Items, Recipes, VoxelWorld};
 use game_voxel::registry::{BlockType, PropertyId};
@@ -526,7 +526,7 @@ impl Turn<'_> {
             } else if !self.works.courses.contains_key(&cell)
                 && self.stored.get(cell).is_some_and(is_nothing)
             {
-                self.stored.clear(cell, saves);
+                self.stored.clear(cell, &mut saves.of_mut(RealmId::MAIN));
             }
         }
     }
@@ -650,7 +650,8 @@ impl ItemSystem<'_, '_> {
         // The record of one at nothing goes once its block shows it (`Turn::show`): at once if it does.
         let written = if idle { saved.is_some() } else { !same };
         if written {
-            turn.stored.set(cell, kind, work, &mut self.saves);
+            let mut saves = self.saves.of_mut(RealmId::MAIN);
+            turn.stored.set(cell, kind, work, &mut saves);
         }
         turn.works.turning.insert(cell, course.works);
         turn.works.follow(cell, (!idle).then_some(course));

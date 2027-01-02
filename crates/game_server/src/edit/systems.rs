@@ -614,7 +614,7 @@ pub(crate) fn settle_edits(
     if let Some(fluids) = fluids.as_deref_mut() {
         let held = &mut Held {
             fluids,
-            saves: &mut saves,
+            saves: saves.of_mut(RealmId::MAIN),
         };
         let areas = around.areas.as_deref();
         let reservoirs = &mut updates.reservoirs;
@@ -627,7 +627,7 @@ pub(crate) fn settle_edits(
     if let Some(fluids) = fluids.as_deref_mut() {
         let held = &mut Held {
             fluids,
-            saves: &mut saves,
+            saves: saves.of_mut(RealmId::MAIN),
         };
         let reservoirs = &mut updates.reservoirs;
         frame.show_fluids(
@@ -710,14 +710,15 @@ pub(crate) fn settle_edits(
         saves.record_surface(surface.take_writes());
     }
     let blocks_kept = KEEP_BLOCKS.scope();
+    let mut kept = saves.of_mut(RealmId::MAIN);
     if let Some(data) = data.as_deref_mut() {
-        frame.follow_block_data(data, &blocks, &mut saves);
+        frame.follow_block_data(data, &blocks, &mut kept);
     }
     if let Some(work) = work.as_deref_mut() {
-        frame.follow_block_work(work, &blocks, &mut saves);
+        frame.follow_block_work(work, &blocks, &mut kept);
     }
     if let Some(fluids) = fluids.as_deref_mut() {
-        frame.follow_block_fluids(fluids, &blocks, &mut saves);
+        frame.follow_block_fluids(fluids, &blocks, &mut kept);
     }
     drop(blocks_kept);
     let _scope = KEEP_JOURNAL.scope();

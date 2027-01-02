@@ -1,7 +1,7 @@
 //! The world database under the pipeline: explored chunks are saved and come back without
 //! the generator; a failed load is retried after its back-off and never generated over.
 
-use crate::realm::{Main, RealmBlocks};
+use crate::realm::{Main, RealmBlocks, RealmChunk};
 use bevy::ecs::system::RunSystemOnce;
 use game_persistence::{DbSettings, RealmId, Request, TickBatch, WorldDb};
 use game_voxel::{ChunkRevision, LocalPos};
@@ -160,7 +160,7 @@ fn explored_chunks_are_saved_and_load_back_without_the_generator() {
 /// less often once the chunk is skipped, and never less than once a minute.
 #[test]
 fn a_failed_load_is_due_after_its_delay_and_a_skipped_one_less_often() {
-    let pos = ChunkPos::new(1, 0, 0);
+    let pos = RealmChunk::main(ChunkPos::new(1, 0, 0));
     let slowest = u64::from(crate::world::MAX_LOAD_RETRY_TICKS);
     for (setting, delays) in [(5, [5, 5, 50, 50]), (400, [400, 400, slowest, slowest])] {
         let mut generation = ChunkGeneration::default();
@@ -187,7 +187,9 @@ fn send(app: &mut App, stream: Entity) -> Vec<ChunkPos> {
                   messages: Main<'_, '_, ChunkMessages>,
                   generation: Res<'_, ChunkGeneration>| {
                 let mut stream = streams.get_mut(stream).unwrap();
-                let sent = stream.next_messages(&*messages, |pos| generation.not_waited_for(pos));
+                let sent = stream.next_messages(&*messages, |pos| {
+                    generation.not_waited_for(RealmChunk::main(pos))
+                });
                 if !sent.is_empty() {
                     stream.ack(u16::try_from(sent.len()).unwrap(), 0);
                 }
@@ -229,7 +231,7 @@ fn a_chunk_that_does_not_load_holds_nothing_back_and_is_sent_once_it_does() {
     // The nearest chunk failed several times already, and is due only when the test says.
     app.world_mut()
         .resource_mut::<ChunkGeneration>()
-        .skip_until(centre, u64::MAX);
+        .skip_until(RealmChunk::main(centre), u64::MAX);
     let others = SMALL.wanted(centre).len() - 1;
     let deadline = Instant::now() + Duration::from_secs(60);
     let mut sent = Vec::new();
@@ -246,7 +248,7 @@ fn a_chunk_that_does_not_load_holds_nothing_back_and_is_sent_once_it_does() {
 
     app.world_mut()
         .resource_mut::<ChunkGeneration>()
-        .skip_until(centre, 0);
+        .skip_until(RealmChunk::main(centre), 0);
     tick_until(&mut app, |app| loaded(app).contains(&centre));
     // `spawn_generation` ran after the chunk was integrated, in the same update.
     assert_eq!(send(&mut app, stream), [centre]);

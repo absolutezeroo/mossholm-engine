@@ -6,6 +6,8 @@ use game_voxel::ChunkStorage;
 
 use super::*;
 use crate::edit::test_game::FLOW;
+use crate::world::ChunkSaves;
+use game_persistence::RealmId;
 
 const AT: i32 = 1;
 const BESIDE: i32 = 2;
@@ -93,7 +95,11 @@ impl Blocks {
             self.pour(&mut planned, command)?;
         }
         for poured in planned.poured.into_values() {
-            poured.make(&mut self.fluids, &mut self.updates, &mut self.saves);
+            poured.make(
+                &mut self.fluids,
+                &mut self.updates,
+                &mut self.saves.of_mut(RealmId::MAIN),
+            );
         }
         Ok(())
     }
@@ -233,9 +239,12 @@ fn a_fluid_of_no_pack_can_only_be_taken_out() {
     let mut blocks = Blocks::new();
     let kind = blocks.registry.type_of("mossholm:tank").unwrap();
     let lost = "ns:lost";
-    blocks
-        .fluids
-        .set((cell(AT), kind), lost, 300, &mut blocks.saves);
+    blocks.fluids.set(
+        (cell(AT), kind),
+        lost,
+        300,
+        &mut blocks.saves.of_mut(RealmId::MAIN),
+    );
     assert!(blocks.call(&[moves(AT, BESIDE, 100)]).is_err());
     assert!(blocks.call(&[put(AT, lost, 100)]).is_err());
     blocks.call(&[take(AT, lost, 100)]).unwrap();

@@ -1,6 +1,7 @@
 //! Prefilling writes the cylinder as checkpoints that load back as the generated chunks, and
 //! never overwrites a saved chunk. A real world folder and database in a temporary folder.
 
+use crate::realm::RealmChunk;
 use game_persistence::JournalEdit;
 use game_protocol::WorldToClient;
 use game_voxel::{BlockId, ChunkRevision, LocalPos};
@@ -37,7 +38,12 @@ fn a_prefilled_world_loads_its_generated_chunks_and_is_never_overwritten() {
     let never = ChunkGenerator::from_fn(|pos| panic!("generated {pos:?}"));
     let saved = SavedBlocks::of(std::sync::Arc::new(store.world.registry.clone()));
     for pos in cylinder(done.centre, 2, 1) {
-        match acquire_blocking(pos, Some(&store.world.loads.0), &never, &saved) {
+        match acquire_blocking(
+            RealmChunk::main(pos),
+            Some(&store.world.loads.0),
+            &never,
+            &saved,
+        ) {
             Acquired::Loaded {
                 chunk,
                 message: WorldToClient::ChunkData { revision, .. },
