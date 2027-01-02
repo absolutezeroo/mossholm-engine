@@ -1,0 +1,7 @@
+// Block `mossholm_survival:cobbled_diorite`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// What is left of `diorite` when it is broken; heat makes it whole again.
+// `color` is only the map colour; the in-game look is in assets/blocks/cobbled_diorite.ron.
+(
+    color: (196, 196, 196), tags: ["mossholm_survival:rock"],
+    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
+)

@@ -5,7 +5,7 @@ use game_content::worldgen::{
 };
 
 use super::*;
-use crate::courses::heads::away;
+use crate::courses::segment::away;
 use crate::courses::tests as pass;
 use crate::tests::registry;
 use crate::{FieldSampler, WorldGenerator};
@@ -60,6 +60,16 @@ fn a_lone_pool_stands_alone() {
             assert!(far >= pool.radius + other.radius + apart);
         }
         assert!(!courses.floods(pool.x, pool.z));
+    }
+}
+
+/// What is laid after them stays off them too.
+#[test]
+fn a_lone_pool_is_taken() {
+    let courses = pass::courses(42, &land(&[kind("t:a")]));
+    let taken = Taken::of(&courses);
+    for pool in courses.lone_pools() {
+        assert!(!taken.is_clear((pool.x, pool.z), 1.0, ALONE), "{pool:?}");
     }
 }
 

@@ -163,9 +163,11 @@ class Limb:
         if self.sawn:
             mask = Shape(mask).trimmed().mask
         # Where it is thinner than a pixel and a half its width says nothing any more: it is a line.
-        thin = [point for point, far in zip(self.curve, self.far) if _between(self.widths, far / self.long) < 1.5]
-        if thin:
-            mask = (mask & (out["half"] >= 0.75)) | sheet.pixels(*traced(thin)).mask
+        thin = _between(self.widths, self.far / self.long) < 1.5
+        if thin.any():
+            # Each stretch of it by itself: one thin at both its ends is not a bow with its string.
+            runs = np.split(np.arange(len(thin)), np.flatnonzero(np.diff(thin)) + 1)
+            mask = (mask & (out["half"] >= 0.75)) | sheet.pixels(*(place for run in runs if thin[run[0]] for place in traced(self.curve[run]))).mask
         return best, Grain(Shape(mask), out["along"], out["far"], np.clip(out["across"], -1, 1), out["half"], way, np.full((high, wide), number))
 
     def drawn(self, sheet, crotch=0):

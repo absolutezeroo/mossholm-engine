@@ -94,6 +94,18 @@ class Canvas(Sheet):
                 return layer
         raise KeyError(f"no layer {name}: {', '.join(layer.name for layer in self.layers)}")
 
+    def shaded_by(self, name, by=-2, far=1):
+        """The shadow a layer throws on all that is under it, away from the light: without it parts look glued on. It goes by its full shape, so lay it last."""
+        over = self[name].shape
+        fallen = over
+        for k in range(1, far + 1):
+            fallen = fallen | over.moved(k, k) | over.moved(k - 1, k) | over.moved(k, k - 1)
+        for layer in self.layers[:self.layers.index(self[name])]:
+            if layer.ramp is not None:
+                here = (fallen - over) & layer.shape
+                layer.tone[here.mask] = np.maximum(layer.tone[here.mask] + by, 0)
+        return self
+
     def image(self, until=None, only=None):
         """The picture; `until`: as it is once that layer is laid; `only`: of these layers alone."""
         which, tone = np.full((self.high, self.wide), -1), np.zeros((self.high, self.wide))
