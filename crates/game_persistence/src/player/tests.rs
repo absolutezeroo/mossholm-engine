@@ -9,9 +9,9 @@ use super::{
     IdentityKey, IdentityProvider, MAX_SUBJECT_LEN, PlayerSession, PlayerSnapshot,
     player_id_from_db,
 };
-use crate::DbError;
 use crate::database::{Database, MIGRATOR};
 use crate::test_support::{TempDir, Value, block_on, execute, open};
+use crate::{DbError, RealmId};
 
 /// The version of the migration before the players' (`20261210180000_chunks`), read from the
 /// embedded migrations.
@@ -119,10 +119,11 @@ fn identity_keys_follow_the_columns_rules() {
 
 #[test]
 fn snapshots_out_of_their_types_are_corrupt() {
-    let ok = PlayerSnapshot::from_db("t", (-5, 6, 7), 65_535, (1, 1)).unwrap();
+    let ok = PlayerSnapshot::from_db("t", 0, (-5, 6, 7), 65_535, (1, 1)).unwrap();
     assert_eq!(
         ok,
         PlayerSnapshot {
+            realm: RealmId::MAIN,
             pos: SubBlockPos::new(-5, 6, 7),
             yaw: u16::MAX,
             flying: true,
@@ -140,9 +141,13 @@ fn snapshots_out_of_their_types_are_corrupt() {
         ((0, 0, 0), 0, (0, -1), "noclip neither 0 nor 1"),
     ] {
         assert!(
-            is_corrupt(PlayerSnapshot::from_db("t", pos, yaw, modes)),
+            is_corrupt(PlayerSnapshot::from_db("t", 0, pos, yaw, modes)),
             "{why}"
         );
+    }
+    for realm in [-1, i64::from(RealmId::MOST) + 1, i64::MAX] {
+        let read = PlayerSnapshot::from_db("t", realm, (0, 0, 0), 0, (0, 0));
+        assert!(is_corrupt(read), "realm {realm}");
     }
 }
 
@@ -152,10 +157,18 @@ proptest! {
     fn a_snapshot_round_trips_through_its_columns(
         x in any::<i32>(), y in any::<i32>(), z in any::<i32>(),
         yaw in any::<u16>(), flying in any::<bool>(), noclip in any::<bool>(),
+        realm in 0..=RealmId::MOST,
     ) {
-        let snapshot = PlayerSnapshot { pos: SubBlockPos::new(x, y, z), yaw, flying, noclip };
+        let snapshot = PlayerSnapshot {
+            realm: RealmId::new(realm).unwrap(),
+            pos: SubBlockPos::new(x, y, z),
+            yaw,
+            flying,
+            noclip,
+        };
         let back = PlayerSnapshot::from_db(
             "player_state",
+            i64::from(realm),
             (i64::from(x), i64::from(y), i64::from(z)),
             i64::from(yaw),
             (i64::from(flying), i64::from(noclip)),

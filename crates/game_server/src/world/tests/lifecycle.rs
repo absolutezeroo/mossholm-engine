@@ -35,7 +35,8 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use game_persistence::{
     ChunkKey, DbError, IdentityKey, NewPlayer, Outcome, PlayerJoin, PlayerSave, PlayerSession,
-    PlayerSnapshot, Reply, Request, RequestId, SendError, StoredChunk, StoredTimed, TickBatch,
+    PlayerSnapshot, RealmId, Reply, Request, RequestId, SendError, StoredChunk, StoredTimed,
+    TickBatch,
 };
 use game_protocol::{PlayerId, WorldToClient};
 use game_sim::Tick;
@@ -70,6 +71,7 @@ fn player(raw: u32) -> PlayerId {
 /// A player standing at `x` (in 1/4096 block).
 fn at(x: i32) -> PlayerSnapshot {
     PlayerSnapshot {
+        realm: RealmId::MAIN,
         pos: SubBlockPos::new(x, 0, 0),
         yaw: 0,
         flying: false,

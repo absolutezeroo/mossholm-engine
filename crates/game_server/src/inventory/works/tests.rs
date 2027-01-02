@@ -13,7 +13,7 @@ use game_content::recipes::{RecipeSource, load_recipes};
 use game_content::screens::{SlotHolder, SlotRules};
 use game_content::slot_rules::load_slot_rules;
 use game_content::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST};
-use game_persistence::{ItemOwner, StoredWork};
+use game_persistence::{ItemOwner, RealmId, StoredWork};
 use game_protocol::{Container, PlayerId, Seen, SlotAction, SlotRef};
 use game_voxel::{ChunkPos, ChunkStorage};
 
@@ -841,7 +841,7 @@ fn a_slot_is_given_only_what_it_takes() {
                 takes: &takes,
                 session: shown,
                 inventory: &theirs,
-                owner: ItemOwner::Block(cell(0)),
+                owner: ItemOwner::Block(RealmId::MAIN, cell(0)),
                 slots: 4,
                 per_slot: None,
             }),

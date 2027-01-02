@@ -6,7 +6,7 @@ use std::num::NonZeroU16;
 
 use game_persistence::{
     DbError, IdentityKey, ItemOp, ItemOwner, ItemSlot, NewPlayer, Outcome, PlayerJoin,
-    PlayerSession, PlayerSnapshot, Reply, Request, RequestId, SendError, Stack, TickBatch,
+    PlayerSession, PlayerSnapshot, RealmId, Reply, Request, RequestId, SendError, Stack, TickBatch,
 };
 use game_protocol::{ItemId, PlayerId};
 use game_sim::Tick;
@@ -33,6 +33,7 @@ fn new_player(raw: u32) -> NewPlayer {
         player: id(raw),
         identity: IdentityKey::dev_client(u64::from(raw)),
         snapshot: PlayerSnapshot {
+            realm: RealmId::MAIN,
             pos: SubBlockPos::new(0, 0, 0),
             yaw: 0,
             flying: false,
@@ -213,7 +214,7 @@ fn gathered(item: u64) -> ItemOp {
     ItemOp::Move {
         from: Stack {
             item: ItemId::new(item).unwrap(),
-            at: at(ItemOwner::Lying(ChunkPos::new(0, 0, 0))),
+            at: at(ItemOwner::Lying(RealmId::MAIN, ChunkPos::new(0, 0, 0))),
             quantity: NonZeroU16::MIN,
         },
         to: at(ItemOwner::Item(ItemId::new(99).unwrap())),
@@ -293,6 +294,7 @@ fn save(raw: u32, x: i32) -> game_persistence::PlayerSave {
         player: id(raw),
         session: PlayerSession::FIRST,
         snapshot: PlayerSnapshot {
+            realm: RealmId::MAIN,
             pos: SubBlockPos::new(x, 0, 0),
             yaw: 0,
             flying: false,

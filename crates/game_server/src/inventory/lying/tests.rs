@@ -12,7 +12,7 @@ use game_content::test_support::{
     ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST, GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST,
 };
 use game_content::{items::ItemTags, pack_rules::load_holders};
-use game_persistence::{LyingPlace, PlayerSession, StoredStack};
+use game_persistence::{LyingPlace, PlayerSession, RealmId, StoredStack};
 use game_protocol::{Container, ItemId, MoveInput, Seen, SlotAction, SlotRef};
 use game_sim::Items;
 use game_voxel::BlockRegistry;
@@ -526,7 +526,7 @@ fn one_that_goes_over_the_edge_is_the_other_chunks() {
         matches!(
             ops[..],
             [ItemOp::Move { .. }, ItemOp::Move { from, to }]
-                if from.at.owner == ItemOwner::Lying(HERE) && to.owner == ItemOwner::Lying(beside)
+                if from.at.owner == ItemOwner::Lying(RealmId::MAIN, HERE) && to.owner == ItemOwner::Lying(RealmId::MAIN, beside)
         ),
         "{ops:?}"
     );

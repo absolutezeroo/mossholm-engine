@@ -8,6 +8,7 @@ use game_voxel::BlockPos;
 
 use super::*;
 use crate::inventory::HeldStack;
+use game_persistence::RealmId;
 
 const NAME: &str = "ns:item";
 
@@ -41,7 +42,7 @@ fn player() -> ItemOwner {
 }
 
 fn cell() -> ItemOwner {
-    ItemOwner::Block(BlockPos::new(1, 2, 3))
+    ItemOwner::Block(RealmId::MAIN, BlockPos::new(1, 2, 3))
 }
 
 /// Takes `count` from `from` into the `slots` of `into`, stacks of 10 at most.

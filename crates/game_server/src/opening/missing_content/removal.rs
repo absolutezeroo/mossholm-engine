@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use bevy::log::{debug, info, warn};
 use game_content::missing::MissingContent;
 use game_persistence::{
-    ChunkKey, ChunkLoads, DbError, MAX_CHUNK_KEYS_PAGE, MetaChange, MetaKey, Outcome, Request,
-    Rewrite, SkyRow, SkyWrite,
+    Checkpoint, ChunkKey, ChunkLoads, DbError, MAX_CHUNK_KEYS_PAGE, MetaChange, MetaKey, Outcome,
+    Request, Rewrite, SkyRow, SkyWrite,
 };
 use game_voxel::{
     BlockFlags, BlockId, ChunkRevision,
@@ -147,8 +147,12 @@ fn remove(
             let next = ChunkRevision(revision.0.wrapping_add(1));
             let message = chunk_data_at(key.pos(), &cleaned, next)
                 .map_err(|e| format!("encoding chunk {:?}: {e}", key.pos()))?;
-            let checkpoint = checkpoint_from(&message)
-                .ok_or_else(|| format!("chunk {:?} makes no checkpoint", key.pos()))?;
+            // The message knows the place alone: the row goes back under the key it was read from.
+            let checkpoint = Checkpoint {
+                chunk: key,
+                ..checkpoint_from(&message)
+                    .ok_or_else(|| format!("chunk {:?} makes no checkpoint", key.pos()))?
+            };
             bytes = bytes
                 .saturating_add(ROW_COST)
                 .saturating_add(checkpoint.blob.bytes().len())
@@ -234,7 +238,7 @@ fn sky_after(
 
 pub(super) fn commit(
     client: &mut game_persistence::DbClient,
-    checkpoints: Vec<game_persistence::Checkpoint>,
+    checkpoints: Vec<Checkpoint>,
     sky: Vec<SkyWrite>,
     meta: Vec<MetaChange>,
 ) -> Result<(), String> {

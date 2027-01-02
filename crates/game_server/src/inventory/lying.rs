@@ -23,7 +23,7 @@ use bevy::prelude::*;
 use game_content::items::{ItemRegistry, JOINS_WITHIN, TAKEN_WITHIN};
 use game_persistence::{
     ChunkKey, DbError, ItemOp, ItemOwner, ItemSlot, MAX_INNER_STACKS, MAX_LYING_STACKS,
-    PendingLyingLoad, Stack as SavedStack, StoredLying,
+    PendingLyingLoad, RealmId, Stack as SavedStack, StoredLying,
 };
 use game_protocol::{FIRST_GRID_SLOT, ItemId, LyingEnd, LyingId, PlayerId};
 use game_sim::{
@@ -508,7 +508,7 @@ impl Floor<'_> {
                 }
                 let mut from = self.stacks.remove(&chunk)?;
                 let mut sides = Sides {
-                    own: (ItemOwner::Lying(chunk), &mut from),
+                    own: (ItemOwner::Lying(RealmId::MAIN, chunk), &mut from),
                     other: Some((at.owner, self.inventory(to))),
                     ground: None,
                 };
@@ -645,7 +645,7 @@ struct Changing<'a> {
 
 fn place_of(chunk: ChunkPos, slot: u16) -> ItemSlot {
     ItemSlot {
-        owner: ItemOwner::Lying(chunk),
+        owner: ItemOwner::Lying(RealmId::MAIN, chunk),
         slot,
     }
 }
@@ -792,7 +792,10 @@ impl ItemSystem<'_, '_> {
         }
         let mut sides = Sides {
             own: (owner, &mut inventory),
-            other: Some((ItemOwner::Lying(chunk), floor.inventory(chunk))),
+            other: Some((
+                ItemOwner::Lying(RealmId::MAIN, chunk),
+                floor.inventory(chunk),
+            )),
             ground: None,
         };
         for op in ops {

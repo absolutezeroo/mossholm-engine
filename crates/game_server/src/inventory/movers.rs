@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_content::items::ItemRegistry;
-use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack as SavedStack};
+use game_persistence::{ItemOp, ItemOwner, ItemSlot, RealmId, Stack as SavedStack};
 use game_protocol::ItemId;
 use game_sim::{Blocks, VoxelWorld, overlaps_solid};
 use game_voxel::{BlockId, BlockPos, Face};
@@ -112,7 +112,7 @@ impl Filled<'_> {
             return Ok(None);
         };
         let to = ItemSlot {
-            owner: ItemOwner::Block(self.cell),
+            owner: ItemOwner::Block(RealmId::MAIN, self.cell),
             slot,
         };
         parted(from, count, to, new_id).map(Some)
@@ -159,7 +159,7 @@ fn saved(cell: BlockPos, slot: u16, held: &HeldStack) -> SavedStack {
     SavedStack {
         item: held.item,
         at: ItemSlot {
-            owner: ItemOwner::Block(cell),
+            owner: ItemOwner::Block(RealmId::MAIN, cell),
             slot,
         },
         quantity: held.quantity,
@@ -320,7 +320,7 @@ impl Turn<'_> {
 
     fn came(&mut self, op: &ItemOp) {
         if let Some((at, count)) = brought(op)
-            && let ItemOwner::Block(cell) = at.owner
+            && let ItemOwner::Block(_, cell) = at.owner
         {
             let came = self.came.entry((cell, at.slot)).or_default();
             *came = came.saturating_add(count.get());
@@ -502,8 +502,8 @@ impl ItemSystem<'_, '_> {
             return Ok(false);
         }
         let mut sides = Sides {
-            own: (ItemOwner::Block(one), from),
-            other: Some((ItemOwner::Block(other), to)),
+            own: (ItemOwner::Block(RealmId::MAIN, one), from),
+            other: Some((ItemOwner::Block(RealmId::MAIN, other), to)),
             ground: None,
         };
         apply_across(&mut sides, &op);

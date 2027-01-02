@@ -33,8 +33,8 @@ use crate::chunk::{
 use crate::database::{block_id_from_db, reader_options};
 use crate::{
     ChunkBlob, ChunkKey, ColumnKey, DbError, DbSettings, IdentityKey, JournalEdit,
-    MAX_CELL_DATA_LEN, MAX_FLUID_NAME_LEN, MAX_WORK_NAME_LEN, SkyRow, StoredCellData, StoredFluids,
-    StoredTimed, StoredWork, SurfaceEntry,
+    MAX_CELL_DATA_LEN, MAX_FLUID_NAME_LEN, MAX_WORK_NAME_LEN, RealmId, SkyRow, StoredCellData,
+    StoredFluids, StoredTimed, StoredWork, SurfaceEntry,
 };
 
 mod container;
@@ -130,6 +130,7 @@ pub(crate) enum LoadRequest {
         reply: Sender<SkyAnswer>,
     },
     Container {
+        realm: RealmId,
         cell: BlockPos,
         reply: Sender<ContainerLoadAnswer>,
     },
@@ -363,13 +364,18 @@ async fn serve_loads(mut connection: SqliteConnection, requests: Receiver<LoadRe
                 }
                 let _ = reply.send(result).await;
             }
-            LoadRequest::Container { cell, reply } => {
+            LoadRequest::Container { realm, cell, reply } => {
                 if reply.is_closed() {
                     continue;
                 }
-                let result = container::load(&mut connection, cell).await;
+                let result = container::load(&mut connection, (realm, cell)).await;
                 if let Err(e) = &result {
-                    tracing::warn!(?cell, error = %e, "world database: container load failed");
+                    tracing::warn!(
+                        ?realm,
+                        ?cell,
+                        error = %e,
+                        "world database: container load failed"
+                    );
                 }
                 let _ = reply.send(result).await;
             }

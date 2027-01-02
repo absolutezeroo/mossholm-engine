@@ -5,7 +5,7 @@ use game_voxel::{BlockPos, ChunkPos, LocalPos, WORLD_HALF_EXTENT, WORLD_MAX_Y, W
 use proptest::prelude::*;
 
 use super::RealmId;
-use crate::item::{cell_from_id, cell_id, main_cell_id, owner_from_db};
+use crate::item::{cell_from_id, cell_id, owner_from_db};
 use crate::test_support::Value::{Blob, Int, Text};
 use crate::test_support::{
     TempDir, Value, block_on, commit, execute, ints, key, open, uniform_checkpoint,
@@ -120,7 +120,7 @@ fn the_main_realm_keeps_the_keys_it_had() {
         (BlockPos::new(0, 0, 0), 2_200_097_521_665),
         (BlockPos::new(32_767, 511, 32_767), 1 << 42),
     ] {
-        assert_eq!(main_cell_id(cell), id, "{cell:?}");
+        assert_eq!(cell_id(RealmId::MAIN, cell), id, "{cell:?}");
     }
 }
 
@@ -183,16 +183,27 @@ fn a_realm_past_the_last_has_no_number_nor_a_key() {
     assert_eq!(cell_from_id(i64::MIN), None);
 }
 
-/// Until stacks know of realms, one held in another realm is never taken for one at the same place of the main.
+/// The stacks at one place in two realms have two owners, each read back as itself.
 #[test]
-fn a_stack_of_another_realm_is_not_read_as_the_main_ones() {
+fn the_owner_of_a_stack_says_its_realm() {
     let (chunk, cell) = (ChunkPos::new(1, 0, -1), BlockPos::new(40, 5, -3));
-    let lying = |number| owner_from_db(3, ChunkKey::of(realm(number), chunk).unwrap().get());
-    let held = |number| owner_from_db(1, cell_id(realm(number), cell));
-    assert_eq!(lying(0).unwrap(), ItemOwner::Lying(chunk));
-    assert_eq!(held(0).unwrap(), ItemOwner::Block(cell));
-    for owner in [lying(1), held(1)] {
-        assert!(matches!(owner, Err(DbError::Corrupt { .. })), "{owner:?}");
+    let numbers = [0, 1, RealmId::MOST].map(realm);
+    let owners: Vec<ItemOwner> = (numbers.into_iter())
+        .flat_map(|realm| {
+            [
+                ItemOwner::Block(realm, cell),
+                ItemOwner::Lying(realm, chunk),
+            ]
+        })
+        .collect();
+    for (i, owner) in owners.iter().enumerate() {
+        let (kind, id) = owner.columns();
+        assert_eq!(owner_from_db(kind, id).unwrap(), *owner);
+        assert!(
+            owners[..i]
+                .iter()
+                .all(|other| other.columns() != (kind, id))
+        );
     }
 }
 

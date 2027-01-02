@@ -1,7 +1,7 @@
 use game_content::blocks::{LoadedPacks, PackSource, load_packs};
 use game_content::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST};
 use game_content::{items::ItemTags, pack_rules::load_holders};
-use game_persistence::StoredStack;
+use game_persistence::{RealmId, StoredStack};
 use game_protocol::ItemId;
 
 use super::*;
@@ -26,7 +26,7 @@ const ITEMS: [(&str, &str); 7] = [
         r#"(holds: (slots: 1, per_slot: 6, rejects: ["m:dust"], collects: true))"#,
     ),
 ];
-const HELD: ItemOwner = ItemOwner::Block(game_voxel::BlockPos::new(0, 0, 0));
+const HELD: ItemOwner = ItemOwner::Block(RealmId::MAIN, game_voxel::BlockPos::new(0, 0, 0));
 
 fn items() -> Items {
     Items(loaded().items)
@@ -298,7 +298,7 @@ fn only_what_a_holder_accepts_goes_in_and_what_is_there_comes_out() {
     assert_eq!(put_by_rule(&mut moving, &mut mine, (0, slot, 8)), refused);
 }
 
-const GROUND: ItemOwner = ItemOwner::Lying(game_voxel::ChunkPos::new(0, 0, 0));
+const GROUND: ItemOwner = ItemOwner::Lying(RealmId::MAIN, game_voxel::ChunkPos::new(0, 0, 0));
 
 /// Has `inventory` collect `lies`, on the ground, `most` stacks inside at most: how many operations it took,
 /// and what is left there.

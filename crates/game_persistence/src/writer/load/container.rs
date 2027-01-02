@@ -7,8 +7,8 @@ use game_voxel::BlockPos;
 use sqlx::sqlite::SqliteConnection;
 
 use super::{ChunkLoads, LoadRequest, TryLoadError};
-use crate::DbError;
-use crate::item::{MAX_CONTAINER_STACKS, StoredStack, main_cell_id, stacks_of};
+use crate::item::{MAX_CONTAINER_STACKS, StoredStack, cell_id, stacks_of};
+use crate::{DbError, RealmId};
 
 /// The answer to one container load: its stacks in slot order. [`DbError::Corrupt`]: rows this
 /// build cannot read, the container then stays closed and is never taken for empty.
@@ -34,14 +34,18 @@ impl PendingContainerLoad {
 }
 
 impl ChunkLoads {
-    /// Starts loading the stacks of the container in `cell` without waiting: for a system
+    /// Starts loading the stacks of the container in `cell` of `realm` without waiting: for a system
     /// (INV-09). A cell whose writes are not all committed is never asked for: its chunk stays in
     /// memory until they are, and the server keeps what it read until the chunk leaves.
-    pub fn try_load_container(&self, cell: BlockPos) -> Result<PendingContainerLoad, TryLoadError> {
+    pub fn try_load_container(
+        &self,
+        realm: RealmId,
+        cell: BlockPos,
+    ) -> Result<PendingContainerLoad, TryLoadError> {
         let (reply, answer) = async_channel::bounded(1);
         match self
             .requests
-            .try_send(LoadRequest::Container { cell, reply })
+            .try_send(LoadRequest::Container { realm, cell, reply })
         {
             Ok(()) => Ok(PendingContainerLoad { answer }),
             Err(TrySendError::Full(_)) => Err(TryLoadError::Full),
@@ -50,12 +54,15 @@ impl ChunkLoads {
     }
 }
 
-/// The stacks of `cell`.
-pub(super) async fn load(connection: &mut SqliteConnection, cell: BlockPos) -> ContainerLoadAnswer {
+/// The stacks of `cell` of `realm`.
+pub(super) async fn load(
+    connection: &mut SqliteConnection,
+    (realm, cell): (RealmId, BlockPos),
+) -> ContainerLoadAnswer {
     if !cell.is_in_world() {
         return Err(DbError::InvalidRead(
             "a container outside the world".to_owned(),
         ));
     }
-    stacks_of(connection, (1, main_cell_id(cell)), MAX_CONTAINER_STACKS).await
+    stacks_of(connection, (1, cell_id(realm, cell)), MAX_CONTAINER_STACKS).await
 }

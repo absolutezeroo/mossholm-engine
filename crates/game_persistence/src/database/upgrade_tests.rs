@@ -22,7 +22,7 @@ use game_protocol::{ItemId, PlayerId};
 use crate::{
     ColumnKey, CreatureIndex, CreatureKey, CreatureRecord, FluidRecord, IdentityKey, LandGiven,
     LandLack, LyingPlace, OwedChunk, OwedGive, OwedWhat, PlayerLookup, PlayerSession,
-    PlayerSnapshot, SkyRow, StoredAside, StoredCapability, StoredCellData, StoredCooldown,
+    PlayerSnapshot, RealmId, SkyRow, StoredAside, StoredCapability, StoredCellData, StoredCooldown,
     StoredCreatures, StoredFluids, StoredGauge, StoredGrants, StoredLying, StoredMode,
     StoredPlayer, StoredStack, StoredStatus, StoredTimed, StoredTrait, StoredTrust, StoredWork,
     SurfaceEntry, TickBatch, TimedRecord, WorkRecord, WorldDb, WorldProbe, latest_schema_version,
@@ -512,6 +512,7 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
             player: PlayerId::new(1).unwrap(),
             session: PlayerSession::new(2).unwrap(),
             snapshot: PlayerSnapshot {
+                realm: RealmId::MAIN,
                 pos: SubBlockPos::new(-4096, 8192, 12288),
                 yaw: 300,
                 flying: true,

@@ -157,11 +157,11 @@ pub(super) async fn write_new_players(
         .bind(now_ms)
         .execute(&mut **tx)
         .await?;
-        let [x, y, z, yaw, flying, noclip] = columns(snapshot);
+        let [x, y, z, yaw, flying, noclip, realm] = columns(snapshot);
         sqlx::query(
             "INSERT INTO player_state \
-             (player, session, x, y, z, yaw, flying, noclip, login_ms, saved_ms) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
+             (player, session, x, y, z, yaw, flying, noclip, realm, login_ms, saved_ms) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)",
         )
         .bind(i64::from(player.get()))
         .bind(i64::from(PlayerSession::FIRST.get()))
@@ -171,6 +171,7 @@ pub(super) async fn write_new_players(
         .bind(yaw)
         .bind(flying)
         .bind(noclip)
+        .bind(realm)
         .bind(now_ms)
         .execute(&mut **tx)
         .await?;
@@ -219,10 +220,10 @@ pub(super) async fn write_saves(
         snapshot,
     } in saves
     {
-        let [x, y, z, yaw, flying, noclip] = columns(&snapshot);
+        let [x, y, z, yaw, flying, noclip, realm] = columns(&snapshot);
         let done = sqlx::query(
             "UPDATE player_state SET x = ?3, y = ?4, z = ?5, yaw = ?6, flying = ?7, \
-             noclip = ?8, saved_ms = ?9 WHERE player = ?1 AND session = ?2",
+             noclip = ?8, realm = ?9, saved_ms = ?10 WHERE player = ?1 AND session = ?2",
         )
         .bind(i64::from(player.get()))
         .bind(i64::from(session.get()))
@@ -232,6 +233,7 @@ pub(super) async fn write_saves(
         .bind(yaw)
         .bind(flying)
         .bind(noclip)
+        .bind(realm)
         .bind(now_ms)
         .execute(&mut **tx)
         .await?;
@@ -378,8 +380,8 @@ async fn in_session(
     }
 }
 
-/// `snapshot` as its `player_state` columns `x`, `y`, `z`, `yaw`, `flying`, `noclip`.
-fn columns(snapshot: &PlayerSnapshot) -> [i64; 6] {
+/// `snapshot` as its `player_state` columns `x`, `y`, `z`, `yaw`, `flying`, `noclip`, `realm`.
+fn columns(snapshot: &PlayerSnapshot) -> [i64; 7] {
     [
         i64::from(snapshot.pos.x),
         i64::from(snapshot.pos.y),
@@ -387,6 +389,7 @@ fn columns(snapshot: &PlayerSnapshot) -> [i64; 6] {
         i64::from(snapshot.yaw),
         i64::from(snapshot.flying),
         i64::from(snapshot.noclip),
+        i64::from(snapshot.realm.get()),
     ]
 }
 

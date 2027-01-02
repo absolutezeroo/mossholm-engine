@@ -8,7 +8,7 @@
 //! `cargo xtask load-test --scatter`).
 
 use anyhow::{Context, bail, ensure};
-use game_persistence::{IdentityKey, NewPlayer, PlayerSnapshot, Request, TickBatch};
+use game_persistence::{IdentityKey, NewPlayer, PlayerSnapshot, RealmId, Request, TickBatch};
 use game_protocol::PlayerId;
 use game_voxel::{BlockPos, SubBlockPos};
 use game_worldgen::WorldGenerator;
@@ -90,6 +90,7 @@ pub fn scatter_players(
             player: world.player_ids.allocate().context("no player id left")?,
             identity: IdentityKey::dev_client(client),
             snapshot: PlayerSnapshot {
+                realm: RealmId::MAIN,
                 pos,
                 yaw: 0,
                 flying: false,

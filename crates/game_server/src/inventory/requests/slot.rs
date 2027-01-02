@@ -6,7 +6,7 @@ use crate::realm::{MainMut, RealmBlocks};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::screens::SlotHolder;
-use game_persistence::ItemOwner;
+use game_persistence::{ItemOwner, RealmId};
 use game_protocol::SlotAction;
 use game_sim::{Bodies, PlayModes};
 use game_voxel::BlockPos;
@@ -82,7 +82,7 @@ impl SlotActions<'_, '_> {
             Some(((number, cell), slots)) => {
                 (self.containers.get_mut(cell)).map(|inventory| OpenContainer {
                     session: number,
-                    owner: ItemOwner::Block(cell),
+                    owner: ItemOwner::Block(RealmId::MAIN, cell),
                     slots,
                     inventory,
                     takes: None,
@@ -159,7 +159,7 @@ impl SlotActions<'_, '_> {
         let block = open.and_then(|((number, cell), slots)| {
             Some(Shown {
                 session: number,
-                owner: ItemOwner::Block(cell),
+                owner: ItemOwner::Block(RealmId::MAIN, cell),
                 slots,
                 inventory: self.containers.get(cell)?,
                 takes: None,

@@ -19,8 +19,8 @@ use crate::writer::load::LoadRequest;
 use crate::{
     CooldownSave, DbError, DbSettings, GaugeSave, IdentityKey, ItemOp, ItemOwner, ItemSlot,
     ModeSave, NewPlayer, PlayerJoin, PlayerLoads, PlayerSave, PlayerSession, PlayerSnapshot,
-    Request, Stack, StatusSave, StoredCooldown, StoredGauge, StoredGrants, StoredMode, StoredStack,
-    StoredStatus, TickBatch, TryLoadError, WorldDb,
+    RealmId, Request, Stack, StatusSave, StoredCooldown, StoredGauge, StoredGrants, StoredMode,
+    StoredStack, StoredStatus, TickBatch, TryLoadError, WorldDb,
 };
 
 fn id(raw: u32) -> PlayerId {
@@ -29,6 +29,7 @@ fn id(raw: u32) -> PlayerId {
 
 fn at(x: i32, flying: bool) -> PlayerSnapshot {
     PlayerSnapshot {
+        realm: RealmId::MAIN,
         pos: SubBlockPos::new(x, 64 << 12, -x),
         yaw: 4_096,
         flying,
@@ -154,20 +155,19 @@ fn a_player_load_answers_absent_found_or_corrupt() {
             ..
         })
     ));
-    // In a realm of its own: its place says nothing of the main one. Out of it, it is found again.
+    // In another realm: its place is told with it.
     execute(&temp, "UPDATE player_state SET realm = 1 WHERE player = 1");
-    assert!(matches!(
-        load(&player_loads, dev(7)),
-        Err(DbError::Corrupt {
-            table: "player_state",
-            ..
-        })
-    ));
+    let Ok(PlayerLookup::Found(elsewhere)) = load(&player_loads, dev(7)) else {
+        panic!("a player in another realm is found");
+    };
+    assert_eq!(
+        elsewhere.snapshot,
+        PlayerSnapshot {
+            realm: RealmId::new(1).unwrap(),
+            ..at(20, true)
+        }
+    );
     execute(&temp, "UPDATE player_state SET realm = 0 WHERE player = 1");
-    assert!(matches!(
-        load(&player_loads, dev(7)),
-        Ok(PlayerLookup::Found(_))
-    ));
     // A session the column accepts but no `u32` holds: corrupt too.
     execute(
         &temp,

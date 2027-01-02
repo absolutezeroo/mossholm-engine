@@ -5,7 +5,7 @@ use std::path::Path;
 
 use game_content::pack::ENGINE_PACK_ID;
 use game_persistence::{
-    ItemOp, ItemOwner, ItemSlot, MetaChange, MetaKey, Outcome, Request, Stack, TickBatch,
+    ItemOp, ItemOwner, ItemSlot, MetaChange, MetaKey, Outcome, RealmId, Request, Stack, TickBatch,
 };
 use game_protocol::ItemId;
 use game_voxel::BlockPos;
@@ -77,7 +77,7 @@ fn a_world_has_the_names_of_today_once_it_is_opened() {
         let stack = Stack {
             item: ItemId::new(first.get() + number).unwrap(),
             at: ItemSlot {
-                owner: ItemOwner::Block(BlockPos::new(3, 64, -5)),
+                owner: ItemOwner::Block(RealmId::MAIN, BlockPos::new(3, 64, -5)),
                 slot: u16::try_from(number).unwrap(),
             },
             quantity: NonZeroU16::MIN,

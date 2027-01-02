@@ -51,13 +51,13 @@ pub const MAX_ITEM_NAME_LEN: usize = MAX_BLOCK_NAME_LEN;
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
 pub enum ItemOwner {
     Player(PlayerId),
-    /// The container in that cell of the world (ADR 0088).
-    Block(BlockPos),
+    /// The container in that cell of that realm (ADR 0088).
+    Block(RealmId, BlockPos),
     /// The stack that holds it, a disk or a bag (`docs/specs/mod-data.md`). A holder is held by a
     /// player, a container or a chunk, never by another.
     Item(ItemId),
-    /// Nobody: it lies in that chunk of the world (ADR 0091), where [`LyingPlace`] says.
-    Lying(ChunkPos),
+    /// Nobody: it lies in that chunk of that realm (ADR 0091), where [`LyingPlace`] says.
+    Lying(RealmId, ChunkPos),
     /// A player, in the set of slots of that number they have aside (ADR 0099, [`crate::StoredAside`]).
     Aside(PlayerId, NonZeroU8),
 }
@@ -76,11 +76,13 @@ impl ItemOwner {
     pub(crate) fn columns(self) -> (i64, i64) {
         match self {
             Self::Player(player) => (0, i64::from(player.get())),
-            Self::Block(cell) => (1, main_cell_id(cell)),
+            Self::Block(realm, cell) => (1, cell_id(realm, cell)),
             // An id past the column's is refused by it: no owner is numbered 0.
             Self::Item(item) => (2, i64::try_from(item.get()).unwrap_or(0)),
             // Nor a chunk outside the world, which has no key.
-            Self::Lying(chunk) => (LYING, ChunkKey::main(chunk).map_or(0, ChunkKey::get)),
+            Self::Lying(realm, chunk) => {
+                (LYING, ChunkKey::of(realm, chunk).map_or(0, ChunkKey::get))
+            }
             Self::Aside(player, number) => aside_columns(player, number),
         }
     }
@@ -90,11 +92,9 @@ impl ItemOwner {
 pub(crate) fn owner_from_db(kind: i64, id: i64) -> Result<ItemOwner, DbError> {
     let owner = match kind {
         0 => (u32::try_from(id).ok().and_then(PlayerId::new)).map(ItemOwner::Player),
-        // One of another realm is held by no owner this build knows.
-        1 => (cell_from_id(id).filter(|(realm, _)| realm.is_main()))
-            .map(|(_, cell)| ItemOwner::Block(cell)),
+        1 => cell_from_id(id).map(|(realm, cell)| ItemOwner::Block(realm, cell)),
         2 => Some(ItemOwner::Item(item_id_from_db("item", id)?)),
-        LYING => ChunkKey::main_from_raw(id).map(|chunk| ItemOwner::Lying(chunk.pos())),
+        LYING => ChunkKey::from_raw(id).map(|key| ItemOwner::Lying(key.realm(), key.pos())),
         4 => aside_from_id(id),
         _ => None,
     };
@@ -128,11 +128,6 @@ pub(crate) fn cell_id(realm: RealmId, cell: BlockPos) -> i64 {
     let (chunk, local) = cell.split();
     let local = i64::try_from(local.index()).unwrap_or_default();
     1 + ((i64::from(realm.get()) << CELL_BITS) | (packed(chunk) << LOCAL_BITS) | local)
-}
-
-/// [`cell_id`] in the main realm: for whoever knows of no other, as [`ChunkKey::main`].
-pub(crate) fn main_cell_id(cell: BlockPos) -> i64 {
-    cell_id(RealmId::MAIN, cell)
 }
 
 /// One place for a stack. An owner holds at most one stack in each.

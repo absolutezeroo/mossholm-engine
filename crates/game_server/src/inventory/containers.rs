@@ -11,7 +11,7 @@ use std::ops::Bound;
 use bevy::prelude::*;
 use game_content::screens::SlotHolder;
 use game_net::UiChannel;
-use game_persistence::{DbError, PendingContainerLoad};
+use game_persistence::{DbError, PendingContainerLoad, RealmId};
 use game_protocol::{Container, UiToClient, WireStack};
 use game_sim::{
     Blocks, Bodies, BodyState, HandsChange, Items, PlayModes, PlayerMode, SimPos, Statuses, Tick,
@@ -186,7 +186,7 @@ impl Containers {
                     None => Stored::Ready(Inventory::default()),
                     Some(loads) => loads
                         .0
-                        .try_load_container(cell)
+                        .try_load_container(RealmId::MAIN, cell)
                         .map_or(Stored::Ask, Stored::Reading),
                 },
                 Stored::Reading(pending) => match pending.try_answer() {

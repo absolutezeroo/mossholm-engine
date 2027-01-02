@@ -24,7 +24,7 @@
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_persistence::{GaugeSave, PlayerSave, PlayerSnapshot, StatusSave};
+use game_persistence::{GaugeSave, PlayerSave, PlayerSnapshot, RealmId, StatusSave};
 use game_sim::{GaugeNames, MoveState, PlayerInput, SimPos, Statuses, Tick};
 
 use crate::gauges::{BodyRules, GaugeRules, Moment, PlayerGauges};
@@ -42,6 +42,7 @@ pub struct LastSaved(pub PlayerSnapshot);
 /// A player's state as its save carries it.
 pub(crate) fn snapshot(pos: &SimPos, input: &PlayerInput, state: &MoveState) -> PlayerSnapshot {
     PlayerSnapshot {
+        realm: RealmId::MAIN,
         pos: pos.0,
         yaw: input.0.yaw,
         flying: state.flying(),

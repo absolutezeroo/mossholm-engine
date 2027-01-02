@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use game_net::{PlayerAction, PlayerAppearance, PlayerGaze, held_input, replicated_player};
 use game_persistence::{
     DbError, IdentityKey, ItemOwner, NewPlayer, PlayerJoin, PlayerLoadAnswer, PlayerLookup,
-    PlayerSession, PlayerSnapshot, StoredGrants, StoredMode, StoredPlayer, TryLoadError,
+    PlayerSession, PlayerSnapshot, RealmId, StoredGrants, StoredMode, StoredPlayer, TryLoadError,
 };
 use game_protocol::{MoveInput, PlayerId};
 use game_sim::{
@@ -83,6 +83,7 @@ impl JoinContext<'_, '_> {
                 at_spawn: true,
                 // Nothing is saved without a world database: never differs.
                 saved: PlayerSnapshot {
+                    realm: RealmId::MAIN,
                     pos: feet,
                     yaw: 0,
                     flying: false,
@@ -240,6 +241,7 @@ impl JoinContext<'_, '_> {
         };
         let feet = self.spawn.0;
         let saved = PlayerSnapshot {
+            realm: RealmId::MAIN,
             pos: feet,
             yaw: 0,
             flying: false,
@@ -295,18 +297,30 @@ impl JoinContext<'_, '_> {
             return Step::Wait;
         }
         self.sessions.know(identity.clone(), stored.player);
-        // A saved position outside the world goes to the spawn point; any other
-        // is checked once its chunks are in the world (`placement.rs`).
+        // A saved position outside the world goes to the spawn point, and so does one of a realm that is
+        // not open: at the same coordinates of the main one there is another place. Any other is checked
+        // once its chunks are in the world (`placement.rs`).
         // ponytail: S4c-8 restores the flying mode.
-        let saved = stored.snapshot.pos;
-        let (feet, at_spawn) = if any_in_world(self.bodies.motion(None), saved) {
-            (saved, false)
+        let PlayerSnapshot {
+            realm, pos: saved, ..
+        } = stored.snapshot;
+        let lost = if !realm.is_main() {
+            Some("in a realm that is not open")
+        } else if any_in_world(self.bodies.motion(None), saved) {
+            None
         } else {
+            Some("outside the world")
+        };
+        if let Some(lost) = lost {
             warn!(
                 player_id = stored.player.get(),
-                "a returning player was saved outside the world: moved to the spawn point"
+                realm = realm.get(),
+                "a returning player was saved {lost}: moved to the spawn point"
             );
-            (self.spawn.0, true)
+        }
+        let (feet, at_spawn) = match lost {
+            Some(_) => (self.spawn.0, true),
+            None => (saved, false),
         };
         let mut inventory = Inventory::from_stored(stored.items);
         let whose = SessionPlayer {

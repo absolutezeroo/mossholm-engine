@@ -262,7 +262,7 @@ fn holders(op: &ItemOp) -> impl Iterator<Item = PlayerId> + use<> {
     op.owners().into_iter().filter_map(|owner| match owner {
         ItemOwner::Player(player) | ItemOwner::Aside(player, _) => Some(player),
         // A chunk, not a player, waits for the write.
-        ItemOwner::Block(_) | ItemOwner::Item(_) | ItemOwner::Lying(_) => None,
+        ItemOwner::Block(..) | ItemOwner::Item(_) | ItemOwner::Lying(..) => None,
     })
 }
 

@@ -7,10 +7,10 @@ use game_persistence::{
     Checkpoint, ChunkBlob, ChunkKey, ColumnKey, CreatureKey, CreatureRecord, CreatureWrite,
     IdentityKey, ItemOp, ItemOwner, ItemSlot, JournalEdit, LandGiven, MetaChange, MetaKey,
     ModEntry, ModSpace, ModWrite, ModeSave, NewPlayer, PermissionActor, PermissionChange,
-    PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot, SURFACE_COLUMNS, SkyRow, SkyWrite,
-    Stack, StoredAside, StoredCapability, StoredGauge, StoredGrants, StoredMode, StoredPlayer,
-    StoredStack, StoredStatus, StoredTimed, SurfaceEntry, SurfaceWrite, TickBatch, TimedRecord,
-    TimedRelease, TimedWrite,
+    PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot, RealmId, SURFACE_COLUMNS, SkyRow,
+    SkyWrite, Stack, StoredAside, StoredCapability, StoredGauge, StoredGrants, StoredMode,
+    StoredPlayer, StoredStack, StoredStatus, StoredTimed, SurfaceEntry, SurfaceWrite, TickBatch,
+    TimedRecord, TimedRelease, TimedWrite,
 };
 use game_protocol::{ChunkPayload, EncodedChunk, ItemId, PlayerId};
 use game_voxel::{
@@ -940,9 +940,11 @@ impl Workload {
     }
 }
 
-/// A snapshot anywhere in the `i32` range, any yaw, flying or not, noclipping or not.
+/// A snapshot anywhere in the `i32` range, in the main realm or one of two others, any yaw, flying or not,
+/// noclipping or not.
 fn snapshot(rng: &mut Rng) -> PlayerSnapshot {
     PlayerSnapshot {
+        realm: RealmId::new(u32::try_from(rng.below(3)).unwrap()).unwrap(),
         pos: SubBlockPos::new(rng.next() as i32, rng.next() as i32, rng.next() as i32),
         yaw: rng.next() as u16,
         flying: rng.below(2) == 1,

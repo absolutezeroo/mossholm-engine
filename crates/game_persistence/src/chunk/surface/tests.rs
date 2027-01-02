@@ -16,8 +16,8 @@ use crate::test_support::{
     TempDir, Value, block_on, commit, execute, open, open_world, try_commit,
 };
 use crate::{
-    ChunkLoads, ColumnKey, DbError, DbSettings, PlayerSave, PlayerSession, PlayerSnapshot, Request,
-    SurfaceAnswer, SurfaceEntry, SurfaceWrite, TickBatch,
+    ChunkLoads, ColumnKey, DbError, DbSettings, PlayerSave, PlayerSession, PlayerSnapshot, RealmId,
+    Request, SurfaceAnswer, SurfaceEntry, SurfaceWrite, TickBatch,
 };
 
 fn entry(index: u16, height: i16, block: u16) -> SurfaceEntry {
@@ -233,6 +233,7 @@ fn a_failing_tick_leaves_no_surface_row() {
             player: PlayerId::FIRST,
             session: PlayerSession::FIRST,
             snapshot: PlayerSnapshot {
+                realm: RealmId::MAIN,
                 pos: SubBlockPos::new(0, 0, 0),
                 yaw: 0,
                 flying: false,

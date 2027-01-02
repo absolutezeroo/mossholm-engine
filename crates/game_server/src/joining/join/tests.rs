@@ -2,7 +2,7 @@
 //! against the real server and client in `tests/connection/players.rs`.
 
 use crate::realm::MainState as _;
-use game_persistence::{DbError, PlayerLookup, StoredPlayer};
+use game_persistence::{DbError, PlayerLookup, RealmId, StoredPlayer};
 use game_protocol::{MoveInput, RefusalReason};
 use game_sim::{MoveAbilities, MoveState};
 use lightyear::prelude::PeerId;
@@ -70,6 +70,7 @@ fn a_rejoin_loads_only_once_the_players_saves_are_confirmed() {
         player,
         identity: identity.clone(),
         snapshot: PlayerSnapshot {
+            realm: RealmId::MAIN,
             pos: SubBlockPos::new(0, 0, 0),
             yaw: 0,
             flying: false,
@@ -182,6 +183,7 @@ fn a_player_known_under_another_identity_is_refused() {
             player,
             session: PlayerSession::FIRST,
             snapshot: PlayerSnapshot {
+                realm: RealmId::MAIN,
                 pos: SubBlockPos::new(0, 0, 0),
                 yaw: 0,
                 flying: false,
@@ -239,6 +241,7 @@ fn players_that_left_are_forgotten_once_their_saves_are_confirmed() {
         player: PlayerId::new(1_001).unwrap(),
         identity: IdentityKey::dev_client(1_001),
         snapshot: PlayerSnapshot {
+            realm: RealmId::MAIN,
             pos: SubBlockPos::new(0, 0, 0),
             yaw: 0,
             flying: false,
@@ -354,6 +357,7 @@ fn a_returning_player_gets_its_stored_role_and_grants() {
                 player: PlayerId::new(5).unwrap(),
                 session: PlayerSession::FIRST,
                 snapshot: PlayerSnapshot {
+                    realm: RealmId::MAIN,
                     pos: SubBlockPos::new(0, 0, 0),
                     yaw: 0,
                     flying: false,
@@ -433,6 +437,7 @@ fn a_player_who_left_dead_is_dead_as_it_enters() {
                 player: PlayerId::new(5).unwrap(),
                 session: PlayerSession::FIRST,
                 snapshot: PlayerSnapshot {
+                    realm: RealmId::MAIN,
                     pos: SubBlockPos::new(0, 0, 0),
                     yaw: 0,
                     flying: false,
@@ -470,6 +475,7 @@ fn a_load_that_predates_a_permission_change_is_loaded_again() {
             player,
             session: PlayerSession::FIRST,
             snapshot: PlayerSnapshot {
+                realm: RealmId::MAIN,
                 pos: SubBlockPos::new(0, 0, 0),
                 yaw: 0,
                 flying: false,
@@ -551,6 +557,7 @@ fn a_load_that_predates_the_commit_of_an_earlier_change_is_loaded_again() {
             player,
             session: PlayerSession::FIRST,
             snapshot: PlayerSnapshot {
+                realm: RealmId::MAIN,
                 pos: SubBlockPos::new(0, 0, 0),
                 yaw: 0,
                 flying: false,
@@ -635,6 +642,7 @@ fn a_configured_admin_spawns_admin() {
             player: PlayerId::new(5).unwrap(),
             session: PlayerSession::FIRST,
             snapshot: PlayerSnapshot {
+                realm: RealmId::MAIN,
                 pos: SubBlockPos::new(0, 0, 0),
                 yaw: 0,
                 flying: false,
@@ -678,6 +686,7 @@ fn a_player_saved_flying_comes_back_flying_only_if_it_may_still_fly() {
                 player: PlayerId::new(5).unwrap(),
                 session: PlayerSession::FIRST,
                 snapshot: PlayerSnapshot {
+                    realm: RealmId::MAIN,
                     pos: SubBlockPos::new(0, 0, 0),
                     yaw: 0,
                     flying: true,
@@ -778,6 +787,7 @@ fn a_player_saved_flying_by_a_status_comes_back_flying_with_it() {
                 player: PlayerId::new(5).unwrap(),
                 session: PlayerSession::FIRST,
                 snapshot: PlayerSnapshot {
+                    realm: RealmId::MAIN,
                     pos: SubBlockPos::new(0, 0, 0),
                     yaw: 0,
                     flying: true,
@@ -822,6 +832,7 @@ fn a_player_enters_with_the_players_body() {
                 player: PlayerId::new(5).unwrap(),
                 session: PlayerSession::FIRST,
                 snapshot: PlayerSnapshot {
+                    realm: RealmId::MAIN,
                     pos: SubBlockPos::new(0, 0, 0),
                     yaw: 0,
                     flying: false,
@@ -866,6 +877,7 @@ fn a_player_saved_noclipping_comes_back_noclipping_only_if_it_may_still() {
                 player: PlayerId::new(5).unwrap(),
                 session: PlayerSession::FIRST,
                 snapshot: PlayerSnapshot {
+                    realm: RealmId::MAIN,
                     pos: SubBlockPos::new(0, 0, 0),
                     yaw: 0,
                     flying,

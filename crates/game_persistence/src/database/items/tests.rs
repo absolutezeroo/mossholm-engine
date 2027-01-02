@@ -10,7 +10,7 @@ use crate::database::Database;
 use crate::test_support::{TempDir, block_on, commit, edit, execute, ints, key, open, try_commit};
 use crate::{
     DbError, IdentityKey, ItemOp, ItemOwner, ItemSlot, NewPlayer, Outcome, OwedChunk, OwedGive,
-    OwedWhat, PlayerSnapshot, Request, Stack, TickBatch,
+    OwedWhat, PlayerSnapshot, RealmId, Request, Stack, TickBatch,
 };
 
 const STONE: &str = "ns:stone";
@@ -65,6 +65,7 @@ async fn world(temp: &TempDir) -> Database {
         player: player(1),
         identity: IdentityKey::dev_client(1),
         snapshot: PlayerSnapshot {
+            realm: RealmId::MAIN,
             pos: SubBlockPos::new(0, 0, 0),
             yaw: 0,
             flying: false,
@@ -717,7 +718,7 @@ fn what_lies_in_the_world_goes_straight_into_a_holder() {
         let lies = |item: u64, slot: u16, quantity: u16| Stack {
             item: id(item),
             at: ItemSlot {
-                owner: ItemOwner::Lying(chunk),
+                owner: ItemOwner::Lying(RealmId::MAIN, chunk),
                 slot,
             },
             quantity: count(quantity),

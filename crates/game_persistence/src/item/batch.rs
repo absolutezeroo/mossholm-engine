@@ -97,8 +97,8 @@ impl ItemOp {
     /// What makes it an operation no server could mean, whatever the database holds.
     pub(crate) fn fault(&self) -> Option<&'static str> {
         let outside = |owner| match owner {
-            ItemOwner::Block(cell) => !cell.is_in_world(),
-            ItemOwner::Lying(chunk) => !chunk.is_in_world(),
+            ItemOwner::Block(_, cell) => !cell.is_in_world(),
+            ItemOwner::Lying(_, chunk) => !chunk.is_in_world(),
             ItemOwner::Player(_) | ItemOwner::Item(_) | ItemOwner::Aside(..) => false,
         };
         if self.owners().into_iter().any(outside) {

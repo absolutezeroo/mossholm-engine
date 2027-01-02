@@ -6,7 +6,7 @@ use game_voxel::SubBlockPos;
 
 use super::*;
 use crate::test_support::{TempDir, Value, block_on, commit, execute, open};
-use crate::{IdentityKey, NewPlayer, PlayerSnapshot, TickBatch};
+use crate::{IdentityKey, NewPlayer, PlayerSnapshot, RealmId, TickBatch};
 
 #[test]
 fn role_and_capability_names() {
@@ -62,6 +62,7 @@ fn the_schema_checks_its_rows() {
                     player: PlayerId::new(1).unwrap(),
                     identity: IdentityKey::local_host(),
                     snapshot: PlayerSnapshot {
+                        realm: RealmId::MAIN,
                         pos: SubBlockPos::new(0, 0, 0),
                         yaw: 0,
                         flying: false,
@@ -284,6 +285,7 @@ fn the_permissions_migration_goes_down_and_up_again() {
                     player: PlayerId::new(1).unwrap(),
                     identity: IdentityKey::local_host(),
                     snapshot: PlayerSnapshot {
+                        realm: RealmId::MAIN,
                         pos: SubBlockPos::new(0, 0, 0),
                         yaw: 0,
                         flying: false,

@@ -12,8 +12,8 @@ use crate::test_support::{
 };
 use crate::{
     Checkpoint, CooldownSave, DbError, DbSettings, GaugeSave, IdentityKey, JournalEdit, ModeSave,
-    NewPlayer, PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot, StatusSave, StoredCooldown,
-    StoredGauge, StoredStatus, TickBatch,
+    NewPlayer, PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot, RealmId, StatusSave,
+    StoredCooldown, StoredGauge, StoredStatus, TickBatch,
 };
 
 fn id(raw: u32) -> PlayerId {
@@ -26,6 +26,7 @@ fn session(raw: u32) -> PlayerSession {
 
 fn at(x: i32, flying: bool) -> PlayerSnapshot {
     PlayerSnapshot {
+        realm: RealmId::MAIN,
         pos: SubBlockPos::new(x, 64 << 12, -x),
         yaw: 1_000,
         flying,

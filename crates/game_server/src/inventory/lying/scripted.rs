@@ -6,7 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU16;
 
 use bevy::prelude::*;
-use game_persistence::{ItemOp, ItemOwner, ItemSlot, MAX_INNER_STACKS, Stack as SavedStack};
+use game_persistence::{
+    ItemOp, ItemOwner, ItemSlot, MAX_INNER_STACKS, RealmId, Stack as SavedStack,
+};
 use game_protocol::{ItemId, LyingEnd, LyingId};
 use game_sim::LyingBody;
 use game_voxel::{BlockPos, ChunkPos, ItemTypeId, SubBlockPos};
@@ -213,7 +215,7 @@ impl ItemSystem<'_, '_> {
         let before: BTreeSet<u16> = copy.iter().map(|(slot, _)| slot).collect();
         let free = |slot: u16| !occupied.contains(&slot);
         let room = Room {
-            owner: ItemOwner::Lying(chunk),
+            owner: ItemOwner::Lying(RealmId::MAIN, chunk),
             merge_below: 0,
             free_below: per_chunk,
             takes: &free,
@@ -321,14 +323,14 @@ impl ItemSystem<'_, '_> {
         }
         let takes = |slot| into.takes.takes(slot, &kind.name, items);
         let receiver = Receiver {
-            owner: ItemOwner::Block(into.cell),
+            owner: ItemOwner::Block(RealmId::MAIN, into.cell),
             inventory: into.inventory,
             slots: into.slots,
             takes: &takes,
         };
         let (chunk, slot) = lies.at;
         let source = (
-            ItemOwner::Lying(chunk),
+            ItemOwner::Lying(RealmId::MAIN, chunk),
             here(&floor, &mut changes.ground, chunk),
             slot,
         );
@@ -395,7 +397,7 @@ impl ItemSystem<'_, '_> {
         };
         let (chunk, slot) = lies.at;
         let source = (
-            ItemOwner::Lying(chunk),
+            ItemOwner::Lying(RealmId::MAIN, chunk),
             here(&floor, &mut changes.ground, chunk),
             slot,
         );
@@ -423,7 +425,7 @@ impl ItemSystem<'_, '_> {
         if slot >= from.slots {
             return Err("no such slot");
         }
-        let owner = ItemOwner::Block(from.cell);
+        let owner = ItemOwner::Block(RealmId::MAIN, from.cell);
         self.eject(changes, (owner, from.inventory, slot), count, cell)
     }
 
@@ -472,7 +474,7 @@ impl ItemSystem<'_, '_> {
         let free =
             (0..per_chunk).find(|slot| !occupied.contains(slot) && copy.get(*slot).is_none());
         let to = ItemSlot {
-            owner: ItemOwner::Lying(chunk),
+            owner: ItemOwner::Lying(RealmId::MAIN, chunk),
             slot: free.ok_or(FULL)?,
         };
         let from = SavedStack {

@@ -21,7 +21,7 @@ use crate::player::{
     MAX_SAVED_COOLDOWNS, MAX_SAVED_STATUSES, MAX_STATUS_NAME_LEN, MAX_STORED_GAUGES, ModeRow,
     StoredAside, StoredCooldown, StoredGauge, StoredMode, StoredStatus, player_id_from_db,
 };
-use crate::{DbError, IdentityKey, PlayerSession, PlayerSnapshot, RealmId};
+use crate::{DbError, IdentityKey, PlayerSession, PlayerSnapshot};
 
 #[cfg(test)]
 mod tests;
@@ -216,16 +216,6 @@ pub(super) async fn load_player_with(
             format!("player {} has an identity but no state", player.get()),
         ));
     };
-    // Its place is of that realm: put in the main one, the player would be anywhere.
-    if realm != i64::from(RealmId::MAIN.get()) {
-        return Err(DbError::corrupt(
-            "player_state",
-            format!(
-                "player {} is in realm {realm}, that no build writes yet",
-                player.get()
-            ),
-        ));
-    }
     if capabilities.len() > MAX_GRANTS {
         return Err(DbError::corrupt(
             "player_capability",
@@ -281,7 +271,7 @@ pub(super) async fn load_player_with(
     Ok(PlayerLookup::Found(StoredPlayer {
         player,
         session: PlayerSession::from_db("player_state", session)?,
-        snapshot: PlayerSnapshot::from_db("player_state", (x, y, z), yaw, (flying, noclip))?,
+        snapshot: PlayerSnapshot::from_db("player_state", realm, (x, y, z), yaw, (flying, noclip))?,
         grants,
         items,
         gauges,

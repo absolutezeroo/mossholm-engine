@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
-use game_persistence::StoredStack;
+use game_persistence::{RealmId, StoredStack};
 use game_protocol::{BoundedList, PlayerId};
 use proptest::prelude::*;
 
@@ -606,7 +606,7 @@ const WITH_CONTAINER: [(SlotHolder, u16); 3] = [
 const SHOWN: u16 = 4;
 
 fn cell() -> ItemOwner {
-    ItemOwner::Block(game_voxel::BlockPos::new(1, 2, 3))
+    ItemOwner::Block(RealmId::MAIN, game_voxel::BlockPos::new(1, 2, 3))
 }
 
 /// [`inventory`], with ids of its own.

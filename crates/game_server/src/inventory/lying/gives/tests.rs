@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use bevy::ecs::system::RunSystemOnce as _;
 use game_content::blocks::Way;
-use game_persistence::{ChunkKey, OwedChunk, OwedGive, OwedWhat, StoredStack};
+use game_persistence::{ChunkKey, OwedChunk, OwedGive, OwedWhat, RealmId, StoredStack};
 use game_protocol::ItemId;
 use game_voxel::{BlockId, Cell, ChunkStorage};
 
@@ -253,7 +253,7 @@ fn a_container_that_goes_leaves_its_stacks_there() {
     let moved: Vec<u64> = (recorded(&app).iter())
         .filter_map(|op| match op {
             ItemOp::Move { from, .. } => {
-                assert_eq!(from.at.owner, ItemOwner::Block(AT));
+                assert_eq!(from.at.owner, ItemOwner::Block(RealmId::MAIN, AT));
                 Some(from.item.get())
             }
             _ => None,

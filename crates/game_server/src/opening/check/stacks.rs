@@ -9,7 +9,7 @@ use std::path::Path;
 
 use game_content::items::ItemRegistry;
 use game_content::renamed::{NameKind, Renames};
-use game_persistence::{DbError, ItemOwner, WorldProbe, latest_schema_version};
+use game_persistence::{DbError, ItemOwner, RealmId, WorldProbe, latest_schema_version};
 
 use super::{WorldCheckError, hold_lock};
 use crate::inventory::most_inside;
@@ -245,11 +245,29 @@ fn place_name(owner: ItemOwner) -> String {
         ItemOwner::Aside(player, set) => {
             format!("player {}, set {set} of its other modes", player.get())
         }
-        ItemOwner::Block(at) => format!("the block at ({}, {}, {})", at.x, at.y, at.z),
-        ItemOwner::Item(stack) => format!("stack {}", stack.get()),
-        ItemOwner::Lying(chunk) => {
-            format!("what lies in chunk ({}, {}, {})", chunk.x, chunk.y, chunk.z)
+        ItemOwner::Block(realm, at) => {
+            format!(
+                "the block at ({}, {}, {}){}",
+                at.x,
+                at.y,
+                at.z,
+                in_realm(realm)
+            )
         }
+        ItemOwner::Item(stack) => format!("stack {}", stack.get()),
+        ItemOwner::Lying(realm, chunk) => {
+            let (x, y, z) = (chunk.x, chunk.y, chunk.z);
+            format!("what lies in chunk ({x}, {y}, {z}){}", in_realm(realm))
+        }
+    }
+}
+
+/// What follows a place, for a person to find it: nothing in the main realm.
+fn in_realm(realm: RealmId) -> String {
+    if realm.is_main() {
+        String::new()
+    } else {
+        format!(" of realm {}", realm.get())
     }
 }
 
@@ -364,7 +382,7 @@ mod tests {
         others: &[(u16, &str, u16)],
     ) {
         let OpenedStore { mut world, closer } = store(worlds, &content(&[]), None).unwrap();
-        let chest = ItemOwner::Block(BlockPos::new(3, 64, -5));
+        let chest = ItemOwner::Block(RealmId::MAIN, BlockPos::new(3, 64, -5));
         // A stack is made with an id that was reserved.
         let count = NonZeroU32::new(100).unwrap();
         let bag = world.database.0.reserve_item_ids_blocking(count).unwrap();

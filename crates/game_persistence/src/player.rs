@@ -243,6 +243,8 @@ impl PlayerSession {
 /// transferable (INV-29).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct PlayerSnapshot {
+    /// The realm `pos` is in: one without the other would name another place.
+    pub realm: RealmId,
     /// `game_sim::SimPos`: feet, in 1/4096 block.
     pub pos: SubBlockPos,
     /// `MoveInput::yaw` of the last input (one turn over `u16`).
@@ -254,9 +256,10 @@ pub struct PlayerSnapshot {
 }
 
 impl PlayerSnapshot {
-    /// A snapshot read from `table`'s `x`, `y`, `z`, `yaw`, `flying` and `noclip` columns.
+    /// A snapshot read from `table`'s `realm`, `x`, `y`, `z`, `yaw`, `flying` and `noclip` columns.
     pub(crate) fn from_db(
         table: &'static str,
+        realm: i64,
         (x, y, z): (i64, i64, i64),
         yaw: i64,
         (flying, noclip): (i64, i64),
@@ -265,6 +268,8 @@ impl PlayerSnapshot {
             i32::try_from(raw)
                 .map_err(|_| DbError::corrupt(table, format!("player coordinate {raw}")))
         };
+        let realm = (u32::try_from(realm).ok().and_then(RealmId::new))
+            .ok_or_else(|| DbError::corrupt(table, format!("player realm {realm}")))?;
         let pos = SubBlockPos::new(coordinate(x)?, coordinate(y)?, coordinate(z)?);
         let yaw =
             u16::try_from(yaw).map_err(|_| DbError::corrupt(table, format!("player yaw {yaw}")))?;
@@ -274,6 +279,7 @@ impl PlayerSnapshot {
             other => Err(DbError::corrupt(table, format!("player {what} {other}"))),
         };
         Ok(Self {
+            realm,
             pos,
             yaw,
             flying: flag(flying, "flying")?,

@@ -8,7 +8,7 @@ use std::ops::Range;
 
 use game_content::items::{ItemRegistry, ItemType, MAX_STACK};
 use game_content::recipes::{Fit, Grid, Ingredient, Laid, Recipe};
-use game_persistence::{ItemOp, ItemOwner, ItemSlot, MAX_STACK_DATA_LEN, Stack};
+use game_persistence::{ItemOp, ItemOwner, ItemSlot, MAX_STACK_DATA_LEN, RealmId, Stack};
 use game_protocol::{FIRST_GRID_SLOT, ItemId, RecipeStop, SlotRef};
 use game_voxel::{BlockPos, ItemTypeId};
 
@@ -390,7 +390,7 @@ impl Bench<'_> {
 
     fn making(&self, held: &Inventory) -> Making {
         Making {
-            owner: ItemOwner::Block(self.cell),
+            owner: ItemOwner::Block(RealmId::MAIN, self.cell),
             first: self.output.start,
             slots: self.output.end,
             held: held.clone(),

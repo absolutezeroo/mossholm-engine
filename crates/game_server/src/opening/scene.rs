@@ -13,7 +13,7 @@ use anyhow::{Context, bail, ensure};
 use game_content::items::ItemRegistry;
 use game_persistence::{
     Checkpoint, ChunkKey, ItemOp, ItemOwner, ItemSlot, LyingPlace, LyingWrite, MAX_LYING_STACKS,
-    Request, Stack, TickBatch,
+    RealmId, Request, Stack, TickBatch,
 };
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Cell, ChunkPos, ChunkRevision, ChunkStorage,
@@ -365,7 +365,7 @@ fn stacks_batch(
             stack: Stack {
                 item,
                 at: ItemSlot {
-                    owner: ItemOwner::Lying(chunk),
+                    owner: ItemOwner::Lying(RealmId::MAIN, chunk),
                     slot,
                 },
                 quantity: stack.count,

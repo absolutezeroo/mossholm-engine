@@ -20,7 +20,7 @@ use std::hash::BuildHasher as _;
 use std::num::NonZeroU16;
 
 use bevy::prelude::*;
-use game_persistence::{ItemOp, ItemOwner, Stack as SavedStack};
+use game_persistence::{ItemOp, ItemOwner, RealmId, Stack as SavedStack};
 use game_protocol::LyingEnd;
 use game_sim::{Blocks, LyingBody, PlayModes, PlayerMode, TICK_HZ, Tick, mining_outcome};
 use game_voxel::{BlockPos, ChunkPos, ItemTypeId, mining::Mining};
@@ -284,7 +284,7 @@ impl ItemSystem<'_, '_> {
         if !saves.accepts_edits() {
             return false;
         }
-        let owner = ItemOwner::Block(cell);
+        let owner = ItemOwner::Block(RealmId::MAIN, cell);
         let with = Changing { items, saves };
         floor.take_all(
             (owner, &mut *inventory),

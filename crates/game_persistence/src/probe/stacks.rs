@@ -114,6 +114,7 @@ mod tests {
     use game_voxel::{BlockPos, ChunkPos};
 
     use super::*;
+    use crate::RealmId;
     use crate::test_support::{TempDir, Value, block_on, execute, open};
 
     fn player() -> ItemOwner {
@@ -126,10 +127,13 @@ mod tests {
         let edge = game_voxel::WORLD_HALF_EXTENT;
         for owner in [
             player(),
-            ItemOwner::Block(BlockPos::new(5, -3, -700)),
-            ItemOwner::Block(BlockPos::new(-edge, game_voxel::WORLD_MIN_Y, edge - 1)),
+            ItemOwner::Block(RealmId::MAIN, BlockPos::new(5, -3, -700)),
+            ItemOwner::Block(
+                RealmId::MAIN,
+                BlockPos::new(-edge, game_voxel::WORLD_MIN_Y, edge - 1),
+            ),
             ItemOwner::Item(ItemId::new(77).unwrap()),
-            ItemOwner::Lying(ChunkPos::new(-4, 2, 9)),
+            ItemOwner::Lying(RealmId::MAIN, ChunkPos::new(-4, 2, 9)),
             ItemOwner::Aside(PlayerId::new(9).unwrap(), NonZeroU8::new(3).unwrap()),
         ] {
             let (kind, id) = owner.columns();
@@ -143,7 +147,7 @@ mod tests {
     #[test]
     fn stacks_alike_are_counted_together_by_holder() {
         let temp = TempDir::new("probe-stacks");
-        let chest = ItemOwner::Block(BlockPos::new(1, 2, 3));
+        let chest = ItemOwner::Block(RealmId::MAIN, BlockPos::new(1, 2, 3));
         let bag = ItemOwner::Item(ItemId::new(1).unwrap());
         const INSERT: &str = "INSERT INTO item (item_id, type_name, quantity, owner_kind, owner_id, slot, data) \
                               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";

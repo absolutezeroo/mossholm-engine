@@ -21,8 +21,8 @@ use crate::{
     ChunkKey, ChunkLoads, ColumnKey, CreatureKey, CreatureRecord, CreatureWrite, DbClient, DbError,
     DbSettings, IdentityKey, ItemOp, ItemOwner, ItemSlot, LandGiven, LandLack, LoadAnswer,
     LyingPlace, LyingWrite, MAX_CREATURE_SAVED_STATUSES, MAX_CREATURE_TRAITS, MAX_STATUS_LEFT,
-    NewPlayer, Outcome, PlayerSnapshot, Request, Stack, StoredChunk, StoredGauge, StoredStatus,
-    StoredTrait, StoredTrust, TickBatch, WorldDb,
+    NewPlayer, Outcome, PlayerSnapshot, RealmId, Request, Stack, StoredChunk, StoredGauge,
+    StoredStatus, StoredTrait, StoredTrust, TickBatch, WorldDb,
 };
 
 /// Loads `chunk` on another thread and waits (real time, bounded) for its answer.
@@ -546,7 +546,7 @@ fn a_containers_stacks_are_read_by_its_cell() {
         let stack = Stack {
             item,
             at: ItemSlot {
-                owner: ItemOwner::Block(cell),
+                owner: ItemOwner::Block(RealmId::MAIN, cell),
                 slot,
             },
             quantity: NonZeroU16::new(quantity).unwrap(),
@@ -771,6 +771,7 @@ fn whom_a_creature_trusts_is_read_with_it() {
         player: PlayerId::new(raw).unwrap(),
         identity: IdentityKey::dev_client(raw.into()),
         snapshot: PlayerSnapshot {
+            realm: RealmId::MAIN,
             pos: SubBlockPos::new(0, 0, 0),
             yaw: 0,
             flying: false,
@@ -853,7 +854,7 @@ fn what_lies_in_a_chunk_is_read_with_its_place() {
     let on = |item, chunk, slot| Stack {
         item,
         at: ItemSlot {
-            owner: ItemOwner::Lying(chunk),
+            owner: ItemOwner::Lying(RealmId::MAIN, chunk),
             slot,
         },
         quantity: three,
@@ -923,7 +924,7 @@ fn what_lies_in_a_chunk_is_read_with_its_place() {
             ItemOp::Move {
                 from: on(ids[1], here, 0),
                 to: ItemSlot {
-                    owner: ItemOwner::Block(cell),
+                    owner: ItemOwner::Block(RealmId::MAIN, cell),
                     slot: 0,
                 },
             },

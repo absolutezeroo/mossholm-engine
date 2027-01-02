@@ -1,7 +1,7 @@
 //! Players: joins, loads, placement, saves and rejoins.
 
 use bevy::prelude::*;
-use game_persistence::IdentityKey;
+use game_persistence::{IdentityKey, RealmId};
 use game_protocol::{MoveInput, PreGameToClient, RefusalReason};
 use game_server::{DefaultRoleFlight, SessionPlayer, SpawnPoint};
 use game_server::{MainState as _, RealmBlocks};
@@ -19,6 +19,7 @@ fn stored_player(raw: u32, session: u32, feet: SubBlockPos) -> game_persistence:
         player: game_protocol::PlayerId::new(raw).unwrap(),
         session: game_persistence::PlayerSession::new(session).unwrap(),
         snapshot: game_persistence::PlayerSnapshot {
+            realm: RealmId::MAIN,
             pos: feet,
             yaw: 0,
             flying: false,
@@ -202,6 +203,7 @@ fn a_saved_player_rejoins_from_the_world_database() {
                 player,
                 identity: IdentityKey::dev_client(1),
                 snapshot: PlayerSnapshot {
+                    realm: RealmId::MAIN,
                     pos: feet,
                     yaw: 0,
                     flying: false,
@@ -258,15 +260,22 @@ fn a_view_distance_asked_during_the_join_is_answered_at_spawn() {
 
 /// Answers the join's player load of `net` with player 7, saved at `feet` in session 1.
 fn rejoin_saved_at(net: &mut Net, manual: &game_persistence::ManualPlayerLoads, feet: SubBlockPos) {
+    rejoin_as(net, manual, stored_player(7, 1, feet));
+}
+
+/// Answers the join's player load of `net` with `stored`.
+fn rejoin_as(
+    net: &mut Net,
+    manual: &game_persistence::ManualPlayerLoads,
+    stored: game_persistence::StoredPlayer,
+) {
     let load = loop {
         if let Some(load) = manual.next() {
             break load;
         }
         net.steps(1);
     };
-    load.answer(Ok(game_persistence::PlayerLookup::Found(stored_player(
-        7, 1, feet,
-    ))));
+    load.answer(Ok(game_persistence::PlayerLookup::Found(stored)));
     net.step_until(|net| session_player(net).is_some());
 }
 
@@ -292,6 +301,20 @@ fn a_returning_player_inside_blocks_is_lifted_out() {
     let (_, feet) = session_player(&mut net).unwrap();
     assert!(!placing(&mut net), "placed in the tick it spawned");
     assert_eq!(feet.0, spawn, "lifted onto the surface");
+}
+
+/// Where a player was in a realm that is not open says nothing of the main one (ADR 0109): it comes back at the
+/// spawn point, never at the same coordinates.
+#[test]
+fn a_player_of_a_realm_that_is_not_open_comes_back_at_the_spawn_point() {
+    let (mut net, manual) = Net::with_manual_player_loads(NetOptions::default());
+    let spawn = net.server.world().main_state::<SpawnPoint>().unwrap().0;
+    let beside = SubBlockPos::new(spawn.x + 5 * game_voxel::SUB_BLOCK_UNITS, spawn.y, spawn.z);
+    let mut stored = stored_player(7, 1, beside);
+    stored.snapshot.realm = RealmId::new(1).unwrap();
+    rejoin_as(&mut net, &manual, stored);
+    let (_, feet) = session_player(&mut net).unwrap();
+    assert_eq!((feet.0.x, feet.0.z), (spawn.x, spawn.z));
 }
 
 /// Twenty blocks (more than a returning player may be lifted) built over the spawn point;

@@ -11,7 +11,7 @@ use bevy::prelude::*;
 use game_content::improvements::NotImproved;
 use game_content::items::{ItemRegistry, ItemType, Placing, mended};
 use game_content::recipes::{Recipe, RecipeTable};
-use game_persistence::{ItemOp, ItemOwner, ItemSlot, ModWrite, Stack as SavedStack};
+use game_persistence::{ItemOp, ItemOwner, ItemSlot, ModWrite, RealmId, Stack as SavedStack};
 use game_protocol::{FIRST_GRID_SLOT, ItemId, PlayerId, SlotAction};
 use game_sim::{Blocks, Items, LyingBody, Recipes};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ItemTypeId};
@@ -413,7 +413,7 @@ impl ItemSystem<'_, '_> {
         if let Some(((chunk, ..), floor)) = floor.as_ref() {
             // What is thrown carries its stacks: a chunk takes what a load of it reads.
             let fits = ops.iter().all(|op| match *op {
-                ItemOp::Move { from, to } if matches!(to.owner, ItemOwner::Lying(_)) => {
+                ItemOp::Move { from, to } if matches!(to.owner, ItemOwner::Lying(..)) => {
                     let side = if from.at.owner == owner {
                         Some(&*inventory)
                     } else {
@@ -450,7 +450,7 @@ impl ItemSystem<'_, '_> {
             actions::apply_across(&mut sides, &op);
             for holder in op.owners() {
                 changed.0 |= holder == owner || matches!(holder, ItemOwner::Item(_));
-                changed.1 |= matches!(holder, ItemOwner::Block(_) | ItemOwner::Item(_));
+                changed.1 |= matches!(holder, ItemOwner::Block(..) | ItemOwner::Item(_));
             }
         }
         if changed.0 {
@@ -482,7 +482,7 @@ impl ItemSystem<'_, '_> {
     ) -> Option<WouldMove> {
         let (session, inventory) = self.players.get(player).ok()?;
         let owner = ItemOwner::Player(session.player);
-        let ground = ItemOwner::Lying(ChunkPos::new(0, 0, 0));
+        let ground = ItemOwner::Lying(RealmId::MAIN, ChunkPos::new(0, 0, 0));
         let rules = Rules {
             items: self.items.as_deref()?,
             slots: self.limits.slots,
@@ -903,7 +903,7 @@ impl ItemSystem<'_, '_> {
                 }
             }
             Whose::Container(of) => Slots {
-                owner: ItemOwner::Block(of.cell),
+                owner: ItemOwner::Block(RealmId::MAIN, of.cell),
                 inventory: of.inventory,
                 there: of.slots,
                 merge_below: of.slots,
@@ -1075,7 +1075,7 @@ impl ItemSystem<'_, '_> {
             return Err("no room for them");
         }
         let room = Room {
-            owner: ItemOwner::Block(into.cell),
+            owner: ItemOwner::Block(RealmId::MAIN, into.cell),
             merge_below: into.slots,
             free_below: into.slots,
             takes: &takes,
@@ -1130,7 +1130,7 @@ impl ItemSystem<'_, '_> {
             takes: &all,
         };
         let theirs = Holder {
-            owner: ItemOwner::Block(container.cell),
+            owner: ItemOwner::Block(RealmId::MAIN, container.cell),
             inventory: container.inventory,
             slots: container.slots,
             takes: &accepted,

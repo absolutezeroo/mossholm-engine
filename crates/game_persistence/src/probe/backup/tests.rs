@@ -14,7 +14,7 @@ use crate::probe::tests::{closed_world, files};
 use crate::test_support::{TempDir, block_on, checkpoint, edit, key, open_world, row};
 use crate::{
     DbSettings, IdentityKey, MetaKey, NewPlayer, Outcome, PermissionActor, PermissionChange,
-    PlayerSnapshot, Request, SkyRow, SkyWrite, TickBatch,
+    PlayerSnapshot, RealmId, Request, SkyRow, SkyWrite, TickBatch,
 };
 
 /// A closed world with two saved chunks, one with two journal rows past its checkpoint.
@@ -137,6 +137,7 @@ fn a_copy_that_lost_rows_of_any_table_is_told_from_the_world() {
             player: id,
             identity: IdentityKey::dev_client(1),
             snapshot: PlayerSnapshot {
+                realm: RealmId::MAIN,
                 pos: SubBlockPos::new(0, 0, 0),
                 yaw: 0,
                 flying: false,

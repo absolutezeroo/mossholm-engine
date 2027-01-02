@@ -8,7 +8,7 @@ use game_voxel::SubBlockPos;
 use crate::database::Database;
 use crate::permission::{PermissionActor, PermissionChange};
 use crate::test_support::{TempDir, block_on, commit, open, try_commit};
-use crate::{DbError, IdentityKey, NewPlayer, PlayerSnapshot, TickBatch};
+use crate::{DbError, IdentityKey, NewPlayer, PlayerSnapshot, RealmId, TickBatch};
 
 fn id(raw: u32) -> PlayerId {
     PlayerId::new(raw).unwrap()
@@ -19,6 +19,7 @@ fn new_player(raw: u32) -> NewPlayer {
         player: id(raw),
         identity: IdentityKey::dev_client(u64::from(raw)),
         snapshot: PlayerSnapshot {
+            realm: RealmId::MAIN,
             pos: SubBlockPos::new(0, 0, 0),
             yaw: 0,
             flying: false,

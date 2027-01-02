@@ -3,7 +3,7 @@
 //! never saved, the final sweep, and nothing recorded once halted.
 
 use bevy::ecs::system::RunSystemOnce;
-use game_persistence::PlayerSession;
+use game_persistence::{PlayerSession, RealmId};
 use game_protocol::{MoveInput, PlayerId};
 use game_sim::{MoveState, PlayerInput, SimPos};
 use game_voxel::SubBlockPos;
@@ -33,6 +33,7 @@ fn app() -> App {
 fn spawn(app: &mut App, raw: u32, x: i32) -> Entity {
     let player = PlayerId::new(raw).unwrap();
     let saved = PlayerSnapshot {
+        realm: RealmId::MAIN,
         pos: feet(x),
         yaw: 0,
         flying: false,

@@ -5,7 +5,7 @@
 use std::num::NonZeroU16;
 
 use bevy::prelude::*;
-use game_persistence::{ItemOp, ItemOwner, ItemSlot, LyingPlace, Stack as SavedStack};
+use game_persistence::{ItemOp, ItemOwner, ItemSlot, LyingPlace, RealmId, Stack as SavedStack};
 use game_protocol::{ItemId, LyingId, PlayerId};
 use game_sim::{LyingBody, VoxelWorld};
 use game_voxel::{ItemTypeId, SubBlockPos};
@@ -225,7 +225,10 @@ impl ItemSystem<'_, '_> {
                 let mut sides = Sides {
                     own: (owner, &mut *stacks),
                     other: None,
-                    ground: Some((ItemOwner::Lying(chunk), floor.inventory(chunk))),
+                    ground: Some((
+                        ItemOwner::Lying(RealmId::MAIN, chunk),
+                        floor.inventory(chunk),
+                    )),
                 };
                 apply_across(&mut sides, &op);
                 floor.lying.flies(aloft.at, aloft.item);
@@ -281,7 +284,7 @@ impl ItemSystem<'_, '_> {
                 }
                 let mut left = floor.stacks.remove(&chunk)?;
                 let mut sides = Sides {
-                    own: (ItemOwner::Lying(chunk), &mut left),
+                    own: (ItemOwner::Lying(RealmId::MAIN, chunk), &mut left),
                     other: Some((place.owner, floor.inventory(to))),
                     ground: None,
                 };

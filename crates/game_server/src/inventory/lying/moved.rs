@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 
-use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack as SavedStack};
+use game_persistence::{ItemOp, ItemOwner, ItemSlot, RealmId, Stack as SavedStack};
 use game_protocol::{ItemId, LyingId};
 use game_sim::LyingBody;
 use game_voxel::{BlockPos, ChunkPos, Face, SUB_BLOCK_UNITS, SubBlockPos};
@@ -111,8 +111,11 @@ impl ItemSystem<'_, '_> {
             return false;
         }
         let mut sides = Sides {
-            own: (ItemOwner::Block(cell), &mut *inventory),
-            other: Some((ItemOwner::Lying(chunk), floor.inventory(chunk))),
+            own: (ItemOwner::Block(RealmId::MAIN, cell), &mut *inventory),
+            other: Some((
+                ItemOwner::Lying(RealmId::MAIN, chunk),
+                floor.inventory(chunk),
+            )),
             ground: None,
         };
         apply_across(&mut sides, op);
@@ -141,7 +144,7 @@ impl ItemSystem<'_, '_> {
         if !floor.takes_inside(chunk, held) {
             return Err(NotYet);
         }
-        let owner = ItemOwner::Block(cell);
+        let owner = ItemOwner::Block(RealmId::MAIN, cell);
         let from = SavedStack {
             item: held.item,
             at: ItemSlot { owner, slot },

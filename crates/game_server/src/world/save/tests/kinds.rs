@@ -8,8 +8,8 @@ use game_persistence::{
     ColumnKey, CooldownSave, CreatureKey, CreatureWrite, FluidRecord, GaugeSave, IdentityKey,
     ItemOp, ItemOwner, ItemSlot, LandGiven, LandLack, LyingPlace, MetaKey, ModSpace, ModWrite,
     ModeSave, NewPlayer, OwedGive, OwedWhat, PermissionActor, PermissionChange, PlayerJoin,
-    PlayerSave, PlayerSession, PlayerSnapshot, Request, SendError, SkyRow, Stack, StatusSave,
-    SurfaceWrite, TimedRecord, WorkRecord,
+    PlayerSave, PlayerSession, PlayerSnapshot, RealmId, Request, SendError, SkyRow, Stack,
+    StatusSave, SurfaceWrite, TimedRecord, WorkRecord,
 };
 use game_protocol::{ItemId, PlayerId};
 use game_voxel::SubBlockPos;
@@ -50,6 +50,7 @@ fn player() -> PlayerId {
 const AT: SubBlockPos = SubBlockPos::new(0, 0, 0);
 
 const SNAPSHOT: PlayerSnapshot = PlayerSnapshot {
+    realm: RealmId::MAIN,
     pos: AT,
     yaw: 0,
     flying: false,

@@ -4,7 +4,7 @@
 use crate::realm::MainState as _;
 use std::time::Duration;
 
-use game_persistence::{MetaChange, Request, Rewrite};
+use game_persistence::{MetaChange, RealmId, Request, Rewrite};
 use game_voxel::BlockId;
 
 use super::*;
@@ -598,6 +598,7 @@ fn a_reopened_world_allocates_player_ids_past_the_saved_ones() {
                 player: first,
                 identity: IdentityKey::local_host(),
                 snapshot: PlayerSnapshot {
+                    realm: RealmId::MAIN,
                     pos: SubBlockPos::new(1, 2, 3),
                     yaw: 0,
                     flying: false,

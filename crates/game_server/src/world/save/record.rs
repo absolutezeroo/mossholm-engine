@@ -484,8 +484,8 @@ pub(super) fn creature_chunks(write: &CreatureWrite) -> impl Iterator<Item = Chu
 /// The chunks whose stacks `op` changes: those of its containers, and those where they lie.
 pub(super) fn item_chunks(op: &ItemOp) -> impl Iterator<Item = ChunkPos> + use<> {
     op.owners().into_iter().filter_map(|owner| match owner {
-        ItemOwner::Block(cell) => Some(cell.chunk()),
-        ItemOwner::Lying(chunk) => Some(chunk),
+        ItemOwner::Block(_, cell) => Some(cell.chunk()),
+        ItemOwner::Lying(_, chunk) => Some(chunk),
         ItemOwner::Player(_) | ItemOwner::Item(_) | ItemOwner::Aside(..) => None,
     })
 }
