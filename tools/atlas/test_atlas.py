@@ -6,7 +6,7 @@ import subprocess
 from types import SimpleNamespace
 import unittest
 
-from atlas import Engine, ROOT, TILE_BYTES, parse
+from atlas import Engine, MOST_MOUTHS, MOUTH, ROOT, TILE_BYTES, parse
 
 
 class Requests(unittest.TestCase):
@@ -32,6 +32,18 @@ class Requests(unittest.TestCase):
         self.assertEqual(engine.fetch(42, -1, 13, -1), b"")
         self.assertEqual(process.stdin.getvalue(), b"42 -64 64 1\n42 -1 13 -1\n")
 
+    def scan(self, size):
+        source = BytesIO(b"3\t0\tbase:forest\n" + struct.pack("<I", size) + bytes(size))
+        return Engine(SimpleNamespace(stdin=BytesIO(), stdout=source), []).fetch(42, 0, 0, -1)
+
+    def test_a_scan_holds_more_mouths_than_chunks(self):
+        self.assertEqual(len(self.scan(40 * MOUTH.size)), 40 * MOUTH.size)
+
+    def test_refuses_a_scan_cut_in_a_mouth_or_too_long(self):
+        for size in (8, MOUTH.size + 1, (MOST_MOUTHS + 1) * MOUTH.size):
+            with self.subTest(size=size), self.assertRaises(RuntimeError):
+                self.scan(size)
+
     def test_refuses_a_truncated_frame(self):
         source = BytesIO(b"3\t0\tbase:forest\n" + struct.pack("<I", 11) + b"x")
         engine = Engine(SimpleNamespace(stdin=BytesIO(), stdout=source), [])
@@ -55,8 +67,11 @@ class Worldgen(unittest.TestCase):
                 exact = engine.fetch(42, -1, 0, 0)
                 self.assertEqual(exact[0], west[(66 + 64) * 12])
                 entrances = engine.fetch(42, -1, 0, -1)
-                for x, z in struct.iter_unpack("<ii", entrances):
+                found = list(MOUTH.iter_unpack(entrances))
+                self.assertEqual(len({(x, z) for x, z, _, _ in found}), len(found))
+                for x, z, cells, _ in found:
                     self.assertEqual(engine.fetch(42, x, z, 0)[10], 1)
+                    self.assertGreater(cells, 0)
             finally:
                 worker.terminate()
 

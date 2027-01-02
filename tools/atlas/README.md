@@ -7,9 +7,9 @@ It does not read player saves, contact a game server or link worldgen into the c
 
 ## Run
 
-Extract at the repository root, next to Cargo.toml. The archive adds only new files.
-Keep the existing `crates/game_worldgen/examples/worldmap/content.rs` in place.
-Use Python 3.10+ and the repository's Rust toolchain from that root.
+Use Python 3.10+ and the repository's Rust toolchain from the repository root. The
+worker, `crates/game_worldgen/examples/atlas.rs`, shares `worldmap/content.rs` and
+`support/mouths.rs` beside it with the worldmap tool.
 
     python tools/atlas/atlas.py
 
@@ -24,7 +24,8 @@ http://127.0.0.1:8765/ in the default browser. Stop it with Ctrl+C.
     python tools/atlas/atlas.py --binary target/release/examples/atlas
 
 Use the same pack IDs as the world. The last command skips Cargo for an existing
-binary (add .exe on Windows). Restart after content changes. Rebuild after engine changes.
+binary (add .exe on Windows). Restart after content changes. Rebuild after a change
+of the engine or of Atlas itself.
 
 ## Read the map
 
@@ -41,9 +42,11 @@ binary (add .exe on Windows). Restart after content changes. Rebuild after engin
 - Choose a biome to dim other cells. The list shows the share of visible samples,
   not the whole world. Nearest visible sample searches from the crosshair. Zoom to
   one block per sample for a fine search. Narrow regions can be missed when zoomed out.
-- Scan inspects 25 chunks centred on the crosshair chunk. Each orange marker shows
-  one actual breached column per affected chunk, nearest to the scan centre within
-  that chunk. Several openings in one chunk are grouped. A scan replaces the last.
+- Scan inspects 25 chunks centred on the crosshair chunk. Each orange marker is one
+  opening: the open block columns that touch by a side, whatever chunks they are in,
+  marked at the open column nearest their middle. The list, nearest first, says how many
+  columns are open, with a + when the opening goes on past the 25 chunks. They are the
+  openings `worldmap --entrances` counts. A scan replaces the last.
 - Saved pins stay in this browser by origin, generator version, pack list and seed.
   Copy link stores the view and filter in a local URL. Open it with the same host
   and packs running. Pins are private to the browser. PNG exports the map canvas,
@@ -64,7 +67,9 @@ Each stdin line holds seed, x, z, step. Replies have a little-endian u32 byte le
 A power-of-two step requests a 64 by 64 tile plus a one-cell halo. Each sample
 is biome u8, course u8, surface i32 and three i16 climate fields scaled by 10000.
 Step zero returns biome u8, course u8, height i32, level i32 and breach u8.
-Step minus one returns pairs of i32 coordinates. The renderer shades neighbouring
+Step minus one returns 13 bytes an opening: x i32, z i32, open columns u32 and a u8
+that is 1 when the scan's edge cuts it (`examples/support/mouths.rs`, shared with
+worldmap). The renderer shades neighbouring
 heights across tile boundaries. The halo never contributes to biome percentages.
 
 ## Verification

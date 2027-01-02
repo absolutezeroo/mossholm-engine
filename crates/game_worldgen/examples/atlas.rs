@@ -1,7 +1,9 @@
 //! Atlas worker. The local Python host owns HTTP, caching and process lifetime.
-//! Keep the content loader shared with worldmap, including the pack merge order.
+//! Keep the content loader shared with worldmap, including the pack merge order, and its mouths of caves.
 #[path = "worldmap/content.rs"]
 mod content;
+#[path = "support/mouths.rs"]
+mod mouths;
 
 use std::error::Error;
 use std::io::{self, BufRead, Write};
@@ -32,20 +34,17 @@ fn tile(world: &WorldGenerator, x: i32, z: i32, step: i32, out: &mut Vec<u8>) {
     }
 }
 
-// One real breached column per chunk. A centroid can lie outside the opening.
-fn caves(world: &WorldGenerator, x: i32, z: i32, out: &mut Vec<u8>) {
-    for cz in z.div_euclid(32) - 2..=z.div_euclid(32) + 2 {
-        for cx in x.div_euclid(32) - 2..=x.div_euclid(32) + 2 {
-            let mouth = (0..1024)
-                .map(|i| (cx * 32 + i % 32, cz * 32 + i / 32))
-                .filter(|&(a, b)| world.breached(a, b))
-                .min_by_key(|&(a, b)| (a - x).pow(2) + (b - z).pow(2));
-            if let Some((a, b)) = mouth {
-                out.extend(a.to_le_bytes());
-                out.extend(b.to_le_bytes());
-            }
-        }
+// The mouths of the 5 x 5 chunks around, the nearest first, 13 bytes each.
+fn caves(world: &WorldGenerator, x: i32, z: i32, out: &mut Vec<u8>) -> Result<(), Box<dyn Error>> {
+    let mut found = mouths::around(|a, b| world.breached(a, b), (x, z), 2);
+    found.sort_by_key(|mouth| (mouth.at.0 - x).pow(2) + (mouth.at.1 - z).pow(2));
+    for mouth in found {
+        out.extend(mouth.at.0.to_le_bytes());
+        out.extend(mouth.at.1.to_le_bytes());
+        out.extend(u32::try_from(mouth.cells)?.to_le_bytes());
+        out.push(u8::from(mouth.censored));
     }
+    Ok(())
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -84,7 +83,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let (_, world) = current.as_ref().ok_or("no world")?;
         out.clear();
         match step {
-            -1 => caves(world, x, z, &mut out),
+            -1 => caves(world, x, z, &mut out)?,
             0 => {
                 let at = world.column(x, z);
                 out.push(at.biome.0);

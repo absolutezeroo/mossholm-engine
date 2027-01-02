@@ -39,6 +39,8 @@ use game_worldgen::{Overview, WorldGenerator};
 
 #[path = "support/journeys.rs"]
 mod journeys;
+#[path = "support/mouths.rs"]
+mod mouths;
 #[path = "support/provinces.rs"]
 mod provinces;
 #[path = "support/world_report.rs"]
@@ -76,9 +78,9 @@ worldmap: top-down PNG map of a region of the world generator.
                     climate value over land and over all, each biome's share of the land,
                     and how often two biomes touch (N 1 to 4096)
   --entrances R     no image: list the cave entrances of the (2R + 1)² chunk columns around
-                    --center (each mouth's middle and its top; R 0 to 256), then how many mouths there
-                    are, how deep a body can walk from them, whether it comes back, and the ores it
-                    sees on its way
+                    --center (each mouth once, its cell nearest its middle and the top there; R 0 to
+                    256), then how many the edge cuts, how deep a body can walk from them, whether it
+                    comes back, and the ores it sees on its way
   --report DIR      no image of a layer: draw and measure the whole world (seas, ponds, distance
                     to the sea, heights, biomes, cost) into DIR/report.md and one PNG a world,
                     for each of --seeds and, with --worldgen, the content's settings beside the
@@ -252,8 +254,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         let veins = settings.veins.iter().map(|vein| &vein.block);
         let sought = veins.chain(looks).filter_map(|name| registry.id_of(name));
         let sought: Vec<_> = sought.collect();
-        let mut text = entrances(&generator, view.center, radius);
-        text += &walked(&generator, &registry, &sought, view.center, radius);
+        let found = mouths::around(|x, z| generator.breached(x, z), view.center, radius);
+        let mut text = entrances(&generator, &found, radius);
+        text += &walked(&generator, &registry, &sought, &found);
         std::io::Write::write_all(&mut std::io::stdout(), text.as_bytes())?;
         return Ok(());
     }
