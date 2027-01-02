@@ -515,6 +515,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 
 ## The player (10 minutes)
 
+**The player is drawn again, 32 pixels to a block** (`tools/character_models/wardrobe.py`), accepted on sheets, never seen in the game. Look at yourself from behind and in front (third person), and at your arm in first person: fingers, the
+sleeve rolled up, no gap at the elbow. In the other hairstyle, the tunic and other colours (`appearance` of `client.ron`): is each as good? At dusk and by torchlight, does the face stay a face? From ten blocks away, is the shirt calm? To go
+back: revert "Dress the player at 32 pixels to a block".
+
 **Pictures drawn again** (`tools/pixel_art/`): the antler, the three fish raw and cooked; the quill; and every item of the packs `examples*`. In the inventory beside the other tools, then in the hand, in first and third
 person: are they of the same family? Does the bow bend without a jump between its three pictures?
 

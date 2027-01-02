@@ -1,6 +1,6 @@
 # Blocky characters with layered skins: plan
 
-The player character of ADR 0043 (accepted 2026-12-20): our own blocky humanoid (variant M1 of `target/study/blocky_proto/`), a pixel skin at 16 texels per block, looks made of skin layers composited on the GPU. Research: `reports/Modular low poly pixel character.md`. This file is the plan the steps follow; the roadmap's Characters row lists them.
+The player character of ADR 0043 (accepted 2026-12-20): our own blocky humanoid (variant M1 of `target/study/blocky_proto/`), a pixel skin at 32 texels per block (16 until 2027-01-02), looks made of skin layers composited on the GPU. Research: `reports/Modular low poly pixel character.md`. This file is the plan the steps follow; the roadmap's Characters row lists them.
 
 ## Format (step CH1)
 
@@ -60,7 +60,7 @@ A pack adds hairstyles, clothes and parts (wings, a tail, a hat) to a character 
 )
 ```
 
-- The image is of the pack that writes the file (`content/mymod/assets/skins/hair/tail.png`), encoded and sized as any layer of that shape.
+- The image is of the pack that writes the file (`content/mymod/assets/skins/hair/tail.png`), encoded and sized as any layer of that shape: 256 x 128 for the game's `slim`, two texels to each unit of its model.
 - Outside the file the layer is `mymod:hair/tail`: that is what a look names, and what a player writes in `client.ron`: `appearance: (layers: {"hair": "mymod:hair/tail"})`. The whole name is 32 bytes at most, so keep pack ids and names short. Two packs may use the same name.
 - It is worn in the worlds that play with the pack. Elsewhere, and on the screen of a player who has not the pack, the character's own layer of that category is drawn.
 - **A part** is a `.glb` of the pack, 4 MiB at most, its origin on the bone or attach point it hangs from, its front towards −Z, one unit to a block. `slot` is any name: parts of two packs that both say `back` are never worn together, so use the usual ones, `head`, `face`, `back`, `tail`. A look lists what it wears: `appearance: (parts: ["mymod:wings"])`. Without the pack, nothing is drawn in its place.

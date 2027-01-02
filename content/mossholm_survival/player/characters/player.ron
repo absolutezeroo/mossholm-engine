@@ -6,7 +6,7 @@
     attach_points: ["head_slot", "back_slot", "item_r", "item_l"],
     anatomy: (core: ["root", "hips", "body", "chest", "head"], torso: "body", head: "head", right_arm: ["arm_r", "forearm_r", "hand_r"], left_arm: ["arm_l", "forearm_l", "hand_l"], hand: "item_r"),
     shapes: {
-        "slim": (model: "assets/models/player/slim.glb", layout: (128, 64), overlays: [
+        "slim": (model: "assets/models/player/slim.glb", layout: (256, 128), overlays: [
             "head_overlay",
             "torso_overlay",
             "arm_limb_overlay_r",
