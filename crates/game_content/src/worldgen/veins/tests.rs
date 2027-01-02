@@ -324,7 +324,7 @@ fn the_noise_behind_every_kind_is_bounded() {
         .map(|i| {
             let mut pools = one.clone();
             pools.noise.salt = format!("test:pools_{i}");
-            pools.noise.octaves = 12;
+            (pools.noise.octaves, pools.noise.period) = (12, 65_536.0);
             (pools.depth, pools.bed) = (8, 2);
             pools.surfaces = PoolSurfaces {
                 lowest: -400,

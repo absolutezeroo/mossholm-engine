@@ -96,7 +96,7 @@ fn a_pool_told_where_stays_still() {
     assert!(pooled > 1_000, "{pooled}");
 }
 
-/// A hollow in every cube of 16 blocks, in every rock.
+/// A hollow in every cube of 16 blocks, in every rock: small ones, or they pass what a pack may cost.
 fn hollows() -> VeinSettings {
     let rocks = ["stone", "granite", "diorite", "andesite", "calcite", "tuff"];
     VeinSettings {
@@ -108,8 +108,8 @@ fn hollows() -> VeinSettings {
         cell: 16,
         chance: 1.0,
         heights: VeinHeights::Level(vec![VeinShare { at: 0, share: 1.0 }]),
-        length: Span { min: 0, max: 8 },
-        radius: VeinRadius { min: 3.0, max: 6.0 },
+        length: Span { min: 0, max: 4 },
+        radius: VeinRadius { min: 3.0, max: 5.0 },
         taper: 0.6,
         rise: 1.0,
         y_scale: 1.0,
