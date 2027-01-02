@@ -9,6 +9,7 @@ from PIL import Image
 
 import profiles
 import studio
+from art.archery import ANTLER, DRAWS, WOODEN, bow
 from drawing import light, tidy
 from drawing.canvas import Canvas
 from drawing.paths import Limb, arc, bezier, smooth, spun, straight, traced
@@ -126,6 +127,12 @@ class Curves(unittest.TestCase):
         self.assertGreater(grain.half[26, 15], grain.half[10, 15])
 
 
+    def test_a_limb_thin_at_both_ends_is_not_a_bow_with_its_string(self):
+        shape = Limb([(4, 20), (16, 8), (28, 20)], [1, 5, 1]).drawn(Sheet(32)).shape
+        self.assertFalse(shape.holes())
+        self.assertNotIn((16, 20), shape)
+
+
 class Light(unittest.TestCase):
     def test_it_comes_from_the_upper_left(self):
         for ends, lit, dark in (([(15, 28), (15, 4)], (12, 16), (18, 16)), ([(4, 15), (28, 15)], (16, 12), (16, 18))):
@@ -230,6 +237,29 @@ class Studies(unittest.TestCase):
             for k, one in enumerate(shapes):
                 for other in shapes[k + 1:]:
                     self.assertLess(profiles.overlap(one, other), profiles.SAME)
+
+
+class Bows(unittest.TestCase):
+    def test_a_drawn_bow_is_the_one_at_rest(self):
+        for bow in (WOODEN, ANTLER):
+            lengths, limbs, before = [], [], 0.0
+            for draw in DRAWS:
+                points, string = bow.held(draw)
+                x, y = points[-1]
+                lengths.append(np.hypot(x - string, y - string))
+                limbs.append(np.hypot(*np.diff(np.array(points), axis=0).T).sum())
+                self.assertEqual(points[0], (bow.grip, bow.grip))
+                # Nearer the line of the arrow each time it is drawn farther.
+                self.assertTrue(draw is None or x - y < before)
+                before = x - y
+            self.assertLess(max(lengths) - min(lengths), 0.05)
+            self.assertLess(max(limbs) - min(limbs), 0.05)
+
+    def test_its_grip_stays_in_the_hand(self):
+        for horn in (False, True):
+            grips = [bow(draw, horn)["grip"].shape for draw in DRAWS]
+            for one in grips[1:]:
+                self.assertGreater(profiles.overlap(grips[0], one), 0.85)
 
 
 class Profiles(unittest.TestCase):

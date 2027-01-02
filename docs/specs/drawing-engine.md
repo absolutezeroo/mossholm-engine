@@ -89,7 +89,7 @@ State: *written*, *tested*, *seen* (its pictures were opened), *by the owner*.
 | DRAW-05 | Outlines, light, bevels | begun: round, bevelled, relief. Left: glow, glass, shade of one part on another |
 | DRAW-06 | Brushes: marks laid along a grain (cracks, scratches, rust, moss, stitches, fur), and the correction of one place | not begun |
 | DRAW-07 | Matters: bronze, gold, bone, cloth, rope, glass, crystal; those of `art/` that serve twice | begun: horn, wood, leather, steel |
-| DRAW-08 | Weapons and tools: **four axes** (`study_axe_*`), then a sword, the bow in its four states; families, what must touch what | begun: the owner likes the axes; the whole family is being drawn in their manner |
+| DRAW-08 | Weapons and tools: **four axes** (`study_axe_*`), then a sword, the bow in its four states; families, what must touch what | drawn: the 25 tools and swords, the hammer (`art/forge.py`), the arrow and both bows in four states (`art/archery.py`), each matter built its own way; seen, no fault measured, **wait for the owner** before they take the place of `art/{tools,hammer,bow}.py` |
 | DRAW-09 | A plant, an ore in several rocks, the gravity crystal with its glow | not begun |
 | DRAW-10 | Variants of one thing (what changes, what does not), the sheet to choose from; the catalogue of the tools in pictures | not begun |
 | DRAW-11 | The brief of a picture, families on the sheets, parts that must touch | begun: `profiles.py`, the rule `enlarged` |
@@ -104,4 +104,7 @@ No picture of the pack is changed by any of this: a study goes in when the owner
 - Five numbers changed give another axe. The first heads were too small and lay to the left: **the profile said it before the eye did**. It also said that their edge is paler than our tools',
   which is meant: they have a polished edge.
 - A profile measured once for each silhouette lost the tones of four metals out of five: shape is counted once for each drawing, tones once for each picture. A test found it.
+- A family set beside the one it would replace tells what no sheet of one picture does: a golden shovel that was an arrow, iron that had lost its shine, an arrow whose head had shrunk.
+- A bow is said by how far its string is held, and nothing else: limbs, string and arrow keep their length, and the bend is found from them. A test holds the three to it, and the grip to its place.
+- A limb thin at both its ends was joined tip to tip by a line: each thin stretch is traced by itself now.
 - Left to see: palms and crowns where many limbs meet are still a little muddy, and no one has judged any of it in the game.

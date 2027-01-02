@@ -85,3 +85,67 @@ def forged(layer, shape, edge=None, ground=3.0, tone=3):
     if edge:
         layer.paint(edge & shape, tone + 3)
     return layer
+
+
+STICK = ("#2a1d0e", "#46331a", "#5f4623", "#785a2e", "#92703c", "#ab884d")
+DARK_STICK = ("#20160a", "#382811", "#4d3819", "#634821", "#7a5a2c", "#92703a")
+YEW = ("#26150b", "#4b2b14", "#6f4420", "#90602f", "#b08044", "#cda263")
+PALE_WOOD = ("#2b1c0c", "#4a3218", "#654722", "#80602f", "#9b763f", "#b58f54", "#cfae74", "#e6cd99")
+CORD = ("#35291a", "#5e4b2d", "#8c774a", "#b39d6a", "#d6c592", "#eee0b6")
+ROCK = ("#1e1f21", "#3a3c3f", "#54575a", "#6d7073", "#878a8c", "#a1a4a5", "#bfc1c1", "#dddede")
+COPPER = ("#35120b", "#682615", "#8e3b21", "#b15430", "#cf7146", "#e6936a", "#f8bd98", "#ffe6d2")
+GOLD = ("#482705", "#7c4a09", "#a86a0e", "#cf8d18", "#ecb02b", "#fad04d", "#ffea8c", "#fffbd9")
+
+
+def carved(layer, grain, tone=3):
+    """A head cut out of a plank: faces cut with a knife and not a sheen, and its fibres all along it, pale and dark by turns, none as long as the next."""
+    from .light import bevelled
+    sheet, shape = layer.sheet, grain.shape
+    layer.paint(shape, banded(bevelled(shape, 2, 1.5), (0.1, 0.5, 0.72), first=tone - 1))
+    lane = np.round(grain.across * grain.half)
+    layer.shift(sheet.where((lane % 3 == 0) & ((grain.far + 7 * lane) % 12 < 7.5)) & shape.shrunk(), -1)
+    layer.shift(sheet.where((lane % 3 == 1) & ((grain.far + 5 * lane + 3) % 12 < 6)) & shape.shrunk(), 1)
+    return layer.outlined()
+
+
+def corded(layer, grain, turn=2.83):
+    """Cord wound tight: one turn pale, the gap after it dark, straight across."""
+    sheet, shape = layer.sheet, grain.shape
+    gap = (grain.far + 0.01) % turn < turn / 2
+    layer.paint(shape, np.where(gap, 1, np.where(grain.across < 0.1, 4, 3)))
+    return layer.paint(shape.edge(1, 0) | shape.edge(0, 1), 0)
+
+
+def blade(layer, grain, sides=(6, 4, 3), flat=0.2):
+    """A blade of two edges: the side towards the light, the other, and a hollow down its middle (`flat`: how wide, of its half width; 0 for a ridge).
+    Its lit edge has no outline, as on the head of an axe: what cuts shines."""
+    shape = grain.shape
+    layer.paint(shape, np.select([abs(grain.across - 0.05) < flat, grain.across < 0], (sides[2], sides[0] - 1), sides[1]))
+    layer.outlined(lit=sides[0])
+    return layer
+
+
+def knapped(layer, shape, flakes, edge=None, tone=4):
+    """Stone struck into shape: each flake left a plane of its own. `flakes`: the middle of each and how light it lies, in tones from `tone`."""
+    sheet, places = layer.sheet, [(x, y) for x, y, _ in flakes]
+    away = np.stack([np.hypot(sheet.x - x, sheet.y - y) for x, y in places])
+    which = away.argmin(0)
+    layer.paint(shape, tone + np.array([light for *_, light in flakes])[which])
+    # A ridge is lit where a dark flake begins below a pale one.
+    near = np.sort(away, 0)
+    if len(flakes) > 1:
+        layer.shift(sheet.where(near[1] - near[0] < 0.7) & shape.shrunk() & sheet.where((sheet.x + 2 * sheet.y) % 3 == 0), 1)
+    layer.outlined()
+    if edge:
+        layer.paint(edge & shape, tone + 2)
+    return layer
+
+
+def cast(layer, shape, edge=None, tone=3, soft=3):
+    """Metal poured in a mould: no plane and no dark line, a belly that swells, one wide sheen and a thin edge hammered out of it."""
+    from .light import sloped
+    layer.paint(shape, banded(sloped(np.sqrt(np.minimum(shape.deep(), soft) * soft), 1.1), (0.0, 0.34, 0.66, 0.92), first=tone - 1))
+    layer.outlined()
+    if edge:
+        layer.paint(edge & shape, tone + 3)
+    return layer
