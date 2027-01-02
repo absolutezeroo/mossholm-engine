@@ -25,6 +25,7 @@ use game_voxel::far::TileKey;
 
 use super::FarLimits;
 use super::rings::{children, desired_tiles, nearest_distance_squared, parent};
+use crate::realm::InRealm;
 
 /// Bytes a tile message counts on top of its payload (variant, key, revision, length,
 /// lightyear's headers), as a chunk message does.
@@ -66,8 +67,10 @@ pub struct FarChange {
 }
 
 /// Server, on each connected link: its far view. Inserted when the link connects (so a
-/// `SetFarView` sent before its player spawns is kept); streams only once its player exists.
+/// `SetFarView` sent before its player spawns is kept); streams only once its player exists. Its tiles are
+/// those of the realm the link is shown, as the chunks of its stream.
 #[derive(Component, Clone, Debug)]
+#[require(InRealm)]
 pub struct TileStream {
     /// The largest radius granted (the server's cap).
     max_radius: u8,

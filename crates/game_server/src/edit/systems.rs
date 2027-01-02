@@ -864,7 +864,7 @@ fn settle_land(
     if let Some(surface) = surface.as_deref_mut() {
         let _scope = KEEP_SURFACE.scope();
         frame.update_surface(surface, &world, blocks, &sky, **tick);
-        saves.record_surface(surface.take_writes());
+        saves.record_surface(surface.take_writes(realm));
     }
     let blocks_kept = KEEP_BLOCKS.scope();
     let mut kept = saves.of_mut(realm);

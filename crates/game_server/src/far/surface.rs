@@ -5,10 +5,10 @@
 //!   (four tiles: constant work per edit, never a sweep, INV-30); `far_edit_delay_ms` after it
 //!   was first marked, a dirty tile's revision is bumped and its cached build dropped, so the
 //!   streams holding it are sent the new build (edits within the delay coalesce).
-//! - **Cache**: built tiles by tile, at one revision, at most `far_tile_cache`, the least
-//!   recently used dropped first; a build finishing at an older revision than the tile's is
+//! - **Cache**: built tiles by tile, at one revision, at most `far_tile_cache` for all the realms, the least
+//!   recently used dropped first (`works.rs`); a build finishing at an older revision than the tile's is
 //!   thrown away.
-//! - **Builds**: tasks on the far view's own pool (`far_build_threads`, never the chunk
+//! - **Builds**: tasks on the far view's own pool, one for all the realms (`works.rs`, `far_build_threads`, never the chunk
 //!   generation pool, whose FIFO would make the chunks around the players wait behind them;
 //!   `build.rs`), started for the tiles the
 //!   streams wait for, nearest first, within `far_builds_per_tick` and `far_max_build_tasks`,
@@ -22,41 +22,34 @@
 //!   the run: a build reading the database before the batch commits still sees them.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::sync::Arc;
 
 use bevy::prelude::*;
+use bevy::tasks::Task;
 use bevy::tasks::futures::check_ready;
-use bevy::tasks::{Task, TaskPool, TaskPoolBuilder};
 use game_persistence::{
     ChunkLoads, ColumnKey, DbError, RealmId, SurfaceAnswer, SurfaceEntry, SurfaceWrite,
 };
-use game_profiler::Pool;
 use game_sim::{Tick, VoxelWorld};
 use game_voxel::{
     BlockPos, BlockRegistry, Top,
     far::{MAX_TILE_LEVEL, MIN_TILE_LEVEL, TileKey},
 };
-use game_work::Kind;
-use tokio::sync::Semaphore;
 
-use super::FAR_THREAD_NAME;
 use super::build::{BuildOutcome, Built, ColumnEntries, TileGenerator, build_tile};
-use super::cache::TileCache;
 use super::edits::{changed_columns, column_index, column_layers, column_top};
 use super::rings::tile_columns;
 use super::stream::TileReady;
+#[cfg(doc)]
+use super::works::FarWorks;
+use super::works::RealmWorks;
 use crate::world::{ServerSky, WorkPlaces};
 
-/// The tile builds, for the profiler (the few reads of stored rows beside them are not counted).
-static THREADS: Pool = Pool::new("far tile building");
-
-/// The server's far view state: tile revisions, the cache of built tiles, the builds in
-/// flight, the dirty tiles and this run's edited block columns.
+/// What a realm shows from afar: tile revisions, the builds in flight, the dirty tiles and this run's edited
+/// block columns. Its built tiles are kept with those of the others ([`FarWorks`]).
 #[derive(Component, Default)]
 pub struct ServerSurface {
     /// Tiles at a revision above 0 (an edit changed them this run).
     revisions: BTreeMap<TileKey, u32>,
-    cache: TileCache,
     /// One task per tile being built (`BTreeMap`: polled in a deterministic order). Dropping
     /// one cancels it.
     builds: BTreeMap<TileKey, Task<BuildOutcome>>,
@@ -89,15 +82,6 @@ pub struct ServerSurface {
     pub build_failures: u64,
     /// Tile revisions bumped by edits since start.
     pub revisions_bumped: u64,
-    /// The far view's own pool, built at its first task. Last field: the tasks above are
-    /// dropped (cancelled) first, then the pool's `Drop` joins its threads.
-    pool: Option<FarPool>,
-}
-
-/// The far view's pool, and a permit for each of its threads (`build.rs`).
-struct FarPool {
-    tasks: TaskPool,
-    turns: Arc<Semaphore>,
 }
 
 /// One chunk column's edited block columns: this run's tops, and its stored row.
@@ -131,12 +115,6 @@ impl ServerSurface {
         self.revisions.get(&key).copied().unwrap_or(0)
     }
 
-    /// Tiles cached.
-    #[must_use]
-    pub fn cached_len(&self) -> usize {
-        self.cache.len()
-    }
-
     /// Builds in flight.
     #[must_use]
     pub fn builds_len(&self) -> usize {
@@ -164,7 +142,12 @@ impl ServerSurface {
 
     /// Where tile `key` stands for a client holding it at `held` (`TileStream::next_tiles`):
     /// a cache hit counts as a use.
-    pub(crate) fn lookup(&mut self, key: TileKey, held: Option<u32>) -> TileReady {
+    pub(crate) fn lookup(
+        &self,
+        key: TileKey,
+        held: Option<u32>,
+        works: &mut RealmWorks<'_>,
+    ) -> TileReady {
         let revision = self.revision(key);
         if held == Some(revision) {
             return TileReady::Held;
@@ -172,7 +155,7 @@ impl ServerSurface {
         if self.failed.contains(&key) {
             return TileReady::Missing;
         }
-        match self.cache.get(key) {
+        match works.cached(key) {
             Some((built, payload)) if built == revision => TileReady::Ready(built, payload),
             Some(_) | None => TileReady::Pending,
         }
@@ -180,18 +163,18 @@ impl ServerSurface {
 
     /// Whether tile `key`, held by a client at `held`, must be built: not held, not cached at
     /// its current revision, not being built, not failed, not backing off.
-    pub(crate) fn needs_build(&self, key: TileKey, held: Option<u32>) -> bool {
+    pub(crate) fn needs_build(
+        &self,
+        key: TileKey,
+        held: Option<u32>,
+        works: &RealmWorks<'_>,
+    ) -> bool {
         let revision = self.revision(key);
         held != Some(revision)
-            && self.cache.revision(key) != Some(revision)
+            && works.cached_at(key) != Some(revision)
             && !self.builds.contains_key(&key)
             && !self.failed.contains(&key)
             && !self.backing_off.contains_key(&key)
-    }
-
-    /// Threads of the far view's pool, once built (at its first task).
-    pub fn threads(&self) -> Option<usize> {
-        self.pool.as_ref().map(|pool| pool.tasks.thread_num())
     }
 
     /// Starts building `key` at its current revision on the far view's pool (built with
@@ -204,14 +187,15 @@ impl ServerSurface {
         places: &WorkPlaces,
         generator: &TileGenerator,
         loads: Option<ChunkLoads>,
+        works: &mut RealmWorks<'_>,
     ) {
         let revision = self.revision(key);
         let run = self.run_entries(key);
-        let FarPool { tasks: pool, turns } = far_pool(&mut self.pool, threads);
         let generator = TileGenerator::clone(generator);
-        let work = build_tile(key, revision, generator, loads, run, Arc::clone(turns));
-        let work = THREADS.track(work);
-        let task = pool.spawn(places.0.run(Kind::FarTiles, pool.thread_num(), work));
+        let loads = loads.map(|loads| (loads, works.realm));
+        let task = (works.pool(threads)).spawn_build(places, |turns| {
+            build_tile(key, revision, generator, loads, run, turns)
+        });
         self.builds.insert(key, task);
     }
 
@@ -234,7 +218,12 @@ impl ServerSurface {
     /// Polls every build (never waits): a finished one is cached when still at its tile's
     /// revision (at most `capacity` tiles), thrown away otherwise; a failed read backs off from
     /// `now`.
-    pub(crate) fn collect_builds(&mut self, capacity: usize, now: Tick) {
+    pub(crate) fn collect_builds(
+        &mut self,
+        capacity: usize,
+        now: Tick,
+        works: &mut RealmWorks<'_>,
+    ) {
         let keys: Vec<TileKey> = self.builds.keys().copied().collect();
         for key in keys {
             // Polled once; a finished task must not be polled again: removed below.
@@ -242,11 +231,17 @@ impl ServerSurface {
                 continue;
             };
             self.builds.remove(&key);
-            self.integrate(outcome, capacity, now);
+            self.integrate(outcome, capacity, now, works);
         }
     }
 
-    fn integrate(&mut self, outcome: BuildOutcome, capacity: usize, now: Tick) {
+    fn integrate(
+        &mut self,
+        outcome: BuildOutcome,
+        capacity: usize,
+        now: Tick,
+        works: &mut RealmWorks<'_>,
+    ) {
         let BuildOutcome {
             key,
             revision,
@@ -266,7 +261,7 @@ impl ServerSurface {
                     return;
                 }
                 self.built = self.built.saturating_add(1);
-                self.cache.insert(key, revision, payload, capacity);
+                works.keep(key, revision, payload, capacity);
             }
             Built::Retry(error) => {
                 if self.loads_failing {
@@ -376,12 +371,16 @@ impl ServerSurface {
     /// from the database, so memory follows the edits not yet on disk, never the run's whole
     /// history (review of L4/L5). A builder's task in flight already holds its copy. One pass
     /// over the columns held, which are only those still waiting for the disk.
-    pub(crate) fn release_written(&mut self, unconfirmed: impl Fn(ColumnKey) -> bool) {
+    pub(crate) fn release_written(
+        &mut self,
+        realm: RealmId,
+        unconfirmed: impl Fn(ColumnKey) -> bool,
+    ) {
         let unwritten = &self.unwritten;
         self.columns.retain(|&(x, z), edited| {
             unwritten.contains(&(x, z))
                 || !matches!(edited.row, Row::Known(_))
-                || ColumnKey::main(x, z).is_some_and(&unconfirmed)
+                || ColumnKey::of(realm, x, z).is_some_and(&unconfirmed)
         });
     }
 
@@ -395,13 +394,21 @@ impl ServerSurface {
         })
     }
 
+    /// How many stored rows are being read: they share the world database's load queue with chunk acquires and joins
+    /// (review of L4/L5).
+    pub(crate) fn rows_loading(&self) -> usize {
+        let columns = self.columns.values();
+        (columns.filter(|edited| matches!(edited.row, Row::Loading(_)))).count()
+    }
+
     /// One tick of the stored rows of the chunk columns to write: without a world database
     /// (`database` false) a row is empty; otherwise an unread row is read on the far view's
     /// pool (built with `threads` threads at its first task) from
     /// `loads` (without both, nothing is read and nothing written: never a row over a stored
     /// one unseen), a finished read is taken, an unreadable row (`Corrupt`) counts as empty
     /// (one `warn`: this run's entries replace it), a failed read is tried again `retry_ticks`
-    /// later. Bounded by the chunk columns waiting.
+    /// later. Bounded by the chunk columns waiting, and by `room`, taken off at each read begun: how many more may be
+    /// under way ([`Self::rows_loading`]), of every realm.
     pub(crate) fn advance_rows(
         &mut self,
         database: bool,
@@ -409,58 +416,53 @@ impl ServerSurface {
         threads: usize,
         now: Tick,
         retry_ticks: u32,
-        max_loads: usize,
+        room: &mut usize,
+        works: &mut RealmWorks<'_>,
     ) {
+        let realm = works.realm;
         let waiting: Vec<(i32, i32)> = self.unwritten.iter().copied().collect();
         let mut unreadable = None;
-        // Row reads share the world database's load queue with chunk acquires and joins
-        // (review of L4/L5): at most `max_loads` in flight.
-        let mut loading = self
-            .columns
-            .values()
-            .filter(|edited| matches!(edited.row, Row::Loading(_)))
-            .count();
         for column in waiting {
-            let Self { columns, pool, .. } = self;
-            let Some(edited) = columns.get_mut(&column) else {
+            let Some(edited) = self.columns.get_mut(&column) else {
                 continue;
             };
-            let next = match &mut edited.row {
-                Row::Known(_) => None,
-                Row::Unknown if !database => Some(Row::Known(BTreeMap::new())),
-                Row::Unknown if loading >= max_loads => None,
-                Row::Unknown => loads.map(|loads| {
-                    loading += 1;
-                    let loads = loads.clone();
-                    let (x, z) = column;
-                    Row::Loading(far_pool(pool, threads).tasks.spawn(async move {
-                        loads.load_surface(RealmId::MAIN, (x, z), (x, z)).await
-                    }))
-                }),
-                Row::Loading(task) => check_ready(task).map(|answer| match answer {
-                    Ok(rows) => {
-                        let key = ColumnKey::main(column.0, column.1);
-                        Row::Known(
-                            rows.into_iter()
-                                .filter(|(row, _)| Some(*row) == key)
-                                .flat_map(|(_, entries)| entries)
-                                .map(|entry| (entry.index, entry.top))
-                                .collect(),
-                        )
+            let next =
+                match &mut edited.row {
+                    Row::Known(_) => None,
+                    Row::Unknown if !database => Some(Row::Known(BTreeMap::new())),
+                    Row::Unknown if *room == 0 => None,
+                    Row::Unknown => loads.map(|loads| {
+                        *room -= 1;
+                        let loads = loads.clone();
+                        let (x, z) = column;
+                        Row::Loading(works.pool(threads).spawn_read(async move {
+                            loads.load_surface(realm, (x, z), (x, z)).await
+                        }))
+                    }),
+                    Row::Loading(task) => check_ready(task).map(|answer| match answer {
+                        Ok(rows) => {
+                            let key = ColumnKey::of(realm, column.0, column.1);
+                            Row::Known(
+                                rows.into_iter()
+                                    .filter(|(row, _)| Some(*row) == key)
+                                    .flat_map(|(_, entries)| entries)
+                                    .map(|entry| (entry.index, entry.top))
+                                    .collect(),
+                            )
+                        }
+                        Err(error @ DbError::Corrupt { .. }) => {
+                            unreadable = Some(error.to_string());
+                            Row::Known(BTreeMap::new())
+                        }
+                        Err(error) => {
+                            debug!(?column, %error, "far view: surface row read failed: retried");
+                            Row::Retry(now)
+                        }
+                    }),
+                    Row::Retry(failed) => {
+                        (ticks_since(now, *failed) >= retry_ticks).then_some(Row::Unknown)
                     }
-                    Err(error @ DbError::Corrupt { .. }) => {
-                        unreadable = Some(error.to_string());
-                        Row::Known(BTreeMap::new())
-                    }
-                    Err(error) => {
-                        debug!(?column, %error, "far view: surface row read failed: retried");
-                        Row::Retry(now)
-                    }
-                }),
-                Row::Retry(failed) => {
-                    (ticks_since(now, *failed) >= retry_ticks).then_some(Row::Unknown)
-                }
-            };
+                };
             if let Some(row) = next {
                 edited.row = row;
             }
@@ -478,11 +480,11 @@ impl ServerSurface {
         }
     }
 
-    /// The surface rows to write in this tick's batch: one per chunk column whose entries
+    /// The surface rows of `realm`, whose surface this is, to write in this tick's batch: one per chunk column whose entries
     /// changed and whose stored row is known, its stored entries merged with this run's (this
     /// run's win). A write the batch would refuse (`SurfaceWrite::new`) is dropped with one
     /// `warn`, never sent: a refused batch halts every save.
-    pub(crate) fn take_writes(&mut self) -> Vec<SurfaceWrite> {
+    pub(crate) fn take_writes(&mut self, realm: RealmId) -> Vec<SurfaceWrite> {
         let mut writes = Vec::new();
         let waiting: Vec<(i32, i32)> = self.unwritten.iter().copied().collect();
         for column in waiting {
@@ -499,7 +501,7 @@ impl ServerSurface {
                 .iter()
                 .map(|(&index, &top)| SurfaceEntry { index, top })
                 .collect();
-            let Some(key) = ColumnKey::main(column.0, column.1) else {
+            let Some(key) = ColumnKey::of(realm, column.0, column.1) else {
                 continue;
             };
             match SurfaceWrite::new(key, entries) {
@@ -525,7 +527,7 @@ impl ServerSurface {
     /// One tick of the edit delay: every tile dirty for at least `delay_ticks` at `now` gets
     /// its revision bumped and its cached build dropped (the streams holding it get the new
     /// build). Amortised constant: each dirty tile is popped once.
-    pub(crate) fn age_dirty(&mut self, now: Tick, delay_ticks: u32) {
+    pub(crate) fn age_dirty(&mut self, now: Tick, delay_ticks: u32, works: &mut RealmWorks<'_>) {
         while let Some(&(key, since)) = self.dirty.front() {
             if ticks_since(now, since) < delay_ticks {
                 break;
@@ -534,7 +536,7 @@ impl ServerSurface {
             self.dirty_set.remove(&key);
             let revision = self.revisions.entry(key).or_insert(0);
             *revision = revision.wrapping_add(1);
-            self.cache.remove(key);
+            works.forget(key);
             // A tile that failed may build now that it changed.
             self.failed.remove(&key);
             self.bumped.push(key);
@@ -546,36 +548,7 @@ impl ServerSurface {
     pub(crate) fn take_bumped(&mut self) -> Vec<TileKey> {
         std::mem::take(&mut self.bumped)
     }
-
-    /// Caches `payload` as `key` at `revision` (tests).
-    #[cfg(test)]
-    pub(crate) fn cache_for_test(
-        &mut self,
-        key: TileKey,
-        revision: u32,
-        payload: std::sync::Arc<game_protocol::TilePayload>,
-        capacity: usize,
-    ) {
-        self.cache.insert(key, revision, payload, capacity);
-    }
 }
 
 #[cfg(test)]
 mod tests;
-
-/// The far view's pool in `slot`, built with `threads` threads (named [`FAR_THREAD_NAME`]) at
-/// the first call. Its own, never the chunk generation pool (`DEFAULT_FAR_BUILD_THREADS`).
-fn far_pool(slot: &mut Option<FarPool>, threads: usize) -> &FarPool {
-    slot.get_or_insert_with(|| {
-        let pool = TaskPoolBuilder::new()
-            .num_threads(threads)
-            .thread_name(FAR_THREAD_NAME.to_owned())
-            .build();
-        info!(threads = pool.thread_num(), "far view pool started");
-        THREADS.set_threads(pool.thread_num());
-        FarPool {
-            turns: Arc::new(Semaphore::new(pool.thread_num())),
-            tasks: pool,
-        }
-    })
-}

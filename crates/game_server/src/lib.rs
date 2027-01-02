@@ -100,7 +100,9 @@ pub use emotes::{EmoteLimits, EmoteRules};
 /// Why the block its host aims at did what it did, for the same inspector.
 pub use explain::{BlockReport, publish_block_reports};
 pub use exposure::{Exposure, ExposureError, check_exposure};
-pub use far::{FarLimits, ServerSurface, TileGenerator, TileStream, desired_tiles, tile_columns};
+pub use far::{
+    FarLimits, FarWorks, ServerSurface, TileGenerator, TileStream, desired_tiles, tile_columns,
+};
 pub use intents::IntentLimits;
 pub use inventory::{
     DEFAULT_SLOT_ACTION_REFILL_TICKS, HeldStack, Inventory, InventoryLimits, ItemIds, MoversLimits,

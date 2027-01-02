@@ -4,7 +4,8 @@ use game_net::IntentChannel;
 use game_protocol::{ClientIntent, FarToClient};
 use game_server::MainState as _;
 use game_server::{
-    FarLimits, Interest, ServerSurface, SpawnPoint, StreamingLimits, TileGenerator, TileStream,
+    FarLimits, FarWorks, Interest, ServerSurface, SpawnPoint, StreamingLimits, TileGenerator,
+    TileStream,
 };
 use game_voxel::{SubBlockPos, SurfaceTile, far::TileKey};
 use game_worldgen::WorldGenerator;
@@ -154,8 +155,9 @@ fn an_idle_world_without_far_views_builds_nothing() {
     );
     net.steps(90);
     let surface = net.surface();
+    let works = net.server.world().resource::<FarWorks>();
     assert_eq!(
-        (surface.built, surface.builds_len(), surface.cached_len()),
+        (surface.built, surface.builds_len(), works.cached_len()),
         (0, 0, 0)
     );
     assert!(net.far().messages.is_empty());

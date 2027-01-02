@@ -168,7 +168,7 @@ Found by the review of R1. Each is harmless while every row is the main realm's,
 | `opening/check.rs` | **Done**: `world-check` names the realm of a place | R3 |
 | `probe/stacks.rs` | **Done**: it lists the stacks of every realm, and `world-check` says which | R3 |
 | `database/rename.rs` | `realm.name` holds a name of a pack: it needs its line, and a rule for two living realms that a rename makes one (`realm_living`) | R4 |
-| `ServerSurface` (`far/surface.rs`) | It has a pool of threads: one for each realm. The pool goes to the server, and its bounds are shared | R4 |
+| `ServerSurface` (`far/surface.rs`) | **Done**: its pool and its cache went to the server (`FarWorks`), and its bounds are shared | R3 |
 | `creature_land`, `creature_lack` | No index begins with the column: the end of a realm would read them whole | R7 |
 
 ## Steps
@@ -236,7 +236,8 @@ one realm it is today's order to the bit.
    of its player, whom no message names. A realm that opens has its queues follow the rules of the content
    (`begins_as`).
 5. Streaming: who holds a chunk, residency, unloading, messages, the masks of the sky (**written**: a stream shows one
-   realm, and goes to another as a new one; one sweep and one bound of encodings a tick for all); the far view.
+   realm, and goes to another as a new one; one sweep and one bound of encodings a tick for all); the far view (**written**: a surface for each
+   realm, one pool and one cache of tiles for all, `FarWorks`).
 6. Things: containers, works, movers, lying stacks, what is owed.
 7. Creatures, spawns, flights, effects.
 8. Players: who sees whom, blows, harm, death, placing, joining, commands.

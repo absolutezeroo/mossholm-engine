@@ -54,7 +54,7 @@ Where the time goes, in the build everybody runs (ADR 0077).
   - uses: `(crate root)`, `capture`, `journey`, `record`
 - **`pool`** `crates/game_profiler/src/pool.rs`: Thread pools: `Pool` follows the tasks given to one, whoever owns the threads.
   - uses: `(crate root)`, `clock`, `histogram`
-  - used by: `capture`, `game_client::debug::diagnostics`, `game_client::terrain::far::meshing`, `game_client::terrain::meshing::threads`, `game_server::creatures::ways`, `game_server::far::surface`, `game_server::world::generation::progress`
+  - used by: `capture`, `game_client::debug::diagnostics`, `game_client::terrain::far::meshing`, `game_client::terrain::meshing::threads`, `game_server::creatures::ways`, `game_server::far::works`, `game_server::world::generation::progress`
 - **`record`** `crates/game_profiler/src/record.rs`: What each thread writes while a capture runs: its scopes and its counts, in a buffer of its own behind a lock that only the end of the capture ever contends for, so threads do not wait for each other.
   - uses: `(crate root)`, `clock`
   - used by: `capture`, `journey`, `measure`, `perfetto`, `report`
@@ -115,7 +115,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `appearance`, `light::hood`, `light::region`, `light::world`, `light::world::window`, `mesher`, `mesher::surface`, `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::appearance::entry`, `game_content::blocks::components::check` and 19 more
 - **`far`** `crates/game_voxel/src/far.rs`: The far view's data (ADR 0046): **surface tiles**, 32 × 32 samples of a level L, a sample every 2^L blocks, each the top height and top block of its block column and what is known `Under` it; keyed by `TileKey`, encoded by a bounded codec (heights, a palette of blocks, two indices per sample, what lies between them) and compressed with zstd.
   - uses: `block_id`, `chunk::compression`, `registry`, `spatial::coords`
-  - used by: `mesher::surface`, `game_protocol::far`, `game_persistence::chunk::surface`, `game_worldgen::build`, `game_worldgen::far`, `game_worldgen::features::crowns`, `game_client::coords`, `game_client::terrain::far::camera`, `game_client::terrain::far::inbox`, `game_client::terrain::far::meshing`, `game_client::terrain::far::tiles`, `game_server::far::build` and 6 more
+  - used by: `mesher::surface`, `game_protocol::far`, `game_persistence::chunk::surface`, `game_worldgen::build`, `game_worldgen::far`, `game_worldgen::features::crowns`, `game_client::coords`, `game_client::terrain::far::camera`, `game_client::terrain::far::inbox`, `game_client::terrain::far::meshing`, `game_client::terrain::far::tiles`, `game_server::far::build` and 7 more
 - **`fluid`** `crates/game_voxel/src/fluid.rs`: Fluids (ADR 0047): what every reader of a fluid needs, shared by the server, the client and the predicted simulation.
   - used by: `mesher::surface`, `registry`, `registry::behaviour`, `registry::build`, `registry::state`, `registry::state::entry`, `game_content::blocks::components`, `game_content::blocks::components::fluid`, `game_content::blocks::components::generated`, `game_content::content_hash`, `game_content::snapshot::decode::types`, `game_content::worldgen::courses` and 12 more
 - **`interact`** `crates/game_voxel/src/interact.rs`: What a press on a block does to its state (ADR 0041, amendment of 2026-12-22, the `interact` component): one property goes from each of its values to the one named, or stays.
@@ -267,7 +267,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 How much work runs at once behind the frame (`Places`, ADR 0089).
 
 - **`(crate root)`** `crates/game_work/src/lib.rs`
-  - used by: `game_client::terrain::far::meshing`, `game_client::terrain::light::worker`, `game_client::terrain::meshing::threads`, `game_client::terrain::places`, `game_server::creatures::ways`, `game_server::far::surface`, `game_server::world::generation::progress`, `game_server::world::places`
+  - used by: `game_client::terrain::far::meshing`, `game_client::terrain::light::worker`, `game_client::terrain::meshing::threads`, `game_client::terrain::places`, `game_server::creatures::ways`, `game_server::far::works`, `game_server::world::generation::progress`, `game_server::world::places`
 
 ## xtask
 
@@ -1286,7 +1286,7 @@ Client <-> server network protocol: message types and versioning.
   - used by: `world`, `game_sim::edit::pours`, `game_sim::edit::resolve`, `game_sim::placement`, `game_net::protocol`, `game_bots::behaviour`, `game_bots::behaviour::act`, `game_bots::behaviour::builder`, `game_bots::behaviour::intents`, `game_bots::behaviour::script`, `game_bots::behaviour::settler`, `game_bots::bot` and 39 more
 - **`far`** `crates/game_protocol/src/far.rs`: The far view's messages (ADR 0046): server to client on the far channel, the surface tiles the server chose for the player's position, their removal, and the far view it granted.
   - uses: `game_voxel::far`
-  - used by: `game_net::faults`, `game_net::protocol`, `game_bots::bot`, `game_bots::session`, `game_client::settings::sections`, `game_client::terrain::far`, `game_client::terrain::far::inbox`, `game_server::far`, `game_server::far::build`, `game_server::far::cache`, `game_server::far::stream`, `game_server::far::systems`
+  - used by: `game_net::faults`, `game_net::protocol`, `game_bots::bot`, `game_bots::session`, `game_client::settings::sections`, `game_client::terrain::far`, `game_client::terrain::far::inbox`, `game_server::far`, `game_server::far::build`, `game_server::far::cache`, `game_server::far::stream`, `game_server::far::systems` and 1 more
 - **`flight`** `crates/game_protocol/src/flight.rs`: What a client is told of what flies near its player (ADR 0106).
   - uses: `game_voxel::item`, `game_voxel::spatial::fixed`
   - used by: `world`, `game_client::character::held::lying`, `game_client::flying`, `game_client::net::world_sync`, `game_server::flights`, `game_server::flights::tell`, `game_server::flights::way`
@@ -1453,7 +1453,7 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
 - **`probe::stacks`** `crates/game_persistence/src/probe/stacks.rs`: How large the stacks of a world are and who holds them, for a check of what other packs would make of them: read only, by item, never a stack's data.
   - uses: `game_protocol::item`, `error`, `item`, `probe`
 - **`realm`** `crates/game_persistence/src/realm.rs`: `RealmId`: which of a world's realms a row is of (ADR 0109).
-  - used by: `chunk::key`, `database::creatures`, `database::items`, `item`, `player`, `request`, `writer`, `writer::load`, `writer::load::container`, `game_server::creatures::kept`, `game_server::creatures::ways`, `game_server::edit::means` and 34 more
+  - used by: `chunk::key`, `database::creatures`, `database::items`, `item`, `player`, `request`, `writer`, `writer::load`, `writer::load::container`, `game_server::creatures::kept`, `game_server::creatures::ways`, `game_server::edit::means` and 37 more
 - **`request`** `crates/game_persistence/src/request.rs`: What the server asks of its world database (`Request`) and what comes back (`Reply`).
   - uses: `game_voxel::registry`, `game_protocol::item`, `batch`, `chunk::batch`, `chunk::key`, `chunk::sky`, `creature`, `error`, `item::owed`, `meta`, `mod_data`, `realm`
   - used by: `database`, `database::rename`, `database::rewrite`, `error`, `probe`, `writer`, `game_server::cheats`, `game_server::inventory::ids`, `game_server::opening::check`, `game_server::opening::database`, `game_server::opening::missing_content::removal`, `game_server::opening::prefill` and 9 more
@@ -3460,13 +3460,13 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `config::settings`, `config::settings::limits`, `metrics::tick`, `startup`
 - **`far`** `crates/game_server/src/far.rs`: The far view (ADR 0046): the server builds surface tiles of the world around each player who asks and streams them to it, after the full chunks, on the far channel (`game_net::FarChannel`).
   - uses: `game_protocol::far`, `far::systems`, `realm`, `schedule`, `ticks`, `world::generation`, `world::places`
-  - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `far::stream`, `far::surface`, `far::systems`
+  - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `far::stream`, `far::systems`, `far::works`
 - **`far::build`** `crates/game_server/src/far/build.rs`: A tile build (ADR 0046 "Production"), run as a task on the far view's own pool, never in a system: the generator's tile of untouched land (exact at level 1, estimated above: `game_worldgen::TilePath`), then the edited block columns applied over it (the stored surface rows of the tile's chunk columns, read with `ChunkLoads::load_surface`, then this run's entries, copied into the task when it starts), then encoded and compressed.
   - uses: `game_profiler::measure`, `game_voxel::far`, `game_voxel::spatial::coords`, `game_protocol::far`, `game_persistence::chunk::key`, `game_persistence::chunk::surface`, `game_persistence::error`, `game_persistence::realm`, `game_persistence::writer::load`, `game_worldgen`, `game_worldgen::far`, `far::rings`
   - used by: `far::surface`, `far::systems`, `startup`
-- **`far::cache`** `crates/game_server/src/far/cache.rs`: The built tiles kept in memory (ADR 0046 "Production": never stored whole): a bounded cache by tile, each entry at one revision, the least recently used dropped first.
-  - uses: `game_voxel::far`, `game_protocol::far`
-  - used by: `far::surface`
+- **`far::cache`** `crates/game_server/src/far/cache.rs`: The built tiles kept in memory (ADR 0046 "Production": never stored whole): a bounded cache by tile, of every realm, each entry at one revision, the least recently used dropped first.
+  - uses: `game_voxel::far`, `game_protocol::far`, `game_persistence::realm`
+  - used by: `far::works`
 - **`far::edits`** `crates/game_server/src/far/edits.rs`: What an edit does to the surface (ADR 0046 "Updates"), pure over the loaded world: the block columns a frame changed, and the new top of each, found in the loaded chunks.
   - uses: `game_voxel::block_id`, `game_voxel::chunk::columns`, `game_voxel::chunk::storage`, `game_voxel::far`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::world`, `world::sky`
   - used by: `far::surface`
@@ -3474,14 +3474,17 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::far`
   - used by: `far::build`, `far::stream`, `far::surface`
 - **`far::stream`** `crates/game_server/src/far/stream.rs`: One link's far view (ADR 0046): `TileStream`, the twin of the chunk stream's `ClientChunks`, pure state on the link entity.
-  - uses: `game_voxel::far`, `game_protocol::far`, `far`, `far::rings`
+  - uses: `game_voxel::far`, `game_protocol::far`, `far`, `far::rings`, `realm::open`
   - used by: `far::surface`, `far::systems`, `intents`, `joining::pre_game`, `metrics::tick`
 - **`far::surface`** `crates/game_server/src/far/surface.rs`: What the server knows of the far view's tiles (ADR 0046): `ServerSurface`.
-  - uses: `game_profiler::pool`, `game_voxel::far`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_work`, `game_persistence::chunk::key`, `game_persistence::chunk::surface`, `game_persistence::error`, `game_persistence::realm`, `game_persistence::writer::load`, `game_sim`, `game_sim::world`, `far`, `far::build`, `far::cache`, `far::edits`, `far::rings`, `far::stream`, `world::places`, `world::sky`
+  - uses: `game_voxel::far`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_persistence::chunk::key`, `game_persistence::chunk::surface`, `game_persistence::error`, `game_persistence::realm`, `game_persistence::writer::load`, `game_sim`, `game_sim::world`, `far::build`, `far::edits`, `far::rings`, `far::stream`, `far::works`, `world::places`, `world::sky`
   - used by: `edit::outcome`, `edit::systems`, `far::systems`, `metrics::tick`
 - **`far::systems`** `crates/game_server/src/far/systems.rs`: The far view's systems (ADR 0046), in `Update` after `spawn_generation` (so after `stream_chunks`: tiles get what the full chunks left of each link's budget) and before `unload_idle_chunks`, off while stopping: `update_surface` (builds collected, stored rows read and written, dirty tiles bumped), `stream_tiles` (each link's tiles sent), then `spawn_tile_builds` (the tiles the streams wait for, nearest first).
-  - uses: `game_voxel::far`, `game_protocol::far`, `game_sim`, `game_sim::physics::movement`, `game_net::protocol`, `far`, `far::build`, `far::stream`, `far::surface`, `realm`, `schedule`, `streaming::stream`, `streaming::stream::limits`, `world::database`, `world::limits`, `world::places`, `world::save`
+  - uses: `game_voxel::far`, `game_protocol::far`, `game_persistence::realm`, `game_sim`, `game_sim::physics::movement`, `game_net::protocol`, `far`, `far::build`, `far::stream`, `far::surface`, `far::works`, `realm::open`, `schedule`, `streaming::stream`, `streaming::stream::limits`, `world::database`, `world::limits`, `world::places`, `world::save`
   - used by: `far`
+- **`far::works`** `crates/game_server/src/far/works.rs`: What builds and keeps the far view's tiles of every realm (ADR 0109): one pool of threads, one cache (`FarWorks`).
+  - uses: `game_profiler::pool`, `game_voxel::far`, `game_work`, `game_protocol::far`, `game_persistence::realm`, `far`, `far::cache`, `world::places`
+  - used by: `far::surface`, `far::systems`, `metrics::tick`
 - **`flights`** `crates/game_server/src/flights.rs`: What flies (ADR 0106): thrown by players as they let go of an item (`shoot`) or by creatures (`thrown`), or launched by a script.
   - uses: `game_voxel::item`, `game_voxel::spatial::coords`, `game_voxel::spatial::face`, `game_voxel::spatial::fixed`, `game_protocol::creatures`, `game_protocol::flight`, `game_protocol::lying`, `game_protocol::player`, `game_sim::flight`, `creatures::harmed`, `creatures::tell`, `drawing`, `emotes`, `flights::shoot`, `flights::tell`, `flights::thrown`, `flights::way`, `gauges`, `inventory::lying::shot`, `item_use`, `lying`, `lying::tell`, `realm`, `schedule`, `striking`
   - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `flights::shoot`, `flights::tell`, `flights::thrown`, `flights::way`, `scripts::flights`
@@ -3850,7 +3853,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `metrics`
   - used by: `config::settings`, `config::settings::limits`, `metrics::tick`
 - **`metrics::tick`** `crates/game_server/src/metrics/tick.rs`: Tick measurement: five marker schedules inserted into `Main`'s order, each with one system that reads the clock (`TickStart` before `First`, `SimulationStart` before `RunFixedMainLoop`, `UpdateStart` before `Update`, `SendStart` before `PostUpdate`, `TickEnd` after `Last`), then `end_tick` turns the instants and the counters into the `ServerMetrics` resource, records the tick in the `TickHistograms` and logs a slow tick.
-  - uses: `game_profiler::clock`, `game_profiler::measure`, `game_voxel::spatial::coords`, `game_sim`, `game_sim::physics::movement`, `game_net::input`, `creatures`, `edit::limiter`, `failures`, `far::stream`, `far::surface`, `lying`, `mechanisms::collapse`, `mechanisms::updates`, `mechanisms::updates::counters`, `metrics`, `metrics::histogram`, `metrics::slow_tick`, `player_interest`, `realm`, `realm::blocks`, `schedule`, `session::identity`, `session::sessions`, `streaming::stream`, `world::clock`, `world::database`, `world::generation::generator`, `world::generation::progress`
+  - uses: `game_profiler::clock`, `game_profiler::measure`, `game_voxel::spatial::coords`, `game_sim`, `game_sim::physics::movement`, `game_net::input`, `creatures`, `edit::limiter`, `failures`, `far::stream`, `far::surface`, `far::works`, `lying`, `mechanisms::collapse`, `mechanisms::updates`, `mechanisms::updates::counters`, `metrics`, `metrics::histogram`, `metrics::slow_tick`, `player_interest`, `realm`, `realm::blocks`, `schedule`, `session::identity`, `session::sessions`, `streaming::stream`, `world::clock`, `world::database`, `world::generation::generator`, `world::generation::progress`
   - used by: `metrics`, `metrics::file`, `metrics::publish`
 - **`mode_switch`** `crates/game_server/src/mode_switch.rs`: A player put in another mode (ADR 0099), whoever asks: `ModeSwitch::change` is the one path.
   - uses: `game_content::modes`, `game_sim::modes`, `game_sim::world`, `game_net::seen`, `consuming`, `drawing`, `edit::limiter`, `inventory::aside`, `inventory::requests`, `inventory::system`, `joining::modes`, `realm`, `realm::blocks`, `screens`, `session::sessions`
@@ -3921,13 +3924,13 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `edit::limiter`, `inventory::requests`
 - **`realm`** `crates/game_server/src/realm.rs`: The realms of the server (ADR 0109): each is an entity that carries its own state as components.
   - uses: `game_persistence::realm`, `realm::open`
-  - used by: `between_players`, `commands::body`, `commands::creature`, `commands::danger`, `commands::fluid`, `commands::particle`, `commands::pvp`, `commands::sound`, `commands::time`, `commands::weather`, `commands::why`, `creatures` and 68 more
+  - used by: `between_players`, `commands::body`, `commands::creature`, `commands::danger`, `commands::fluid`, `commands::particle`, `commands::pvp`, `commands::sound`, `commands::time`, `commands::weather`, `commands::why`, `creatures` and 67 more
 - **`realm::blocks`** `crates/game_server/src/realm/blocks.rs`: `RealmBlocks`: the blocks of a realm, and the two systems of the simulation that go through them, which a game with a single world has from `game_sim` itself (`game_sim::OneWorldPlugin`).
   - uses: `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `realm`, `realm::open`
   - used by: `(crate root)`, `commands::body`, `commands::creature`, `commands::fluid`, `creatures`, `creatures::harmed`, `creatures::kept`, `creatures::spawns`, `creatures::touched`, `creatures::ways`, `drawing::asked`, `edit::systems` and 25 more
 - **`realm::open`** `crates/game_server/src/realm/open.rs`: The realms that are open, each an entity found by its number, and `Realms`, by which a system reads or changes the state of any of them.
   - uses: `game_voxel::spatial::coords`, `game_persistence::chunk::key`, `game_persistence::realm`
-  - used by: `creatures::kept`, `creatures::ways`, `edit::systems`, `joining::abilities`, `realm`, `realm::blocks`, `sending`, `session::placement`, `startup`, `streaming::holders`, `streaming::stream`, `world::acquire` and 13 more
+  - used by: `creatures::kept`, `creatures::ways`, `edit::systems`, `far::stream`, `far::systems`, `joining::abilities`, `realm`, `realm::blocks`, `sending`, `session::placement`, `startup`, `streaming::holders` and 15 more
 - **`rights`** `crates/game_server/src/rights.rs`: What a link may do (ADR 0031): the rights that its role and its grants give it on this server, and what they come to for its player.
   - uses: `game_content::modes`, `game_protocol::player`, `game_persistence::permission`, `game_persistence::player`, `game_sim::physics::player`, `command::spec`, `roles::capability`, `roles::role`
   - used by: `commands`, `config::settings`, `config::settings::checks`, `creatures::touched`, `drawing`, `edit::systems`, `item_use`, `joining::abilities`, `joining::join`, `joining::join::steps`, `joining::pre_game`, `scripts::tell` and 3 more
@@ -4177,7 +4180,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `config::settings::limits`, `edit::systems`, `far::systems`, `joining::join`, `scripts::run`, `session::presence`, `skies::told`, `world::generation`, `world::save`, `world::save::clock`, `world::save::schedule`, `world::spawn` and 1 more
 - **`world::places`** `crates/game_server/src/world/places.rs`: The places the server's work behind the tick shares with the client of the same process (ADR 0089): chunks and far tiles are made only while they have one.
   - uses: `game_work`
-  - used by: `creatures::ways`, `far`, `far::surface`, `far::systems`, `world::generation`, `game::integrated::thread`
+  - used by: `creatures::ways`, `far`, `far::surface`, `far::systems`, `far::works`, `world::generation`, `game::integrated::thread`
 - **`world::preview`** `crates/game_server/src/world/preview.rs`: The picture of a world, `PREVIEW_FILE` in its folder: what the world list shows of it.
   - uses: `world::folder`
   - used by: `opening::database`, `world::store`, `world::store::copying`

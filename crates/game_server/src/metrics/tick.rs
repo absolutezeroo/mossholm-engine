@@ -26,7 +26,7 @@ use game_net::RejectedInputs;
 
 use crate::creatures::Creatures;
 use crate::edit::EditLimiter;
-use crate::far::{ServerSurface, TileStream};
+use crate::far::{FarWorks, ServerSurface, TileStream};
 use crate::lying::Lying;
 use crate::mechanisms::{BlockCounters, BlockUpdates, CollapseRules};
 use crate::player_interest::PlayerInterest;
@@ -205,6 +205,7 @@ pub(super) struct WorldCounts<'w, 's> {
     lying: Option<Main<'w, 's, Lying>>,
     creatures: Option<Main<'w, 's, Creatures>>,
     surface: Option<Main<'w, 's, ServerSurface>>,
+    far: Option<Res<'w, FarWorks>>,
     database: Option<Res<'w, WorldDatabase>>,
 }
 
@@ -237,9 +238,9 @@ impl WorldCounts<'_, '_> {
         }
         if let Some(surface) = &self.surface {
             counters.far_tiles_built = surface.built;
-            counters.far_tiles_cached = surface.cached_len();
             counters.far_builds = surface.builds_len();
         }
+        counters.far_tiles_cached = self.far.as_ref().map_or(0, |far| far.cached_len());
         if let Some(database) = &self.database {
             counters.db_pending = database.0.pending();
             counters.db_full_sends = database.0.full_sends();

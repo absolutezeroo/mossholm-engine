@@ -8,9 +8,10 @@
 //!   stream: the radius the client asked for (`SetFarView`, clamped, capped, rate limited),
 //!   the tiles it holds, the in-flight window freed by `TileAck`, unloads only once their
 //!   replacements are sent.
-//! - `surface.rs`: [`ServerSurface`], tile revisions bumped by edits after a delay, the
-//!   bounded cache of built tiles, the builds in flight, and this run's edited block columns
-//!   with their stored rows (`column_surface`, written in the tick's batch).
+//! - `surface.rs`: [`ServerSurface`], of each realm: tile revisions bumped by edits after a delay,
+//!   the builds in flight, and this run's edited block columns with their stored rows
+//!   (`column_surface`, written in the tick's batch).
+//! - `works.rs`: [`FarWorks`], for all the realms: the threads and the bounded cache of built tiles.
 //! - `build.rs`: a tile build on the generation pool ([`TileGenerator`]: exact at level 1,
 //!   estimated above, then the edited columns applied); `edits.rs`: the new top of a block
 //!   column an edit changed, from the loaded chunks; `cache.rs`: the cache.
@@ -29,6 +30,7 @@ mod rings;
 mod stream;
 mod surface;
 mod systems;
+mod works;
 
 use crate::realm::MainState as _;
 use std::ops::RangeInclusive;
@@ -41,6 +43,7 @@ pub use rings::{desired_tiles, tile_columns};
 pub use stream::TileStream;
 pub use surface::ServerSurface;
 pub(crate) use systems::{spawn_tile_builds, stream_tiles, update_surface};
+pub use works::FarWorks;
 
 /// Default largest far view radius granted, in chunks, on a dedicated server (the owner's
 /// default until a load test measures more, ADR 0046). Server setting `far_view_radius`; the
@@ -179,6 +182,7 @@ pub fn edit_delay_ticks(ms: u32) -> u32 {
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<FarLimits>()
         .init_main::<ServerSurface>()
+        .init_resource::<FarWorks>()
         .init_resource::<crate::world::WorkPlaces>()
         .add_observer(systems::give_tile_stream)
         .add_systems(

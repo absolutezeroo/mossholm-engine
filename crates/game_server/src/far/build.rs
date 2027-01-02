@@ -127,14 +127,14 @@ pub(crate) struct BuildOutcome {
 }
 
 /// Builds tile `key` at `revision`: `generator`'s tile, the stored surface rows of its chunk
-/// columns (`loads`; none without a world database), then `run`, this run's edited entries
+/// columns in its realm (`loads`; none without a world database), then `run`, this run's edited entries
 /// (applied after the stored ones: they are newer). For the far view's pool, never a system.
 /// `turns` has one permit a thread of it.
 pub(crate) async fn build_tile(
     key: TileKey,
     revision: u32,
     generator: TileGenerator,
-    loads: Option<ChunkLoads>,
+    loads: Option<(ChunkLoads, RealmId)>,
     run: ColumnEntries,
     turns: Arc<Semaphore>,
 ) -> BuildOutcome {
@@ -146,7 +146,7 @@ pub(crate) async fn build_tile(
     let (min, max) = tile_columns(key);
     let (stored, unreadable) = match loads {
         None => (Vec::new(), None),
-        Some(loads) => match loads.load_surface(RealmId::MAIN, min, max).await {
+        Some((loads, realm)) => match loads.load_surface(realm, min, max).await {
             Ok(rows) => (stored_entries(rows), None),
             Err(error @ DbError::Corrupt { .. }) => (Vec::new(), Some(error.to_string())),
             Err(error @ DbError::InvalidRead(_)) => {
