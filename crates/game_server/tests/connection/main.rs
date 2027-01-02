@@ -35,6 +35,7 @@ mod movement;
 mod particles;
 mod players;
 mod pre_game;
+mod realms;
 mod scripts;
 mod slots;
 mod stall;

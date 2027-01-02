@@ -1,7 +1,7 @@
 //! A tick of the scripts: what happened is queued for them, they run within their budget, then
 //! each command they asked is judged as a player's action would be, and made or refused.
 
-use crate::realm::{Main, MainMut};
+use crate::realm::{InRealm, Main, MainMut};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, PoisonError};
 
@@ -61,6 +61,22 @@ mod vitals;
 use together::Together;
 pub(super) use vitals::{duration, thousandths};
 
+/// Why nothing is done to a player: it is no more in the game.
+const GONE: &str = "the player left";
+
+/// Whether a command may be about the place of a player of `realm`: it names cells of the main one alone.
+fn in_main(realm: InRealm) -> Result<(), &'static str> {
+    (realm.0.is_main())
+        .then_some(())
+        .ok_or("the player is in another realm")
+}
+
+/// The cell scripts are told that a player of `realm` is in.
+pub(super) fn feet_told(realm: RealmId, at: SubBlockPos) -> Option<(i32, i32, i32)> {
+    let feet = at.block();
+    (realm.is_main()).then_some((feet.x, feet.y, feet.z))
+}
+
 /// The players of the world, as scripts see them and as blocks would close on them.
 #[derive(SystemParam)]
 pub(super) struct Present<'w, 's> {
@@ -69,7 +85,7 @@ pub(super) struct Present<'w, 's> {
         's,
         (
             Entity,
-            &'static SessionPlayer,
+            (&'static SessionPlayer, &'static InRealm),
             &'static SimPos,
             Option<&'static BodyState>,
             Option<&'static SelectedSlot>,
@@ -103,12 +119,23 @@ impl Present<'_, '_> {
         self.players
             .iter()
             .map(
-                |(entity, session, at, _, slot, gauges, statuses, screen, _, input, mode)| {
-                    let feet = at.0.block();
+                |(
+                    entity,
+                    (session, &InRealm(realm)),
+                    at,
+                    _,
+                    slot,
+                    gauges,
+                    statuses,
+                    screen,
+                    _,
+                    input,
+                    mode,
+                )| {
                     let seen = Seen {
                         screen: Shown::of(&self.screens.defs, screen),
                         entity,
-                        feet: (feet.x, feet.y, feet.z),
+                        feet: feet_told(realm, at.0),
                         slot: slot.map(|slot| slot.0),
                         look: input.map_or((0, 0), |input| (input.0.yaw, input.0.pitch)),
                         inventory: items.lend(entity),
@@ -123,8 +150,8 @@ impl Present<'_, '_> {
 
     /// The boxes of the players in which scripts put no block.
     fn boxes(&self) -> Vec<Aabb> {
-        let players = self.players.iter();
-        let players = players.map(|(_, _, at, body, .., dead, _, _)| (at, body, dead));
+        let here = (self.players.iter()).filter(|(_, (_, realm), ..)| realm.0.is_main());
+        let players = here.map(|(_, _, at, body, .., dead, _, _)| (at, body, dead));
         boxes_of_living(&self.bodies, players)
     }
 
@@ -136,17 +163,26 @@ impl Present<'_, '_> {
     }
 
     /// The middle of the body of the player `entity`, about: where what is given it goes.
-    pub(super) fn waist(&self, entity: Entity) -> Option<SubBlockPos> {
-        let (_, _, at, ..) = self.players.get(entity).ok()?;
+    pub(super) fn waist(&self, entity: Entity) -> Result<SubBlockPos, &'static str> {
+        let (_, (_, realm), at, ..) = self.players.get(entity).map_err(|_| GONE)?;
+        in_main(*realm)?;
         let SubBlockPos { x, y, z } = at.0;
-        Some(SubBlockPos::new(x, y.saturating_add(SUB_BLOCK_UNITS), z))
+        Ok(SubBlockPos::new(x, y.saturating_add(SUB_BLOCK_UNITS), z))
+    }
+
+    /// The player `player`, whose place in the main realm a command is about.
+    fn there(&self, player: u32) -> Result<Entity, &'static str> {
+        let entity = self.entity(player).ok_or(GONE)?;
+        let (_, (_, realm), ..) = self.players.get(entity).map_err(|_| GONE)?;
+        in_main(*realm).map(|()| entity)
     }
 
     /// The player `player` as one whose blow a creature takes.
     fn attacker(&self, player: u32) -> Result<Attacker, &'static str> {
         let entity = self.living(player)?;
-        let found = self.players.get(entity).map_err(|_| "the player left")?;
-        let (_, session, at, body, .., mode) = found;
+        let found = self.players.get(entity).map_err(|_| GONE)?;
+        let (_, (session, realm), at, body, .., mode) = found;
+        in_main(*realm)?;
         Ok(Attacker {
             player: session.player,
             feet: at.0,
@@ -180,7 +216,7 @@ impl Present<'_, '_> {
 
     /// The entity of a player in the world and alive.
     pub(super) fn living(&self, player: u32) -> Result<Entity, &'static str> {
-        let entity = self.entity(player).ok_or("the player left")?;
+        let entity = self.entity(player).ok_or(GONE)?;
         if self.is_dead(player) {
             return Err("the player is dead");
         }
@@ -200,7 +236,7 @@ impl Present<'_, '_> {
         else {
             return Err(format!("no screen {name:?}"));
         };
-        let entity = self.entity(player).ok_or("the player left")?;
+        let entity = self.entity(player).ok_or(GONE)?;
         let Ok((.., Some(mut session), _, _, _)) = self.players.get_mut(entity) else {
             return Err("the player has no screens".to_owned());
         };
@@ -224,7 +260,7 @@ impl Present<'_, '_> {
 
     /// Shows a source of the pack `pack` in a list of the screen that a player has open.
     fn show_list(&mut self, show: &ScreensShowListCommand, pack: &str) -> Result<(), String> {
-        let player = PlayerId::new(show.player).ok_or("the player left")?;
+        let player = PlayerId::new(show.player).ok_or(GONE)?;
         self.with_open(show.player, &show.screen, |shown, session| {
             let list = shown.definition.list(&show.list);
             let (place, _) = list.ok_or("the screen has no such list")?;
@@ -254,12 +290,15 @@ impl Present<'_, '_> {
         let to = (switch.modes())
             .and_then(|modes| modes.number(name))
             .ok_or_else(unknown)?;
-        let entity = self.entity(player).ok_or("the player left")?;
-        let screen = match self.players.get_mut(entity) {
-            Ok((.., screen, _, _, _)) => screen,
-            Err(_) => None,
+        let entity = self.entity(player).ok_or(GONE)?;
+        let (screen, world) = match self.players.get_mut(entity) {
+            // What has no room is thrown where it stands: in another realm, it waits in its grid.
+            Ok((_, (_, realm), .., screen, _, _, _)) => {
+                (screen, realm.0.is_main().then_some(world))
+            }
+            Err(_) => (None, None),
         };
-        match switch.change(entity, to, screen, items, Some(world)) {
+        match switch.change(entity, to, screen, items, world) {
             Ok(_) => {
                 let shows = (self.players.get(entity).ok())
                     .and_then(|(.., screen, _, _, _)| screen?.current())
@@ -267,7 +306,7 @@ impl Present<'_, '_> {
                 Ok((to, shows))
             }
             Err(NotChanged::NoMode) => Err(unknown()),
-            Err(NotChanged::NoPlayer) => Err("the player left".to_owned()),
+            Err(NotChanged::NoPlayer) => Err(GONE.to_owned()),
             Err(NotChanged::NotSaving) => Err("the world does not save now".to_owned()),
             Err(NotChanged::TooManySets) => {
                 Err("the player has as many inventories aside as one may".to_owned())
@@ -562,26 +601,26 @@ pub(super) fn run_scripts(
                 }
                 Command::PlayersTeleport(to) => {
                     let cell = block_pos(to.at);
-                    match present.entity(to.player) {
+                    match present.there(to.player) {
                         _ if !cell.is_in_world() => {
                             Some("the cell is past the world's edge".to_owned())
                         }
-                        None => Some("the player left".to_owned()),
-                        Some(entity) if !present.has_room(entity, cell) => {
+                        Err(why) => Some(why.to_owned()),
+                        Ok(entity) if !present.has_room(entity, cell) => {
                             Some("that is past the world's edge for a player".to_owned())
                         }
-                        Some(entity) => {
+                        Ok(entity) => {
                             commands.entity(entity).insert(put_at(cell, *tick));
                             // Where later handlers find the player.
                             if let Some(seen) = looked.players.get_mut(&to.player) {
-                                seen.feet = (cell.x, cell.y, cell.z);
+                                seen.feet = Some((cell.x, cell.y, cell.z));
                             }
                             None
                         }
                     }
                 }
                 Command::PlayersTell(tell) => match present.entity(tell.player) {
-                    None => Some("the player left".to_owned()),
+                    None => Some(GONE.to_owned()),
                     Some(entity) => (asked_of.2.tell(entity, &tell.text, tell.seconds))
                         .err()
                         .map(str::to_owned),
@@ -905,13 +944,13 @@ pub(super) fn run_scripts(
                     Some(entity) => {
                         (asked_of.4.p0().play(entity, &play.emote).err()).map(ToOwned::to_owned)
                     }
-                    None => Some("the player left".to_owned()),
+                    None => Some(GONE.to_owned()),
                 },
                 Command::EmotesOffer(offer) => match present.entity(offer.player) {
                     Some(entity) => {
                         (asked_of.4.p0().offer(entity, &offer.emotes).err()).map(ToOwned::to_owned)
                     }
-                    None => Some("the player left".to_owned()),
+                    None => Some(GONE.to_owned()),
                 },
             };
             if about.effect == Effect::Sky {

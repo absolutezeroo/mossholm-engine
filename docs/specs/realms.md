@@ -253,13 +253,23 @@ one realm it is today's order to the bit.
    saved in a realm that is open comes back in it. Still of the main realm alone: what `/time`, `/weather`, `/danger` and
    `/pvp` change, for it is saved in `world_meta`, which has one line for the world (R4 gives each realm its own); and
    the block the host looks at, until the client names its realm (R5).
-9. Scripts: what has no realm is the main one's (ADR 0109, 5); they hear of no other until R6.
-10. `Main` and `MainMut` go. What opens the main realm alone keeps `MainState`.
+9. Scripts (**written**): what has no realm is the main one's (ADR 0109, 5); they hear of no other until R6. What a player
+   does somewhere in another realm is not told to them; what has no place (it joins, wears, presses a button) is. A
+   player there has no position, and a command about its place (`players.teleport`, a blow or a launch in its name,
+   `ground.give`) is refused with the reason. The creatures and the flights they ask for count with those of every
+   realm. The test of the two entities is there (`a_realm_that_opens_lacks_nothing_the_main_one_has`): `open_land` opens
+   a realm on a generator, and a realm begins with the hour, the weather, the danger and `players_harm` the world was
+   opened with, until R4 gives it its own.
+10. The metrics count all realms together (**written**). `Main` and `MainMut` stay for what knows the main realm alone on
+   purpose, which is the scripts and the four commands of line 8: they go in R6 with the last of it, and nothing else
+   takes one. What opens the main realm alone keeps `MainState`.
 
-**Its tests.** One file by subject, `tests/realms/`, a server with two realms and the same coordinates in both: an
-edit, a fall, a flow, a signal, a container, a lying stack, a creature, a blow, a sound, an area, a save then a
-reopening. Each asks two things: it happened where it was asked, and **nothing moved in the other**. Each is written before the
-code of its line, and fails until then.
+**Its tests.** Beside each domain, a test with two realms and the same coordinates in both: it happened where it was
+asked, and **nothing moved in the other**. Over real links and with a file closed and opened again:
+`tests/connection/realms.rs`.
+
+**To settle in R4**: what counts since the start (`BlockCounters`) goes back when a realm closes; each realm has bounds of
+its own on what it keeps (`max_modified_chunks`, `max_waiting_fluid_borders`), which are the server's.
 
 **Measured at the end**, before R4: the tick of a server with 1, 10 and 100 open realms without players, and the time
 to open one.

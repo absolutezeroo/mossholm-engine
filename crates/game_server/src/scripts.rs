@@ -32,11 +32,12 @@ pub(crate) use game_script::CommandsTypedEvent;
 pub use reload::watch_scripts;
 pub(crate) use reload::{Modding, Unable};
 
-use crate::realm::{Main, MainMut, MainState as _, RealmBlocks};
+use crate::realm::{InRealm, Main, MainMut, MainState as _, RealmBlocks};
 use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
 use std::sync::{Arc, Mutex};
 
+use bevy::ecs::system::SystemParam;
 use bevy::log::{error, info, warn};
 use bevy::prelude::*;
 use game_content::blocks::ScriptParam;
@@ -171,6 +172,35 @@ impl Heard {
     fn take_deeds(&mut self, frame: &mut FrameEdits) {
         self.0
             .extend(frame.take_deeds().into_iter().map(Happened::Did));
+    }
+}
+
+/// What the observers of events say to the scripts, each event after what players did before it.
+#[derive(SystemParam)]
+struct Telling<'w, 's> {
+    frame: Option<MainMut<'w, 's, FrameEdits>>,
+    heard: ResMut<'w, Heard>,
+    players: Query<'w, 's, (&'static SessionPlayer, &'static InRealm)>,
+}
+
+impl Telling<'_, '_> {
+    fn came(&mut self, event: Event) {
+        if let Some(frame) = &mut self.frame {
+            self.heard.take_deeds(frame);
+        }
+        self.heard.0.push(Happened::Came(event));
+    }
+
+    /// The number by which scripts know `player`, wherever it is: for an event without a place.
+    fn number(&self, player: Entity) -> Option<u32> {
+        let (session, _) = self.players.get(player).ok()?;
+        Some(session.player.get())
+    }
+
+    /// The same for an event that says where it happened: nobody out of the main realm, the only one scripts hear of.
+    fn number_there(&self, player: Entity) -> Option<u32> {
+        let (session, &InRealm(realm)) = self.players.get(player).ok()?;
+        realm.is_main().then(|| session.player.get())
     }
 }
 
@@ -403,51 +433,31 @@ fn hear_blocks(
     hear::networks(&mut heard, &blocks, &world, &scripted, joined);
 }
 
-fn came(
-    trigger: On<'_, '_, Add<SessionPlayer>>,
-    players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<MainMut<'_, '_, FrameEdits>>,
-    mut heard: ResMut<'_, Heard>,
-) {
-    if let Ok(session) = players.get(trigger.entity) {
-        let player = session.player.get();
-        let joined = Event::PlayersJoined(PlayersJoinedEvent { player });
-        if let Some(mut frame) = frame {
-            heard.take_deeds(&mut frame);
-        }
-        heard.0.push(Happened::Came(joined));
+fn came(trigger: On<'_, '_, Add<SessionPlayer>>, mut telling: Telling<'_, '_>) {
+    if let Some(player) = telling.number(trigger.entity) {
+        telling.came(Event::PlayersJoined(PlayersJoinedEvent { player }));
     }
 }
 
 /// A player asked for an emote a script decides, told after what it did before.
-fn asked_emote(
-    asked: On<'_, '_, EmoteAsked>,
-    players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<MainMut<'_, '_, FrameEdits>>,
-    mut heard: ResMut<'_, Heard>,
-) {
-    let Ok(session) = players.get(asked.player) else {
+fn asked_emote(asked: On<'_, '_, EmoteAsked>, mut telling: Telling<'_, '_>) {
+    let Some(player) = telling.number(asked.player) else {
         return;
     };
     let event = Event::EmotesAsked(EmotesAskedEvent {
-        player: session.player.get(),
+        player,
         emote: asked.emote.as_str().to_owned(),
     });
-    if let Some(mut frame) = frame {
-        heard.take_deeds(&mut frame);
-    }
-    heard.0.push(Happened::Came(event));
+    telling.came(event);
 }
 
 /// A player is in another mode, told after what it did in the one before.
 fn changed_mode(
     changed: On<'_, '_, ModeChanged>,
-    players: Query<'_, '_, &SessionPlayer>,
     modes: PlayModes<'_>,
-    frame: Option<MainMut<'_, '_, FrameEdits>>,
-    mut heard: ResMut<'_, Heard>,
+    mut telling: Telling<'_, '_>,
 ) {
-    let Ok(session) = players.get(changed.player) else {
+    let Some(player) = telling.number(changed.player) else {
         return;
     };
     let named = |number| modes.table().get(number).map(|(name, _)| name.to_owned());
@@ -455,76 +465,48 @@ fn changed_mode(
         return;
     };
     let event = Event::ModesChanged(ModesChangedEvent {
-        player: session.player.get(),
+        player,
         was: changed.from.and_then(named),
         mode,
     });
-    if let Some(mut frame) = frame {
-        heard.take_deeds(&mut frame);
-    }
-    heard.0.push(Happened::Came(event));
+    telling.came(event);
 }
 
 /// A player consumed an item, told after what it did before.
-fn consumed(
-    consumed: On<'_, '_, ItemConsumed>,
-    players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<MainMut<'_, '_, FrameEdits>>,
-    mut heard: ResMut<'_, Heard>,
-) {
-    let Ok(session) = players.get(consumed.player) else {
+fn consumed(consumed: On<'_, '_, ItemConsumed>, mut telling: Telling<'_, '_>) {
+    let Some(player) = telling.number(consumed.player) else {
         return;
     };
-    let player = session.player.get();
     let item = consumed.item.clone();
-    if let Some(mut frame) = frame {
-        heard.take_deeds(&mut frame);
-    }
-    let event = Event::ItemsConsumed(ItemsConsumedEvent { player, item });
-    heard.0.push(Happened::Came(event));
+    telling.came(Event::ItemsConsumed(ItemsConsumedEvent { player, item }));
 }
 
 /// A player used what it holds, told after what it did before.
-fn used_item(
-    used: On<'_, '_, ItemUsed>,
-    players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<MainMut<'_, '_, FrameEdits>>,
-    mut heard: ResMut<'_, Heard>,
-) {
-    let Ok(session) = players.get(used.player) else {
+fn used_item(used: On<'_, '_, ItemUsed>, mut telling: Telling<'_, '_>) {
+    let player = match used.at {
+        Some(_) => telling.number_there(used.player),
+        None => telling.number(used.player),
+    };
+    let Some(player) = player else {
         return;
     };
-    let player = session.player.get();
     let item = used.item.clone();
     let at = used.at.map(|cell| Pos {
         x: cell.x,
         y: cell.y,
         z: cell.z,
     });
-    if let Some(mut frame) = frame {
-        heard.take_deeds(&mut frame);
-    }
-    let event = Event::ItemsUsed(ItemsUsedEvent { player, item, at });
-    heard.0.push(Happened::Came(event));
+    telling.came(Event::ItemsUsed(ItemsUsedEvent { player, item, at }));
 }
 
 /// A player wears something it did not, or no longer does, told after what it did before.
-fn worn_otherwise(
-    changed: On<'_, '_, WornChanged>,
-    players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<MainMut<'_, '_, FrameEdits>>,
-    mut heard: ResMut<'_, Heard>,
-) {
-    let Ok(session) = players.get(changed.player) else {
+fn worn_otherwise(changed: On<'_, '_, WornChanged>, mut telling: Telling<'_, '_>) {
+    let Some(player) = telling.number(changed.player) else {
         return;
     };
-    let player = session.player.get();
     let (item, place) = (changed.item.clone(), changed.place.clone());
     // Scripts count slots from 1.
     let slot = u32::from(changed.slot) + 1;
-    if let Some(mut frame) = frame {
-        heard.take_deeds(&mut frame);
-    }
     let event = if changed.on {
         Event::ItemsWorn(ItemsWornEvent {
             player,
@@ -540,20 +522,14 @@ fn worn_otherwise(
             slot,
         })
     };
-    heard.0.push(Happened::Came(event));
+    telling.came(event);
 }
 
 /// A player put items in a container or took some out, told after what it did before.
-fn used_container(
-    used: On<'_, '_, ContainerUsed>,
-    players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<MainMut<'_, '_, FrameEdits>>,
-    mut heard: ResMut<'_, Heard>,
-) {
-    let Ok(session) = players.get(used.player) else {
+fn used_container(used: On<'_, '_, ContainerUsed>, mut telling: Telling<'_, '_>) {
+    let Some(player) = telling.number_there(used.player) else {
         return;
     };
-    let player = session.player.get();
     let at = Pos {
         x: used.cell.x,
         y: used.cell.y,
@@ -575,23 +551,14 @@ fn used_container(
             count,
         })
     };
-    if let Some(mut frame) = frame {
-        heard.take_deeds(&mut frame);
-    }
-    heard.0.push(Happened::Came(event));
+    telling.came(event);
 }
 
 /// A player threw a stack or picked one up, told after what it did before.
-fn used_ground(
-    used: On<'_, '_, GroundUsed>,
-    players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<MainMut<'_, '_, FrameEdits>>,
-    mut heard: ResMut<'_, Heard>,
-) {
-    let Ok(session) = players.get(used.player) else {
+fn used_ground(used: On<'_, '_, GroundUsed>, mut telling: Telling<'_, '_>) {
+    let Some(player) = telling.number_there(used.player) else {
         return;
     };
-    let player = session.player.get();
     let what = &used.what;
     let (id, at) = (what.id.0, run::script_pos(what.cell));
     let (item, count) = (what.item.clone(), what.count);
@@ -613,46 +580,32 @@ fn used_ground(
             source: what.source.map(|source| source.name().to_owned()),
         })
     };
-    if let Some(mut frame) = frame {
-        heard.take_deeds(&mut frame);
-    }
-    heard.0.push(Happened::Came(event));
+    telling.came(event);
 }
 
 /// A player made a recipe, told after what it did before.
-fn crafted(
-    made: On<'_, '_, ItemsCrafted>,
-    players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<MainMut<'_, '_, FrameEdits>>,
-    mut heard: ResMut<'_, Heard>,
-) {
-    let Ok(session) = players.get(made.player) else {
+fn crafted(made: On<'_, '_, ItemsCrafted>, mut telling: Telling<'_, '_>) {
+    let Some(player) = telling.number(made.player) else {
         return;
     };
     let event = Event::ItemsCrafted(ItemsCraftedEvent {
-        player: session.player.get(),
+        player,
         recipe: made.recipe.clone(),
         times: made.times.into(),
     });
-    if let Some(mut frame) = frame {
-        heard.take_deeds(&mut frame);
-    }
-    heard.0.push(Happened::Came(event));
+    telling.came(event);
 }
 
 /// What became of a player's gauges, statuses and life, told after what it did before.
 fn became(
     became: On<'_, '_, Became>,
-    players: Query<'_, '_, &SessionPlayer>,
     names: Option<Res<'_, GaugeNames>>,
     (bodies, items): (Option<Res<'_, BodyRules>>, Option<Res<'_, Items>>),
-    frame: Option<MainMut<'_, '_, FrameEdits>>,
-    mut heard: ResMut<'_, Heard>,
+    mut telling: Telling<'_, '_>,
 ) {
-    let Ok(session) = players.get(became.player) else {
+    let Some(player) = telling.number(became.player) else {
         return;
     };
-    let player = session.player.get();
     let (Some(names), Some(bodies)) = (names, bodies) else {
         return;
     };
@@ -660,10 +613,7 @@ fn became(
     let Some(event) = news_event(player, became.what, content) else {
         return;
     };
-    if let Some(mut frame) = frame {
-        heard.take_deeds(&mut frame);
-    }
-    heard.0.push(Happened::Came(event));
+    telling.came(event);
 }
 
 /// `news` of `player` as scripts hear it; `None` for what the packs have no name for.
@@ -722,15 +672,12 @@ fn news_event(
 /// What a player did on a screen, told after what it did before.
 fn used_screen(
     used: On<'_, '_, ScreenUsed>,
-    players: Query<'_, '_, &SessionPlayer>,
     pack: Res<'_, PackScreens>,
-    frame: Option<MainMut<'_, '_, FrameEdits>>,
-    mut heard: ResMut<'_, Heard>,
+    mut telling: Telling<'_, '_>,
 ) {
-    let Ok(session) = players.get(used.player) else {
+    let Some(player) = telling.number(used.player) else {
         return;
     };
-    let player = session.player.get();
     let Some((name, definition)) = pack.defs.get(used.screen) else {
         return;
     };
@@ -762,24 +709,11 @@ fn used_screen(
             })
         }
     };
-    if let Some(mut frame) = frame {
-        heard.take_deeds(&mut frame);
-    }
-    heard.0.push(Happened::Came(event));
+    telling.came(event);
 }
 
-fn went(
-    trigger: On<'_, '_, Remove<SessionPlayer>>,
-    players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<MainMut<'_, '_, FrameEdits>>,
-    mut heard: ResMut<'_, Heard>,
-) {
-    if let Ok(session) = players.get(trigger.entity) {
-        let player = session.player.get();
-        let left = Event::PlayersLeft(PlayersLeftEvent { player });
-        if let Some(mut frame) = frame {
-            heard.take_deeds(&mut frame);
-        }
-        heard.0.push(Happened::Came(left));
+fn went(trigger: On<'_, '_, Remove<SessionPlayer>>, mut telling: Telling<'_, '_>) {
+    if let Some(player) = telling.number(trigger.entity) {
+        telling.came(Event::PlayersLeft(PlayersLeftEvent { player }));
     }
 }

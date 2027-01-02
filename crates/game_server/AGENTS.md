@@ -59,9 +59,10 @@ the value as an argument, or move what is needed to the lower one.
 
 ## The tick (INV-09, INV-30, ADR 0029)
 
-- What belongs to a land is a component of its realm's entity (`realm`, ADR 0109), read with `Main` or `MainMut` (or an
-  `Option` of them), never with Bevy's `Single` by itself: it skips the system without a word. What handles any realm asks `Realms`, by
-  the number a player says (`InRealm`) or through `numbers`, never in the order of a query.
+- What belongs to a land is a component of its realm's entity (`realm`, ADR 0109), read with `Realms`, by the number a
+  player says (`InRealm`) or through `numbers`, never in the order of a query. `Main` and `MainMut` are for what knows the
+  main realm alone on purpose, the scripts until they hear of others: nothing new takes one. Never Bevy's `Single` by
+  itself: it skips the system without a word. A new state is begun for every realm that opens (`init_main`, `begins_as`).
 - A bound of a tick is the server's, never a realm's: a loop over the realms hands on what is left (`mechanisms::TickBudget`)
   and begins one realm further each tick (`realm::Turns`).
 - Never `app.run()`: both binaries call `game_server::run` (one update per tick, then the

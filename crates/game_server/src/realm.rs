@@ -181,6 +181,20 @@ impl MainState for App {
     }
 }
 
+/// The states that the main realm has and `realm` lacks, each with its name: `Realms` would leave that one out of
+/// whatever asks for them.
+#[cfg(test)]
+pub(crate) fn lacks_of_main(world: &World, realm: Entity) -> Vec<(std::any::TypeId, String)> {
+    let has = world.entity(realm);
+    let main = world.entity(world.resource::<MainRealmEntity>().0);
+    (main.archetype().components().iter())
+        .filter(|&&state| !has.contains_id(state))
+        .filter_map(|&state| world.components().get_info(state))
+        .filter_map(|state| Some((state.type_id()?, state.name().to_string())))
+        .filter(|(state, _)| *state != std::any::TypeId::of::<MainRealm>())
+        .collect()
+}
+
 /// The main realm of `world`, made at the first call.
 fn main_realm(world: &mut World) -> Entity {
     if let Some(realm) = world.get_resource::<MainRealmEntity>() {

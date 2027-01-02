@@ -75,7 +75,7 @@ fn holding(item: &str, count: u16) -> Inventory {
 fn seen(inventory: Inventory) -> Seen {
     Seen {
         entity: Entity::PLACEHOLDER,
-        feet: (0, 0, 0),
+        feet: Some((0, 0, 0)),
         slot: Some(0),
         look: (0, 0),
         screen: None,

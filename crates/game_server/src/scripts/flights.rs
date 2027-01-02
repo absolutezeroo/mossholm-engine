@@ -1,27 +1,28 @@
 //! What scripts hear of what is drawn and flies (ADR 0106), and what they launch. One of theirs is a flight as any other,
 //! within the same bounds: it takes no stack, and leaves none.
 
-use crate::realm::MainMut;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::items::THROW_SPEED;
+use game_persistence::RealmId;
 use game_protocol::PlayerId;
 use game_script::{Event, ItemsReleasedEvent, ProjectilesLaunchCommand, ProjectilesMetEvent};
 use game_sim::{FlightBody, Items, VoxelWorld};
 use game_voxel::{BlockPos, SUB_BLOCK_UNITS, SubBlockPos};
 
 use crate::creatures::harmed::Attacker;
-use crate::edit::FrameEdits;
 use crate::flights::{FlightLimits, FlightMetSomething, Flights, Hits, ItemReleased, Launch};
+use crate::realm::Realms;
 use crate::session::SessionPlayer;
 
+use super::Telling;
 use super::run::{block_pos, script_pos, thousandths};
-use super::{Happened, Heard};
 
 /// What flies, in a world that has it.
 #[derive(SystemParam)]
 pub(super) struct ScriptFlights<'w, 's> {
-    flights: Option<MainMut<'w, 's, Flights>>,
+    /// Of every realm, for how many may fly in all.
+    flights: Realms<'w, 's, Option<&'static mut Flights>>,
     limits: Option<Res<'w, FlightLimits>>,
 }
 
@@ -33,9 +34,12 @@ impl ScriptFlights<'_, '_> {
         by: Option<Attacker>,
         (world, items): (&VoxelWorld, Option<&Items>),
     ) -> Result<(), String> {
-        let (Some(flights), Some(limits)) = (&mut self.flights, &self.limits) else {
+        let all = (self.flights).sum(|flights| flights.map_or(0, |here| here.count()));
+        let flights = self.flights.get_mut(RealmId::MAIN).flatten();
+        let (Some(mut flights), Some(limits)) = (flights, &self.limits) else {
             return Err("nothing flies in this world".to_owned());
         };
+        let limits = limits.of_one(&flights, all);
         let items = items.ok_or("this world has no items")?;
         let projectile = (items.flights())
             .number(&launch.projectile)
@@ -64,7 +68,7 @@ impl ScriptFlights<'_, '_> {
         if !cell.is_in_world() || world.block(cell).is_none() {
             return Err("the world is not loaded there".to_owned());
         }
-        (flights.has_room(by.map(|by| by.player), limits)).map_err(|why| why.to_string())?;
+        (flights.has_room(by.map(|by| by.player), &limits)).map_err(|why| why.to_string())?;
         flights.launch(Launch {
             projectile,
             item,
@@ -89,8 +93,7 @@ fn middle_of(cell: BlockPos) -> SubBlockPos {
 pub(super) fn released(
     released: On<'_, '_, ItemReleased>,
     players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<MainMut<'_, '_, FrameEdits>>,
-    mut heard: ResMut<'_, Heard>,
+    mut telling: Telling<'_, '_>,
 ) {
     let Ok(session) = players.get(released.player) else {
         return;
@@ -100,10 +103,7 @@ pub(super) fn released(
         item: released.item.clone(),
         power: u32::from(released.power),
     });
-    if let Some(mut frame) = frame {
-        heard.take_deeds(&mut frame);
-    }
-    heard.0.push(Happened::Came(event));
+    telling.came(event);
 }
 
 /// A flight met something, told after what happened before.
@@ -111,8 +111,7 @@ pub(super) fn met(
     met: On<'_, '_, FlightMetSomething>,
     items: Option<Res<'_, Items>>,
     players: Query<'_, '_, &SessionPlayer>,
-    frame: Option<MainMut<'_, '_, FrameEdits>>,
-    mut heard: ResMut<'_, Heard>,
+    mut telling: Telling<'_, '_>,
 ) {
     let Some(items) = items else {
         return;
@@ -140,8 +139,5 @@ pub(super) fn met(
         ends: met.ends,
         stack: met.lies.map(|id| id.0),
     });
-    if let Some(mut frame) = frame {
-        heard.take_deeds(&mut frame);
-    }
-    heard.0.push(Happened::Came(event));
+    telling.came(event);
 }

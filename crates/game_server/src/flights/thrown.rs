@@ -20,7 +20,7 @@ pub(super) fn throw(
     (chances, mut turns): (Local<'_, RandomState>, Local<'_, Turns>),
 ) {
     for realm in turns.of(&realms) {
-        let all = realms.sum(|(_, flights)| flights.flying.len());
+        let all = realms.sum(|(_, flights)| flights.count());
         let Some((mut creatures, mut flights)) = realms.get_mut(realm) else {
             continue;
         };

@@ -148,10 +148,10 @@ pub use skies::{WorldDay, WorldWeather};
 #[cfg(test)]
 pub(crate) use startup::follow_content_change;
 pub use startup::{
-    GeneratedWorld, StartConsents, add_server_plugins, generate_world, insert_content_rules,
-    insert_creatures, insert_default_role_flight, insert_initial_admins, insert_loot, insert_world,
-    insert_world_rules, installed_modes, installed_packs, load_content, load_player_looks,
-    log_packs, log_world, packs_to_load, start_netcode,
+    GeneratedWorld, RealmLand, StartConsents, add_server_plugins, generate_world,
+    insert_content_rules, insert_creatures, insert_default_role_flight, insert_initial_admins,
+    insert_loot, insert_world, insert_world_rules, installed_modes, installed_packs, load_content,
+    load_player_looks, log_packs, log_world, open_land, packs_to_load, start_netcode,
 };
 pub use streaming::{
     ChunkHolders, ChunkStream, DEFAULT_VIEW_COOLDOWN_TICKS, HYSTERESIS as STREAMING_HYSTERESIS,

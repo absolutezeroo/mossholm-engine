@@ -1,7 +1,7 @@
 //! What scripts ask of the creatures, and what they hear of them. The creatures are lent to the scripts'
 //! reads for the length of a run, and come back before a command is made.
 
-use crate::realm::MainMut;
+use crate::realm::{MainMut, Realms};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -21,18 +21,18 @@ use crate::creatures::{
     Came, CreatureCame, CreatureDeed, CreatureDied, CreatureHarmed, CreatureLimits, CreatureUsed,
     Creatures, DeedAbout, Kinds, Land, Remains,
 };
-use crate::edit::FrameEdits;
 use crate::gauges::BodyRules;
 use crate::inventory::StackData;
 use crate::protected::{Areas, NearSpawn};
 
+use super::Telling;
 use super::run::{block_pos, duration, script_pos, thousandths};
-use super::{Happened, Heard};
 
 /// The creatures of a world that has them.
 #[derive(SystemParam)]
 pub(super) struct ScriptCreatures<'w, 's> {
-    creatures: Option<MainMut<'w, 's, Creatures>>,
+    /// Of every realm, for how many there may be in all.
+    creatures: Realms<'w, 's, Option<&'static mut Creatures>>,
     kinds: Option<Res<'w, Kinds>>,
     limits: Option<Res<'w, CreatureLimits>>,
     harms: Option<Res<'w, BodyRules>>,
@@ -53,15 +53,20 @@ pub(super) struct Ground<'a> {
 }
 
 impl ScriptCreatures<'_, '_> {
+    /// Those of the main realm, the only ones scripts know.
+    fn main(&mut self) -> Option<Mut<'_, Creatures>> {
+        self.creatures.get_mut(RealmId::MAIN).flatten()
+    }
+
     /// Moved out for the scripts to read: none in a world without creatures.
     pub(super) fn lend(&mut self) -> Creatures {
-        (self.creatures.as_mut()).map_or_else(Creatures::default, |creatures| {
+        (self.main()).map_or_else(Creatures::default, |mut creatures| {
             std::mem::take(creatures.bypass_change_detection())
         })
     }
 
     pub(super) fn give_back(&mut self, lent: Creatures) {
-        if let Some(creatures) = &mut self.creatures {
+        if let Some(mut creatures) = self.main() {
             *creatures.bypass_change_detection() = lent;
         }
     }
@@ -100,7 +105,9 @@ impl ScriptCreatures<'_, '_> {
         if !ground.saving {
             return Err("what comes of it could not be saved".to_owned());
         }
-        let (Some(creatures), Some(kinds)) = (&mut self.creatures, &self.kinds) else {
+        let all = (self.creatures).sum(|creatures| creatures.map_or(0, |here| here.counts().0));
+        let creatures = self.creatures.get_mut(RealmId::MAIN).flatten();
+        let (Some(mut creatures), Some(kinds)) = (creatures, &self.kinds) else {
             return Err("this world has no creatures".to_owned());
         };
         let creatures = creatures.bypass_change_detection();
@@ -114,6 +121,7 @@ impl ScriptCreatures<'_, '_> {
         match command {
             Command::CreaturesSpawn(spawn) => {
                 let most = self.limits.as_ref().map_or(0, |limits| limits.most);
+                let most = creatures.most_here(all, most);
                 let at = block_pos(spawn.at);
                 let id = creatures.spawn(&spawn.kind, at, (kinds, land), most)?;
                 let made = creatures.seen(id, kinds).map(|seen| {
@@ -201,11 +209,7 @@ fn player_named(player: u32) -> Result<PlayerId, String> {
 }
 
 /// One appeared, told after what happened before.
-pub(super) fn creature_came(
-    came: On<'_, '_, CreatureCame>,
-    frame: Option<MainMut<'_, '_, FrameEdits>>,
-    mut heard: ResMut<'_, Heard>,
-) {
+pub(super) fn creature_came(came: On<'_, '_, CreatureCame>, mut telling: Telling<'_, '_>) {
     let (how, was) = match came.how {
         Came::Wild => ("wild", None),
         Came::Spawned => ("spawned", None),
@@ -220,18 +224,11 @@ pub(super) fn creature_came(
         how: how.to_owned(),
         was,
     });
-    if let Some(mut frame) = frame {
-        heard.take_deeds(&mut frame);
-    }
-    heard.0.push(Happened::Came(event));
+    telling.came(event);
 }
 
 /// One was harmed and lives, told after what happened before.
-pub(super) fn creature_harmed(
-    harmed: On<'_, '_, CreatureHarmed>,
-    frame: Option<MainMut<'_, '_, FrameEdits>>,
-    mut heard: ResMut<'_, Heard>,
-) {
+pub(super) fn creature_harmed(harmed: On<'_, '_, CreatureHarmed>, mut telling: Telling<'_, '_>) {
     let event = Event::CreaturesHarmed(CreaturesHarmedEvent {
         id: harmed.id.0,
         kind: harmed.kind.clone(),
@@ -240,18 +237,11 @@ pub(super) fn creature_harmed(
         by: harmed.by.map(PlayerId::get),
         by_creature: harmed.by_creature.map(|id| id.0),
     });
-    if let Some(mut frame) = frame {
-        heard.take_deeds(&mut frame);
-    }
-    heard.0.push(Happened::Came(event));
+    telling.came(event);
 }
 
 /// One began a told deed, or what became of it.
-pub(super) fn creature_deed(
-    deed: On<'_, '_, CreatureDeed>,
-    frame: Option<MainMut<'_, '_, FrameEdits>>,
-    mut heard: ResMut<'_, Heard>,
-) {
+pub(super) fn creature_deed(deed: On<'_, '_, CreatureDeed>, mut telling: Telling<'_, '_>) {
     let event = Event::CreaturesDeed(CreaturesDeedEvent {
         id: deed.id.0,
         kind: deed.kind.clone(),
@@ -261,18 +251,15 @@ pub(super) fn creature_deed(
         player: deed.player.map(PlayerId::get),
         other: deed.other.map(|id| id.0),
     });
-    if let Some(mut frame) = frame {
-        heard.take_deeds(&mut frame);
-    }
-    heard.0.push(Happened::Came(event));
+    telling.came(event);
 }
 
 /// One died, told after what happened before.
 pub(super) fn creature_died(
     died: On<'_, '_, CreatureDied>,
     items: Option<Res<'_, Items>>,
-    frame: Option<MainMut<'_, '_, FrameEdits>>,
-    (mut heard, mut remains): (ResMut<'_, Heard>, MainMut<'_, '_, Remains>),
+    mut remains: MainMut<'_, '_, Remains>,
+    mut telling: Telling<'_, '_>,
 ) {
     if let Some(data) = &died.data {
         remains.0.insert(died.id, data.clone());
@@ -285,18 +272,14 @@ pub(super) fn creature_died(
         item: item_name(items.as_deref(), died.with),
         by_creature: died.by_creature.map(|id| id.0),
     });
-    if let Some(mut frame) = frame {
-        heard.take_deeds(&mut frame);
-    }
-    heard.0.push(Happened::Came(event));
+    telling.came(event);
 }
 
 /// A player used something on one, told after what it did before.
 pub(super) fn creature_used(
     used: On<'_, '_, CreatureUsed>,
     items: Option<Res<'_, Items>>,
-    frame: Option<MainMut<'_, '_, FrameEdits>>,
-    mut heard: ResMut<'_, Heard>,
+    mut telling: Telling<'_, '_>,
 ) {
     let event = Event::CreaturesUsed(CreaturesUsedEvent {
         player: used.player.get(),
@@ -306,10 +289,7 @@ pub(super) fn creature_used(
         item: item_name(items.as_deref(), used.item),
         taken: used.taken,
     });
-    if let Some(mut frame) = frame {
-        heard.take_deeds(&mut frame);
-    }
-    heard.0.push(Happened::Came(event));
+    telling.came(event);
 }
 
 fn item_name(items: Option<&Items>, item: Option<ItemTypeId>) -> Option<String> {

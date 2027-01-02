@@ -5,7 +5,7 @@
 //! then [`open_world_database`](crate::opening::open_world_database). Logging is the caller's: the
 //! dedicated binary adds `LogPlugin`, the integrated server relies on the client's.
 
-use crate::realm::MainState as _;
+use crate::realm::{MainState as _, begins_as, open_realm};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
@@ -14,7 +14,7 @@ use anyhow::Context as _;
 use bevy::app::ScheduleRunnerPlugin;
 // Not the prelude glob: its `Context` extension trait clashes with `anyhow::Context`.
 use bevy::log::{debug, error, info, warn};
-use bevy::prelude::{App, Bundle, Entity, MinimalPlugins, PluginGroup as _};
+use bevy::prelude::{App, Bundle, Entity, MinimalPlugins, PluginGroup as _, World};
 
 use game_content::{
     blocks::{FormerIds, PackChoice, PackTexts},
@@ -42,9 +42,10 @@ use crate::pack_files::{folder_entries, read_block_files};
 use crate::rights::ServerRights;
 use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
 use crate::scripts::{insert_scripts, watch_scripts};
-use crate::world::{BlockData, BlockFluids, BlockWork};
+use crate::world::{BlockData, BlockFluids, BlockWork, ChunkGenerator, SpawnPoint};
 use crate::world::{PackWorldgen, SpawnAreaError, WorldContent, WorldPacks};
 use crate::{PackScreens, ServerConfig, ServerPlugin, ServerWorld};
+use game_persistence::RealmId;
 use game_protocol::PlayerId;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -720,6 +721,13 @@ pub fn insert_world(
     insert_scripts(app, &scripts, &mod_data);
     watch_scripts(app, content_dir, &packs);
     Creatures::begin(app.world_mut(), creatures_there);
+    // A realm that opens has those of the world, until it says its own.
+    let sky = (day.clone(), weather.clone());
+    begins_as(app.world_mut(), move |_| sky.0.clone());
+    begins_as(app.world_mut(), move |_| sky.1.clone());
+    begins_as(app.world_mut(), move |_| players_harm);
+    let of_the_world = danger.clone();
+    begins_as(app.world_mut(), move |_| of_the_world.clone());
     app.insert_resource(database)
         .insert_resource(clock)
         .insert_main(day)
@@ -736,6 +744,27 @@ pub fn insert_world(
     app.insert_main(tiles);
     spawn.insert_into(app);
     Ok(())
+}
+
+/// What a realm has that nothing else begins it with: its land, and where players come in it.
+pub struct RealmLand {
+    pub generator: ChunkGenerator,
+    /// Of its far view: a generator of its own (`TileGenerator`).
+    pub tiles: TileGenerator,
+    pub spawn: SpawnPoint,
+}
+
+/// Opens the realm `number` on `land`, and says its entity. The rest of it is what each plugin and the world begin a
+/// realm with (`realm::begins_as`).
+pub fn open_land(world: &mut World, number: RealmId, land: RealmLand) -> Entity {
+    let RealmLand {
+        generator,
+        tiles,
+        spawn,
+    } = land;
+    let realm = open_realm(world, number);
+    world.entity_mut(realm).insert((generator, tiles, spawn));
+    realm
 }
 
 /// The creatures of the world's packs (ADR 0096), which only the server knows the deeds of. Call it after
@@ -845,7 +874,7 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     updates.follow(&rules, distrusts);
     world.insert_main(updates);
     // And those of each realm that opens later.
-    crate::realm::begins_as(world, move |_| {
+    begins_as(world, move |_| {
         let mut updates = crate::mechanisms::BlockUpdates::default();
         updates.follow(&rules, distrusts);
         updates

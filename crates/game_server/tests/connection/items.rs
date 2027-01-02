@@ -75,7 +75,7 @@ pub(crate) fn held_by_server(net: &mut Net) -> Vec<(u16, u64, u16)> {
 }
 
 /// Whether something of `player` waits for the database.
-fn unconfirmed(net: &Net, player: PlayerId) -> bool {
+pub(crate) fn unconfirmed(net: &Net, player: PlayerId) -> bool {
     let saves = net.server.world().resource::<ChunkSaves>();
     saves.is_player_unconfirmed(player)
 }

@@ -38,7 +38,7 @@ pub(crate) mod started;
 mod store;
 mod unload;
 
-use crate::realm::MainState as _;
+use crate::realm::{MainState as _, begins_as};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -163,6 +163,8 @@ pub(crate) fn plugin(app: &mut App) {
             save::plugin,
             sky::plugin,
         ));
+    // The main realm is given its own with the world: an app that was given none says so.
+    begins_as(app.world_mut(), |_| ChunkMessages::default());
 }
 
 /// The chunks the players want kept: the pinned ones (the spawn area) and those in the

@@ -289,7 +289,7 @@ impl Hands<'_, '_, '_, '_, '_, '_, '_> {
             }
             Command::GroundGive(give) => {
                 let player = self.present.living(give.player)?;
-                let to = self.present.waist(player).ok_or("the player left")?;
+                let to = self.present.waist(player)?;
                 (self.inventories)
                     .give_lying(changes, give.id, (player, to), give.count)
                     .map_err(str::to_owned)

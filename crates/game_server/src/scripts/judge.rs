@@ -5,7 +5,7 @@
 //! players then is what [`look`] copied before the frame's requests were applied; of one that walks over a stack, lets go
 //! of what it drew, threw what strikes or killed a creature, which no request has looked at, what it is as it does.
 
-use crate::realm::Main;
+use crate::realm::{InRealm, Main};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -30,7 +30,7 @@ use game_voxel::{BlockPos, BlockRegistry, ItemTypeId};
 
 use super::items::{Written, label_bytes};
 use super::known::{LootTables, WorldTables};
-use super::run::script_pos;
+use super::run::{feet_told, script_pos};
 use super::screens::Shown;
 use super::sky::SkyView;
 use super::world::{Lent, Looked, RecipeIndex, Seen, Vitals};
@@ -511,7 +511,7 @@ impl View {
         let at_tick = (self.now, self.next);
         Seen {
             entity: who.entity,
-            feet: (feet.x, feet.y, feet.z),
+            feet: Some((feet.x, feet.y, feet.z)),
             slot: who.slot,
             look: (who.input).map_or((0, 0), |input| (input.0.yaw, input.0.pitch)),
             screen: None,
@@ -829,7 +829,7 @@ pub(super) fn look(
         '_,
         (
             Entity,
-            &SessionPlayer,
+            (&SessionPlayer, &InRealm),
             &SimPos,
             Option<&SelectedSlot>,
             Option<&ScreenSession>,
@@ -927,11 +927,21 @@ pub(super) fn look(
     let at_tick = (view.now, next);
     view.players = (players.iter())
         .map(
-            |(entity, session, at, slot, screen, inventory, gauges, statuses, input, mode)| {
-                let feet = at.0.block();
+            |(
+                entity,
+                (session, &InRealm(realm)),
+                at,
+                slot,
+                screen,
+                inventory,
+                gauges,
+                statuses,
+                input,
+                mode,
+            )| {
                 let seen = Seen {
                     entity,
-                    feet: (feet.x, feet.y, feet.z),
+                    feet: feet_told(realm, at.0),
                     slot: slot.map(|slot| slot.0),
                     look: input.map_or((0, 0), |input| (input.0.yaw, input.0.pitch)),
                     // The lists are not lent while an edit is decided.

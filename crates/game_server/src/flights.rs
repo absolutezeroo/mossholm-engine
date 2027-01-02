@@ -72,7 +72,7 @@ impl FlightLimits {
     }
 
     /// Those of a realm with so many of its `own` in the air, out of `all`: what the others leave it.
-    fn of_one(self, own: &Flights, all: usize) -> Self {
+    pub(crate) fn of_one(self, own: &Flights, all: usize) -> Self {
         let elsewhere = all.saturating_sub(own.flying.len());
         Self {
             moved_per_tick: self.moved_per_tick.saturating_sub(elsewhere),
@@ -173,6 +173,11 @@ impl Flights {
             return Err(NotLaunched::TooManyOfPlayer);
         }
         Ok(())
+    }
+
+    /// How many are in the air.
+    pub(crate) fn count(&self) -> usize {
+        self.flying.len()
     }
 
     /// Whether a creature may throw one more: all of them have half of what may fly, so that players always have some.

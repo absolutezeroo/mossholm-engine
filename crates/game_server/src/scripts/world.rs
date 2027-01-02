@@ -45,8 +45,8 @@ use game_persistence::RealmId;
 /// A player as scripts see it.
 pub(super) struct Seen {
     pub entity: Entity,
-    /// The cell its feet are in.
-    pub feet: (i32, i32, i32),
+    /// The cell its feet are in; `None` for who is in another realm than the main one, where scripts are told of no place.
+    pub feet: Option<(i32, i32, i32)>,
     /// Its selected slot.
     pub slot: Option<u16>,
     /// The heading and the pitch its client last sent.
@@ -529,7 +529,7 @@ impl ScriptWorld for Looked {
     }
 
     fn position(&self, player: u32) -> Option<(i32, i32, i32)> {
-        self.players.get(&player).map(|seen| seen.feet)
+        self.players.get(&player)?.feet
     }
 
     fn held(&self, player: u32) -> Option<String> {

@@ -126,7 +126,7 @@ pub(super) fn shoot(
             strength: u32::try_from(gauges.fights().strikes(100)).unwrap_or(0),
         };
         // It flies in the realm of its player.
-        let all = flying.sum(|flights| flights.flying.len());
+        let all = flying.sum(Flights::count);
         let Some(mut flights) = flying.get_mut(items.realm_of(one.player)) else {
             continue;
         };

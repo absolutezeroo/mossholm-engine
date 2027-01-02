@@ -1,6 +1,6 @@
 use crate::realm::MainState as _;
 use game_content::modes::{ModeRules, ModeTable};
-use game_persistence::PlayerSession;
+use game_persistence::{PlayerSession, RealmId};
 use game_protocol::PlayerId;
 use game_sim::GameModes;
 
@@ -32,6 +32,39 @@ fn who_comes_and_goes_is_kept_in_order() {
         ),
         "{heard:?}"
     );
+}
+
+/// Of a player in another realm, what has a place is not told, and the rest is: its coordinates would be taken for those
+/// of the main one.
+#[test]
+fn what_happens_somewhere_in_another_realm_is_not_heard() {
+    use crate::inventory::ContainerUsed;
+
+    for (realm, heard) in [(0, 3), (4, 1)] {
+        let mut app = App::new();
+        app.init_resource::<Heard>()
+            .add_observer(used_item)
+            .add_observer(used_container);
+        let session = SessionPlayer {
+            player: PlayerId::FIRST,
+            session: PlayerSession::FIRST,
+        };
+        let realm = InRealm(RealmId::new(realm).unwrap_or_default());
+        let player = app.world_mut().spawn((session, realm)).id();
+        let cell = BlockPos::new(1, 2, 3);
+        for at in [None, Some(cell)] {
+            let item = "ns:horn".to_owned();
+            app.world_mut().trigger(ItemUsed { player, item, at });
+        }
+        app.world_mut().trigger(ContainerUsed {
+            player,
+            cell,
+            item: "ns:horn".to_owned(),
+            count: 1,
+            put: true,
+        });
+        assert_eq!(app.world().resource::<Heard>().0.len(), heard);
+    }
 }
 
 #[test]

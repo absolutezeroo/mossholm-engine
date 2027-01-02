@@ -166,6 +166,47 @@ fn an_opened_world_goes_whole_into_its_app() {
     closer.close().unwrap();
 }
 
+/// A realm that opens in a world that runs has each state the main one has: a system that asks for one it lacks would
+/// leave it out, and say nothing.
+#[test]
+fn a_realm_that_opens_lacks_nothing_the_main_one_has() {
+    use std::any::TypeId;
+
+    let worlds = TempDir::new("world-db", "realm");
+    let (registry, _) = shipped_content();
+    let OpenedStore { mut world, closer } = open(&worlds, &registry);
+    let mut config = worlds_config(&worlds.0);
+    config.spawn_pregen_radius.value = 1;
+    let consents = crate::StartConsents::default();
+    let spawn = crate::generate_world(&config, &mut world, consents).unwrap();
+    let land = crate::RealmLand {
+        generator: spawn.spawn.generator.clone(),
+        tiles: spawn.tiles.clone(),
+        spawn: spawn.spawn.spawn,
+    };
+    let (harm, day) = (world.players_harm, world.day.clone());
+    let mut app = App::new();
+    crate::add_server_plugins(&mut app, &config);
+    crate::insert_world(&mut app, &config, world, spawn).unwrap();
+
+    let number = RealmId::new(3).unwrap();
+    let realm = crate::open_land(app.world_mut(), number, land);
+    // Of the scripts, which know the main realm alone: the areas their packs protect, the networks they read.
+    let of_scripts = [
+        TypeId::of::<crate::protected::Areas>(),
+        TypeId::of::<crate::mechanisms::networks::Networks>(),
+    ];
+    let mut lacks = crate::realm::lacks_of_main(app.world(), realm);
+    lacks.retain(|(state, _)| !of_scripts.contains(state));
+    assert!(lacks.is_empty(), "{lacks:?}");
+    // And as the world has them.
+    let world = app.world();
+    assert_eq!(world.get::<PlayersHarmPlayers>(realm), Some(&harm));
+    assert_eq!(world.get::<WorldDay>(realm), Some(&day));
+    drop(app);
+    closer.close().unwrap();
+}
+
 /// Whether a chunk generated in `world` has its interior judged, and whether its fluid is looked at,
 /// as both binaries set it up.
 fn distrusts(world: &LoadedWorld) -> (bool, bool) {
