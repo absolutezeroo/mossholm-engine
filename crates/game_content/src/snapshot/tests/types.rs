@@ -28,14 +28,15 @@ fn a_block_tag_goes_through_the_snapshot() {
     // The game's own plants name others.
     let mut tags = server.tag_defs().iter();
     let tag = tags.find(|tag| tag.name == "mossholm_survival:stone");
-    assert_eq!(
-        tag.unwrap().members,
-        [
-            "mossholm_survival:boulder",
-            "mossholm_survival:cobblestone_wall",
-            "mossholm_survival:stone_wall"
-        ]
-    );
+    // The game's blocks whose file joins it, sorted, whichever walls the game has.
+    let mut joined: Vec<String> = (crate::test_support::GAME_BLOCK_FILES.iter())
+        .filter(|(_, src)| src.contains(r#"tags: ["mossholm_survival:stone""#))
+        .filter_map(|(file, _)| Some(format!("mossholm_survival:{}", file.strip_suffix(".ron")?)))
+        .collect();
+    assert!(joined.contains(&"mossholm_survival:stone_wall".to_owned()));
+    joined.push("mossholm_survival:boulder".to_owned());
+    joined.sort();
+    assert_eq!(tag.unwrap().members, joined);
     let flower = server.id_of("mossholm_survival:flower").unwrap();
     let boulder = server.id_of("mossholm_survival:boulder").unwrap();
     let stone = server.id_of("mossholm_survival:stone").unwrap();

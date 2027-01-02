@@ -74,15 +74,14 @@ PICTURES = {"study_axe": of_parts(lambda: canvas, beside=among("iron_axe"))}    
 Two tones that touch differ by about 0.12 of OKLCH lightness in an item, 0.05 in a block: a face as contrasted as an
 item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
 
-- **Handle**: `wood.shaft`, the tones of the pack's own. A thin limb (a bow) is 3 pixels: lit edge, light in touches of
-  2 or 3, dark edge. **String**: dark grey, never cream, or it is lost on a pale ground.
-- **Tool** (`art/tools.py`): the handle of the pack's own, where theirs lies; a head lashed to it (cord for wood and stone, leather for metal), its edge polished,
-  its matter told by grain or flakes set by hand. Arms that answer each other bend alike; a ball behind a blade makes a hammer of it. Show the family before it goes in.
+- **Handle**: `Piece.handle` (`art/forge.py`): three long tones and a dark edge. A bow (`art/archery.py`) is said by how far its string is held, nothing else.
+- **Tool** (`art/forge.py`): each matter its own build and shape, never one shape in five colours: wood carved and tied with cord, stone in large facets under crossed cord, copper
+  cast and bound in leather, iron ground and riveted, gold thin, curled and ringed. The foot of the handle stays at one place, for the hand. Show the family before it goes in.
 - **Lump** (raw ore, coal; `art/metals.py`): several broken pieces one against the other, the shade in their joints near the outline's tone, a glint near white on two of
   them. One round body is a ball, a smooth one a potato, flat facets a gem. Too little contrast is what the owner sees first in an item.
-- **Food** (`art/food.py`): a cut of its own for each meat, known in white (chop, drumstick, roast in string), never one slice in other tones; fat pale and in a rim; cooked, the
+- **Food** (`art/larder.py`, `light.inflated` for its volume): a cut of its own for each meat, known in white (chop, drumstick, roast in string), never one slice in other tones; fat pale and in a rim; cooked, the
   same cut in browns with the marks of the grill. Ask what else it looks like: a ball with its laces, trousers, a bean were all drawn here.
-- **Vessel** (`art/supplies.py`): one drawing whatever is in it, the hue of what fills it far from that of the vessel and of the others; glass is its outline and two glints,
+- **Vessel** (`art/stores.py`): one drawing for the bucket whatever is in it, a flask of its own shape for each potion; the hue of what fills it far from that of the vessel and of the others; glass is its outline and two glints,
   empty inside.
 - **Metal item**: two planes, pale and dark, and a white ridge between them; the outline is its own grey.
 - **Round thing** (fruit, ball): one patch of light of 3 to 6 pixels up on the left, never on the edge; 4 or 5 tones that
@@ -140,6 +139,34 @@ item tires the eye once it covers a wall. Gems and ores alone go to 0.1.
 When in doubt, look before drawing: `studio.py sheet --file` on two or three of Faithful's pictures of the same matter
 (the game pack holds many; the owner has the whole packs). Learn how they are made, then draw ours from nothing.
 
+## Finishing an item (`art/forge.py` shows it on every tool, `art/archery.py` on the bows)
+
+What tells a practised hand from a formula, and where it is in the engine. Sources and measures: `docs/specs/drawing-engine.md`.
+
+- **Silhouette first**, in one tone: the part that names the thing (head, blade) is large, what holds it is thin. Details come last.
+- **Planes, not fades**: a face is mostly one tone. Metal: 3 or 4 planes, its glint right against a dark tone, warm shadows and cold lights. Wood: long grain, no glint. Leather: clean turns.
+- **Parts lie on one another**: `canvas.shaded_by(NAME)` once all is drawn, or they look glued.
+- **Edge**: dark away from the light, of the matter's own colour towards it, none at all on a ground edge.
+- **No crumbs**: `tidy.swept(layer, but=the glints)`. Nine in ten of Faithful's tools have under 7 % of their pixels in patches of one or two.
+- `crumbled`, `stuttering_curve` and `stacked_tones` warn on the sheet: mend, or answer in the notes. When a curve stutters, try a few numbers near
+  those of the limb and keep the set that measures clean in every state, then look at it.
+
+## A block's face in three levels (`drawing/face.py`, `art/boulders.py` to start from)
+
+```python
+face = Face(seed).masses(across=3, down=6, flat=2.4, turn=-4).breaks(main=3, way=-4).rough()     # bodies, then cracks that leave their joints, then skin
+at = strokes(face.toned((6, 18, 34, 29, 13)), seed, 8, (2, 4), way=-4)                           # shares of five tones; a few marks that keep off each other
+image = picture(at, materials.STONE.calm(2, 2))                                                  # the matter's tones, close together as a block wants them
+```
+
+- Other bodies: `courses` (dressed stones), `ridges` (bark), `beds`. A vein, a heap or a leaf of mineral is composed by hand (`art/lodes.py`): left to chance it is a stripe on a
+  wall. `shaded`, `cut`, `over` set something in a face, with its shade: one or two
+  tones, no more, the game lights the block too.
+- **A matter's tones come from `materials.py`**, for a tool, a block and a rivet alike. One lacking goes there.
+- Say several before mending one: give the picture `varies=(make, {argument: values})`, then `studio.py variants NAME --many 8`, `--hold moss=0.3` for what is right already, `--quiet` to take
+  of a dozen seeds the one with the least to count. The number only sorts: a quiet face may say nothing. Look, choose, then write the chosen words in the picture.
+- `studio.py views NAME` shows every size, the tones, the doubtful pixels, a hand or cubes, and for a strip what moves. `studio.py catalogue [MODULE]` shows what exists: look there first.
+
 ## Animals are judged otherwise
 
 An item is a silhouette, a block is a surface without end, an animal is a body seen from every side. It has no outline and
@@ -173,6 +200,10 @@ of the place where it grows. So borders fall in locks by themselves:
 - **Quiet** first: large areas of one or two tones, the contrast at the ruff, the cheeks, the edge of the belly, the feet.
   A dark patch on a dark coat is camouflage: take it off. A dark belly climbs on the flank.
 - **Look at the young and at the coats** after any change: a coat must name every colour that would clash.
+
+**Hair that shows its way**: `fur.pelt({part: Lay(long, wide, show, tip, strand, own)}, sway)` lays locks one over the other from the nose to the tail; where a point ends a shade falls, and the hair turns
+over the shoulder and the rump. `show` is how many locks part from the coat: high on a ruff, a mane, a brush; near 0 on a face and a leg, where the eye rests. Try it in `pelts.TRIED`:
+`gallery.py trial NAME` shows it under the coat the animal has. `gallery.py seams NAME`: where the coat stops at an edge.
 
 ## What is measured
 

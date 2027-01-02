@@ -32,6 +32,17 @@ def bevelled(shape, wide=2, steep=1.0):
     return sloped(np.minimum(shape.deep(), wide), steep)
 
 
+def inflated(shape, full=1.0, rounds=400):
+    """A body blown up inside its outline, as a cushion or a fruit: high in its middle, steep at its edge, and every lobe with a swell of its own. `full`: how
+    round it is, less for what lies flatter."""
+    inside = np.pad(shape.mask, 1)
+    height = np.zeros(inside.shape)
+    for _ in range(rounds):
+        near = (np.roll(height, 1, 0) + np.roll(height, -1, 0) + np.roll(height, 1, 1) + np.roll(height, -1, 1)) / 4
+        height = np.where(inside, near + 1, 0)
+    return sloped(np.sqrt(height[1:-1, 1:-1]) * 1.3, full)
+
+
 def banded(light, cuts, first=0):
     """Tones from a light: as many as there are `cuts`, and one more; `first` is the darkest. Few cuts, far apart: that is what makes planes and not a fade."""
     return first + np.searchsorted(np.asarray(cuts, float), np.round(light, 6), side="right")

@@ -6,7 +6,7 @@
 use game_content::worldgen::{FieldGraph, WorldgenSettings, surface_order};
 
 use crate::biome::Biome;
-use crate::fields::Program;
+use crate::fields::{Mask, Program};
 
 /// The settings' rules in the order they are asked.
 pub(crate) struct SurfaceRules(Box<[Rule]>);
@@ -18,7 +18,7 @@ struct Rule {
     offset: Option<Program<1>>,
     slope: Option<(f32, f32)>,
     course: Option<(f32, f32)>,
-    mask: Option<Program<1>>,
+    mask: Mask,
 }
 
 impl SurfaceRules {
@@ -42,7 +42,7 @@ impl SurfaceRules {
                 offset: program(&rule.offset),
                 slope: rule.slope,
                 course: rule.course,
-                mask: program(&rule.mask),
+                mask: Mask::new(seed, graph, rule.mask.as_deref()),
             })
             .collect();
         Self(rules)
@@ -83,7 +83,7 @@ impl SurfaceRules {
                     }
                     known.is_some_and(|rise| (low..=high).contains(&rise))
                 })
-                && rule.mask.as_ref().is_none_or(|mask| value(mask) > 0.0)
+                && rule.mask.is_in(&value)
         })?;
         // At most `game_content::worldgen::MAX_SURFACE_RULES` (64).
         u8::try_from(found).ok()

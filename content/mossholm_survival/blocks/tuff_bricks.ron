@@ -1,0 +1,7 @@
+// Block `mossholm_survival:tuff_bricks`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Courses of dressed `tuff`.
+// `color` is only the map colour; the in-game look is in assets/blocks/tuff_bricks.ron.
+(
+    color: (97, 99, 94), tags: ["mossholm_survival:masonry"],
+    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
+)

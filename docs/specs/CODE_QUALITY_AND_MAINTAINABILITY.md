@@ -4,7 +4,7 @@
 
 | Item | State |
 |---|---|
-| CQ-11 | The three failures mended, to be confirmed by a run; the rivers of the heights are told below. `tools/ci/errors.py` marks what the run before had already |
+| CQ-11 | Done: four runs of the CI in a row pass, from `dbf2d20d6` to `dde9e82b5` (2027-01-02), and `tools/ci/errors.py` named the test that `85da98fa7` broke. The rivers of the heights are told below |
 | CQ-12 | (a) in `AGENTS.md`. (b) and (c) in `ci.yml`, applied by the owner |
 | CQ-13 | Done: `quality/week.rs`, the depth of blocks, the three levels. Its tests pass (run of 2027-01-01, 17:18) |
 | CQ-14 | In `cargo xtask all`. In the summary of each run of the CI |

@@ -89,13 +89,36 @@ State: *written*, *tested*, *seen* (its pictures were opened), *by the owner*.
 | DRAW-05 | Outlines, light, bevels | begun: round, bevelled, relief. Left: glow, glass, shade of one part on another |
 | DRAW-06 | Brushes: marks laid along a grain (cracks, scratches, rust, moss, stitches, fur), and the correction of one place | not begun |
 | DRAW-07 | Matters: bronze, gold, bone, cloth, rope, glass, crystal; those of `art/` that serve twice | begun: horn, wood, leather, steel |
-| DRAW-08 | Weapons and tools: **four axes** (`study_axe_*`), then a sword, the bow in its four states; families, what must touch what | begun: the owner likes the axes; the whole family is being drawn in their manner |
+| DRAW-08 | Weapons and tools: **four axes** (`study_axe_*`), then a sword, the bow in its four states; families, what must touch what | the owner accepted the manner on three pieces of iron; now in it, drawn: the 25 tools and swords, the hammer (`art/forge.py`), the arrow and both bows in four states (`art/archery.py`), each matter built its own way; **in the pack since 2027-01-02**, in the place of three scripts of grids; not seen in the game yet |
 | DRAW-09 | A plant, an ore in several rocks, the gravity crystal with its glow | not begun |
 | DRAW-10 | Variants of one thing (what changes, what does not), the sheet to choose from; the catalogue of the tools in pictures | not begun |
 | DRAW-11 | The brief of a picture, families on the sheets, parts that must touch | begun: `profiles.py`, the rule `enlarged` |
 | DRAW-12 | The skill whole, recipes, SVG and palettes in and out if they serve | begun: the skill no longer asks for grids |
 
 No picture of the pack is changed by any of this: a study goes in when the owner chose it, and then the old one's script goes.
+
+## What people who draw this way do, and what we took
+
+Searched on 2027-01-02, so that the quality does not rest on the eye of who draws.
+
+| Source | What it says | What it became |
+|---|---|---|
+| [Pedro Medeiros (saint11)](https://github.com/saint11/Saint11Tutorials), CC BY 4.0: metals, outlines, wood, shading | metal: base, light, shadow, back light, then reflections, several lines of light and dark; its lights colder, its shadows warmer. Faces mostly of one tone. Edges removed where the light falls. Wood: no strong highlight | the ramps and planes of `art/forge.py`; `Canvas.shaded_by` for the shadow thrown |
+| [Kuo, Chu and Yang, 2016](https://doi.org/10.1111/cgf.13038) | a line is jagged where the slopes of three steps in a row go up and down | `craft.jagged`, rule `stuttering_curve` |
+| [Pixel Fixer, TU Delft](https://repository.tudelft.nl/file/File_65d43acd-9779-4eab-999b-9bcd4f0a96a9) | banding: two runs of two tones, side by side, that begin and end together | `craft.stacked`, rule `stacked_tones` |
+| [Blockbench's style guide](https://blockbench.net/wiki/guides/minecraft-style-guide/) | silhouette, then outline, then one shadow and one light, then the rest; no pillow, no highlight on one side and shadow on the other whatever the shape | the order of the skill |
+| [Faithful's guidelines](https://docs.faithfulpack.net/pages/textures/f32-texturing-guidelines) | smooth metal: few tones, far apart; an outline of one pixel | the same |
+
+Measured on 829 items of Faithful, each of the three rules tells of one in ten. **What set our drawings apart was the crumbs**: patches of one or two pixels are 5 % of a tool of Faithful's (median),
+were 10 % of our first family and 13 % of our bows. Curves and banding were already as theirs. Their tones were not copied, nor any pixel: only how they are made was measured.
+
+## The other items (2027-01-02, the owner asked for all of them before the crystal)
+
+42 pictures, in the pack: what is eaten and the fish (`art/larder.py`), buckets, flasks and what is gathered (`art/stores.py`), bars (`art/smelter.py`). Bodies are blown up inside their outline
+(`light.inflated`), so that a lobe swells by itself. Each potion has a flask of its own shape, known without its colour.
+
+**Eleven stay in grids**: the raw ores, coal and leather, because what we drew was worse (eggs, pebbles, a sheet of metal); the apples, the bread, the bowls and charcoal because the owner likes
+their forms better. Ours were slimmer and more exact: a familiar thing is wanted round and full.
 
 ## What the first ones taught
 
@@ -104,4 +127,7 @@ No picture of the pack is changed by any of this: a study goes in when the owner
 - Five numbers changed give another axe. The first heads were too small and lay to the left: **the profile said it before the eye did**. It also said that their edge is paler than our tools',
   which is meant: they have a polished edge.
 - A profile measured once for each silhouette lost the tones of four metals out of five: shape is counted once for each drawing, tones once for each picture. A test found it.
+- A family set beside the one it would replace tells what no sheet of one picture does: a golden shovel that was an arrow, iron that had lost its shine, an arrow whose head had shrunk.
+- A bow is said by how far its string is held, and nothing else: limbs, string and arrow keep their length, and the bend is found from them. A test holds the three to it, and the grip to its place.
+- A limb thin at both its ends was joined tip to tip by a line: each thin stretch is traced by itself now.
 - Left to see: palms and crowns where many limbs meet are still a little muddy, and no one has judged any of it in the game.

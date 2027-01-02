@@ -13,9 +13,11 @@ use game_voxel::{
 use serde::Deserialize;
 
 use super::fields::{FieldGraph, MAX_FIELD_OCTAVES, MAX_SPLINE_POINTS};
-use super::validate::{check_noise, check_source};
-use super::{NoiseSettings, SplinePoint};
+use super::validate::{check_field, check_noise, check_source};
+use super::{NoiseSettings, SplinePoint, by_priority};
 use crate::ContentError;
+
+mod heights;
 
 /// Widest course, in blocks.
 pub const MAX_COURSE_WIDTH: f32 = 64.0;
@@ -245,12 +247,7 @@ pub fn course_heads(heads: &[CourseHead]) -> Vec<&CourseHead> {
 /// The kinds of pools that stand alone in the order they are laid: the highest priority first, then by name.
 #[must_use]
 pub fn course_pools(pools: &[CoursePool]) -> Vec<&CoursePool> {
-    let mut order: Vec<&CoursePool> = pools.iter().collect();
-    order.sort_by(|a, b| {
-        let by_priority = b.priority.cmp(&a.priority);
-        by_priority.then_with(|| a.name.cmp(&b.name))
-    });
-    order
+    by_priority(pools, |pool| (pool.priority, &pool.name))
 }
 
 /// A kind of pool that courses spring from, right upstream of where they begin.
@@ -359,12 +356,7 @@ impl CoursePool {
 /// The kinds of mouths in the order they are tried: the highest priority first, then by name.
 #[must_use]
 pub fn course_mouths(mouths: &[CourseMouth]) -> Vec<&CourseMouth> {
-    let mut order: Vec<&CourseMouth> = mouths.iter().collect();
-    order.sort_by(|a, b| {
-        let by_priority = b.priority.cmp(&a.priority);
-        by_priority.then_with(|| a.name.cmp(&b.name))
-    });
-    order
+    by_priority(mouths, |mouth| (mouth.priority, &mouth.name))
 }
 
 /// A kind of mouth: the course parts in several arms, each on a tongue of low land it lays in the sea.
@@ -569,21 +561,16 @@ fn check_ways(courses: &CourseSettings, graph: &FieldGraph, errors: &mut Vec<Con
         let Some(field) = field else {
             continue;
         };
-        match graph.field(field) {
-            Some(node) => {
-                read.push(node);
-                if graph.rank(node) > 1 {
-                    errors.push(ContentError::OutOfRange {
-                        at: format!("courses.{what}"),
-                        expected: "a field without `course`: it says where the fluid goes",
-                    });
-                }
-            }
-            None => errors.push(ContentError::UnknownName {
-                at: format!("courses.{what}"),
-                kind: "field",
-                name: field.clone(),
-            }),
+        let at = format!("courses.{what}");
+        let Some(node) = check_field(errors, at.clone(), field, graph) else {
+            continue;
+        };
+        read.push(node);
+        if graph.rank(node) > 1 {
+            errors.push(ContentError::OutOfRange {
+                at,
+                expected: "a field without `course`: it says where the fluid goes",
+            });
         }
     }
     if graph.octaves_behind(&read) > MAX_FIELD_OCTAVES {
@@ -607,25 +594,17 @@ fn check_masks(courses: &CourseSettings, graph: &FieldGraph, errors: &mut Vec<Co
             continue;
         };
         let at = format!("courses.{list}[{i}].where");
-        let refused = match graph.field(field) {
-            None => ContentError::UnknownName {
-                at,
-                kind: "field",
-                name: field.clone(),
-            },
-            Some(node) if graph.rank(node) > 1 => ContentError::OutOfRange {
-                at,
-                expected: "a field without `course`: it says where there is fluid",
-            },
-            Some(node) if graph.octaves_behind(&[node]) > MAX_FIELD_OCTAVES => {
-                ContentError::OutOfRange {
-                    at,
-                    expected: "at most 48 noise octaves behind it",
-                }
-            }
-            Some(_) => continue,
+        let Some(node) = check_field(errors, at.clone(), field, graph) else {
+            continue;
         };
-        errors.push(refused);
+        let expected = if graph.rank(node) > 1 {
+            "a field without `course`: it says where there is fluid"
+        } else if graph.octaves_behind(&[node]) > MAX_FIELD_OCTAVES {
+            "at most 48 noise octaves behind it"
+        } else {
+            continue;
+        };
+        errors.push(ContentError::OutOfRange { at, expected });
     }
 }
 

@@ -1,0 +1,239 @@
+// FROZEN settings of a land its rivers shape: what they make of it (`course_relief`), places beside
+// them (`place`), meanders, mouths in several arms, and pools that no river feeds. The hashes of
+// tests/generate/rivers.rs were computed with them; the rest of the water is in `worldgen_water.ron`
+// beside this file. Every value is written, those the code has a default for included. Do not tune
+// here: tune the shipped file. Change this one only for an intentional change of generation,
+// together with the hashes and with human review.
+(
+    version: 1,
+    sea_level: 0,
+    sea: Some((fluid: "mossholm_survival:water")),
+    default_block: "mossholm_survival:stone",
+    shore_block: "mossholm_survival:sand",
+    surface_depth: 4,
+    floor: Some((block: "mossholm_survival:bedrock", max_layers: 3, salt: "core:bedrock")),
+    fields: {
+        // Lands 2 to 4 km across: rivers wide enough to part at their mouth.
+        "core:continentalness": noise(salt: Some("core:continentalness"), period: 4096.0, octaves: 3, gain: 0.5, lacunarity: 2.0),
+        "core:erosion": noise(salt: Some("core:erosion"), period: 512.0, octaves: 3, gain: 0.5, lacunarity: 2.0),
+        "core:temperature": noise(salt: Some("core:temperature"), period: 1024.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+        "core:humidity": noise(salt: Some("core:humidity"), period: 1024.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+        "core:detail": noise(salt: Some("core:height"), period: 128.0, octaves: 4, gain: 0.5, lacunarity: 2.0),
+        "core:base_height": spline(
+            of: field("core:continentalness"),
+            points: [
+                (x: -1.0, y: -48.0),
+                (x: -0.45, y: -32.0),
+                (x: -0.2, y: -6.0),
+                (x: -0.05, y: 4.0),
+                (x: 0.15, y: 10.0),
+                (x: 0.45, y: 28.0),
+                (x: 1.0, y: 48.0),
+            ],
+        ),
+        "core:roughness": spline(
+            of: field("core:erosion"),
+            points: [
+                (x: -1.0, y: 72.0),
+                (x: -0.45, y: 48.0),
+                (x: -0.15, y: 16.0),
+                (x: 0.15, y: 6.0),
+                (x: 1.0, y: 3.0),
+            ],
+        ),
+        // How high the land may stand over the nearest water: a flat floor, then slopes. Wide along a
+        // large river, narrow along a small one.
+        "core:valley_rise": product([
+            spline(
+                of: course(distance),
+                points: [(x: 50.0, y: 3.0), (x: 110.0, y: 5.0), (x: 240.0, y: 45.0), (x: 500.0, y: 400.0)],
+            ),
+            spline(of: course(width), points: [(x: 5.0, y: 4.0), (x: 14.0, y: 1.0)]),
+        ]),
+        "core:valley_ceiling": sum([course(level), field("core:valley_rise")]),
+        "core:valley_overhang": product([const(0.5), field("core:valley_rise")]),
+        // Here and there a dyke along the water, 6 blocks over it.
+        "core:is_dyke": product([
+            spline(
+                of: course(distance),
+                points: [(x: 24.0, y: 0.0), (x: 32.0, y: 1.0), (x: 72.0, y: 1.0), (x: 80.0, y: 0.0)],
+            ),
+            spline(
+                of: noise(salt: Some("core:dykes"), period: 256.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
+                points: [(x: 0.0, y: 0.0), (x: 0.1, y: 1.0)],
+            ),
+        ]),
+        "core:dyke_top": sum([course(level), const(6.0)]),
+        // Beside any water, uneven.
+        "core:is_waterside": product([
+            spline(of: course(distance), points: [(x: 90.0, y: 1.0), (x: 100.0, y: 0.0)]),
+            sum([
+                const(60.0),
+                product([const(-1.0), course(distance)]),
+                product([const(12.0), field("core:detail")]),
+            ]),
+        ]),
+        // Along the end of a large river and all its arms.
+        "core:is_river_mouth": product([
+            spline(of: course(distance), points: [(x: 100.0, y: 1.0), (x: 115.0, y: 0.0)]),
+            product([
+                spline(of: course(width), points: [(x: 8.0, y: 0.0), (x: 9.0, y: 1.0)]),
+                spline(of: course(mouth), points: [(x: 480.0, y: 1.0), (x: 520.0, y: 0.0)]),
+            ]),
+        ]),
+        // Away from the coast, where the land is calm.
+        "core:is_calm": min([
+            sum([field("core:continentalness"), const(-0.1)]),
+            sum([field("core:erosion"), const(-0.1)]),
+        ]),
+    },
+    climate: (
+        temperature: field("core:temperature"),
+        humidity: field("core:humidity"),
+        erosion: field("core:erosion"),
+    ),
+    shape: (
+        height: (
+            value: sum([
+                field("core:base_height"),
+                product([field("core:detail"), field("core:roughness")]),
+            ]),
+            // Past what the value reaches (120 both ways): a pool may stand as high as this says, and
+            // a dyke over it, so a wider one would leave the world.
+            range: (-160, 160),
+        ),
+        amplitude: (
+            value: product([
+                field("core:roughness"),
+                field("core:roughness"),
+                const(0.005),
+            ]),
+            range: (0, 128),
+        ),
+        overhang: (
+            noise: (salt: "core:density", period: 48.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
+            y_scale: 0.5,
+        ),
+    ),
+    course_relief: [
+        (slot: height, how: raise, by: "core:dyke_top", mask: Some("core:is_dyke")),
+        (slot: height, how: lower, by: "core:valley_ceiling", mask: None),
+        (slot: amplitude, how: lower, by: "core:valley_overhang", mask: None),
+    ],
+    biomes: [
+        (
+            name: "core:plains",
+            climate: (temperature: 0.0, humidity: 0.1, erosion: 0.2),
+            top: "mossholm_survival:grass_block",
+            filler: "mossholm_survival:dirt",
+        ),
+        (
+            name: "core:desert",
+            climate: (temperature: 0.45, humidity: -0.4, erosion: 0.2),
+            top: "mossholm_survival:sand",
+            filler: "mossholm_survival:sand",
+        ),
+        (
+            name: "core:mountains",
+            climate: (temperature: -0.1, humidity: 0.0, erosion: -0.5),
+            top: "mossholm_survival:stone",
+            filler: "mossholm_survival:stone",
+        ),
+        // Not in the desert: a place ends with the regions it is in.
+        (
+            name: "core:waterside",
+            place: Some((within: ["core:plains", "core:mountains"], where: "core:is_waterside", priority: 0)),
+            top: "mossholm_survival:clay",
+            filler: "mossholm_survival:dirt",
+        ),
+        (
+            name: "core:river_mouth",
+            place: Some((
+                within: ["core:plains", "core:desert", "core:mountains"],
+                where: "core:is_river_mouth",
+                priority: 1,
+            )),
+            top: "mossholm_survival:dirt",
+            filler: "mossholm_survival:clay",
+            shore: Some((block: "mossholm_survival:clay", depth: 3)),
+        ),
+    ],
+    surface: [
+        (
+            name: "core:course_bed",
+            priority: 0,
+            course: Some((-32.0, 0.0)),
+            height: Some((0, 511)),
+            top: "mossholm_survival:gravel",
+            filler: Some("mossholm_survival:gravel"),
+        ),
+    ],
+    courses: Some((
+        salt: "core:courses",
+        grid: 256,
+        scatter: 1.0,
+        fluid: sea,
+        order: "core:base_height",
+        level: "core:base_height",
+        supply: None,
+        outlet_area: 1.0,
+        wander: 4.0,
+        max_cut: 4.0,
+        catchment: 0.5,
+        min_length: 512,
+        width: [(x: 0.5, y: 5.0), (x: 4.0, y: 14.0), (x: 64.0, y: 30.0)],
+        depth: [(x: 0.5, y: 2.0), (x: 64.0, y: 5.0)],
+        bed: [],
+        bank: 1.0,
+        blend: 24.0,
+        banks: [],
+        ramp: 7,
+        fall_from: 4,
+        shown_from: 6.0,
+        meander: (reach: 24.0, width_from: 6.0),
+        near: 512,
+        shore: (
+            uneven: 1.0,
+            period: Some(64.0),
+            octaves: 2,
+            gain: 0.5,
+            lacunarity: 2.0,
+            gap: 1.3,
+            gap_uneven: 0.2,
+            rise: 8.0,
+        ),
+        // The pools that rivers spring from are in the other file.
+        heads: [],
+        pools: [
+            (
+                name: "core:tarn",
+                priority: 0,
+                cell: 512,
+                chance: 0.8,
+                where: Some("core:is_calm"),
+                radius: (8.0, 20.0),
+                depth: 3.0,
+                uneven: 6.0,
+                lobes: 3,
+                lobe_radius: (0.3, 0.55),
+                lobe_depth: 0.7,
+                core: 0.6,
+            ),
+        ],
+        mouths: [
+            (
+                name: "core:arms",
+                priority: 0,
+                chance: 1.0,
+                where: None,
+                width_from: 9.0,
+                reach: (128.0, 320.0),
+                arms: (2, 4),
+                arm_width: 0.5,
+                depth: 2.0,
+                rise: 2.5,
+                spread: 0.2,
+            ),
+        ],
+    )),
+)
