@@ -43,7 +43,7 @@ fn asking(count: i32, limits: CreatureLimits) -> (World, Vec<CreatureId>) {
     world.insert_resource(shipped.bodies);
     world.insert_resource(shipped.kinds);
     world.insert_resource(limits);
-    world.insert_resource(creatures);
+    world.insert_main(creatures);
     world.init_resource::<WorkPlaces>();
     world.init_resource::<Ways>();
     (world, ids)
@@ -60,9 +60,15 @@ fn wait(world: &mut World) {
 #[test]
 fn a_way_is_looked_for_aside_and_told_to_who_asked() {
     let (mut world, ids) = asking(1, CreatureLimits::default());
-    let asked = *(world.resource::<Creatures>().asks.values().next()).unwrap();
+    let asked = *(world
+        .main_state::<Creatures>()
+        .unwrap()
+        .asks
+        .values()
+        .next())
+    .unwrap();
     let waits = |world: &World| {
-        let creatures = world.resource::<Creatures>();
+        let creatures = world.main_state::<Creatures>().unwrap();
         let creature = creatures.get(ids[0]).unwrap();
         creature.mind.waits_for(asked.number)
     };
@@ -70,15 +76,14 @@ fn a_way_is_looked_for_aside_and_told_to_who_asked() {
     assert!(waits(&world), "nobody waited for it in the tick");
     wait(&mut world);
     assert!(!waits(&world));
-    let told = world.resource_scope(|world, creatures: Mut<'_, Creatures>| {
-        let land = Land {
-            world: world.main_state::<RealmBlocks>().unwrap(),
-            blocks: world.resource::<Blocks>(),
-            bodies: world.resource::<Bodies>(),
-        };
-        let kinds = world.resource::<Kinds>();
-        creatures.why(ids[0], kinds, land, MORNING).unwrap()
-    });
+    let land = Land {
+        world: world.main_state::<RealmBlocks>().unwrap(),
+        blocks: world.resource::<Blocks>(),
+        bodies: world.resource::<Bodies>(),
+    };
+    let kinds = world.resource::<Kinds>();
+    let creatures = world.main_state::<Creatures>().unwrap();
+    let told = creatures.why(ids[0], kinds, land, MORNING).unwrap();
     assert!(told[0].contains("goes round by"), "{told:?}");
 }
 
@@ -90,18 +95,18 @@ fn so_many_begin_in_a_tick_the_others_wait() {
     };
     let (mut world, _) = asking(5, limits);
     world.run_system_once(look_for_ways).unwrap();
-    assert_eq!(world.resource::<Creatures>().asks.len(), 3);
+    assert_eq!(world.main_state::<Creatures>().unwrap().asks.len(), 3);
     assert_eq!(world.resource::<Ways>().looked_for.len(), 2);
     wait(&mut world);
-    assert!(world.resource::<Creatures>().asks.is_empty());
+    assert!(world.main_state::<Creatures>().unwrap().asks.is_empty());
 }
 
 /// The chunk of `id` leaves the memory.
 fn leave(world: &mut World, id: CreatureId) {
-    world.resource_scope(|world, mut creatures: Mut<'_, Creatures>| {
-        let chunk = creatures.get(id).unwrap().chunk;
-        creatures.unload(chunk, world.resource::<Kinds>());
-    });
+    let mut creatures = world.take_main::<Creatures>();
+    let chunk = creatures.get(id).unwrap().chunk;
+    creatures.unload(chunk, world.resource::<Kinds>());
+    world.insert_main(creatures);
 }
 
 /// One that went with its chunk is not looked for, nor told.
@@ -109,13 +114,13 @@ fn leave(world: &mut World, id: CreatureId) {
 fn one_that_is_gone_asks_nothing_more() {
     let (mut world, ids) = asking(3, CreatureLimits::default());
     leave(&mut world, ids[0]);
-    let (left, _) = world.resource::<Creatures>().counts();
+    let (left, _) = world.main_state::<Creatures>().unwrap().counts();
     assert!(left > 0);
     world.run_system_once(look_for_ways).unwrap();
     assert_eq!(world.resource::<Ways>().looked_for.len(), left);
     leave(&mut world, ids[2]);
     wait(&mut world);
-    assert_eq!(world.resource::<Creatures>().counts(), (0, 0));
+    assert_eq!(world.main_state::<Creatures>().unwrap().counts(), (0, 0));
 }
 
 /// A search sees the world as it was when it began.

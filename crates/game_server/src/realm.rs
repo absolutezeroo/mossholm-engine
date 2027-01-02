@@ -35,7 +35,12 @@ struct MainRealmEntity(Entity);
 /// There since `T` was put in the main realm. A missing resource is a failure, where an entity that is not found
 /// is a system to skip: [`Main`] asks for this first.
 #[derive(Resource)]
-struct InMain<T: Component>(PhantomData<fn() -> T>);
+pub(crate) struct InMain<T: Component>(PhantomData<fn() -> T>);
+
+/// A run condition: whether the main realm has the state `T`, what `resource_exists` is for a resource.
+pub(crate) fn in_main<T: Component>(there: Option<Res<'_, InMain<T>>>) -> bool {
+    there.is_some()
+}
 
 /// A state of the main realm, as `Res` is for a resource.
 #[derive(SystemParam)]

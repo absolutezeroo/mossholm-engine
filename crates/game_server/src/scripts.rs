@@ -320,7 +320,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
                 .run_if(crate::schedule::running),
         )
         .init_resource::<Heard>()
-        .init_resource::<crate::creatures::Remains>()
+        .init_main::<crate::creatures::Remains>()
         .add_observer(came)
         .add_observer(went)
         .add_observer(used_screen)

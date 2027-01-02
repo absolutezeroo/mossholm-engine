@@ -51,7 +51,7 @@ impl Game {
             .insert_resource(shipped.bodies.clone())
             .insert_resource(shipped.kinds.clone())
             .insert_main(RealmBlocks(world))
-            .insert_resource(creatures)
+            .insert_main(creatures)
             .insert_resource(server)
             .init_resource::<ItemIds>()
             .init_resource::<InventoryLimits>()
@@ -124,15 +124,14 @@ impl Game {
     /// The creatures live a tick.
     pub fn lives(&mut self) {
         let Self { app, shipped, .. } = self;
-        app.world_mut()
-            .resource_scope(|world, mut creatures: Mut<'_, Creatures>| {
-                let land = shipped.land(world.main_state::<RealmBlocks>().unwrap());
-                creatures.tick(&shipped.kinds, land, MORNING, 100);
-            });
+        let mut creatures = app.take_main::<Creatures>();
+        let land = shipped.land(app.main_state::<RealmBlocks>().unwrap());
+        creatures.tick(&shipped.kinds, land, MORNING, 100);
+        app.insert_main(creatures);
     }
 
     pub fn creatures(&self) -> &Creatures {
-        self.app.world().resource()
+        self.app.main_state().unwrap()
     }
 
     fn trusts(&self) -> &[StoredTrust] {
@@ -184,7 +183,7 @@ fn one_that_is_fed_eats_trusts_who_fed_it_and_is_saved_so() {
 
     // Its row says so in the same frame.
     let kinds = game.shipped.kinds.clone();
-    let mut creatures = game.app.world_mut().resource_mut::<Creatures>();
+    let mut creatures = game.app.world_mut().main_state_mut::<Creatures>().unwrap();
     let now = creatures.now;
     let chunk = creatures.all[&game.sheep].chunk;
     let write = creatures.write(game.sheep, chunk, &kinds).unwrap();
@@ -200,7 +199,7 @@ fn it_does_what_the_rule_asks_for() {
     let hay = game.item(HAY).unwrap();
     let at = game.app.world().get::<SimPos>(game.player).unwrap().0;
     let kinds = game.shipped.kinds.clone();
-    let mut creatures = game.app.world_mut().resource_mut::<Creatures>();
+    let mut creatures = game.app.world_mut().main_state_mut::<Creatures>().unwrap();
     let holds = Some(hay);
     creatures.meet(
         vec![Met {
@@ -239,7 +238,7 @@ fn a_stranger_does_not_stroke_it() {
     game.press(None, game.sheep);
     assert_eq!((game.trusts().len(), game.refused()), (0, 0));
     let sheep = game.sheep;
-    let mut creatures = game.app.world_mut().resource_mut::<Creatures>();
+    let mut creatures = game.app.world_mut().main_state_mut::<Creatures>().unwrap();
     let mind = &mut creatures.all.get_mut(&sheep).unwrap().mind;
     let trust = StoredTrust {
         player: player(),
@@ -273,7 +272,7 @@ fn what_a_client_may_not_do_is_refused() {
     let changes: [(&str, Change); 10] = [
         ("dying", |game| {
             let (sheep, kinds) = (game.sheep, game.shipped.kinds.clone());
-            let mut creatures = game.app.world_mut().resource_mut::<Creatures>();
+            let mut creatures = game.app.world_mut().main_state_mut::<Creatures>().unwrap();
             let life = ("mossholm_survival:life", -1_000_000);
             creatures.add_to_gauge(sheep, life, &kinds).unwrap();
         }),
@@ -302,7 +301,7 @@ fn what_a_client_may_not_do_is_refused() {
         }),
         ("gone", |game| {
             let sheep = game.sheep;
-            let mut creatures = game.app.world_mut().resource_mut::<Creatures>();
+            let mut creatures = game.app.world_mut().main_state_mut::<Creatures>().unwrap();
             creatures.remove(sheep);
         }),
         ("another in hand", |game| {

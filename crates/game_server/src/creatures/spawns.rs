@@ -12,7 +12,7 @@
 //! sight of all. The cost follows the players, never the world (INV-30). Of a file with a `population`, as many as the region
 //! has for them ([`super::stocks`]).
 
-use crate::realm::{Main, RealmBlocks};
+use crate::realm::{Main, MainMut, RealmBlocks};
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
@@ -697,7 +697,7 @@ pub(super) fn make_spawns(
     ),
     danger: Option<Res<'_, WorldDanger>>,
     players: Query<'_, '_, Playing>,
-    mut creatures: ResMut<'_, Creatures>,
+    mut creatures: MainMut<'_, '_, Creatures>,
 ) {
     let creatures = creatures.bypass_change_detection();
     let Some(sky) = sky.filter(|_| !spawns.rules.is_empty()) else {

@@ -31,12 +31,12 @@ use super::{Happened, Heard};
 /// The creatures of a world that has them.
 #[derive(SystemParam)]
 pub(super) struct ScriptCreatures<'w, 's> {
-    creatures: Option<ResMut<'w, Creatures>>,
+    creatures: Option<MainMut<'w, 's, Creatures>>,
     kinds: Option<Res<'w, Kinds>>,
     limits: Option<Res<'w, CreatureLimits>>,
     harms: Option<Res<'w, BodyRules>>,
     near_spawn: NearSpawn<'w, 's>,
-    remains: Option<ResMut<'w, Remains>>,
+    remains: Option<MainMut<'w, 's, Remains>>,
     /// The kinds the reads look at: copied once, their names and rules never change.
     read: Local<'s, Option<Arc<Kinds>>>,
 }
@@ -269,7 +269,7 @@ pub(super) fn creature_died(
     died: On<'_, '_, CreatureDied>,
     items: Option<Res<'_, Items>>,
     frame: Option<MainMut<'_, '_, FrameEdits>>,
-    (mut heard, mut remains): (ResMut<'_, Heard>, ResMut<'_, Remains>),
+    (mut heard, mut remains): (ResMut<'_, Heard>, MainMut<'_, '_, Remains>),
 ) {
     if let Some(data) = &died.data {
         remains.0.insert(died.id, data.clone());

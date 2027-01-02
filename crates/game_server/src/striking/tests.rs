@@ -100,7 +100,7 @@ impl Game {
             .insert_resource(bodies)
             .insert_resource(kinds)
             .insert_main(RealmBlocks(world))
-            .insert_resource(all)
+            .insert_main(all)
             .insert_resource(server)
             .insert_resource(Tick(1))
             .insert_resource(WorldClock::at(1))
@@ -247,7 +247,10 @@ impl Game {
     /// What was taken from each creature, in whole points.
     fn took(&self) -> Vec<i32> {
         let world = self.app.world();
-        let (all, kinds) = (world.resource::<Creatures>(), world.resource::<Kinds>());
+        let (all, kinds) = (
+            world.main_state::<Creatures>().unwrap(),
+            world.resource::<Kinds>(),
+        );
         let left = |id: &CreatureId| gauge((all, kinds), *id, LIFE).unwrap();
         (self.creatures.iter())
             .map(|id| 100 - left(id) / 1000)
@@ -257,7 +260,7 @@ impl Game {
     /// The first creature was at its place until `ago` ticks ago, and is far aside since.
     fn went(&mut self, ago: u64) {
         let id = self.creatures[0];
-        let mut all = self.app.world_mut().resource_mut::<Creatures>();
+        let mut all = self.app.world_mut().main_state_mut::<Creatures>().unwrap();
         went(&mut all, id, ago, feet(20, 0, NEAR.1));
     }
 }
@@ -336,7 +339,7 @@ fn a_blow_lands_after_its_time_and_wears_what_it_was_struck_with() {
 fn who_is_struck_is_pushed_away() {
     let mut game = Game::new(&[NEAR, (0, 3)]);
     let speeds = |game: &Game| {
-        let all = game.app.world().resource::<Creatures>();
+        let all = game.app.world().main_state::<Creatures>().unwrap();
         [0, 1].map(|at| all.get(game.creatures[at]).unwrap().state.vel)
     };
     game.press(0);
@@ -533,7 +536,7 @@ fn a_creature_a_script_spares_is_not_harmed() {
     game.press(0);
     game.ticks(10);
     assert_eq!((game.done().2, game.took()), (0, vec![0]));
-    let all = game.app.world().resource::<Creatures>();
+    let all = game.app.world().main_state::<Creatures>().unwrap();
     let vel = all.get(game.creatures[0]).unwrap().state.vel;
     assert_eq!(vel, Default::default());
 }

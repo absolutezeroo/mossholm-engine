@@ -2,6 +2,7 @@
 //! chunk the client holds, then its state and its input when its mind changes, now and then while it moves,
 //! and what is seen of what it does, until it is far or no more.
 
+use crate::realm::MainMut;
 use std::collections::BTreeSet;
 
 use bevy::prelude::*;
@@ -249,7 +250,7 @@ fn corners(centre: ChunkPos, radius: i32) -> (ChunkPos, ChunkPos) {
 pub(crate) fn tell_creatures(
     (limits, kinds): (Res<'_, CreatureLimits>, Res<'_, Kinds>),
     (sessions, interest): (Res<'_, Sessions>, Res<'_, PlayerInterest>),
-    mut creatures: ResMut<'_, Creatures>,
+    mut creatures: MainMut<'_, '_, Creatures>,
     mut links: Query<
         '_,
         '_,

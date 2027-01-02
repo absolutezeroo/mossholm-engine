@@ -58,7 +58,7 @@ mod way;
 mod ways;
 mod yields;
 
-use crate::realm::{Main, RealmBlocks};
+use crate::realm::{Main, MainMut, MainState as _, RealmBlocks};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
@@ -357,7 +357,7 @@ struct Made {
 }
 
 /// Every creature of the world.
-#[derive(Resource, Clone, PartialEq, Debug, Default)]
+#[derive(Component, Clone, PartialEq, Debug, Default)]
 pub struct Creatures {
     all: BTreeMap<CreatureId, Creature>,
     /// Those whose feet are in each chunk that has some.
@@ -1385,7 +1385,7 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<Spawns>()
         .init_resource::<BodyRules>()
         .init_resource::<StruckPlayers>()
-        .init_resource::<Creatures>();
+        .init_main::<Creatures>();
     app.register_required_components::<ChunkStream, tell::KnownCreatures>();
     app.add_systems(
         FixedUpdate,
@@ -1460,7 +1460,7 @@ fn step_creatures(
     (mut above, danger): (Above<'_, '_>, Option<Res<'_, WorldDanger>>),
     (players, modes, items): (Query<'_, '_, Sensed>, PlayModes<'_>, Option<Res<'_, Items>>),
     (rules, safe): (Res<'_, BodyRules>, SafePlaces<'_, '_>),
-    (mut creatures, mut struck): (ResMut<'_, Creatures>, ResMut<'_, StruckPlayers>),
+    (mut creatures, mut struck): (MainMut<'_, '_, Creatures>, ResMut<'_, StruckPlayers>),
 ) {
     let danger = danger.map_or(DangerRules::PLAIN, |danger| danger.rules());
     let creatures = creatures.bypass_change_detection();

@@ -223,7 +223,7 @@ pub(crate) fn answer_touches(
     (rights, told): (Query<'_, '_, &Rights>, Query<'_, '_, &KnownCreatures>),
     mut players: Query<'_, '_, Toucher, Without<Placing>>,
     (creatures, mut judge): (
-        Option<ResMut<'_, Creatures>>,
+        Option<MainMut<'_, '_, Creatures>>,
         Option<ResMut<'_, CreatureJudge>>,
     ),
     mut items: ItemSystem<'_, '_>,

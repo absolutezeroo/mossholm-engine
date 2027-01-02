@@ -314,7 +314,7 @@ fn strike(
     (areas, safe): (Option<Res<'_, Areas>>, SafePlaces<'_, '_>),
     (server, rights): (Option<Res<'_, ServerRights>>, Query<'_, '_, &Rights>),
     (mut creatures, creature_kinds, mut judge): (
-        ResMut<'_, Creatures>,
+        MainMut<'_, '_, Creatures>,
         Res<'_, Kinds>,
         Option<ResMut<'_, CreatureJudge>>,
     ),

@@ -286,7 +286,7 @@ pub(crate) fn unload_idle_chunks(
     clock: Option<Res<'_, super::WorldClock>>,
     mut lying: Option<MainMut<'_, '_, crate::lying::Lying>>,
     (mut creatures, kinds): (
-        Option<ResMut<'_, crate::creatures::Creatures>>,
+        Option<MainMut<'_, '_, crate::creatures::Creatures>>,
         Option<Res<'_, crate::creatures::Kinds>>,
     ),
     mut data: Option<MainMut<'_, '_, super::BlockData>>,

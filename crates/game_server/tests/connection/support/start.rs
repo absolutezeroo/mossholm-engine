@@ -171,7 +171,7 @@ impl Net {
                 server.insert_resource(game_sim::Bodies::of_packs(&bodies).unwrap());
                 game_server::insert_creatures(&mut server, &creatures);
                 let there = game_server::Creatures::saved(&mut client, clock).unwrap();
-                server.insert_resource(there);
+                server.insert_main(there);
                 let mut saved = game_server::SavedBlocks::of(std::sync::Arc::new(registry.clone()));
                 if let Some(rules) = rules {
                     saved = saved.with_rules(rules);

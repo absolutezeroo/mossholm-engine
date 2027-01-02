@@ -311,13 +311,19 @@ fn what_one_gives_lies_where_it_died() {
             .insert_resource(shipped.kinds)
             .insert_resource(Blocks(shipped.blocks))
             .insert_resource(rules_with_table("mossholm_survival:carcass", STICK, SWORD))
-            .insert_resource(creatures)
+            .insert_main(creatures)
             .init_resource::<ChunkSaves>()
             .init_main::<OwedGives>()
             .add_systems(Update, die);
         app.update();
         app.update();
-        assert!(app.world().resource::<Creatures>().get(id).is_none());
+        assert!(
+            app.world()
+                .main_state::<Creatures>()
+                .unwrap()
+                .get(id)
+                .is_none()
+        );
         let owed = app.world().main_state::<OwedGives>().unwrap();
         let owed = owed.owed_in(ChunkPos::new(0, 0, 0));
         assert_eq!(owed.get(&stick).copied().unwrap_or(0), gives, "{with:?}");
@@ -338,12 +344,18 @@ fn nobody_dies_while_nothing_is_saved() {
     saves.halt("a test");
     app.insert_resource(Tick(1))
         .insert_resource(shipped.kinds)
-        .insert_resource(creatures)
+        .insert_main(creatures)
         .insert_resource(saves)
         .init_main::<OwedGives>()
         .add_systems(Update, die);
     app.update();
-    assert!(app.world().resource::<Creatures>().get(id).is_some());
+    assert!(
+        app.world()
+            .main_state::<Creatures>()
+            .unwrap()
+            .get(id)
+            .is_some()
+    );
 }
 
 /// What one was asked: the kind, who struck it and what they hold, with what, who else killed it, what it kept, and
@@ -429,7 +441,7 @@ fn what_one_leaves_may_be_changed_before_it_is_made() {
         .insert_resource(Blocks(shipped.blocks))
         .insert_resource(rules_with_table("mossholm_survival:carcass", STICK, SWORD))
         .insert_resource(LeftJudge(Some(Box::new(judge))))
-        .insert_resource(creatures)
+        .insert_main(creatures)
         .insert_main(RealmBlocks(world))
         .init_resource::<ChunkSaves>()
         .init_main::<OwedGives>()
