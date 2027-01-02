@@ -4,8 +4,8 @@
     based_on: "bear",
     model: "assets/models/creatures/bear_cub.glb",
     plays: {
-        walk: (clip: "walk", stride: 0.5),
-        run: (clip: "run", stride: 1.2),
+        walk: (clip: "walk", stride: 0.64),
+        run: (clip: "run", stride: 1.53),
     },
     calls: {
         "distress": [(sound: "mossholm_survival:young_grunts", from: "head")],

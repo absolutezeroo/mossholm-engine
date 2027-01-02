@@ -6,6 +6,10 @@
         idle: (clip: "idle"),
         walk: (clip: "walk", stride: 0.94),
         run: (clip: "run", stride: 1.84),
+        // Up each step of the land, and where it stops there.
+        jump_start: (clip: "jump_start"),
+        fall: (clip: "fall"),
+        land: (clip: "land"),
     },
     // What its deeds play while it rests, by the names its file in `creatures/` gives them.
     acts: {
