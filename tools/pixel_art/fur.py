@@ -79,6 +79,11 @@ def combed(surface, sway=14.0, seed=7):
         _, up, back = ((surface.place[trunk] - low) / np.maximum(high - low, 1e-3)).T
         fall = np.interp(back, (0, 0.22, 0.45, 0.72, 1), (1.3, 1.0, 0.35, 0.45, 1.5)) * np.interp(up, (0, 0.5, 1), (0.7, 1.1, 0.6))
         flow[trunk] = np.stack([np.zeros(len(back)), -fall, np.ones(len(back))], 1)
+    return swayed(surface, flow, sway, seed)
+
+
+def swayed(surface, flow, sway, seed=7):
+    """The ways of `flow` laid along the face of each texel, and wandering by `sway` degrees; where one goes straight into a face, the way its hair lay there already."""
     x, y, z = surface.place.T
     way = np.radians(sway) * (np.sin(x * 0.9 + y * 0.55 + seed) + np.sin(z * 0.62 - y * 0.8 + 2.1 * seed)) / 1.6
     flat = flow - np.einsum("ij,ij->i", flow, surface.normal)[:, None] * surface.normal
@@ -118,6 +123,63 @@ def pelt(lay=None, sway=14.0):
             mark[texels] = np.where(shade, -1, np.where(lit, 1, np.where(strand, -1, 0)))
         surface.flow = kept
         return tufts.whole(surface, owner, surface.ramp, CRUMB), mark, jitter
+    return cover
+
+
+def hung(falls, rest, sway=14.0):
+    """Hair so long that it hangs, over that of `rest`: a skirt, a mane. `falls`: a `Lay` for each colour that is of it, the one on top last. It goes straight down whatever the body does under it, its locks
+    end over what is below, each at its own height and lighter than its root, and the shorter hair above lies over their roots."""
+
+    def cover(surface, which, name):
+        owner, mark, jitter = rest(surface, which, name)
+        hangs = which & np.isin(surface.ramp, list(falls))
+        if not hangs.any():
+            return owner, mark, jitter
+        high = surface.place[:, 1]
+        under = hangs & (owner >= 0) & ~hangs[owner] & ~surface.keeps[owner] & (high[owner] > high)
+        # None grows from a detail, which would keep its colour all along the lock, nor from the rim of a face that another box hides: its dark would come out on the flank.
+        faces = {}
+        for i, at in enumerate(zip(surface.box, surface.face)):
+            faces.setdefault(at, []).append(i)
+        rim = np.zeros(len(which), bool)
+        for texels in faces.values():
+            rim[texels] = surface.hidden[texels].mean() > 0.7
+        grows = hangs & ~surface.keeps & ~rim
+        # That of a flank comes down over the legs; that of a head stays off its ears.
+        group = np.where(surface.region == "leg", "trunk", surface.region)
+        kept, surface.flow = surface.flow, swayed(surface, np.tile((0.0, -1.0, 0.1), (len(which), 1)), sway)
+        size = tufts.share(surface)
+        # Its own light is that of the body under it, so the shade where two boxes meet fades: long hair hides a joint.
+        faded = softened(surface, 5) - surface.light
+        for part in sorted(set(group[hangs])):
+            for k, (colour, one) in enumerate(falls.items()):
+                roots = hangs & (group == part) & (surface.ramp == colour)
+                if not (roots & grows).any():
+                    continue
+                long, wide = one.long * size, max(one.wide * size, 0.5)
+                seeds = tufts.spread(surface, roots & grows, 0.8 * (long * wide) ** 0.5, f"{name} {part} {colour}")
+                dice = {what: tufts.draw(seeds, f"{name} {part} {colour} {what}") for what in ("own", "show", "tip", "strand", "long")}
+                reach = (long * (0.7 + 0.5 * dice["long"])).astype(np.float32)
+
+                def measure(along, across, more=0.0):
+                    l, w = reach + more, wide + 0.4 * more
+                    edge = w * np.clip(1.08 - np.clip(along / l, 0, 1) ** 2.2, 0.1, 1)
+                    return np.where((along < l) & (along > -0.2 * l) & (across < edge), 1.35 - along / l, 9 + (across / w) ** 2 + (along / l) ** 2)
+                here = which & (group == part) & ~under & ~np.isin(surface.ramp, list(falls)[k + 1:])
+                texels, of, along, across, _ = tufts.belongs(surface, here, seeds, measure)
+                _, over, beyond, aside, _ = tufts.belongs(surface, here, seeds, lambda a, b: measure(a, b, 0.55))
+                inside = lambda a, b, s, more=0.0: (a < reach[s] + more) & (a > -0.2 * reach[s]) & (b < (wide + 0.4 * more) * np.clip(1.08 - np.clip(a / (reach[s] + more), 0, 1) ** 2.2, 0.1, 1))
+                laid = roots[texels] | inside(along, across, of)
+                shows, share = dice["show"] < one.show, along / reach[of]
+                # A shade along the lower half of each that parts from the others, on what is behind it.
+                shade = ((over != of) | ~laid) & shows[over] & (beyond > 0.35 * reach[over]) & inside(beyond, aside, over, 0.55)
+                lit = (shows & (dice["tip"] < one.tip))[of] & (share > 0.45) & (across < 0.6 * wide)
+                strand = (dice["strand"] < one.strand)[of] & (across < 0.3) & (share > -0.1) & (share < 0.6)
+                owner[texels[laid]], jitter[texels[laid]] = seeds[of[laid]], ((dice["own"][of] - 0.5) * 2 * one.own + 0.7 * (np.clip(share, 0, 1) - 0.45) + faded[seeds[of]])[laid]
+                mark[texels[laid]] = np.where(lit, 1, np.where(strand, -1, 0))[laid]
+                mark[texels[shade]] = -1
+        surface.flow = kept
+        return tufts.whole(surface, owner, surface.ramp, 3 * CRUMB), mark, jitter
     return cover
 
 

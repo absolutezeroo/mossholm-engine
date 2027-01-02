@@ -88,6 +88,11 @@
             light: (times: 0.97),
             fog: (start: 0.40),
         ),
+        // The steam of the hot water.
+        "mossholm_survival:hot_springs": (
+            sky: tint("#eef0ee"),
+            fog: (start: 0.45),
+        ),
         // Dust in the air.
         "core:desert": (
             sky: tint("#fff2d8"),

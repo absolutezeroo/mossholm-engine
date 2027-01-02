@@ -26,7 +26,7 @@ Paths and line numbers refer to the pinned tree above. Recheck them when taking 
 ## Where measurements can mislead
 
 1. **World centre and spawn differ.** Record the server's final feet and initial view for every run. Compare an origin atlas with a spawn atlas only when their coordinates agree.
-2. **An entrance count depends on chunk boundaries.** In `crates/game_worldgen/examples/worldmap/census.rs`, entrances collects breached columns per horizontal chunk and reports a mean. Two holes can merge into one record and one hole can yield two records. A mean can be solid. Keep this useful locator and add a distinct measurement below.
+2. **An entrance is a mouth, and no longer a chunk.** `worldmap --entrances` and Atlas count the open block columns that touch by a side (`crates/game_worldgen/examples/support/mouths.rs`, WG-03), and mark one of them. Counts written before that are per horizontal chunk, at a mean that could be solid: do not compare the two.
 3. **A passing golden protects a particular input.** `tests/generate.rs` freezes fixtures, checks hashes, order and concurrency, and validates shipped settings separately. Add a small observational report on the merged shipping pack. Keep the frozen tests.
 4. **Historical timings have a scope.** The R3 notes in `docs/specs/worldgen.md` report about 2 ms for a cold chunk near a course, about 50% more than before that change. Hardware, code, settings and workloads matter. Do not copy this number into a release gate.
 5. **Preview is selective.** `src/overview.rs` samples 2D fields. Use it for coast and drainage. Use sections, real chunks and client captures for caves, thin features and near/far transitions.
