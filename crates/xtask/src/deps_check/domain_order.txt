@@ -185,6 +185,7 @@ domain assets
 domain missing
 domain recipes
 domain worldgen
+domain realms
 domain worn
 domain content_hash
 domain loot

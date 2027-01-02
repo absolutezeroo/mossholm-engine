@@ -130,6 +130,8 @@ pub struct WorldContent {
     pub loot: game_content::loot::PackLoot,
     /// ADR 0092.
     pub recipes: game_content::recipes::RecipeTable,
+    /// The lands beside the main one (ADR 0109).
+    pub realms: game_content::realms::PackRealms,
     /// The first is the one a new world has (ADR 0099).
     pub modes: game_content::modes::ModeTable,
     /// What only the server runs (ADR 0050).

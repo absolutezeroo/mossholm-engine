@@ -81,6 +81,7 @@ pub mod pack_rules;
 pub mod particles;
 mod program;
 pub mod projectiles;
+pub mod realms;
 pub mod recipes;
 pub mod renamed;
 pub mod report;
@@ -419,6 +420,9 @@ pub enum ContentError {
     /// A danger that cannot be (ADR 0108); `at` is what names it.
     #[error("{at}: {message}")]
     Danger { at: String, message: String },
+    /// A realm or its land that cannot be, or that names what nothing has (ADR 0109); `at` is what names it.
+    #[error("{at}: {message}")]
+    Realm { at: String, message: String },
     /// An improvement that cannot be, or that names what nothing has (ADR 0107); `at` is what names it.
     #[error("{at}: {message}")]
     Improvement { at: String, message: String },

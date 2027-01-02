@@ -461,6 +461,10 @@ what a block becomes by itself; what scripts give is not known, and the line say
 
 Each value and each key is written by one file (`Written::claim`, by path: `sea_level`, `courses.width`, `courses.ns:kind`, `caves.ns:salt`), else refused naming both; a part taken away conflicts with every change inside it. New names and salts are in the pack's namespace; a replacement keeps those it had. What is new, and what is there, is judged against the game pack's file, never against the packs loaded before; lists keep that file's order, then what packs add by name, so the load order has no part in the result. A world without courses or caves gets those its packs write together, which must be whole (`REQUIRED`; for the caves `band` and a term): one error names all that is missing. Tests `worldgen/fragments/land/tests.rs`.
 
+### Realms
+
+Realms (`src/realms.rs`, ADR 0109): `world/realms/<name>.ron` (`RealmFile`) is a land beside the main one; `load_realms` gives `PackRealms`, each `RealmDef` with its land read. Its generation is `land` (a file of `world/realm_lands/`, held to `load_worldgen` as the world's own, its text kept as it is since a world copies it), `flat` or `empty`. What a file names is of its pack or of one it depends on (`may_name`), and a field left out is the world's (`None`), never a default of its own. A land that no realm names is refused, and a realm whose land is refused is not told again. The biomes of these lands count as known for skies, loot and creatures (`Settled::unknown_biomes`). The server alone reads it: nothing is in the registry, its snapshot or its hash. An entry is accepted from the step that applies it.
+
 ### Biome boxes
 
 **Biome boxes** (forests stage F7): a biome's `climate` may carry `spread: Some((temperature: .., humidity: .., erosion: ..))`, half widths 0 to 2 (`BiomeSpread`, an axis left out is 0), refused at `biomes[i].climate.spread` otherwise (test `a_biome_box_is_bounded`); the shipped packs uses none.

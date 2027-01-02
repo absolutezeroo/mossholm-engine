@@ -194,6 +194,14 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<bool, String> {
             result: check_structures(&packs, &loaded),
         },
         Check {
+            name: "realms",
+            // Why they are refused is said with what a server refuses to start for.
+            result: Ok(settled.as_ref().map_or_else(
+                |_| "not read: the packs are refused before".to_owned(),
+                |settled| format!("ok, {} of them", settled.realms.iter().len()),
+            )),
+        },
+        Check {
             name: "loot",
             result: check_loot(&packs, &loaded),
         },

@@ -146,6 +146,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | What items throw, projectiles (ADR 0106) | `src/items/throws.rs`, `src/projectiles.rs`, `src/pack_rules/thrown.rs`, `src/block_names.rs` | Items |
 | What improves a stack (ADR 0107) | `src/improvements.rs`, `src/improvements/load.rs`, `src/pack_rules/improved.rs` | Items |
 | How dangerous a world may be (ADR 0108) | `src/dangers.rs` | Creatures |
+| Realms: the lands beside the main one, and what they change (ADR 0109) | `src/realms.rs` | Worldgen settings, "Realms" |
 | What blocks give when they go, tables (ADR 0092) | `src/blocks/drops.rs`, `src/loot.rs` | Loot |
 | Recipes, kinds of places, what a grid makes (ADR 0092) | `src/recipes.rs`, `src/recipes/` | Recipes |
 | Blocks that work alone, fuel, what slots take (ADR 0092) | `src/blocks/components/works.rs`, `src/items/fuel.rs`, `src/slot_rules.rs` | Recipes, "Blocks that work" |

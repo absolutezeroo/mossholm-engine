@@ -1,0 +1,443 @@
+//! Realms (ADR 0109): the lands a world has beside its main one. `world/realms/<name>.ron` ([`RealmFile`]) says what makes
+//! one, where players come in it, and which rules of the world it changes. What it does not say is the world's. Only the
+//! server reads it.
+//!
+//! Its land may be a whole generation, as the game's own: a file of `world/realm_lands/`, written as `world/worldgen.ron`.
+//! It is kept with the files that name it ([`Generation::Land`]), and one that none names is refused.
+//!
+//! An entry is accepted from the day something applies it: a file never says what nothing does.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use game_voxel::{BlockId, BlockPos, BlockRegistry, WORLD_MAX_Y, WORLD_MIN_Y};
+use serde::Deserialize;
+
+use crate::dangers::PackDangers;
+use crate::gauges::may_name;
+use crate::named::one_named;
+use crate::pack::{OnDeath, PackManifest};
+use crate::skies::PackSkies;
+use crate::worldgen::{WorldgenSettings, load_worldgen};
+use crate::{ContentError, LoadError, file_stem, parse_ron_with};
+
+/// The most realms of a set of packs.
+pub const MAX_REALMS: usize = 64;
+/// The most bytes of one file of `world/realms/`.
+pub const MAX_REALM_FILE_BYTES: usize = 16 * 1024;
+/// The most bytes of a land, and of the name of a realm with its pack's: what a world has room to keep.
+pub const MAX_REALM_LAND_BYTES: usize = 4 * 1024 * 1024;
+pub const MAX_REALM_NAME_BYTES: usize = 64;
+/// The most layers of a flat land.
+pub const MAX_FLAT_LAYERS: usize = 32;
+
+/// Contents of a `world/realms/<name>.ron` file: a land that a world has beside its main one. There is one of it in each
+/// world, made the first time it opens, and it stays as it was made: its land is kept with the world. What the file does not
+/// say is as the world has it, then and later.
+///
+/// ```ron
+/// // content/mymod/world/realms/depths.ron
+/// (generation: land("depths"), hour: 0, danger: "mymod:grim")
+/// ```
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RealmFile {
+    /// What makes its land.
+    pub generation: GenerationFile,
+    /// The cell where players come in it, `(x, y, z)`: they stand there, or above what was built in it since. Without it, on
+    /// the ground nearest the middle of the land. An `empty` one has no ground, and must say it.
+    #[serde(default)]
+    pub arrival: Option<(i32, i32, i32)>,
+    /// The sky over it, `pack:name`: a file of `world/skies/` of this pack or of one it depends on. Without it, the sky
+    /// of the world.
+    #[serde(default)]
+    pub sky: Option<String>,
+    /// The hour it is there, always: 0 to 24, 12 being noon. Without it, that of the world as it goes by.
+    #[serde(default)]
+    pub hour: Option<f64>,
+    /// How dangerous it is, `pack:name`: a file of `rules/dangers/`. Without it, as dangerous as the world.
+    #[serde(default)]
+    pub danger: Option<String>,
+    /// Whether players may harm one another there. Without it, as in the world.
+    #[serde(default)]
+    pub players_harm: Option<bool>,
+    /// What becomes of the stacks of a player who dies there, `Keep` or `Drop`. Without it, as in the world.
+    #[serde(default)]
+    pub on_death: Option<OnDeath>,
+}
+
+/// What makes the land of a realm.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum GenerationFile {
+    /// A land as the game's own: `world/realm_lands/<name>.ron` of this pack, written as `world/worldgen.ron`.
+    Land(String),
+    /// The same layers everywhere, and air over them.
+    Flat {
+        /// The height of the highest block of the first layer.
+        #[serde(default)]
+        top: i32,
+        /// From the highest down, 1 to 32. Under the last there is nothing.
+        layers: Vec<FlatLayer>,
+    },
+    /// Nothing at all.
+    Empty,
+}
+
+/// A layer of a flat land.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FlatLayer {
+    /// The block it is made of (`pack:name`, its state between brackets for another than the one it is placed in). No fluid: it would flow.
+    pub block: String,
+    /// How many blocks thick it is.
+    pub thick: u16,
+}
+
+/// What makes the land of a realm, its files read.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Generation {
+    Land(RealmLand),
+    /// From the highest down, the first ending at `top`.
+    Flat {
+        top: i32,
+        layers: Vec<FlatLayer>,
+    },
+    Empty,
+}
+
+/// A file of `world/realm_lands/`. Cheap to clone: several realms may have the same.
+#[derive(Clone, PartialEq, Debug)]
+pub struct RealmLand {
+    /// Its text as the pack has it: what a world keeps.
+    pub text: Arc<str>,
+    pub settings: Arc<WorldgenSettings>,
+}
+
+/// A realm a pack describes, all it names found.
+#[derive(Clone, PartialEq, Debug)]
+pub struct RealmDef {
+    pub generation: Generation,
+    pub arrival: Option<BlockPos>,
+    /// A sky of the packs.
+    pub sky: Option<String>,
+    /// In thousandths of an hour, under 24,000.
+    pub hour: Option<u16>,
+    /// A danger of the packs.
+    pub danger: Option<String>,
+    pub players_harm: Option<bool>,
+    pub on_death: Option<OnDeath>,
+}
+
+/// The realms of a set of packs, by name (`pack:name`).
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct PackRealms(BTreeMap<String, RealmDef>);
+
+impl PackRealms {
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<&RealmDef> {
+        self.0.get(name)
+    }
+
+    /// Every one, by name.
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &RealmDef)> {
+        self.0.iter().map(|(name, def)| (name.as_str(), def))
+    }
+
+    /// The one `name` names: its whole name, or the part after the pack when one alone has it.
+    #[must_use]
+    pub fn named(&self, name: &str) -> Option<&str> {
+        one_named(self.0.keys(), name)
+    }
+
+    /// The lands of those that are generated as the game's own.
+    pub fn lands(&self) -> impl Iterator<Item = &WorldgenSettings> {
+        self.0.values().filter_map(|def| match &def.generation {
+            Generation::Land(land) => Some(&*land.settings),
+            Generation::Flat { .. } | Generation::Empty => None,
+        })
+    }
+}
+
+/// One pack's folders as the caller read them.
+#[derive(Clone, Copy, Debug)]
+pub struct RealmSource<'a, S> {
+    /// The pack's folder as messages show it.
+    pub dir: &'a str,
+    pub manifest: &'a PackManifest,
+    /// `(file name, contents)` of `world/realms/`.
+    pub files: &'a [(S, S)],
+    /// Those of `world/realm_lands/`.
+    pub lands: &'a [(S, S)],
+}
+
+/// What realms may name, of all the packs.
+#[derive(Clone, Copy, Debug)]
+pub struct RealmNames<'a> {
+    pub registry: &'a BlockRegistry,
+    pub skies: &'a PackSkies,
+    pub dangers: &'a PackDangers,
+}
+
+/// Every realm of `packs`, every error collected.
+pub fn load_realms<S: AsRef<str>>(
+    packs: &[RealmSource<'_, S>],
+    names: RealmNames<'_>,
+) -> Result<PackRealms, LoadError> {
+    let mut errors = Vec::new();
+    let mut all = BTreeMap::new();
+    for pack in packs {
+        let mut lands = Lands::of(pack, names.registry, &mut errors);
+        for (path, text) in pack.files {
+            let (path, text) = (path.as_ref(), text.as_ref());
+            let file = format!("{}/world/realms/{path}", pack.dir);
+            let Some(stem) = file_stem(path, "ron") else {
+                errors.push(ContentError::InvalidFileName {
+                    file,
+                    extension: "ron",
+                });
+                continue;
+            };
+            let name = format!("{}:{stem}", pack.manifest.id);
+            if name.len() > MAX_REALM_NAME_BYTES {
+                let message = format!("the name `{name}`: at most {MAX_REALM_NAME_BYTES} bytes");
+                errors.push(problem(&file, message));
+            }
+            let read = read(&file, text).map_err(|error| vec![error]);
+            match read.and_then(|realm| judge((pack.manifest, &file), realm, &mut lands, names)) {
+                Ok(realm) => {
+                    all.insert(name, realm);
+                }
+                Err(wrong) => errors.extend(wrong),
+            }
+        }
+        errors.extend(lands.unnamed());
+    }
+    if all.len() > MAX_REALMS {
+        let message = format!("{} files, at most {MAX_REALMS}", all.len());
+        errors.push(problem("world/realms", message));
+    }
+    if errors.is_empty() {
+        Ok(PackRealms(all))
+    } else {
+        Err(LoadError::Invalid(errors))
+    }
+}
+
+/// The lands of a pack, and those its realms named so far.
+struct Lands<'a> {
+    dir: &'a str,
+    /// By name; `None` for one that is refused already, which a realm that names it need not be told again.
+    all: BTreeMap<&'a str, Option<RealmLand>>,
+    named: BTreeSet<&'a str>,
+}
+
+impl<'a> Lands<'a> {
+    fn of<S: AsRef<str>>(
+        pack: &RealmSource<'a, S>,
+        registry: &BlockRegistry,
+        errors: &mut Vec<ContentError>,
+    ) -> Self {
+        let mut all = BTreeMap::new();
+        for (path, text) in pack.lands {
+            let (path, text) = (path.as_ref(), text.as_ref());
+            let file = format!("{}/world/realm_lands/{path}", pack.dir);
+            let Some(stem) = file_stem(path, "ron") else {
+                errors.push(ContentError::InvalidFileName {
+                    file,
+                    extension: "ron",
+                });
+                continue;
+            };
+            let land = read_land(text, registry);
+            if let Err(wrong) = &land {
+                errors.extend(wrong.iter().map(|why| problem(&file, why.clone())));
+            }
+            all.insert(stem, land.ok());
+        }
+        Self {
+            dir: pack.dir,
+            all,
+            named: BTreeSet::new(),
+        }
+    }
+
+    /// Those that no realm names.
+    fn unnamed(&self) -> impl Iterator<Item = ContentError> {
+        let unnamed = self.all.keys().filter(|name| !self.named.contains(*name));
+        unnamed.map(|name| {
+            let file = format!("{}/world/realm_lands/{name}.ron", self.dir);
+            problem(&file, "no realm of this pack names it".to_owned())
+        })
+    }
+}
+
+/// A land of `text`, or all that is wrong with it. The same rules as for the land of the world.
+pub(crate) fn read_land(text: &str, registry: &BlockRegistry) -> Result<RealmLand, Vec<String>> {
+    if text.len() > MAX_REALM_LAND_BYTES {
+        return Err(vec![format!(
+            "a file of more than {MAX_REALM_LAND_BYTES} bytes"
+        )]);
+    }
+    match load_worldgen(text, registry) {
+        Ok(settings) => Ok(RealmLand {
+            text: text.into(),
+            settings: Arc::new(settings),
+        }),
+        Err(LoadError::Invalid(errors)) => Err(errors.iter().map(ToString::to_string).collect()),
+        Err(error) => Err(vec![error.to_string()]),
+    }
+}
+
+fn read(file: &str, text: &str) -> Result<RealmFile, ContentError> {
+    if text.len() > MAX_REALM_FILE_BYTES {
+        let message = format!("a file of more than {MAX_REALM_FILE_BYTES} bytes");
+        return Err(problem(file, message));
+    }
+    parse_ron_with(&ron::Options::default(), text).map_err(|error| ContentError::Parse {
+        file: file.to_owned(),
+        error,
+    })
+}
+
+/// The realm that `file` of `pack` says, or all that is wrong with it.
+fn judge<'a>(
+    (pack, file): (&PackManifest, &str),
+    realm: RealmFile,
+    lands: &mut Lands<'a>,
+    names: RealmNames<'_>,
+) -> Result<RealmDef, Vec<ContentError>> {
+    let RealmFile {
+        generation,
+        arrival,
+        sky,
+        hour,
+        danger,
+        players_harm,
+        on_death,
+    } = realm;
+    let mut wrong = Vec::new();
+    if arrival.is_none() && generation == GenerationFile::Empty {
+        wrong.push("`arrival`: an `empty` realm has no ground to come on, say the cell".to_owned());
+    }
+    let generation = match generation {
+        GenerationFile::Land(name) => match lands.all.get_key_value(name.as_str()) {
+            None => {
+                wrong.push(format!(
+                    "`generation`: no land `{name}`, a file of `world/realm_lands/`"
+                ));
+                None
+            }
+            Some((&name, land)) => {
+                lands.named.insert(name);
+                land.clone().map(Generation::Land)
+            }
+        },
+        GenerationFile::Flat { top, layers } => {
+            for FlatLayer { block, .. } in &layers {
+                let (name, _) = block.split_once('[').unwrap_or((block, ""));
+                wrong.extend(may_name(pack, "block", name).err());
+            }
+            wrong.extend(wrong_layers(top, &layers, names.registry));
+            Some(Generation::Flat { top, layers })
+        }
+        GenerationFile::Empty => Some(Generation::Empty),
+    };
+    let arrival = arrival.map(|(x, y, z)| BlockPos::new(x, y, z));
+    if arrival.is_some_and(|cell| !cell.is_in_world()) {
+        wrong.push("`arrival`: the cell is past the edge of the world".to_owned());
+    }
+    let has_sky = |name: &str| names.skies.iter().any(|(sky, _)| sky == name);
+    if let Some(sky) = &sky {
+        wrong.extend(unknown(pack, "sky", sky, has_sky));
+    }
+    let has_danger = |name: &str| names.dangers.get(name).is_some();
+    if let Some(danger) = &danger {
+        wrong.extend(unknown(pack, "danger", danger, has_danger));
+    }
+    if hour.is_some_and(|hour| !(0.0..=24.0).contains(&hour)) {
+        wrong.push("`hour`: expected 0 to 24".to_owned());
+    }
+    match generation {
+        Some(generation) if wrong.is_empty() => Ok(RealmDef {
+            generation,
+            arrival,
+            sky,
+            hour: hour.map(thousandths),
+            danger,
+            players_harm,
+            on_death,
+        }),
+        // Nothing to add when it is its land that is refused.
+        _ => Err(wrong.into_iter().map(|why| problem(file, why)).collect()),
+    }
+}
+
+/// Why a file of `pack` may not name `name`, a `what`, in the field of that name.
+fn unknown(
+    pack: &PackManifest,
+    what: &str,
+    name: &str,
+    is_there: impl Fn(&str) -> bool,
+) -> Option<String> {
+    let found = || is_there(name).then_some(());
+    (may_name(pack, what, name))
+        .and_then(|()| found().ok_or_else(|| format!("no {what} `{name}`")))
+        .err()
+        .map(|why| format!("`{what}`: {why}"))
+}
+
+/// An hour from 0 to 24 in thousandths, 24 being 0.
+fn thousandths(hour: f64) -> u16 {
+    // From 0 to 24,000: checked before.
+    (hour * 1_000.0).round() as u16 % 24_000
+}
+
+/// The block state `name` names, a type alone naming the state it is placed in.
+#[must_use]
+pub fn block_named(registry: &BlockRegistry, name: &str) -> Option<BlockId> {
+    let of_type = || registry.default_state(registry.type_of(name)?);
+    registry.id_of(name).or_else(of_type)
+}
+
+/// What is wrong with the layers of a flat land whose highest block is at `top`.
+fn wrong_layers(top: i32, layers: &[FlatLayer], registry: &BlockRegistry) -> Vec<String> {
+    let mut wrong = Vec::new();
+    if layers.is_empty() || layers.len() > MAX_FLAT_LAYERS {
+        wrong.push(format!("`layers`: expected 1 to {MAX_FLAT_LAYERS}"));
+    }
+    for FlatLayer { block, thick } in layers {
+        if *thick == 0 {
+            wrong.push(format!("`layers`: `{block}` is 0 blocks thick"));
+        }
+        match block_named(registry, block) {
+            None => wrong.push(format!("`layers`: no block `{block}`")),
+            Some(id) if id != BlockId::AIR && registry.fluid(id).is_some() => {
+                wrong.push(format!("`layers`: `{block}` is a fluid"));
+            }
+            Some(_) => {}
+        }
+    }
+    let thick: i32 = (layers.iter().take(MAX_FLAT_LAYERS))
+        .map(|layer| i32::from(layer.thick))
+        .sum();
+    // Two cells of air over it, for a player to stand.
+    let fits = (WORLD_MIN_Y..WORLD_MAX_Y - 2).contains(&top) && top - thick + 1 >= WORLD_MIN_Y;
+    if !fits {
+        wrong.push(format!(
+            "`layers`: from {top} down {thick} blocks, past the world: its blocks are from {WORLD_MIN_Y} to {}",
+            WORLD_MAX_Y - 1
+        ));
+    }
+    wrong
+}
+
+fn problem(at: &str, message: String) -> ContentError {
+    ContentError::Realm {
+        at: at.to_owned(),
+        message,
+    }
+}
+
+#[cfg(test)]
+mod tests;

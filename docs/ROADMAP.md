@@ -563,6 +563,7 @@ any other step; once it is done it says so here, and leaves that page.
 | MS-38 | What a creature does by itself now and then (`fidgets` of its look, `character/animation/fidgets.rs`) has no sound nor particle, no script hears of one nor asks for it, and two players see it at different times: only the client knows. A shake of the head that is heard needs `sounds` there as acts have; one that all see is an act of a deed already | Open |
 | MS-39 | No script adds a line of its own to F3 (the state of a machine, a quest, a claim), and no rule of a server or of a mode leaves the coordinates out of it, as some games want: a comfort of the game, never a protection, since the client knows where it is | Open |
 | MS-40 | No script reads how much light there is at a place (`creatures/light.rs`, which spawns and deeds are judged by, has it on the server): no crop that a mod's script judges, no trap that waits for the dark. At some cost a question, so counted in the script's budget | Open |
+| MS-41 | A pack describes a realm (`world/realms/`, ADR 0109), and nobody can go there, no script knows of it, no block leads to it, and another pack changes nothing of it: steps R5 to R8 of `docs/specs/realms.md` | Under way |
 
 ## The art pipeline
 

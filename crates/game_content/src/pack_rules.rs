@@ -32,6 +32,7 @@ use crate::emotes::{EmoteSource, PackEmotes, load_emotes};
 use crate::improvements::{ImprovementSource, read_improvements};
 use crate::loot::{self, LootSource, PackLoot, load_loot};
 use crate::pack::PackManifest;
+use crate::realms::{PackRealms, RealmNames, RealmSource, load_realms};
 use crate::recipes::{RecipeSource, RecipeTable, load_recipes};
 use crate::renamed::Renames;
 use crate::scripts::{PackScript, ScriptSource, load_scripts};
@@ -58,6 +59,8 @@ pub struct PackRules {
     pub dangers: Files,
     pub improvements: Files,
     pub structures: Files,
+    pub realms: Files,
+    pub realm_lands: Files,
     pub emotes: Files,
     pub item_tags: Files,
     pub creatures: Files,
@@ -89,6 +92,8 @@ impl PackRules {
             dangers: read("rules/dangers")?,
             improvements: read("rules/improvements")?,
             structures: read("world/structures")?,
+            realms: read("world/realms")?,
+            realm_lands: read("world/realm_lands")?,
             emotes: read("player/emotes")?,
             item_tags: read("tags/items")?,
             creatures: read("creatures")?,
@@ -112,6 +117,8 @@ pub struct Settled {
     pub recipes: RecipeTable,
     /// What the blocks give when they go, with the tables.
     pub loot: PackLoot,
+    /// The lands beside the main one.
+    pub realms: PackRealms,
     /// In load order.
     pub scripts: Vec<PackScript>,
     /// The names that were others, for the worlds there are.
@@ -201,6 +208,8 @@ pub fn settle(loaded: &mut LoadedPacks, packs: &[PackRules]) -> Result<Settled, 
         .collect();
     loaded.rules.structures =
         load_structures(&sources, loaded).map_err(doing("loading the packs' structures"))?;
+
+    let realms = realms_of(packs, loaded).map_err(doing("loading the packs' realms"))?;
 
     let sources: Vec<_> = named(packs, loaded)
         .map(|(pack, manifest)| EmoteSource {
@@ -305,19 +314,40 @@ pub fn settle(loaded: &mut LoadedPacks, packs: &[PackRules]) -> Result<Settled, 
         creatures,
         recipes,
         loot,
+        realms,
         scripts,
         renames,
     })
 }
 
+/// The lands beside the main one, which name the packs' blocks, skies and dangers.
+fn realms_of(packs: &[PackRules], loaded: &LoadedPacks) -> Result<PackRealms, LoadError> {
+    let sources: Vec<_> = named(packs, loaded)
+        .map(|(pack, manifest)| RealmSource {
+            dir: &pack.dir,
+            manifest,
+            files: &pack.realms,
+            lands: &pack.realm_lands,
+        })
+        .collect();
+    let names = RealmNames {
+        registry: &loaded.registry,
+        skies: &loaded.skies,
+        dangers: &loaded.rules.dangers,
+    };
+    load_realms(&sources, names)
+}
+
 impl Settled {
     /// Refuses a biome that a sky, a list of what is given or where creatures come from names and that none of
-    /// `lands` has: the game's own land and what the packs make of it.
+    /// `lands` has, nor that of a realm: the game's own land and what the packs make of it.
     pub fn unknown_biomes(
         &self,
         skies: &PackSkies,
         lands: &[&WorldgenSettings],
     ) -> Result<(), LoadError> {
+        let lands: Vec<_> = lands.iter().copied().chain(self.realms.lands()).collect();
+        let lands = lands.as_slice();
         let mut errors = unknown_sky_biomes(skies, lands);
         errors.extend(loot::unknown_biomes(&self.loot, lands));
         errors.extend(creatures::unknown_biomes(&self.creatures, lands));

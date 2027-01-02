@@ -367,6 +367,21 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Example**: `content/examples_land`: a region with its relief; its pools, the place around them and a mouth of its own
 - **Holes**: `MS-37`
 
+### Realms, the lands beside the main one
+
+- **Files**: `realms`
+- **Data**: what makes the land (one as the game's own, flat layers, nothing), the cell one comes in, the sky and a fixed hour, the
+  danger, whether players harm one another, what death takes. What a file does not say is the world's. In the code: how many there
+  may be, and how long one stays open with nobody in it.
+- **Other packs**: each may add realms, with the blocks, skies and dangers of the packs it depends on; none changes a realm of
+  another, nor takes it away: people may be in it.
+- **Scripts**: none, for now: they know the main realm alone, and what happens elsewhere is not told to them.
+- **Shown**: the sky of packs. Nobody can go to one yet.
+- **Kept**: a realm keeps the land it was made with, as the world does; without its pack it is kept, and does not open.
+- **Server**: none yet: the game opens the main one alone.
+- **Example**: none: no example has one
+- **Holes**: `MS-41`
+
 ### Screens and menus
 
 - **Files**: `screens`, `screen-looks`, `styles`, `ui-components`, `displays`

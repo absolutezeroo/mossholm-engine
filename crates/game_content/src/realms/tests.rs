@@ -1,0 +1,193 @@
+//! What a realm's file may say, and every way it is refused, with the file it is wrong in.
+
+use super::*;
+use crate::pack::parse_manifest;
+use crate::test_support::shipped;
+
+const LAND: &str = include_str!("../../../../content/mossholm_survival/world/worldgen.ron");
+
+/// The realms of one pack, `mymod`, among the shipped ones: `files` of `world/realms/`, `lands` of `world/realm_lands/`.
+fn load(files: &[(&str, &str)], lands: &[(&str, &str)]) -> Result<PackRealms, Vec<String>> {
+    let manifest = parse_manifest(
+        r#"(id: "mymod", version: "1.0.0", api_version: 1,
+            depends: [(id: "mossholm_survival", version: "*")])"#,
+    )
+    .unwrap();
+    let loaded = shipped();
+    let dangers = crate::dangers::load_dangers(&[crate::dangers::DangerSource {
+        dir: "content/mymod",
+        manifest: &manifest,
+        files: &[("grim.ron", "(strikes: 200)")],
+    }])
+    .unwrap();
+    let names = RealmNames {
+        registry: &loaded.registry,
+        skies: &loaded.skies,
+        dangers: &dangers,
+    };
+    let source = RealmSource {
+        dir: "content/mymod",
+        manifest: &manifest,
+        files,
+        lands,
+    };
+    load_realms(&[source], names).map_err(|error| match error {
+        LoadError::Invalid(errors) => errors.iter().map(ToString::to_string).collect(),
+        error => vec![error.to_string()],
+    })
+}
+
+/// What is wrong with a pack of the one file `text`.
+fn refused(text: &str) -> Vec<String> {
+    load(&[("x.ron", text)], &[]).unwrap_err()
+}
+
+#[test]
+fn a_realm_says_its_land_and_what_it_changes() {
+    let sky = shipped().skies.iter().next().unwrap().0.to_owned();
+    let depths = format!(
+        r#"(generation: land("deep"), sky: "{sky}", hour: 24, danger: "mymod:grim", players_harm: true, on_death: Drop)"#
+    );
+    let all = load(
+        &[
+            ("arena.ron", r#"(generation: flat(top: 10, layers: [(block: "mossholm_survival:stone", thick: 3)]))"#),
+            ("depths.ron", depths.as_str()),
+            ("void.ron", "(generation: empty, arrival: (0, 64, -3))"),
+        ],
+        &[("deep.ron", LAND)],
+    )
+    .unwrap();
+    let names: Vec<_> = all.iter().map(|(name, _)| name).collect();
+    assert_eq!(names, ["mymod:arena", "mymod:depths", "mymod:void"]);
+    assert_eq!(all.named("void"), Some("mymod:void"));
+    assert_eq!(all.named("nothing"), None);
+
+    let depths = all.get("mymod:depths").unwrap();
+    let Generation::Land(land) = &depths.generation else {
+        panic!("{:?}", depths.generation);
+    };
+    assert_eq!(&*land.text, LAND);
+    assert_eq!(all.lands().count(), 1);
+    assert_eq!(depths.hour, Some(0), "24 is 0 of the next day");
+    assert_eq!(depths.danger.as_deref(), Some("mymod:grim"));
+    assert_eq!(depths.sky, Some(sky));
+    assert_eq!(depths.players_harm, Some(true));
+    assert_eq!(depths.on_death, Some(OnDeath::Drop));
+
+    // What is left out is the world's.
+    let void = RealmDef {
+        generation: Generation::Empty,
+        arrival: Some(BlockPos::new(0, 64, -3)),
+        sky: None,
+        hour: None,
+        danger: None,
+        players_harm: None,
+        on_death: None,
+    };
+    assert_eq!(all.get("mymod:void"), Some(&void));
+}
+
+#[test]
+fn what_nothing_has_is_refused_with_its_file() {
+    for (text, why) in [
+        (
+            r#"(generation: land("deep"))"#,
+            "`generation`: no land `deep`, a file of `world/realm_lands/`",
+        ),
+        (
+            r#"(generation: empty, arrival: (0, 0, 0), sky: "mymod:none")"#,
+            "`sky`: no sky `mymod:none`",
+        ),
+        (
+            r#"(generation: empty, arrival: (0, 0, 0), danger: "other:calm")"#,
+            "`danger`: danger `other:calm`: pack `mymod` does not depend on `other`",
+        ),
+        (
+            r#"(generation: empty, arrival: (0, 0, 0), danger: "mymod:calm")"#,
+            "`danger`: no danger `mymod:calm`",
+        ),
+        (
+            r#"(generation: flat(layers: [(block: "mymod:none", thick: 1)]))"#,
+            "`layers`: no block `mymod:none`",
+        ),
+    ] {
+        let why = format!("content/mymod/world/realms/x.ron: {why}");
+        assert_eq!(refused(text), [why], "{text}");
+    }
+}
+
+#[test]
+fn what_cannot_be_is_refused() {
+    let flat = |top: i32, block: &str, thick: u16| {
+        format!(
+            r#"(generation: flat(top: {top}, layers: [(block: "mossholm_survival:{block}", thick: {thick})]))"#
+        )
+    };
+    for (text, why) in [
+        ("(generation: empty)".to_owned(), "`arrival`: an `empty`"),
+        (
+            "(generation: empty, arrival: (0, 600, 0))".to_owned(),
+            "past the edge of the world",
+        ),
+        (
+            "(generation: empty, arrival: (0, 0, 0), hour: 25)".to_owned(),
+            "`hour`: expected 0 to 24",
+        ),
+        ("(generation: flat(layers: []))".to_owned(), "1 to 32"),
+        (flat(0, "stone", 0), "0 blocks thick"),
+        (flat(0, "water", 1), "is a fluid"),
+        (flat(0, "stone", 514), "past the world"),
+        (flat(510, "stone", 1), "past the world"),
+    ] {
+        let errors = refused(&text);
+        assert!(
+            errors.len() == 1 && errors[0].contains(why),
+            "{text}: {errors:?}"
+        );
+    }
+    // To the edges of the world, and no further.
+    for (top, thick) in [(0, 513), (509, 1)] {
+        let text = flat(top, "stone", thick);
+        assert!(load(&[("x.ron", text.as_str())], &[]).is_ok(), "{text}");
+    }
+}
+
+/// An entry that no step applies yet is a mistake, and not a promise.
+#[test]
+fn an_entry_that_does_nothing_is_unknown() {
+    for entry in ["kept: false", "on_end: destroy", "guards: []"] {
+        let errors = refused(&format!("(generation: empty, arrival: (0, 0, 0), {entry})"));
+        assert!(errors[0].contains("x.ron:1:"), "{errors:?}");
+    }
+}
+
+#[test]
+fn a_land_is_held_to_the_rules_of_the_worlds() {
+    let named = [("x.ron", r#"(generation: land("deep"))"#)];
+    let broken = LAND.replace("\"mossholm_survival:stone\"", "\"mossholm_survival:none\"");
+    let errors = load(&named, &[("deep.ron", broken.as_str())]).unwrap_err();
+    let file = "content/mymod/world/realm_lands/deep.ron: ";
+    assert!(!errors.is_empty());
+    assert!(
+        errors.iter().all(|error| error.starts_with(file)),
+        "the realm that names it is not told again: {errors:?}"
+    );
+    let errors = load(&named, &[("deep.ron", "(")]).unwrap_err();
+    assert!(
+        errors.len() == 1 && errors[0].starts_with(file),
+        "{errors:?}"
+    );
+    // One nobody names would be read for nothing, or its realm be misspelt.
+    let errors = load(&[], &[("deep.ron", LAND)]).unwrap_err();
+    assert_eq!(errors, [format!("{file}no realm of this pack names it")]);
+}
+
+#[test]
+fn a_file_is_named_as_every_other() {
+    let empty = "(generation: empty, arrival: (0, 0, 0))";
+    let errors = load(&[("Void.ron", empty), ("void.txt", empty)], &[]).unwrap_err();
+    assert_eq!(errors.len(), 2, "{errors:?}");
+    let long = format!("{}.ron", "a".repeat(MAX_REALM_NAME_BYTES));
+    let errors = load(&[(long.as_str(), empty)], &[]).unwrap_err();
+    assert!(errors[0].contains("at most 64 bytes"), "{errors:?}");
+}

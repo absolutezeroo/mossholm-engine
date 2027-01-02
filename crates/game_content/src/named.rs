@@ -1,8 +1,18 @@
-//! Entries a file writes by name, read so that one written twice is told.
+//! Names: entries a file writes by name, read so that one written twice is told, and the one that a person names shortly.
 
 use std::collections::BTreeMap;
 
 use serde::de::{Deserializer, Error as _, MapAccess, Visitor};
+
+/// The one of `all`, full names (`pack:name`), that `name` names: the whole name, or the part after the pack when one
+/// alone has it.
+pub(crate) fn one_named<'a>(all: impl Iterator<Item = &'a String>, name: &str) -> Option<&'a str> {
+    let of =
+        |full: &str| full == name || full.split_once(':').is_some_and(|(_, path)| path == name);
+    let mut found = all.filter(|full| of(full));
+    let one = found.next()?;
+    found.next().is_none().then_some(one.as_str())
+}
 
 /// Reads entries by name; one written twice is an error, where a map would keep the last.
 pub(crate) fn unique_names<'de, D, T>(deserializer: D) -> Result<BTreeMap<String, T>, D::Error>

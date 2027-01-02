@@ -82,7 +82,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `appearance`, `block_id`, `registry`, `shape`, `spatial::coords`
   - used by: `appearance::model`, `mesher::boxes`, `mesher::joins`, `mesher::mesh`, `mesher::models`, `game_content::appearance::entry`, `game_content::appearance::model::placed`, `game_content::appearance::moving::placed`, `game_content::appearance::pack`, `game_content::appearance::turned`, `game_client::character::held::shape`, `game_client::player::aim` and 5 more
 - **`block_id`** `crates/game_voxel/src/block_id.rs`: A block state's number, the one identity of a block that chunks store.
-  - used by: `appearance`, `appearance::model`, `appearance::moving`, `appearance::offset`, `cell`, `chunk::codec`, `chunk::connectivity`, `chunk::fluids`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far` and 214 more
+  - used by: `appearance`, `appearance::model`, `appearance::moving`, `appearance::offset`, `cell`, `chunk::codec`, `chunk::connectivity`, `chunk::fluids`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far` and 215 more
 - **`cell`** `crates/game_voxel/src/cell.rs`: Cells of two parts (ADR 0036 and its amendment of 2026-12-18): a cell holds one block, or two halves of different materials on opposite sides of it (one material's half below, another's above), each breakable on its own.
   - uses: `block_id`
   - used by: `chunk::connectivity`, `chunk::fluids`, `chunk::supports`, `light::sky`, `light::world::cells`, `mesher`, `mesher::greedy`, `registry::behaviour`, `registry::cells`, `registry::geometry`, `registry::linked`, `registry::multi_cell` and 65 more
@@ -210,7 +210,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_sim::edit::resolve`, `game_client::debug::inspector`, `game_client::debug::lighting`, `game_client::debug::overlay::lines`, `game_client::debug::status`, `game_client::happened::players`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control::editing`, `game_client::terrain::chunks::cells`, `game_server::commands::why`, `game_server::creatures::senses`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `block_id`, `fluid`, `registry::state::entry`, `spatial::face`
-  - used by: `appearance::offset`, `chunk::connectivity`, `chunk::fluids`, `chunk::supports`, `far`, `light::sky`, `light::why`, `light::world`, `light::world::cells`, `mesher`, `mesher::boxes`, `mesher::buried` and 264 more
+  - used by: `appearance::offset`, `chunk::connectivity`, `chunk::fluids`, `chunk::supports`, `far`, `light::sky`, `light::why`, `light::world`, `light::world::cells`, `mesher`, `mesher::boxes`, `mesher::buried` and 265 more
 - **`registry::behaviour`** `crates/game_voxel/src/registry/behaviour.rs`: What a block does in the world, read by its state: its light, how it moves a body, its fluid, what a press or its removal makes of it.
   - uses: `block_id`, `cell`, `emission`, `fluid`, `interact`, `mining`, `motion`, `registry`, `registry::state`, `spatial::face`, `surface`
 - **`registry::build`** `crates/game_voxel/src/registry/build.rs`: Builds a registry from its definitions, its types and its tags, or says why it cannot.
@@ -249,7 +249,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, the faces of a block, fixed-point sub-block positions and boxes.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::face`
-  - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::fluids`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `light::hood`, `light::sky` and 323 more
+  - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::fluids`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `light::hood`, `light::sky` and 324 more
 - **`spatial::face`** `crates/game_voxel/src/spatial/face.rs`: The six faces of a block.
   - uses: `spatial::coords`
   - used by: `appearance`, `appearance::axes`, `appearance::model`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::why`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes` and 107 more
@@ -504,7 +504,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 
 - **`(crate root)`** `crates/game_content/src/lib.rs`
   - uses: `game_voxel::registry`, `items`, `pack`, `skins::validate`, `texture_meta`, `worldgen::programs`
-  - used by: `animations::load`, `appearance`, `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::layers`, `appearance::model::check`, `appearance::moving::check`, `appearance::pack`, `appearance::states`, `blocks`, `blocks::components::becomes` and 119 more
+  - used by: `animations::load`, `appearance`, `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::layers`, `appearance::model::check`, `appearance::moving::check`, `appearance::pack`, `appearance::states`, `blocks`, `blocks::components::becomes` and 120 more
 - **`animations`** `crates/game_content/src/animations.rs`: Which clip a character plays for each of its movements, for what it does with an item in hand and for its emotes (ADR 0074), read from packs.
   - uses: `emotes`, `items`, `pack`, `particles::bodies`, `sounds::bodies`
   - used by: `animations::load`, `animations::poise`, `creature_looks`, `creature_looks::based`, `skins`, `skins::validate`, `game_client::character::animation`, `game_client::character::animation::creature`, `game_client::character::animation::fades`, `game_client::character::animation::part`, `game_client::character::animation::slots`, `game_client::character::animation::stance` and 6 more
@@ -809,8 +809,8 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `(crate root)`, `blocks::tags`, `checks`, `pack`, `particles`, `particles::file`
   - used by: `game_client::character::creatures::critters`, `game_client::content`, `game_client::critters`, `game_client::critters::files`, `game_client::critters::life`
 - **`dangers`** `crates/game_content/src/dangers.rs`: How dangerous a world is (ADR 0108): `rules/dangers/<name>.ron` (`DangerRules`) is one way it may be, which a world keeps by name and an operator changes any day.
-  - uses: `(crate root)`, `pack`
-  - used by: `blocks::packs::rules`, `pack_rules`, `game_server::commands::danger`, `game_server::creatures`, `game_server::creatures::spawns`, `game_server::danger`
+  - uses: `(crate root)`, `named`, `pack`
+  - used by: `blocks::packs::rules`, `pack_rules`, `realms`, `game_server::commands::danger`, `game_server::creatures`, `game_server::creatures::spawns`, `game_server::danger`
 - **`describe`** `crates/game_content/src/describe.rs`: What the registry says of one block state (O01-b, reused by O02's block inspector): its canonical key, id, flags and the support each face offers.
   - uses: `game_voxel::block_id`, `game_voxel::emission`, `game_voxel::motion`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::face`, `game_voxel::surface`
   - used by: `report::text`, `report::types`, `game_client::debug::inspector`, `game_client::debug::remote::status`, `game_server::explain`
@@ -827,7 +827,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `gauges::load`
 - **`gauges::load`** `crates/game_content/src/gauges/load.rs`: Reads the gauges of a set of packs (`rules/gauges/<name>.ron`, ADR 0086), with what packs change of those of others (`rules/gauge_changes/<name>.ron`), every error collected.
   - uses: `game_voxel::names`, `(crate root)`, `gauges`, `gauges::changes`, `pack`
-  - used by: `block_names`, `blocks::components::senses`, `blocks::packs`, `creatures::load`, `gauges::changes`, `improvements`, `items::held`, `items::load`, `items::strikes`, `items::tags`, `items::throws`, `items::worn` and 13 more
+  - used by: `block_names`, `blocks::components::senses`, `blocks::packs`, `creatures::load`, `gauges::changes`, `improvements`, `items::held`, `items::load`, `items::strikes`, `items::tags`, `items::throws`, `items::worn` and 14 more
 - **`harms`** `crates/game_content/src/harms.rs`: Harms (ADR 0086): the kinds of harm a player may take.
   - uses: `gauges`
   - used by: `blocks::packs::rules`, `creatures`, `items::consumed`, `pack_rules::harms`, `pack_rules::statuses`, `statuses::swings`, `game_server::mechanisms::touch`
@@ -921,13 +921,13 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 - **`modes::load`** `crates/game_content/src/modes/load.rs`: Reads the modes of a set of packs (`rules/modes/<name>.ron`, ADR 0099), with what packs change of those of others (`rules/mode_changes/<name>.ron`), every error collected.
   - uses: `(crate root)`, `changed_files`, `checks`, `gauges::load`, `modes`, `pack`
   - used by: `blocks::packs`, `game_server::startup`
-- **`named`** `crates/game_content/src/named.rs`: Entries a file writes by name, read so that one written twice is told.
-  - used by: `renamed`, `screens::component`, `screens::look`, `screens::style`, `skies::load`, `skies::looks::load`
+- **`named`** `crates/game_content/src/named.rs`: Names: entries a file writes by name, read so that one written twice is told, and the one that a person names shortly.
+  - used by: `dangers`, `realms`, `renamed`, `screens::component`, `screens::look`, `screens::style`, `skies::load`, `skies::looks::load`
 - **`pack`** `crates/game_content/src/pack.rs`: `pack.ron`: what a pack is, which version, and what it needs.
   - uses: `game_voxel::names`, `(crate root)`, `renamed`
-  - used by: `(crate root)`, `animations`, `animations::load`, `appearance`, `appearance::particles`, `assets`, `block_names`, `blocks`, `blocks::components::check`, `blocks::idle`, `blocks::packs`, `blocks::packs::choice` and 86 more
+  - used by: `(crate root)`, `animations`, `animations::load`, `appearance`, `appearance::particles`, `assets`, `block_names`, `blocks`, `blocks::components::check`, `blocks::idle`, `blocks::packs`, `blocks::packs::choice` and 87 more
 - **`pack_rules`** `crates/game_content/src/pack_rules.rs`: What is read of a set of packs once their blocks, items and screens are loaded (`load_packs`): what harms, lasts, is worn, made, given, lives and runs.
-  - uses: `(crate root)`, `blocks::components::movers`, `blocks::components::reservoirs`, `blocks::components::senses`, `blocks::packs`, `creatures`, `creatures::load`, `creatures::spawns`, `dangers`, `emotes`, `improvements::load`, `loot`, `pack`, `recipes`, `recipes::load`, `renamed`, `scripts`, `skies::rules`, `slot_rules`, `worldgen`, `worn`
+  - uses: `(crate root)`, `blocks::components::movers`, `blocks::components::reservoirs`, `blocks::components::senses`, `blocks::packs`, `creatures`, `creatures::load`, `creatures::spawns`, `dangers`, `emotes`, `improvements::load`, `loot`, `pack`, `realms`, `recipes`, `recipes::load`, `renamed`, `scripts`, `skies::rules`, `slot_rules`, `worldgen`, `worn`
   - used by: `game_server::startup`
 - **`pack_rules::harms`** `crates/game_content/src/pack_rules/harms.rs`: Reads the harms of a set of packs (`rules/harms/<name>.ron`, ADR 0086), every error collected, those of the gauges, the blocks, the fluids and the items that name one no pack has included.
   - uses: `(crate root)`, `blocks::components::responds`, `blocks::packs`, `gauges::load`, `harms`, `lang`, `pack`
@@ -971,6 +971,9 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 - **`projectiles::load`** `crates/game_content/src/projectiles/load.rs`: Reads the projectiles of a set of packs (`projectiles/<name>.ron`), every error collected.
   - uses: `(crate root)`, `block_names`, `pack`, `projectiles`
   - used by: `blocks::packs`
+- **`realms`** `crates/game_content/src/realms.rs`: Realms (ADR 0109): the lands a world has beside its main one.
+  - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::spatial::coords`, `(crate root)`, `dangers`, `gauges::load`, `named`, `pack`, `skies::rules`, `worldgen`
+  - used by: `pack_rules`, `game_server::world::folder`
 - **`recipes`** `crates/game_content/src/recipes.rs`: Recipes (ADR 0092): what is made of what, and in which kind of place.
   - uses: `game_voxel::item`, `game_voxel::names`, `items`, `items::wear`, `screens`
   - used by: `content_hash`, `pack_rules`, `recipes::fits`, `recipes::grids`, `recipes::load`, `recipes::loops`, `recipes::rivals`, `report`, `report::making`, `slot_rules`, `snapshot`, `snapshot::decode` and 16 more
@@ -1110,7 +1113,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `skies::looks::load`
 - **`skies::rules`** `crates/game_content/src/skies/rules.rs`: The rules of a sky once its files are put together, in integers, as they travel in the snapshot; and what holds for them, whoever wrote them: a pack or a server that may be hostile.
   - uses: `game_voxel::names`, `game_voxel::registry`, `skies`
-  - used by: `blocks::packs`, `content_hash`, `pack_rules`, `report`, `skies::load`, `skies::looks`, `snapshot`, `snapshot::decode`, `game_sim::day`, `game_sim::world`, `game_client::particles::air`, `game_client::skies::falling` and 11 more
+  - used by: `blocks::packs`, `content_hash`, `pack_rules`, `realms`, `report`, `skies::load`, `skies::looks`, `snapshot`, `snapshot::decode`, `game_sim::day`, `game_sim::world`, `game_client::particles::air` and 12 more
 - **`skies::slots`** `crates/game_content/src/skies/slots.rs`: What several packs may write of one sky: which file a name leads to, and who fills each slot.
   - uses: `game_voxel::names`, `game_voxel::registry`, `(crate root)`, `pack`, `skies`
   - used by: `blocks::packs`, `skies::load`, `skies::looks::load`, `test_support`, `game_client::content`
@@ -1188,7 +1191,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `(crate root)`, `appearance::check`, `appearance::files`, `appearance::layers`, `appearance::pack`, `appearance::playing`, `test_support`, `game_client::block_textures`, `game_client::block_textures::animation`, `game_client::block_textures::array`, `game_client::block_textures::strips`, `game_client::content`
 - **`worldgen`** `crates/game_content/src/worldgen.rs`: `worldgen.ron`: the world generator's settings (the land's fields, biomes, features, caves) as plain data.
   - uses: `game_voxel::registry`, `(crate root)`, `worldgen::validate`
-  - used by: `creatures::spawns`, `loot`, `pack_rules`, `worldgen::caves`, `worldgen::caves::biomes`, `worldgen::courses`, `worldgen::features`, `worldgen::features::scatter`, `worldgen::features::validate`, `worldgen::fields`, `worldgen::fields::graph`, `worldgen::fields::graph::builder` and 30 more
+  - used by: `creatures::spawns`, `loot`, `pack_rules`, `realms`, `worldgen::caves`, `worldgen::caves::biomes`, `worldgen::courses`, `worldgen::features`, `worldgen::features::scatter`, `worldgen::features::validate`, `worldgen::fields`, `worldgen::fields::graph` and 31 more
 - **`worldgen::caves`** `crates/game_content/src/worldgen/caves.rs`: The `caves` section of `worldgen.ron` (ADR 0015 caves amendment, plan `docs/specs/caves.md`, step C1): where caves may be (a band below each column's own terrain, an optional region mask) and the engine kinds that carve them (`tunnels`, `noodles`, `chambers`, `pillars`), each with bounded parameters.
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `(crate root)`, `worldgen`, `worldgen::caves::biomes`, `worldgen::caves::entrances`, `worldgen::caves::pools`, `worldgen::validate`
   - used by: `worldgen::caves::pools`, `worldgen::fragments::land`, `worldgen::validate`, `game_worldgen::caves`
@@ -4157,7 +4160,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_persistence::settings`, `game_persistence::writer`, `game_persistence::writer::load`, `game_persistence::writer::load::player`
   - used by: `cheats`, `config::settings::limits`, `creatures::kept`, `far::systems`, `inventory::containers`, `inventory::ids`, `inventory::lying`, `joining::join`, `metrics::tick`, `opening::check`, `opening::check::stacks`, `opening::database` and 11 more
 - **`world::folder`** `crates/game_server/src/world/folder.rs`: The world folder (ADR 0020, `reports/Persistence.md` step S4a-1): `<worlds_dir>/<world_name>/` holds
-  - uses: `game_voxel::registry`, `game_content::blocks::packs::choice`, `game_content::blocks::packs::rules`, `game_content::bodies::load`, `game_content::config::error`, `game_content::config::origin`, `game_content::creatures`, `game_content::emotes`, `game_content::gauges`, `game_content::items`, `game_content::loot`, `game_content::modes`, `game_content::pack`, `game_content::recipes`, `game_content::renamed`, `game_content::scripts`, `game_content::skies::rules`, `game_content::worldgen`, `game_persistence::failpoints`, `game_persistence::probe::backup`, `game_worldgen`, `screens`, `world::folder::meta`, `world::label`
+  - uses: `game_voxel::registry`, `game_content::blocks::packs::choice`, `game_content::blocks::packs::rules`, `game_content::bodies::load`, `game_content::config::error`, `game_content::config::origin`, `game_content::creatures`, `game_content::emotes`, `game_content::gauges`, `game_content::items`, `game_content::loot`, `game_content::modes`, `game_content::pack`, `game_content::realms`, `game_content::recipes`, `game_content::renamed`, `game_content::scripts`, `game_content::skies::rules`, `game_content::worldgen`, `game_persistence::failpoints`, `game_persistence::probe::backup`, `game_worldgen`, `screens`, `world::folder::meta`, `world::label`
   - used by: `config::settings::checks`, `config::settings::limits`, `config::settings::load`, `config::settings::text`, `creatures::lab`, `creatures::lab::load`, `loot::explain`, `loot::yields`, `opening::check`, `opening::database`, `opening::database::origin`, `opening::missing_content` and 13 more
 - **`world::folder::meta`** `crates/game_server/src/world/folder/meta.rs`: `world.ron` (`WorldMeta`): what made a world, written once at its creation and checked against the configuration at every start (`WorldMeta::check`).
   - uses: `game_voxel::registry`, `game_content::blocks::components::fluid`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_content::config::template`, `game_content::modes`, `game_content::pack`, `game_content::worldgen`, `game_content::worldgen::fragments`, `game_worldgen`, `world::folder`

@@ -450,6 +450,7 @@ pub fn load_content(
             creatures: settled.creatures,
             loot: settled.loot,
             recipes: settled.recipes,
+            realms: settled.realms,
             modes: loaded.modes,
             scripts: settled.scripts,
             screens: PackScreens {
@@ -700,6 +701,8 @@ pub fn insert_world(
         screens,
         skies,
         gauges,
+        // None opens yet.
+        realms: _,
         // The world has the names of today by now (`open_world_database`).
         renames: _,
     } = content;
@@ -1708,6 +1711,7 @@ mod tests {
             ),
             ("rules/harms/x.ron", NOT_RON, "loading the packs' harms"),
             ("rules/dangers/x.ron", NOT_RON, "loading the packs' dangers"),
+            ("world/realms/x.ron", NOT_RON, "loading the packs' realms"),
             (
                 "rules/statuses/x.ron",
                 NOT_RON,

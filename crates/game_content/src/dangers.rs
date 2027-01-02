@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
+use crate::named::one_named;
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 
 /// The most dangers of a set of packs.
@@ -85,11 +86,7 @@ impl PackDangers {
     /// The one `name` names: its whole name, or the part after the pack when one alone has it.
     #[must_use]
     pub fn named(&self, name: &str) -> Option<&str> {
-        let of =
-            |full: &str| full == name || full.split_once(':').is_some_and(|(_, path)| path == name);
-        let mut found = self.0.keys().filter(|full| of(full));
-        let one = found.next()?;
-        found.next().is_none().then_some(one.as_str())
+        one_named(self.0.keys(), name)
     }
 }
 
