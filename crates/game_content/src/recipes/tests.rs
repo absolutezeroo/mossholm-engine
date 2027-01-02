@@ -696,6 +696,12 @@ fn every_shipped_rock_is_dressed_alike() {
         ] {
             assert!(made(from, &to), "nothing makes {to} of {from}");
         }
+        for from in [&cobbles, &polished, &bricks] {
+            for shape in ["slab", "stairs", "slope", "wall"] {
+                let to = format!("{from}_{shape}");
+                assert!(made(from, &to), "nothing makes {to} of {from}");
+            }
+        }
     }
 }
 

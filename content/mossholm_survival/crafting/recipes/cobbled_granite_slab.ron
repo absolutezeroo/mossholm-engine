@@ -1,0 +1,12 @@
+// The recipe `mossholm_survival:cobbled_granite_slab` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "SSS",
+    ],
+    keys: {
+        "S": (item: "mossholm_survival:cobbled_granite"),
+    },
+    gives: [(item: "mossholm_survival:cobbled_granite_slab", count: 6)],
+    group: "building",
+)
