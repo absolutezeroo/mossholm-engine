@@ -4,6 +4,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 use bevy::prelude::*;
+use game_content::worldgen::BiomeNumbers;
 use game_profiler::Measure;
 use game_protocol::{BIOME_COLUMNS, ChunkBiomes, WorldToClient};
 use game_voxel::light::is_sky_blocker;
@@ -36,13 +37,13 @@ pub struct ChunkGenerator {
     numbers: Arc<[u8]>,
 }
 
-/// The biomes of a block, by their indices in the world's settings.
+/// The biomes of a block, by the numbers that the lands of the world share (`game_content::worldgen::WorldBiomes`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct BlockBiomes {
-    /// Its column's, in `biomes`.
-    pub surface: Option<u8>,
-    /// Its own, in `caves.biomes`, when it lies deep enough to have one.
-    pub cave: Option<u8>,
+    /// Its column's, among those of the surface.
+    pub surface: Option<u16>,
+    /// Its own, among those of the caves, when it lies deep enough to have one.
+    pub cave: Option<u16>,
 }
 
 /// See [`ChunkGenerator::biomes_at`].
@@ -65,10 +66,10 @@ impl ChunkGenerator {
             generate: Arc::new(move |pos| generator.generate(pos).into()),
             tops: Some(Arc::new(move |x, z| tops.column_tops(x, z).into())),
             biomes: Some(Arc::new(move |BlockPos { x, y, z }| BlockBiomes {
-                surface: Some(biomes.estimate(x, z).biome.0),
+                surface: Some(biomes.estimate(x, z).biome.0.into()),
                 cave: biomes
                     .cave_biome_at(x, y, z)
-                    .and_then(|index| u8::try_from(index).ok()),
+                    .and_then(|index| u16::try_from(index).ok()),
             })),
             columns: Some(Arc::new(move |x, z| columns.column_biomes(x, z))),
             numbers: Arc::default(),
@@ -102,6 +103,26 @@ impl ChunkGenerator {
         self.biomes
             .as_ref()
             .map_or_else(BlockBiomes::default, |biomes| biomes(pos))
+    }
+
+    /// This generator naming its biomes ([`Self::biomes_at`]) by `numbers`, those of its land among the biomes of every land.
+    /// Without it, by their place in its own.
+    #[must_use]
+    pub fn with_known_biomes(mut self, numbers: BiomeNumbers) -> Self {
+        let Some(own) = self.biomes.take() else {
+            return self;
+        };
+        let number = |numbers: &[Option<u16>], own: Option<u16>| {
+            numbers.get(usize::from(own?)).copied().flatten()
+        };
+        self.biomes = Some(Arc::new(move |pos| {
+            let BlockBiomes { surface, cave } = own(pos);
+            BlockBiomes {
+                surface: number(&numbers.surface, surface),
+                cave: number(&numbers.caves, cave),
+            }
+        }));
+        self
     }
 
     /// This generator with `tops`: the top solid block of each column of chunk column

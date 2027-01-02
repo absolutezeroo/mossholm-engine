@@ -27,9 +27,9 @@ fn yields(blocks: &[(&str, Vec<LootEntry>)], shared: Vec<LootEntry>) -> Yields {
         tables: BTreeMap::from([("ns:shared".to_owned(), shared)]),
         ..PackLoot::default()
     };
-    let land = land(&loaded);
-    let rules = LootRules::new(&loot, &loaded.registry, &loaded.items, &land);
-    let mut yields = Yields::of(&rules, &loaded.registry, &loaded.items, &land);
+    let biomes = WorldBiomes::of(&land(&loaded));
+    let rules = LootRules::new(&loot, &loaded.registry, &loaded.items, &biomes);
+    let mut yields = Yields::of(&rules, &loaded.registry, &loaded.items, &biomes);
     yields.tables.get_mut("ns:shared").unwrap().says = says;
     yields
 }

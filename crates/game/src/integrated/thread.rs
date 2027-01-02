@@ -222,7 +222,7 @@ fn run_world(
     if !config.initial_admins().is_empty() {
         bevy::log::warn!("admins in server.ron is for a dedicated server: ignored here");
     }
-    let biome_names = BiomeNames::new(&world.worldgen);
+    let biome_names = BiomeNames::new(&world.biomes());
     game_server::insert_world(&mut app, &config, world, spawn)?;
     // Never blocks the tick: a latest-wins mailbox (INV-09).
     game_server::publish_metrics(&mut app, move |snapshot| {

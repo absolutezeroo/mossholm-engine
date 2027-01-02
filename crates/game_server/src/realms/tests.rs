@@ -4,9 +4,10 @@
 use std::time::{Duration, Instant};
 
 use game_content::realms::{RealmNames, RealmSource, load_realms};
+use game_content::worldgen::WorldBiomes;
 use game_persistence::{ChunkKey, DbSettings, OwedGive, OwedWhat, WorldDb, WriterThread};
 use game_voxel::registry::BlockDef;
-use game_voxel::{BlockFlags, BlockId, BlockRegistry, ChunkPos, LocalPos};
+use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkPos, LocalPos};
 
 use super::*;
 use crate::realm::{InRealm, MainState as _, RealmBlocks, Realms, entity_of};
@@ -48,6 +49,7 @@ fn realms_of(files: &[(&str, &str)], registry: BlockRegistry) -> WorldRealms {
         registry: Arc::new(registry),
         fluids: BTreeMap::new(),
         skies: shipped_content().1.content.skies,
+        biomes: WorldBiomes::default(),
         columns: LandColumns::new(1),
     };
     WorldRealms::new(&described(files), 7, maker).unwrap()
@@ -394,6 +396,54 @@ fn a_realm_keeps_the_land_it_was_made_with() {
     });
     assert_eq!(ground, [11, 41]);
     running.close();
+}
+
+/// Its land numbers its biomes in an order of its own, and what the packs name there is found by the numbers of all lands.
+#[test]
+fn the_biomes_of_a_realm_go_by_the_numbers_of_all_lands() {
+    use game_content::realms::{Generation, RealmLand as FileLand};
+    use game_content::skies::PackSkies;
+    use game_worldgen::WorldGenerator;
+
+    let (registry, _) = shipped_content();
+    let text = include_str!("../../../../content/mossholm_survival/world/worldgen.ron");
+    let land = game_content::worldgen::load_worldgen(text, &registry).unwrap();
+    let mut main = land.clone();
+    main.biomes.rotate_left(1);
+    main.caves.as_mut().unwrap().biomes.rotate_left(1);
+    let generator = WorldGenerator::new(5, &land, &registry).unwrap();
+    let registry = Arc::new(registry);
+    let maker = LandMaker {
+        registry: Arc::clone(&registry),
+        fluids: BTreeMap::new(),
+        skies: PackSkies::default(),
+        biomes: WorldBiomes::of(&main),
+        columns: LandColumns::new(1),
+    };
+    let kept = Generation::Land(FileLand {
+        text: text.into(),
+        settings: Arc::new(land.clone()),
+    });
+    let stored = StoredRealm {
+        id: RealmId::new(3).unwrap(),
+        name: "mymod:deep".to_owned(),
+        key: String::new(),
+        seed: 5,
+        land: StoredLand {
+            format: KEPT_GENERATION_FORMAT,
+            data: kept.to_kept().unwrap().into_bytes(),
+        },
+        generator: GENERATOR_VERSION,
+        made: 0,
+    };
+    let made = maker.make(&stored, &Said::default()).unwrap();
+    for (x, z) in [(0, 0), (3_000, -2_000), (-9_000, 7_000)] {
+        let own = usize::from(generator.estimate(x, z).biome.0);
+        let found = made.generator.biomes_at(BlockPos::new(x, 60, z)).surface;
+        let name = maker.biomes.surface_names().nth(found.unwrap().into());
+        assert_eq!(name, Some(land.biomes[own].name.as_str()));
+        assert_ne!(usize::from(found.unwrap()), own);
+    }
 }
 
 /// Its land is made of a block no pack has any more: it stays shut and says why, and nothing else suffers from it.

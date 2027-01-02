@@ -50,9 +50,8 @@ impl LootTables {
     /// the tests of mods.
     #[must_use]
     pub fn of_packs(registry: &BlockRegistry, content: &PackWorldgen) -> Self {
-        let land = content.merged.as_ref().unwrap_or(&content.settings);
         let loot = &content.content.loot;
-        let rules = LootRules::new(loot, registry, &content.content.items, land);
+        let rules = LootRules::new(loot, registry, &content.content.items, &content.biomes());
         Self::certain(loot, rules)
     }
 

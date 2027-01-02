@@ -43,7 +43,7 @@ fn told_changed(
         changed,
         registry: &loaded.registry,
         items: &loaded.items,
-        land: &land(&loaded),
+        biomes: &WorldBiomes::of(&land(&loaded)),
     }
     .explain(question)
 }

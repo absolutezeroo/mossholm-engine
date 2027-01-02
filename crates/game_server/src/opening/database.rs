@@ -26,7 +26,7 @@ use game_content::{
     ContentHash,
     blocks::{BlockTableError, HowResolved, Resolution},
     pack::OnDeath,
-    worldgen::WorldgenSettings,
+    worldgen::{WorldBiomes, WorldgenSettings},
 };
 use game_persistence::{
     ChunkKey, DbError, MetaKey, OpenError, RealmId, Reply, WorldDb, WriterThread,
@@ -104,6 +104,11 @@ pub struct LoadedWorld {
 }
 
 impl LoadedWorld {
+    /// The biomes of its land and of those of its realms, by the numbers the server gives them.
+    pub fn biomes(&self) -> WorldBiomes {
+        self.content.biomes(&self.biomes_today)
+    }
+
     /// The world's generator: its own seed, settings and block ids, never the configuration's.
     pub fn generator(&self) -> Result<WorldGenerator, WorldGenError> {
         WorldGenerator::with_fluids(self.meta.seed, &self.worldgen, &self.registry, &self.fluids)

@@ -19,7 +19,7 @@ use bevy::prelude::*;
 use game_content::creatures::{PackCreatures, SpawnFile, SpawnOverTime, SpawnWithLand};
 use game_content::dangers::DangerRules;
 use game_content::skies::Daylight;
-use game_content::worldgen::WorldgenSettings;
+use game_content::worldgen::WorldBiomes;
 use game_persistence::{ColumnKey, LandGiven, RealmId};
 use game_protocol::{CreatureId, PlayerId};
 use game_sim::{Blocks, Bodies, BodyState, PlayerInput, SimPos, TICK_HZ};
@@ -62,12 +62,12 @@ const DEEP_WITHIN: u32 = 24;
 /// How far aside of where a player looks one may be and be seen, in degrees: more than any screen shows.
 const SEEN_ASIDE: f32 = 75.0;
 
-/// What the `world/spawns/` files say, for the blocks and the land of the world.
+/// What the `world/spawns/` files say, for the blocks and the lands of the world.
 #[derive(Resource, Clone, PartialEq, Debug, Default)]
 pub(crate) struct Spawns {
     pub(super) rules: Vec<Spawn>,
     /// How many groups the files that name each biome of the land ask for in all, for one piece.
-    asked: BTreeMap<u8, f32>,
+    asked: BTreeMap<u16, f32>,
     seed: u64,
 }
 
@@ -105,7 +105,7 @@ impl Spawns {
         creatures: &PackCreatures,
         kinds: &Kinds,
         blocks: &BlockRegistry,
-        land: &WorldgenSettings,
+        biomes: &WorldBiomes,
         seed: u64,
     ) -> Self {
         let ready = |(name, says): (&str, &SpawnFile)| {
@@ -120,7 +120,7 @@ impl Spawns {
                 with_land: says.with_land,
                 over_time: says.over_time,
                 place: Place {
-                    biomes: (!place.biomes.is_empty()).then(|| Places::of(&place.biomes, land)),
+                    biomes: (!place.biomes.is_empty()).then(|| Places::of(&place.biomes, biomes)),
                     on: types(&place.on),
                     fluids: types(&place.fluids),
                     under_sky: place.under_sky,
@@ -158,7 +158,7 @@ impl Spawns {
     }
 
     /// The share of what the files of `biome` drew that comes, where a hundred pieces have `groups` at most.
-    fn share_of(&self, biome: Option<u8>, groups: u32) -> f32 {
+    fn share_of(&self, biome: Option<u16>, groups: u32) -> f32 {
         let asked = biome.and_then(|biome| self.asked.get(&biome));
         asked.map_or(1.0, |asked| (groups as f32 / 100.0 / asked).min(1.0))
     }

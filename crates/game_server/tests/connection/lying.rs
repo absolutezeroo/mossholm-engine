@@ -4,6 +4,7 @@
 use std::num::NonZeroU16;
 
 use game_content::loot::PackLoot;
+use game_content::worldgen::WorldBiomes;
 use game_protocol::{ItemId, LyingEvent, MoveInput, Seen, SlotAction, WorldToClient};
 use game_server::{MainState as _, RealmBlocks};
 use game_server::{PackScript, insert_scripts};
@@ -141,7 +142,11 @@ const PLANKS: &str = "mossholm_survival:oak_planks";
 fn with_planks(net: &mut Net) -> BlockPos {
     let shipped = game_content::test_support::shipped();
     let land = crate::support::worldgen(&shipped.registry);
-    game_server::insert_loot(&mut net.server, &PackLoot::default(), &land);
+    game_server::insert_loot(
+        &mut net.server,
+        &PackLoot::default(),
+        &WorldBiomes::of(&land),
+    );
     (net.server.world_mut()).remove_resource::<game_server::AsksNoInventory>();
     let (_, feet) = net.server_players()[0];
     let feet = feet.0.block();

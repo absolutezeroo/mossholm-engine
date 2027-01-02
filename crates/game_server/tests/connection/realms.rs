@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_content::realms::{RealmNames, RealmSource, load_realms};
+use game_content::worldgen::WorldBiomes;
 use game_persistence::{RealmId, WriterThread};
 use game_protocol::{CommandOutcome, Edit, EditResult, PlayerId, WorldToClient};
 use game_server::{
@@ -327,6 +328,7 @@ fn describe_arena(net: &mut Net, ground: i32) {
         registry: Arc::new(registry.clone()),
         fluids: game_content::test_support::shipped_fluids(),
         skies: loaded.skies.clone(),
+        biomes: WorldBiomes::default(),
         columns: LandColumns::new(1),
     };
     let realms = WorldRealms::new(&realms, WORLD_SEED, maker).unwrap();

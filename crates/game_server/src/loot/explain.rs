@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 
 use game_content::blocks::{ALWAYS, Way};
 use game_content::items::ItemRegistry;
-use game_content::worldgen::WorldgenSettings;
+use game_content::worldgen::WorldBiomes;
 use game_sim::mining_outcome;
 use game_voxel::{BlockId, BlockRegistry, ItemTypeId};
 use game_worldgen::splitmix64;
@@ -54,19 +54,19 @@ pub fn explain(
     content: &PackWorldgen,
     question: &Question,
 ) -> Result<String, String> {
-    let land = content.merged.as_ref().unwrap_or(&content.settings);
+    let biomes = content.biomes();
     let rules = LootRules::new(
         &content.content.loot,
         registry,
         &content.content.items,
-        land,
+        &biomes,
     );
     Told {
         rules: &rules,
         changed: &content.content.loot.changed,
         registry,
         items: &content.content.items,
-        land,
+        biomes: &biomes,
     }
     .explain(question)
 }
@@ -77,7 +77,7 @@ struct Told<'a> {
     changed: &'a BTreeMap<String, Vec<String>>,
     registry: &'a BlockRegistry,
     items: &'a ItemRegistry,
-    land: &'a WorldgenSettings,
+    biomes: &'a WorldBiomes,
 }
 
 impl Told<'_> {
@@ -335,10 +335,10 @@ impl Told<'_> {
                 )
             }
             Unmet::Biome(Places { surface, caves }) => {
-                let surface = names_at(surface, self.surface());
+                let surface = names_at(surface, self.biomes.surface_names());
                 format!(
                     "only in {}",
-                    some(surface.chain(names_at(caves, self.caves())))
+                    some(surface.chain(names_at(caves, self.biomes.cave_names())))
                 )
             }
             Unmet::Not => "what its `not` says is so".to_owned(),
@@ -362,15 +362,6 @@ impl Told<'_> {
         })
     }
 
-    fn surface(&self) -> impl Iterator<Item = &str> {
-        self.land.biomes.iter().map(|biome| biome.name.as_str())
-    }
-
-    fn caves(&self) -> impl Iterator<Item = &str> {
-        let caves = self.land.caves.iter().flat_map(|caves| &caves.biomes);
-        caves.map(|biome| biome.name.as_str())
-    }
-
     fn block(&self, asked: &str) -> Result<BlockId, String> {
         let (name, state) = asked.find('[').map_or((asked, ""), |at| asked.split_at(at));
         let types: BTreeSet<&str> = (self.registry.ids())
@@ -390,12 +381,13 @@ impl Told<'_> {
     }
 
     fn biome(&self, name: &str) -> Result<BlockBiomes, String> {
-        let names = self.surface().chain(self.caves());
+        let biomes = self.biomes;
+        let names = biomes.surface_names().chain(biomes.cave_names());
         let full = one_named(name, names).map_err(|why| format!("{why} biome `{name}`"))?;
-        let number = |at: Option<usize>| at.and_then(|at| u8::try_from(at).ok());
+        let number = |at: Option<usize>| at.and_then(|at| u16::try_from(at).ok());
         Ok(BlockBiomes {
-            surface: number(self.surface().position(|one| one == full)),
-            cave: number(self.caves().position(|one| one == full)),
+            surface: number(biomes.surface_names().position(|one| one == full)),
+            cave: number(biomes.cave_names().position(|one| one == full)),
         })
     }
 }
@@ -425,10 +417,10 @@ fn one_named<'n>(
 
 /// Those of `names` whose place is in `numbers`.
 fn names_at<'n>(
-    numbers: &BTreeSet<u8>,
+    numbers: &BTreeSet<u16>,
     names: impl Iterator<Item = &'n str>,
 ) -> impl Iterator<Item = &'n str> {
-    (0..=u8::MAX)
+    (0..=u16::MAX)
         .zip(names)
         .filter(|(number, _)| numbers.contains(number))
         .map(|(_, name)| name)

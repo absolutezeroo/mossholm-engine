@@ -10,6 +10,8 @@ use game_content::test_support::{
     GAME_DIR, GAME_ITEM_TAG_FILES, GAME_LOOT_FILES, GAME_LOOT_TAG_FILES, GAME_MANIFEST, shipped,
 };
 
+use game_content::worldgen::WorldgenSettings;
+
 use super::*;
 
 const GEM: &str = "mossholm_survival:amethyst_block";
@@ -43,7 +45,12 @@ pub(super) fn land(loaded: &LoadedPacks) -> WorldgenSettings {
 }
 
 fn rules(loaded: &LoadedPacks, loot: &PackLoot) -> LootRules {
-    LootRules::new(loot, &loaded.registry, &loaded.items, &land(loaded))
+    LootRules::new(
+        loot,
+        &loaded.registry,
+        &loaded.items,
+        &WorldBiomes::of(&land(loaded)),
+    )
 }
 
 /// What `loot` says, on the shipped blocks and items.
@@ -526,7 +533,7 @@ fn an_entry_asks_for_a_biome() {
         },
         ..BY_HAND
     };
-    let number = u8::try_from(last).unwrap();
+    let number = u16::try_from(last).unwrap();
     assert!(holds(when(), None, &on(Some(number))));
     assert!(!holds(when(), None, &on(Some(number - 1))));
     assert!(!holds(when(), None, &on(None)));
@@ -560,7 +567,7 @@ fn places_are_found_by_tag() {
     let cave = land.caves.as_ref().unwrap().biomes[1].name.clone();
     let places = |names: &[&str]| {
         let names: Vec<String> = names.iter().map(|&name| name.to_owned()).collect();
-        Places::of(&names, &land)
+        Places::of(&names, &WorldBiomes::of(&land))
     };
     let high = places(&["#ns:high"]);
     assert_eq!(high.surface, BTreeSet::from([2, 5]));

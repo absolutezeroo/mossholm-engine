@@ -4,6 +4,7 @@
 
 use game_content::loot::PackLoot;
 use game_content::test_support::shipped;
+use game_content::worldgen::WorldBiomes;
 use game_protocol::{ClientIntent, Edit, EditResult, WorldToClient};
 use game_server::AsksNoInventory;
 use game_server::{MainState as _, RealmBlocks};
@@ -145,7 +146,11 @@ fn a_block_broken_by_two_goes_once_and_wears_one_tool() {
 
     let mut pair = Pair::open(&mut case, None, |net| {
         let land = worldgen(&registry());
-        game_server::insert_loot(&mut net.server, &PackLoot::default(), &land);
+        game_server::insert_loot(
+            &mut net.server,
+            &PackLoot::default(),
+            &WorldBiomes::of(&land),
+        );
         vec![cell]
     });
     let world = pair.net.server.world_mut();

@@ -25,13 +25,14 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use bevy::tasks::{Task, futures::check_ready};
 use game_content::ContentError;
-use game_content::realms::{KEPT_GENERATION_FORMAT, MAX_REALM_NAME_BYTES, PackRealms, realm_seed};
+use game_content::realms::{
+    Generation, KEPT_GENERATION_FORMAT, MAX_REALM_NAME_BYTES, PackRealms, realm_seed,
+};
 use game_persistence::{
     ChunkLoads, DbError, NewRealm, Outcome, RealmId, RealmRows, Reply, Request, RequestId,
     SendError, StoredLand, StoredRealm,
 };
 use game_sim::{Items, Tick};
-use game_voxel::BlockPos;
 use game_work::Kind;
 use game_worldgen::GENERATOR_VERSION;
 
@@ -39,12 +40,12 @@ use crate::creatures::Creatures;
 use crate::inventory::OwedGives;
 use crate::lying::Lying;
 use crate::schedule::{ServerSet, running};
-use crate::skies::RealmSky;
 use crate::world::{
     ChunkGeneration, ChunkSaves, SaveMark, WorkPlaces, WorldClock, WorldDatabase, WorldLimits,
     WorldLoads, ticks_since,
 };
 
+use land::Said;
 pub(crate) use land::biome_numbers;
 pub use land::{LandColumns, LandMaker, RealmLand, open_land};
 pub use limits::RealmLimits;
@@ -128,7 +129,7 @@ impl From<&DbError> for RealmRefused {
 struct Described {
     /// Its land, as a world keeps it.
     land: Vec<u8>,
-    arrival: Option<BlockPos>,
+    said: Said,
     rules: RealmRules,
 }
 
@@ -200,10 +201,18 @@ impl WorldRealms {
     pub fn new(realms: &PackRealms, seed: u64, maker: LandMaker) -> Result<Self, ContentError> {
         let described = (realms.iter())
             .map(|(name, realm)| {
+                let rules = RealmRules::of(realm, &maker.skies);
                 let described = Described {
                     land: realm.generation.to_kept()?.into_bytes(),
-                    arrival: realm.arrival,
-                    rules: RealmRules::of(realm, &maker.skies),
+                    said: Said {
+                        sky: rules.sky,
+                        arrival: realm.arrival,
+                        land: match &realm.generation {
+                            Generation::Land(land) => Some(Arc::clone(&land.settings)),
+                            Generation::Flat { .. } | Generation::Empty => None,
+                        },
+                    },
+                    rules,
                 };
                 Ok((name.to_owned(), described))
             })
@@ -353,10 +362,13 @@ fn open_realms(
                 }
             }
             Stage::Found(stored) => {
-                let said = describes.map_or_else(Default::default, |describes| {
-                    (describes.rules.sky, describes.arrival)
-                });
-                let work = prepare(loads.0.clone(), Arc::clone(maker), (**stored).clone(), said);
+                let said = describes.map(|describes| describes.said.clone());
+                let work = prepare(
+                    loads.0.clone(),
+                    Arc::clone(maker),
+                    (**stored).clone(),
+                    said.unwrap_or_default(),
+                );
                 let pool = generation.pool(world.generation_threads());
                 let work = places.0.run(Kind::Chunks, pool.thread_num(), work);
                 Stage::Preparing(stored.id, pool.spawn(work))
@@ -405,17 +417,16 @@ fn open_realms(
     }
 }
 
-/// Reads what the realm `stored` has beside its chunks, and makes what makes its land, under this sky and where players come as
-/// its file says.
+/// Reads what the realm `stored` has beside its chunks, and makes what makes its land, by what its file says now.
 async fn prepare(
     loads: ChunkLoads,
     maker: Arc<LandMaker>,
     stored: StoredRealm,
-    (sky, arrival): (RealmSky, Option<BlockPos>),
+    said: Said,
 ) -> Result<Prepared, RealmRefused> {
     let rows = (loads.load_realm(stored.id).await).map_err(|error| RealmRefused::from(&error))?;
     // A panic fails this realm, not the server.
-    let made = catch_unwind(AssertUnwindSafe(|| maker.make(&stored, sky, arrival)));
+    let made = catch_unwind(AssertUnwindSafe(|| maker.make(&stored, &said)));
     let land = made
         .unwrap_or_else(|_| Err("the generator of its land panicked".to_owned()))
         .map_err(RealmRefused::Broken)?;

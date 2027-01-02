@@ -14,6 +14,7 @@ mod courses;
 mod features;
 mod fields;
 mod fragments;
+mod known_biomes;
 mod programs;
 mod rest;
 mod surface;
@@ -51,6 +52,7 @@ pub use fragments::{
     CaveChanges, CourseChanges, FragmentSource, LandPart, WorldgenFragment, fragment_file,
     merge_worldgen,
 };
+pub use known_biomes::{BiomeNumbers, WorldBiomes};
 pub use programs::grow::{GrowthKit, RootKit, grow_program};
 pub use programs::{
     MAX_FORK_DEPTH, MAX_PROGRAM_CELLS, MAX_PROGRAM_LEN, ProgramCell, ProgramError, decode_program,

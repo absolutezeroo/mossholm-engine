@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 
 use game_content::blocks::{ALWAYS, LootEntry, Way};
 use game_content::items::ItemRegistry;
-use game_content::worldgen::WorldgenSettings;
+use game_content::worldgen::WorldBiomes;
 use game_sim::mining_outcome;
 use game_voxel::{BlockId, BlockRegistry, ItemTypeId};
 use game_worldgen::splitmix64;
@@ -79,10 +79,10 @@ struct Situation {
 /// What `content` has every block and table give, on the blocks of `registry`.
 #[must_use]
 pub fn yields_of(registry: &BlockRegistry, content: &PackWorldgen) -> Yields {
-    let land = content.merged.as_ref().unwrap_or(&content.settings);
+    let biomes = content.biomes();
     let items = &content.content.items;
-    let rules = LootRules::new(&content.content.loot, registry, items, land);
-    let mut yields = Yields::of(&rules, registry, items, land);
+    let rules = LootRules::new(&content.content.loot, registry, items, &biomes);
+    let mut yields = Yields::of(&rules, registry, items, &biomes);
     for (name, table) in &content.content.loot.tables {
         if let Some(gives) = yields.tables.get_mut(name) {
             gives.says = digest(&table.entries);
@@ -103,8 +103,8 @@ fn digest(entries: &[LootEntry]) -> String {
 #[derive(Default)]
 struct Asks {
     tools: BTreeSet<ItemTypeId>,
-    surface: BTreeSet<u8>,
-    caves: BTreeSet<u8>,
+    surface: BTreeSet<u16>,
+    caves: BTreeSet<u16>,
     properties: BTreeSet<String>,
 }
 
@@ -127,7 +127,7 @@ struct Whole<'a> {
     rules: &'a LootRules,
     registry: &'a BlockRegistry,
     items: &'a ItemRegistry,
-    land: &'a WorldgenSettings,
+    biomes: &'a WorldBiomes,
 }
 
 impl Yields {
@@ -135,13 +135,13 @@ impl Yields {
         rules: &LootRules,
         registry: &BlockRegistry,
         items: &ItemRegistry,
-        land: &WorldgenSettings,
+        biomes: &WorldBiomes,
     ) -> Self {
         let whole = Whole {
             rules,
             registry,
             items,
-            land,
+            biomes,
         };
         let mut states: BTreeMap<String, Vec<BlockId>> = BTreeMap::new();
         for id in registry.ids() {
@@ -314,22 +314,22 @@ impl Whole<'_> {
     }
 
     /// The biomes of these numbers, by name.
-    fn biomes(&self, surface: &BTreeSet<u8>, caves: &BTreeSet<u8>) -> Vec<(String, BlockBiomes)> {
+    fn biomes(&self, surface: &BTreeSet<u16>, caves: &BTreeSet<u16>) -> Vec<(String, BlockBiomes)> {
         let of_land = surface.iter().filter_map(|&number| {
-            let biome = self.land.biomes.get(usize::from(number))?;
+            let name = self.biomes.surface_names().nth(usize::from(number))?;
             let at = BlockBiomes {
                 surface: Some(number),
                 cave: None,
             };
-            Some((biome.name.clone(), at))
+            Some((name.to_owned(), at))
         });
         let of_caves = caves.iter().filter_map(|&number| {
-            let biome = (self.land.caves.as_ref()?.biomes).get(usize::from(number))?;
+            let name = self.biomes.cave_names().nth(usize::from(number))?;
             let at = BlockBiomes {
                 surface: None,
                 cave: Some(number),
             };
-            Some((biome.name.clone(), at))
+            Some((name.to_owned(), at))
         });
         of_land.chain(of_caves).collect()
     }

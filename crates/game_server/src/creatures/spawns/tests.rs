@@ -111,7 +111,7 @@ fn spawns(shipped: &Shipped, seed: u64) -> Spawns {
         &shipped.creatures,
         &shipped.kinds,
         &shipped.blocks,
-        &land,
+        &WorldBiomes::of(&land),
         seed,
     )
 }
@@ -134,7 +134,7 @@ fn the_files_of_a_biome_share_its_land() {
         ],
     );
     let spawns = spawns(&shipped, 7);
-    let mut asked: Vec<(u8, f32)> = spawns.asked.iter().map(|(&at, &all)| (at, all)).collect();
+    let mut asked: Vec<(u16, f32)> = spawns.asked.iter().map(|(&at, &all)| (at, all)).collect();
     asked.sort_by(|a, b| a.1.total_cmp(&b.1));
     let [(forest, half), (plains, more)] = asked[..] else {
         panic!("{asked:?}");

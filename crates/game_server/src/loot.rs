@@ -12,7 +12,7 @@ use bevy::prelude::Resource;
 use game_content::blocks::{ALWAYS, Drops, LootChoice, LootEntry, LootTool, LootWhen, Way};
 use game_content::items::ItemRegistry;
 use game_content::loot::PackLoot;
-use game_content::worldgen::WorldgenSettings;
+use game_content::worldgen::WorldBiomes;
 use game_sim::placements_in;
 use game_voxel::{BlockId, BlockRegistry, ItemTypeId, registry::BlockType};
 
@@ -82,34 +82,24 @@ struct When {
     not: Option<Box<When>>,
 }
 
-/// Some biomes, by their numbers in the world's settings.
+/// Some biomes, by the numbers that the lands of the world share ([`WorldBiomes`]).
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub(crate) struct Places {
-    surface: BTreeSet<u8>,
-    caves: BTreeSet<u8>,
+    surface: BTreeSet<u16>,
+    caves: BTreeSet<u16>,
 }
 
 impl Places {
-    /// Those of `biomes`, by their names in `land` or by the tags they have there: none of a cave has any.
-    pub(crate) fn of(biomes: &[String], land: &WorldgenSettings) -> Self {
-        let numbers = |named: &mut dyn Iterator<Item = bool>| -> BTreeSet<u8> {
-            (0..=u8::MAX)
-                .zip(named)
-                .filter_map(|(number, named)| named.then_some(number))
-                .collect()
-        };
-        let caves = land.caves.iter().flat_map(|caves| &caves.biomes);
+    /// Those of `biomes`, by their names or by their tags: none of a cave has any.
+    pub(crate) fn of(biomes: &[String], known: &WorldBiomes) -> Self {
         Self {
-            surface: numbers(
-                &mut (land.biomes.iter())
-                    .map(|biome| biomes.iter().any(|wanted| biome.is_named(wanted))),
-            ),
-            caves: numbers(&mut caves.map(|biome| biomes.contains(&biome.name))),
+            surface: known.surface_named(biomes),
+            caves: known.caves_named(biomes),
         }
     }
 
     /// Those of the land, not of the caves.
-    pub(crate) fn of_the_land(&self) -> impl Iterator<Item = u8> {
+    pub(crate) fn of_the_land(&self) -> impl Iterator<Item = u16> {
         self.surface.iter().copied()
     }
 
@@ -197,20 +187,24 @@ impl LootRules {
         self.itself.get(&registry.block_type(block)?).copied()
     }
 
-    /// `loot` on the blocks of `registry`, `items` and the biomes of `land`. What these lack gives nothing:
+    /// `loot` on the blocks of `registry`, `items` and the `biomes` of the lands. What these lack gives nothing:
     /// the content's loader checked its own.
     pub fn new(
         loot: &PackLoot,
         registry: &BlockRegistry,
         items: &ItemRegistry,
-        land: &WorldgenSettings,
+        biomes: &WorldBiomes,
     ) -> Self {
         let tables = loot.tables.keys().cloned().zip(0..).collect();
         let mut rules = Self {
             tables,
             ..Self::default()
         };
-        let names = Names { loot, items, land };
+        let names = Names {
+            loot,
+            items,
+            biomes,
+        };
         // Theirs first, at the numbers they are known by: reading one may add the lists of its choices.
         rules.lists.resize(loot.tables.len(), Vec::new());
         for (at, table) in loot.tables.values().enumerate() {
@@ -532,7 +526,7 @@ fn add(drawn: &mut Drawn, item: Option<&ItemTypeId>, count: u32) {
 struct Names<'a> {
     loot: &'a PackLoot,
     items: &'a ItemRegistry,
-    land: &'a WorldgenSettings,
+    biomes: &'a WorldBiomes,
 }
 
 impl Names<'_> {
@@ -543,7 +537,7 @@ impl Names<'_> {
                 .map(|(property, values)| (property.clone(), values.0.clone()))
                 .collect(),
             by: when.by.clone(),
-            places: (!when.biomes.is_empty()).then(|| Places::of(&when.biomes, self.land)),
+            places: (!when.biomes.is_empty()).then(|| Places::of(&when.biomes, self.biomes)),
             not: when.not.as_ref().map(|not| Box::new(self.when(not))),
         }
     }

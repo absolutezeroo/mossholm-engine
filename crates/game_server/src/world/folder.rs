@@ -32,7 +32,7 @@ use game_content::pack::OnDeath;
 use game_content::renamed::NameKind;
 use game_content::{
     blocks::{FormerIds, PackChoice, ServerRules},
-    worldgen::WorldgenSettings,
+    worldgen::{WorldBiomes, WorldgenSettings},
 };
 use game_persistence::{failpoints, retry_refused};
 use game_voxel::BlockRegistry;
@@ -176,7 +176,23 @@ pub struct PackWorldgen {
     pub merged: Result<WorldgenSettings, String>,
 }
 
+impl WorldContent {
+    /// The biomes of `land`, the main one of a world, and of the lands of the realms, for what names them from outside.
+    pub(crate) fn biomes(&self, land: &WorldgenSettings) -> WorldBiomes {
+        let mut biomes = WorldBiomes::of(land);
+        for land in self.realms.lands() {
+            biomes.add(land);
+        }
+        biomes
+    }
+}
+
 impl PackWorldgen {
+    /// The biomes of a new world and of the lands of its realms.
+    pub(crate) fn biomes(&self) -> WorldBiomes {
+        (self.content).biomes(self.merged.as_ref().unwrap_or(&self.settings))
+    }
+
     /// The name today of the mode that a `world.ron` names `mode`: the file is never written again.
     pub(super) fn mode_today(&self, mode: &str) -> String {
         let today = self.content.renames.today(NameKind::Mode, mode);

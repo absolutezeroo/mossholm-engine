@@ -6,18 +6,17 @@ use game_client::edit_decisions::{ObservedCell, ServerEditDecision};
 use game_client::server_metrics::{ServerMetricsSample, ServerTickTimes, ServerWork};
 use game_server::{EditDecision, ServerMetrics};
 
-/// The names of a world's biomes, in the order of its settings, for the debug overlay.
+/// The names of a world's biomes, by the numbers the server gives them, for the debug overlay.
 pub(super) struct BiomeNames {
     pub(super) surface: Vec<String>,
     pub(super) caves: Vec<String>,
 }
 
 impl BiomeNames {
-    pub(super) fn new(settings: &game_content::worldgen::WorldgenSettings) -> Self {
-        let caves = settings.caves.iter().flat_map(|caves| &caves.biomes);
+    pub(super) fn new(biomes: &game_content::worldgen::WorldBiomes) -> Self {
         Self {
-            surface: settings.biomes.iter().map(|b| b.name.clone()).collect(),
-            caves: caves.map(|b| b.name.clone()).collect(),
+            surface: biomes.surface_names().map(str::to_owned).collect(),
+            caves: biomes.cave_names().map(str::to_owned).collect(),
         }
     }
 }
@@ -27,7 +26,7 @@ impl BiomeNames {
 pub(super) fn metrics_sample(metrics: &ServerMetrics, names: &BiomeNames) -> ServerMetricsSample {
     let (times, counters) = (metrics.times, &metrics.counters);
     let blocks = &counters.blocks;
-    let name = |names: &[String], index: Option<u8>| names.get(usize::from(index?)).cloned();
+    let name = |names: &[String], index: Option<u16>| names.get(usize::from(index?)).cloned();
     ServerMetricsSample {
         tick: counters.tick,
         slowest: ServerTickTimes {

@@ -25,6 +25,7 @@ use game_content::{
     pack::PackManifest,
     pack_rules::PackRules,
     skins::WardrobePack,
+    worldgen::WorldBiomes,
 };
 use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
@@ -658,9 +659,11 @@ pub fn insert_world(
     }: GeneratedWorld,
 ) -> anyhow::Result<()> {
     insert_world_rules(app, world.rules());
+    let biomes = world.biomes();
     let LoadedWorld {
         meta,
-        biomes_today,
+        // In `biomes`.
+        biomes_today: _,
         registry,
         database,
         clock,
@@ -717,8 +720,8 @@ pub fn insert_world(
     insert_content_rules(app, content_rules);
     app.insert_resource(EmoteRules(emotes));
     insert_creatures(app, &creatures);
-    insert_spawns(app, &creatures, &biomes_today, meta.seed);
-    insert_loot(app, &loot, &biomes_today);
+    insert_spawns(app, &creatures, &biomes, meta.seed);
+    insert_loot(app, &loot, &biomes);
     insert_scripts(app, &scripts, &mod_data);
     watch_scripts(app, content_dir, &packs);
     Creatures::begin(app.world_mut(), creatures_there);
@@ -741,6 +744,7 @@ pub fn insert_world(
             registry: Arc::clone(registry),
             fluids,
             skies: of_realms,
+            biomes,
             columns,
         };
         let realms = WorldRealms::new(&realms, meta.seed, maker)
@@ -771,38 +775,29 @@ pub fn insert_creatures(app: &mut App, creatures: &PackCreatures) {
     app.insert_resource(kinds);
 }
 
-/// Where the creatures of the packs come from (ADR 0096), in a world whose biomes are those of `worldgen` and
+/// Where the creatures of the packs come from (ADR 0096), in a world whose lands have these `biomes` and
 /// whose seed is `seed`. Call it after [`insert_creatures`].
-fn insert_spawns(
-    app: &mut App,
-    creatures: &PackCreatures,
-    worldgen: &game_content::worldgen::WorldgenSettings,
-    seed: u64,
-) {
+fn insert_spawns(app: &mut App, creatures: &PackCreatures, biomes: &WorldBiomes, seed: u64) {
     let world = app.world();
     let spawns = match (
         world.get_resource::<Kinds>(),
         world.get_resource::<game_sim::Blocks>(),
     ) {
-        (Some(kinds), Some(blocks)) => Spawns::new(creatures, kinds, &blocks.0, worldgen, seed),
+        (Some(kinds), Some(blocks)) => Spawns::new(creatures, kinds, &blocks.0, biomes, seed),
         _ => return,
     };
     app.insert_resource(spawns);
 }
 
-/// What the blocks give when they go (ADR 0092), in a world whose biomes are those of `worldgen`. Call it
+/// What the blocks give when they go (ADR 0092), in a world whose lands have these `biomes`. Call it
 /// after [`insert_world_registry`](crate::insert_world_registry).
-pub fn insert_loot(
-    app: &mut App,
-    loot: &PackLoot,
-    worldgen: &game_content::worldgen::WorldgenSettings,
-) {
+pub fn insert_loot(app: &mut App, loot: &PackLoot, biomes: &WorldBiomes) {
     let world = app.world_mut();
     let rules = match (
         world.get_resource::<game_sim::Blocks>(),
         world.get_resource::<game_sim::Items>(),
     ) {
-        (Some(blocks), Some(items)) => LootRules::new(loot, blocks, items, worldgen),
+        (Some(blocks), Some(items)) => LootRules::new(loot, blocks, items, biomes),
         _ => return,
     };
     let tables = crate::scripts::known::LootTables::new(loot, rules.clone());
