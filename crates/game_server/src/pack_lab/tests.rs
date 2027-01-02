@@ -791,14 +791,14 @@ fn a_wrong_effect_is_found() {
         ("sooner", |does| does.takes_s = 1100),
         ("later", |does| does.takes_s = 900),
         ("begins under less", |does| {
-            does.while_under[0].value = 14_000
+            does.while_under[0].value = 14_000;
         }),
         ("begins under more", |does| {
-            does.while_under[0].value = 16_000
+            does.while_under[0].value = 16_000;
         }),
         ("another amount", |does| does.gauges[0].by = 5001),
         ("another status", |does| {
-            does.gives[0].status = "m:cold".to_owned()
+            does.gives[0].status = "m:cold".to_owned();
         }),
         ("for longer", |does| does.gives[0].lasts_s = Some(4000)),
         ("leaves nothing", |does| does.leaves = None),
