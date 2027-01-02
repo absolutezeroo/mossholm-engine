@@ -820,6 +820,9 @@ lie down and get up: no leg jumps to the other side half way. A crow, a gull, a 
 15o. **Merged faces**, not built yet. F3+F6, "Merged faces" and "Outlines of the merged faces" on "Always": are the lines readable on a plain, in a forest, in a cave, and do they stay still
     as you walk? Place a lamp: yellow sides appear around it. Aim at a face: the panel says how far it goes and what stops it on each side; is it true to the eye? Break a block: the lines
     follow. Is the red, what no rectangle took, a large part of the total? Off again: the frame rate is as before.
+15p. **Light levels**, not built yet. F3+F6, "Light" and "Light levels on the ground" on "Always": are the numbers readable from where you stand, the right way up, and is 12 blocks far enough? Place a
+    lamp in a cave: they change around it. Aim under a tree, in water, behind a wall: does the panel name what took the light, and where it comes from? It ends with the light for
+    creatures: wait for the night, that one falls and the drawn one's numbers do not. It should always say "right"; "WRONG" that stays for more than a moment is a defect to report.
 
 ## Stopping (5 minutes)
 

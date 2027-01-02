@@ -562,6 +562,7 @@ any other step; once it is done it says so here, and leaves that page.
 | MS-37 | Ambiences, particles and skies name biomes one by one: the client reads them, and it does not know the groups biomes are in (`tags` of `worldgen.ron`, which stays on the server). Their tags would travel in the content snapshot (protocol). Until then a pack that adds a biome writes it in each of these files. Biomes of the caves have no `tags` at all: creatures and loot of the caves name them one by one (`world/spawns/salamander.ron`), and the caves of another pack have none of them | Open |
 | MS-38 | What a creature does by itself now and then (`fidgets` of its look, `character/animation/fidgets.rs`) has no sound nor particle, no script hears of one nor asks for it, and two players see it at different times: only the client knows. A shake of the head that is heard needs `sounds` there as acts have; one that all see is an act of a deed already | Open |
 | MS-39 | No script adds a line of its own to F3 (the state of a machine, a quest, a claim), and no rule of a server or of a mode leaves the coordinates out of it, as some games want: a comfort of the game, never a protection, since the client knows where it is | Open |
+| MS-40 | No script reads how much light there is at a place (`creatures/light.rs`, which spawns and deeds are judged by, has it on the server): no crop that a mod's script judges, no trap that waits for the dark. At some cost a question, so counted in the script's budget | Open |
 
 ## The art pipeline
 
@@ -574,6 +575,7 @@ How pictures, coats and motions are made, measured and looked at; its steps ART-
 | DBG-01 | What F3 shows, chosen element by element on a page of the options (F3+F6), and 8 chords instead of 20: `crates/game_client/DESIGN.md`, "What F3 shows" | Done, its tests passed on 2027-01-02; eyes: `docs/OWNER_CHECKS.md` 15n |
 | DBG-02 | What greedy meshing merges and what it does not, asked by the owner on 2027-01-02: the outline of each face drawn, coloured by what stops it, a panel that counts it and says it of the face aimed at, and `game/merging` for agents: `crates/game_client/DESIGN.md`, "Merged faces" | Written 2027-01-02, not compiled; eyes: `docs/OWNER_CHECKS.md` 15o |
 | DBG-03 | The same reasons for the shapes and the fluids, which have an outline alone: two merges of their own (`greedy/boxes.rs`, `greedy/fluid.rs`) | Open, if the panel shows that they weigh |
+| DBG-04 | Why a place is dark or lit, asked by the owner on 2027-01-02: the levels written on the ground, a panel that follows the light of the cell aimed at back to where it begins, with what took some of it and what stops it at each side, the light that creatures go by beside it (`/why` says it too), and `game/light` for agents, which also checks the light kept against the rule: `crates/game_client/DESIGN.md`, "Light levels" | Written 2027-01-02, not compiled; eyes: `docs/OWNER_CHECKS.md` 15p |
 
 ## Later (measured need first)
 

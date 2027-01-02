@@ -10,7 +10,7 @@ use super::super::{Issuer, Rights, ServerRights, plugin, run, run_as};
 use super::*;
 use crate::edit::test_game::{Game, at};
 use crate::session::{LinkIdentity, Sessions};
-use crate::world::{ChunkSaves, WorldClock};
+use crate::world::{ChunkSaves, ServerSky, WorldClock};
 
 const BLOCKS: [(&str, &str); 2] = [
     ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
@@ -118,6 +118,19 @@ fn the_block_aimed_at_or_named_is_told_of() {
     refused(&command(&mut app, link, "why"), "nothing");
     refused(&command(&mut app, link, "why 8 9"), "place");
     refused(&command(&mut app, link, "why 8 9000 6"), "not_loaded");
+}
+
+/// The light that spawns and deeds are judged by, where the world knows its sky: noon without a day, and nothing over
+/// the rock.
+#[test]
+fn the_light_for_creatures_is_told_last() {
+    let (mut app, link, _) = owner_app();
+    app.init_resource::<ServerSky>();
+    let said = said(&command(&mut app, link, "why 8 9 6"));
+    assert!(
+        said.ends_with("; light for creatures at 8 10 6: 15"),
+        "{said}"
+    );
 }
 
 #[test]

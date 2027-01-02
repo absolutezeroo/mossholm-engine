@@ -18,6 +18,7 @@ use game_sim::Blocks;
 use game_voxel::ChunkPos;
 use game_voxel::mesher::MergedFaces;
 
+use super::panel::panel;
 use super::refresh::Refresh;
 use super::seen::{Seen, visibility};
 use crate::coords::{block_at, chunk_origin};
@@ -96,26 +97,13 @@ pub fn plugin(app: &mut App) {
 }
 
 fn spawn_panel(mut commands: Commands<'_, '_>, settings: Res<'_, DebugSettings>) {
-    commands.spawn((
-        Panel,
-        // The default font (`ui::font`) is monospace.
-        Text::new(""),
-        TextFont {
-            font_size: FontSize::Px(settings.graph_font_size),
-            ..default()
-        },
-        TextColor(Color::WHITE),
-        BackgroundColor(settings.overlay_background),
-        Node {
-            position_type: PositionType::Absolute,
-            // Between the graphs and the panels of the corner.
-            top: percent(40),
-            right: px(4),
-            padding: UiRect::all(px(6)),
-            ..default()
-        },
-        Visibility::Hidden,
-    ));
+    let place = Node {
+        // Between the graphs and the panels of the corner.
+        top: percent(40),
+        right: px(4),
+        ..default()
+    };
+    commands.spawn((Panel, panel(&settings, place)));
 }
 
 /// The chunks within `radius` of `center`, the nearest first.
