@@ -21,30 +21,11 @@ Block textures from the **Faithful 32x** resource pack by the Faithful Resource 
 
 Its two textures of amber are all that is left of it here (under "Faithful's 32x textures for mods"): every other picture that came from it was drawn anew, see "Blocks" and "Items".
 
-Our own, no third-party pixels (painted by `tools/screen_textures/build.py`, in
-`assets/textures/gui/`, for the preview screen and the menus):
+## Menus and HUD
 
-- `panel.png`
-- `button.png`, `button_hover.png`, `button_pressed.png`, `button_disabled.png`
-- `mh_action_hover.png`, `mh_action_pressed.png`, `mh_action_disabled.png`, and the same of `mh_soft`
-- `arrow.png`, `arrow_empty.png`
-- `fire.png`, `fire_empty.png`
-- the icons of the statuses, `status_*.png`
-
-## Complete UI Book Styles Pack
-
-The book of the menus and of the inventory, by **Crusenho Agus Hennihuno**
-(<https://crusenho.itch.io/complete-ui-book-styles-pack>, `01_TravelBook`). Its licence, for the
-free and the paid version alike: free to use, share, redistribute and adapt in any project, with
-credit and a note of the changes; never to be resold or published as the material itself, changed
-or not, nor used for NFTs. The colours of `assets/ui/theme.ron` follow it.
-
-Changed by `tools/travel_book/build.py` (one page made of the two facing ones; the `_menu` files
-three times larger), in `assets/textures/gui/`:
-
-- `book_cover.png`, `book_cover_menu.png`
-- `book_page.png`, `book_page_menu.png`
-- `book_banner_menu.png`
+Our own, no third-party pixels: every picture of `assets/textures/gui/`, drawn by the project's owner. Those of the preview
+screen (`panel.png`, `button*.png`, `arrow*.png`) and the icons of the statuses (`status_*.png`) are painted by
+`tools/screen_textures/build.py`.
 
 ## Faithful's 32x textures for mods
 
