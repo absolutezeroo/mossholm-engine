@@ -66,20 +66,32 @@ fn a_pool_told_where_stays_still() {
     }
     let mask = Mask::new(42, &settings.field_graph().unwrap(), Some("t:patches"));
     let generator = WorldGenerator::new(42, &settings, &registry).unwrap();
+    settings.caves.as_mut().unwrap().pools.clear();
+    let dry = WorldGenerator::new(42, &settings, &registry).unwrap();
+    let mut without: BTreeMap<ChunkPos, Generated> = BTreeMap::new();
+    let mut pooled = 0;
     let seen = still(&generator, &registry, |pos| {
-        let corner = pos.split().0.block(LocalPos::default());
+        let (chunk, local) = pos.split();
+        let without = without.entry(chunk).or_insert_with(|| dry.generate(chunk));
+        // The sea's own.
+        if (without.fluids.as_ref()).is_some_and(|fluids| fluids.get(local) != BlockId::AIR) {
+            return;
+        }
+        pooled += 1;
+        let corner = chunk.block(LocalPos::default());
         let there = held_in_chunk(&mask, (corner.x, corner.z)).unwrap();
         let (x, z) = (pos.x - corner.x, pos.z - corner.z);
         assert!(there[(x + CHUNK_SIZE * z) as usize], "{pos:?}");
     });
-    assert!(seen.values().all(|&cells| cells > 200), "{seen:?}");
+    assert_eq!(seen.len(), 2, "both fluids: {seen:?}");
+    assert!(pooled > 1_000, "{pooled}");
 }
 
 /// How many cells of each fluid there are in some chunk columns, none of which flows; `check` is given each.
 fn still(
     generator: &WorldGenerator,
     registry: &BlockRegistry,
-    check: impl Fn(BlockPos),
+    mut check: impl FnMut(BlockPos),
 ) -> BTreeMap<BlockId, u32> {
     let mut chunks: BTreeMap<ChunkPos, Generated> = BTreeMap::new();
     let mut cell = |pos: BlockPos| {
