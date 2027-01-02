@@ -1,0 +1,15 @@
+// What grows in the quarry. `realms` names the lands that a file of `world/worldgen/` changes: another pack would do as much by
+// "examples_realms:quarry". Without it, the land changed is the one every world has. Format:
+// `docs/pack-reference/worldgen-fragments.md`.
+(
+    realms: ["quarry"],
+    scatters: [
+        (
+            salt: "examples_realms:agaves",
+            biomes: ["examples_realms:quarry"],
+            ground: ["mossholm_survival:coarse_dirt"],
+            chance: 0.01,
+            stacks: [(block: "mossholm_survival:agave", weight: 1)],
+        ),
+    ],
+)

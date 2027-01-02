@@ -1,0 +1,13 @@
+// The game's goats, in the quarry too. `realms` names the lands they come in; without it, they come in the one every world has,
+// alone, which is why none of the game's own creatures live there. What each field is: `docs/pack-reference/spawns.md`.
+(
+    creature: "mossholm_survival:goat",
+    realms: ["quarry"],
+    with_land: (one_in: 12, group: (2, 4)),
+    over_time: (every_s: 900, most_near: 6),
+    population: (most: 6, back_s: 1800, from_beside_s: 5400),
+    where: (
+        biomes: ["examples_realms:quarry"],
+        on: ["mossholm_survival:coarse_dirt"],
+    ),
+)

@@ -381,7 +381,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   file is followed (`former_names`).
 - **Server**: `realms_open_most`, `realms_opening_at_once`, `realm_memory_mib`, `realm_idle_secs`; `/realms` (`mossholm.realms`) says which
   are open and why one does not open. Nothing in the game opens one yet.
-- **Example**: none: no example has one
+- **Example**: `content/examples_realms`: a quarry with a land of its own, what grows and lives in it, and a flat arena at night
 - **Holes**: `MS-41`
 
 ### Screens and menus

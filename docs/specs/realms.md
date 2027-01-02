@@ -317,7 +317,7 @@ today is told that there is no such entry, not left to believe that it works.
 8. **Written**: `server.ron`: `realms_open_most`, `realms_opening_at_once`, `realm_memory_mib` (counted from the loaded chunks),
    `realm_idle_secs`. The command `/realms`, the counts by realm in the metrics file (`RealmsInUse`), the columns each keeps among them.
    The openings take a quarter of the generation threads at most; the first chunks of who arrives wait for R5, where somebody does.
-9. An example pack with two realms, its test; `docs/MODDING_SURFACE.md`, the crates' `DESIGN.md`.
+9. **Written**: an example pack with two realms (`content/examples_realms`), its test; `docs/MODDING_SURFACE.md`, the crates' `DESIGN.md`.
 
 **What R5 owes line 6.** The client takes everything from the sky of the world: as somebody enters a realm it is told that realm's sky
 (the biome numbers of its chunks are that sky's), the parts of the day its hour is counted in (`DayAnchor::still` has its own), and

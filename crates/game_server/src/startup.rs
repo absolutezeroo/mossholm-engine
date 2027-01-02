@@ -1164,6 +1164,52 @@ mod tests {
         assert_eq!(improves, Some((number("honed"), None)));
     }
 
+    /// The example of realms says its two lands, changes the one it has made, and has creatures come there alone. Its quarry is a
+    /// land to walk on, and nothing of it is in the land of the world.
+    #[test]
+    fn the_example_pack_has_two_realms() {
+        use game_content::realms::Generation;
+        use game_voxel::ChunkPos;
+
+        let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        let load = |add_ons: &[&str]| load_content(content, &choice(GAME, add_ons)).unwrap();
+        let (_, plain) = load(&[]);
+        let (registry, worldgen) = load(&["examples_realms"]);
+        assert!(plain.content.realms.is_empty());
+        assert_eq!(worldgen.merged, plain.merged, "the world's own land");
+
+        let realms = &worldgen.content.realms;
+        let names: Vec<&str> = realms.iter().map(|(name, _)| name).collect();
+        assert_eq!(names, ["examples_realms:arena", "examples_realms:quarry"]);
+        let arena = realms.get("examples_realms:arena").unwrap();
+        assert!(matches!(arena.generation, Generation::Flat { top: 0, .. }));
+        let quarry = realms.get("examples_realms:quarry").unwrap();
+        let Generation::Land(land) = &quarry.generation else {
+            panic!("{:?}", quarry.generation);
+        };
+        assert_eq!(land.changes.len(), 1);
+        assert_eq!(land.settings.features.scatters.len(), 1);
+
+        let goats = "examples_realms:quarry_goats";
+        let mut spawns = worldgen.content.creatures.spawns();
+        let (_, goats) = spawns.find(|(name, _)| *name == goats).unwrap();
+        assert!(goats.comes_in("examples_realms:quarry"));
+        assert!(!goats.comes_in(MAIN_REALM));
+        let biomes = worldgen.biomes();
+        assert!(
+            biomes
+                .surface_names()
+                .any(|name| name == "examples_realms:quarry")
+        );
+
+        let generator = WorldGenerator::new(7, &land.settings, &registry).unwrap();
+        let ground = generator.estimate(0, 0).surface;
+        assert!((0..96).contains(&ground), "{ground}");
+        let under = generator.generate_chunk(ChunkPos::new(0, -1, 0));
+        let stone = registry.id_of("mossholm_survival:stone");
+        assert_eq!(Some(under.get(game_voxel::LocalPos::default())), stone);
+    }
+
     /// What the game's bow throws is what is tagged, and the example quiver supplies it.
     #[test]
     fn the_bow_takes_arrows_and_the_example_quiver_supplies_them() {
@@ -1638,6 +1684,7 @@ mod tests {
                 "examples_creatures",
                 "examples_hands",
                 "examples_land",
+                "examples_realms",
                 "examples_worn",
                 "lamps",
                 "wires"
@@ -1658,6 +1705,7 @@ mod tests {
                 "examples_creatures",
                 "examples_hands",
                 "examples_land",
+                "examples_realms",
                 "examples_worn"
             ]
         );

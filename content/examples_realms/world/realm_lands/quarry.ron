@@ -1,0 +1,46 @@
+// The land of the realm `quarry`: everything that `world/worldgen.ron` of a game may say, and nothing of the game's own. Format:
+// `docs/pack-reference/worldgen.md`.
+(
+    version: 1,
+    // No sea: it is a dry land, and all of it is higher.
+    sea_level: -64,
+    default_block: "mossholm_survival:stone",
+    shore_block: "mossholm_survival:stone",
+    surface_depth: 3,
+    floor: Some((block: "mossholm_survival:bedrock", max_layers: 3, salt: "examples_realms:floor")),
+    fields: {
+        // Flat ground at three heights, and steep slopes between them.
+        "examples_realms:steps": spline(
+            of: noise(salt: Some("examples_realms:steps"), period: 180, octaves: 3),
+            points: [
+                (x: -0.25, y: 8),
+                (x: -0.15, y: 30),
+                (x: 0.1, y: 32),
+                (x: 0.2, y: 54),
+                (x: 1, y: 60),
+            ],
+        ),
+    },
+    climate: (
+        temperature: const(0),
+        humidity: const(0),
+        erosion: const(0),
+    ),
+    shape: (
+        height: (value: field("examples_realms:steps"), range: (-32, 96)),
+        amplitude: (value: const(3), range: (0, 32)),
+        overhang: (
+            noise: (salt: "examples_realms:overhang", period: 48.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
+            y_scale: 0.5,
+        ),
+    ),
+    // A name of this pack: what lives there and grows there says it.
+    biomes: [
+        (
+            name: "examples_realms:quarry",
+            climate: (temperature: 0.0, humidity: 0.0, erosion: 0.0),
+            top: "mossholm_survival:coarse_dirt",
+            filler: "mossholm_survival:stone",
+        ),
+    ],
+)

@@ -1,0 +1,17 @@
+// A flat floor for players to fight on, at night, from which nobody goes away poorer. Format: `docs/pack-reference/realms.md`.
+(
+    // From the highest down: nothing is under the last one.
+    generation: flat(
+        top: 0,
+        layers: [
+            (block: "mossholm_survival:red_sandstone", thick: 1),
+            (block: "mossholm_survival:stone", thick: 15),
+        ],
+    ),
+    // On the floor.
+    arrival: (0, 1, 0),
+    hour: 0,
+    players_harm: true,
+    on_death: Keep,
+    danger: "mossholm_survival:calm",
+)

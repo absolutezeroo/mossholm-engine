@@ -1,0 +1,7 @@
+// A dry land of steps, more dangerous than the world it is in. Format: `docs/pack-reference/realms.md`. What this does not say is
+// as in the world, then and after a command changes it: its sky, its hour, whether players harm one another.
+(
+    // `world/realm_lands/quarry.ron`. Players come in it on the ground nearest its middle.
+    generation: land("quarry"),
+    danger: "mossholm_survival:hard",
+)
