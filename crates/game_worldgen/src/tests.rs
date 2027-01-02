@@ -77,6 +77,26 @@ fn stack(layers: &[(&str, i32)]) -> Vec<game_content::worldgen::GroundLayer> {
         .collect()
 }
 
+/// Two lands that share their caches, with room for less than either asks: each chunk is the one its generator makes
+/// alone. They take turns on the same columns, where a key without its generator would mix them up.
+#[test]
+fn generators_that_share_their_caches_make_the_same_chunks() {
+    let caches = ColumnCaches::new(4);
+    let of = |seed| WorldGenerator::new(seed, &settings(), &registry()).unwrap();
+    let pairs = [42, 7].map(|seed| (of(seed), of(seed).sharing_columns(&caches)));
+    for x in 0..4 {
+        for (alone, shares) in &pairs {
+            let pos = ChunkPos::new(x, 0, -x);
+            assert_eq!(shares.generate_chunk(pos), alone.generate_chunk(pos));
+        }
+    }
+    let held: usize = (pairs.iter())
+        .map(|(_, shares)| shares.column_share().held)
+        .sum();
+    assert_eq!(held, 4);
+    assert!(pairs.iter().all(|(alone, _)| alone.column_share().held > 2));
+}
+
 /// The biome-only path gives the biome and climate of the full sample, bit for bit: what
 /// lets a feature candidate skip the land's height.
 #[test]

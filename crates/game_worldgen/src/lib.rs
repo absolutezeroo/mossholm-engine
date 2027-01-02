@@ -16,6 +16,7 @@
 
 mod biome;
 mod build;
+mod caches;
 mod caves;
 mod chunk;
 mod climate;
@@ -41,8 +42,10 @@ mod work;
 use std::sync::Arc;
 
 pub use biome::Biome;
+pub use build::ColumnCaches;
+pub use caches::{ColumnShare, DEFAULT_COLUMN_CACHE};
 pub use climate::Climate;
-pub use column::{Column, ColumnEstimate, DEFAULT_COLUMN_CACHE};
+pub use column::{Column, ColumnEstimate};
 pub use courses::{Arm, Courses, Fan, Hollow, LEVEL_PARTS, Pool, Reach, Stop};
 pub use far::TilePath;
 pub use field_sampler::FieldSampler;
@@ -52,8 +55,9 @@ pub use sea::Generated;
 pub use work::GenerationWork;
 
 use biome::Layers;
+use caches::ColumnCache;
 use caves::{Caves, Tube};
-use column::{COLUMNS, ColumnCache, ColumnData, ColumnSampler};
+use column::{COLUMNS, ColumnData, ColumnSampler};
 use features::{Anchor, FeatureView, Features, Surface};
 use game_content::ContentError;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, WORLD_MIN_Y};
@@ -106,7 +110,7 @@ pub struct WorldGenerator {
     /// `max_height` are air (the shape's bounds plus the density band).
     min_height: i32,
     max_height: i32,
-    columns: ColumnCache,
+    columns: ColumnCache<ColumnData>,
     blocks: Blocks,
     sea_level: i32,
     /// Surface layers: a solid block right under air is the top block, the next
@@ -196,15 +200,14 @@ impl WorldGenerator {
     /// The same generator with a column cache of `capacity` chunk columns (at least 1;
     /// [`DEFAULT_COLUMN_CACHE`] otherwise). Changes memory and speed, never the output.
     #[must_use]
-    pub fn with_column_cache(mut self, capacity: usize) -> Self {
-        self.columns = ColumnCache::new(capacity);
-        self.seals = ColumnCache::new(capacity);
-        self.besides = ColumnCache::new(capacity);
-        self.anchors = ColumnCache::new(capacity);
-        self.entrances = ColumnCache::new(capacity);
-        self.tops = ColumnCache::new(capacity);
-        self.views = ColumnCache::new(capacity);
-        self
+    pub fn with_column_cache(self, capacity: usize) -> Self {
+        self.sharing_columns(&ColumnCaches::new(capacity))
+    }
+
+    /// What it has of the caches it shares ([`Self::sharing_columns`]).
+    #[must_use]
+    pub fn column_share(&self) -> ColumnShare {
+        self.columns.share()
     }
 
     /// Name of a biome (`ns:biome`), `None` for an index outside the settings' table.

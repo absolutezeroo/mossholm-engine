@@ -1,10 +1,9 @@
 //! Per-column terrain: the pack's fields → climate, surface height and density shape, then the 3D
 //! density lattice and the actual top solid block, plus the biome. Computed once per 32×32
 //! chunk column (`ColumnData`) and shared by `Arc` between its 32 vertical chunks through a
-//! bounded cache.
+//! bounded cache ([`crate::caches`]).
 
-use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 
 use game_content::worldgen::{FieldGraph, WorldgenSettings};
 use game_voxel::CHUNK_SIZE;
@@ -20,15 +19,6 @@ use crate::surface::{SurfaceRules, rise};
 
 /// Block columns in a chunk column.
 pub(crate) const COLUMNS: usize = (CHUNK_SIZE * CHUNK_SIZE) as usize;
-
-/// Default number of chunk columns each cache of a generator keeps. One weighs about 80 KiB in
-/// all of them together: 36 of columns and shapes, about 4 of lattice, 40 of what is derived from
-/// them (seals, neighbours, tops, the features' view), plus the features' own cells where some
-/// stand. So about 80 MiB, and the server has two generators, chunks and far view. Its
-/// configuration may change it ([`crate::WorldGenerator::with_column_cache`]).
-// ponytail: default is a guess; ADR 0015 leaves the size to be measured with the streaming
-// radius.
-pub const DEFAULT_COLUMN_CACHE: usize = 1024;
 
 /// Generated data of one block column.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -765,94 +755,17 @@ fn top_block(shape: &Shape, noise: impl Fn(i32) -> f32) -> i32 {
         .unwrap_or(shape.band_bottom() - 1)
 }
 
-/// Bounded map `(cx, cz)` → `Arc<T>`, a pure function of a chunk column shared by every
-/// generating thread: its `ColumnData`, and the features' anchors and merged view.
-///
-/// The lock is held only for a map lookup or insert, never while computing: two threads
-/// may compute the same column at once, and both get the same value (pure function).
-// ponytail: one global `Mutex` and FIFO eviction (not LRU). Upgrade to a sharded map or an
-// LRU crate if a profile shows contention or recomputation.
-pub(crate) struct ColumnCache<T = ColumnData> {
-    inner: Mutex<CacheInner<T>>,
-    /// Entries kept, at least 1.
-    capacity: usize,
-}
-
-impl<T> Default for ColumnCache<T> {
-    fn default() -> Self {
-        Self::new(DEFAULT_COLUMN_CACHE)
-    }
-}
-
-#[expect(
-    clippy::disallowed_types,
-    reason = "looked up, never iterated: its order never shows"
-)]
-type ByColumn<T> = std::collections::HashMap<(i32, i32), Arc<T>>;
-
-struct CacheInner<T> {
-    map: ByColumn<T>,
-    /// Insertion order, for eviction. Never iterated to produce output.
-    order: VecDeque<(i32, i32)>,
-}
-
-impl<T> Default for CacheInner<T> {
-    fn default() -> Self {
-        Self {
-            map: ByColumn::new(),
-            order: VecDeque::new(),
-        }
-    }
-}
-
-impl<T> ColumnCache<T> {
-    /// Keeps at most `capacity` chunk columns (at least 1).
-    pub(crate) fn new(capacity: usize) -> Self {
-        Self {
-            inner: Mutex::default(),
-            capacity: capacity.max(1),
-        }
-    }
-
-    /// The value of chunk column `(cx, cz)`, computed by `compute` (a pure function of the
-    /// column) when the cache does not hold it.
-    pub(crate) fn get(&self, cx: i32, cz: i32, compute: impl FnOnce() -> T) -> Arc<T> {
-        let key = (cx, cz);
-        if let Some(data) = self.lock().map.get(&key) {
-            return Arc::clone(data);
-        }
-        let data = Arc::new(compute());
-        let mut inner = self.lock();
-        if let Some(existing) = inner.map.get(&key) {
-            return Arc::clone(existing);
-        }
-        if inner.order.len() >= self.capacity
-            && let Some(oldest) = inner.order.pop_front()
-        {
-            inner.map.remove(&oldest);
-        }
-        inner.order.push_back(key);
-        inner.map.insert(key, Arc::clone(&data));
-        data
-    }
-
-    /// A panic while holding the lock cannot leave a wrong entry (entries are inserted
-    /// whole), so a poisoned cache is still usable.
-    fn lock(&self) -> MutexGuard<'_, CacheInner<T>> {
-        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::caches::ColumnCache;
 
     fn sampler(seed: u64) -> ColumnSampler {
         let settings = crate::tests::settings();
         ColumnSampler::new(seed, &settings, &settings.field_graph().unwrap(), None)
     }
 
-    /// What [`DEFAULT_COLUMN_CACHE`] and the server's configuration say a chunk column
+    /// What `DEFAULT_COLUMN_CACHE` and the server's configuration say a chunk column
     /// weighs, lattice and features aside. Failed before: they said 32 KiB.
     #[test]
     fn a_cached_chunk_column_weighs_what_is_documented() {
@@ -919,25 +832,5 @@ mod tests {
             moved > 500,
             "the density moves the surface of {moved} columns"
         );
-    }
-
-    #[test]
-    fn cache_is_bounded_and_returns_the_computed_data() {
-        let sampler = sampler(7);
-        const CAPACITY: usize = 16;
-        let cache = ColumnCache::new(CAPACITY);
-        let first = cache.get(0, 0, || sampler.chunk_column(0, 0));
-        assert!(Arc::ptr_eq(
-            &first,
-            &cache.get(0, 0, || sampler.chunk_column(0, 0))
-        ));
-        for cx in 1..=CAPACITY as i32 {
-            cache.get(cx, 0, || sampler.chunk_column(cx, 0));
-        }
-        assert_eq!(cache.lock().map.len(), CAPACITY);
-        let again = cache.get(0, 0, || sampler.chunk_column(0, 0));
-        assert!(!Arc::ptr_eq(&first, &again), "evicted then recomputed");
-        assert_eq!(first.columns, again.columns);
-        assert_eq!(first.shapes, again.shapes);
     }
 }

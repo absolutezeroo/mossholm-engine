@@ -2,20 +2,64 @@
 //! resolved once, and the heights the land may take.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use game_content::{blocks::FluidRule, worldgen::WorldgenSettings};
 use game_voxel::{BlockRegistry, WORLD_MIN_Y, far::is_seen_from_afar, light::is_sky_blocker};
 
-use crate::caves::Caves;
-use crate::column::{ColumnCache, ColumnSampler, Held};
+use crate::caches::{ColumnCache, SharedColumns};
+use crate::caves::{Caves, Tube};
+use crate::column::{ColumnData, ColumnSampler, Held};
 use crate::courses::Spread;
-use crate::features::Features;
+use crate::features::{Anchor, FeatureView, Features};
 use crate::ground::Cover;
-use crate::sea::{Fluid, Sea};
+use crate::sea::{Beside, Fluid, Sea, Seal};
 use crate::veins::Veins;
 use crate::{Blocks, Floor, WorldGenError, WorldGenerator, biome, block_id, hash, work};
 
+/// The column caches of several generators ([`WorldGenerator::sharing_columns`]): as much memory for all of them as one
+/// alone would take.
+pub struct ColumnCaches {
+    columns: Arc<SharedColumns<ColumnData>>,
+    seals: Arc<SharedColumns<Box<[Seal]>>>,
+    besides: Arc<SharedColumns<Box<[Beside]>>>,
+    anchors: Arc<SharedColumns<Box<[Anchor]>>>,
+    entrances: Arc<SharedColumns<Option<Arc<Tube>>>>,
+    tops: Arc<SharedColumns<(Box<[i32]>, Box<[i32]>)>>,
+    views: Arc<SharedColumns<FeatureView>>,
+}
+
+impl ColumnCaches {
+    /// Caches of `capacity` chunk columns each (at least 1), for all the generators together.
+    #[must_use]
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            columns: Arc::new(SharedColumns::new(capacity)),
+            seals: Arc::new(SharedColumns::new(capacity)),
+            besides: Arc::new(SharedColumns::new(capacity)),
+            anchors: Arc::new(SharedColumns::new(capacity)),
+            entrances: Arc::new(SharedColumns::new(capacity)),
+            tops: Arc::new(SharedColumns::new(capacity)),
+            views: Arc::new(SharedColumns::new(capacity)),
+        }
+    }
+}
+
 impl WorldGenerator {
+    /// The same generator keeping its columns in `caches`, beside the others that share them: each is sure of half an
+    /// equal part, and the rest goes to who computed last. Changes memory and speed, never the output.
+    #[must_use]
+    pub fn sharing_columns(mut self, caches: &ColumnCaches) -> Self {
+        self.columns = ColumnCache::of(&caches.columns);
+        self.seals = ColumnCache::of(&caches.seals);
+        self.besides = ColumnCache::of(&caches.besides);
+        self.anchors = ColumnCache::of(&caches.anchors);
+        self.entrances = ColumnCache::of(&caches.entrances);
+        self.tops = ColumnCache::of(&caches.tops);
+        self.views = ColumnCache::of(&caches.views);
+        self
+    }
+
     /// Validates `settings` against `registry` (`game_content::worldgen::validate_worldgen`: every
     /// block it names must exist), resolves those blocks and checks that the terrain fits in
     /// the world's height. For settings whose courses hold nothing, or without any:

@@ -303,6 +303,7 @@ up error request # a request that could not be queued is given back with its err
 
 crate game_worldgen
 
+domain caches
 domain climate
 domain ground
 domain biome

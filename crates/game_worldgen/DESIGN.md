@@ -24,7 +24,7 @@ Procedural world generation: `WorldGenerator::new(seed, &settings, &registry)` t
 
 ### Pure
 
-**Pure**: no Bevy, no network, no rendering (checked by `cargo xtask deps-check`), no I/O, no clock. The only shared state: the per-chunk-column caches (`ColumnCache` in `src/column.rs`: the `ColumnData`, the features' anchors and merged views), memos of pure functions of the seed, behind a `Mutex` held for the duration of a lookup, never during a computation. `generate_chunk` takes only `&self`: same seed + same settings + same registry = same bytes, regardless of order or thread.
+**Pure**: no Bevy, no network, no rendering (checked by `cargo xtask deps-check`), no I/O, no clock. The only shared state: the per-chunk-column caches (`ColumnCache` in `src/caches.rs`, which the generators of one server may share, `ColumnCaches`: the `ColumnData`, the features' anchors and merged views), memos of pure functions of the seed, behind a `Mutex` held for the duration of a lookup, never during a computation. `generate_chunk` takes only `&self`: same seed + same settings + same registry = same bytes, regardless of order or thread.
 
 ### Randomness = position hash
 
