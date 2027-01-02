@@ -16,6 +16,7 @@ mod behaviour;
 mod build;
 mod cells;
 mod geometry;
+mod linked;
 mod multi_cell;
 mod shapes;
 mod signal;

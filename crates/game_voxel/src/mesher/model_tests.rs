@@ -7,7 +7,8 @@ use crate::appearance::{
     BlockAppearance, BlockAppearances, FaceTexture, MAX_CHUNK_MODEL_QUADS, MODEL_NORMAL_UNITS,
     ModelCorner, ModelFace, ModelLooks, ModelQuad, ModelState, Offset,
 };
-use crate::registry::{BlockFlags, LinkSet};
+use crate::motion::{Carry, Motion};
+use crate::registry::{AIR_NAME, BlockDef, BlockFlags, BlockTypeDef, LinkSet, Links};
 
 const STONE: BlockId = BlockId(1);
 /// Two crossed sheets and nothing else.
@@ -206,4 +207,66 @@ fn a_crowded_chunk_draws_boxes_past_its_room() {
     assert_eq!(naive.models.left_out, Some(PLANT));
     assert!(naive.blocks.contains(&PLANT) && greedy.blocks.contains(&PLANT));
     assert!(unit_faces(&greedy, &looks) == unit_faces(&naive, &looks));
+}
+
+/// A face drawn by what is carried into its block is there where something is, the block beside being in the
+/// next chunk or not.
+#[test]
+fn a_block_that_carries_shows_what_comes_into_it() {
+    let (to_east, to_south) = (BlockId(1), BlockId(2));
+    let defs = [AIR_NAME, "test:to_east", "test:to_south"].map(|name| BlockDef {
+        name: name.to_owned(),
+        flags: BlockFlags::default(),
+        color: [0; 3],
+    });
+    let motions = [None, Some(Face::PosX), Some(Face::PosZ)].map(|toward| Motion {
+        carry: toward.map(|toward| Carry {
+            toward,
+            speed: 2000,
+            walking: true,
+            sneaking: true,
+        }),
+        ..Motion::NONE
+    });
+    let types = defs.iter().zip(motions).map(|(def, motion)| BlockTypeDef {
+        name: def.name.clone(),
+        motion: vec![motion],
+        ..BlockTypeDef::default()
+    });
+    let types = types.collect();
+    let registry = BlockRegistry::with_types(defs.to_vec(), types).unwrap();
+    let bent = ModelFace {
+        linked: LinkSet::of(|links| links != Links::default()),
+        ..face(
+            [[0, 40, 256], [256, 40, 256], [256, 40, 0], [0, 40, 0]],
+            false,
+        )
+    };
+    let state = ModelState {
+        faces: vec![bent],
+        alone: false,
+        until: None,
+    };
+    let looks = BlockAppearances::new(vec![BlockAppearance::MISSING; 3]).with_models(
+        ModelLooks::new(vec![None, Some(state.clone()), Some(state)]),
+    );
+    // A line from the chunk to the west that turns in the first cell, and one by itself.
+    let blocks = [
+        ([-1, 5, 5], to_east),
+        ([0, 5, 5], to_south),
+        ([0, 5, 6], to_south),
+        ([9, 5, 5], to_east),
+    ];
+    let padded = sample_blocks(ChunkPos::new(0, 0, 0), &blocks);
+    for mesher in [mesh_naive, mesh_greedy] {
+        let models = mesher(&padded, &registry, &looks).models;
+        let drawn = models.cells.iter().map(|of| {
+            let faces = looks
+                .models()
+                .faces(of.block, of.moved, of.hidden, of.links);
+            (of.cell.x(), of.cell.z(), faces.count())
+        });
+        assert_eq!(drawn.collect::<Vec<_>>(), [(0, 5, 1), (9, 5, 0), (0, 6, 1)]);
+        assert_eq!(models.quads, 2);
+    }
 }
