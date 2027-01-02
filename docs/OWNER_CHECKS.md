@@ -505,6 +505,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     On ice, `/creature donkey` and `/creature cow`, and run at both: does the donkey stop where the cow slides?
     In the same world, leave a second donkey of the game, and a `donkey_foal`, within 14 blocks of the one under its load: they come to it one after the other, bray, then turn their head to their own back for three seconds. The
     foal's legs and body stay in their places: its clip was made for the larger one.
+- **An oak, turf and three coats drawn again** (2027-01-02): a wood of oaks from near and from 30 blocks: does the browner bark stand well beside the boards and the leaves? On a slope, the
+  turf hanging over the earth: locks of grass, or a comb? A stag, a fox and a wolf, near then far: is it hair, and does it stay calm when they run? To go back: revert
+  "Put the oak, the turf and three coats in the pack". The same of the bears, the boar, the moose and its female, the reindeer, the ibex, the roebuck, the doe, the arctic fox (in its three
+  coats: does its shoulder still flicker?), the marmot and the badger: revert "Give twelve more animals the new hair"; and of the roe, the female of the
+  ibex, the wolf pup and the cubs of the two bears: revert "Give two females and three young the new hair".
 
 ## The player (10 minutes)
 

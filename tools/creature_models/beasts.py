@@ -15,6 +15,7 @@ import fur  # noqa: E402
 import scales  # noqa: E402
 import wool  # noqa: E402
 from markings import patch, waver  # noqa: E402
+from pelts import PELTS  # noqa: E402
 
 FINE = 2  # texels for each unit
 
@@ -32,7 +33,8 @@ class Box:
 
 class Beast:
     def __init__(self, name, ramps, grain):
-        self.name, self.ramps, self.grain = name, ramps, grain
+        """`grain`: what covers it, unless it has hair of its own in `pelts.py`."""
+        self.name, self.ramps, self.grain = name, ramps, PELTS.get(name) or grain
         self.bones, self.boxes, self.limbs, self.legs = [("root", None, (0, 0, 0))], [], [], []
         self.gait = {}
         self.lids, self.blinks, self.feet = [], {}, set()
