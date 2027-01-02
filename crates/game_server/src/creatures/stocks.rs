@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_content::creatures::SpawnPopulation;
-use game_persistence::{ColumnKey, LandLack};
+use game_persistence::{ColumnKey, LandLack, RealmId};
 use game_sim::TICK_HZ;
 use game_voxel::{BlockPos, CHUNK_SIZE};
 
@@ -76,11 +76,11 @@ impl Population {
         }
     }
 
-    /// The region of the block `at`: its first column of chunks.
-    fn region(&self, at: BlockPos) -> Option<ColumnKey> {
+    /// The region of the block `at` of `realm`: its first column of chunks.
+    fn region(&self, realm: RealmId, at: BlockPos) -> Option<ColumnKey> {
         let chunk = at.chunk();
         let first = |along: i32| along.div_euclid(self.side) * self.side;
-        ColumnKey::main(first(chunk.x), first(chunk.z))
+        ColumnKey::of(realm, first(chunk.x), first(chunk.z))
     }
 
     /// What is left of `was` at the time `now`; `beside`: whether some may come over from a region beside.
@@ -147,7 +147,7 @@ impl Lacks {
         let side = says.side;
         let beside = [(side, 0), (-side, 0), (0, side), (0, -side)];
         (beside.into_iter())
-            .filter_map(|(x, z)| ColumnKey::main(region.x() + x, region.z() + z))
+            .filter_map(|(x, z)| ColumnKey::of(region.realm(), region.x() + x, region.z() + z))
             .any(|other| {
                 self.get(file, other).is_none_or(|was| {
                     let from_farther =
@@ -221,7 +221,7 @@ impl Creatures {
         let Some((rule, says)) = counts(spawns, (kind, Some(stays)), biomes) else {
             return;
         };
-        let Some(region) = says.region(at) else {
+        let Some(region) = says.region(self.kept.realm, at) else {
             return;
         };
         let lacks = &mut self.kept.lacks;
@@ -243,7 +243,7 @@ impl Creatures {
 
     /// The region of `at` that `rule` counts in, if it does.
     pub(super) fn region_of(&self, rule: &Spawn, at: BlockPos) -> Option<ColumnKey> {
-        rule.population.as_ref()?.region(at)
+        rule.population.as_ref()?.region(self.kept.realm, at)
     }
 
     /// How many of those of `rule` may come in `region` now: in the place of those that died for those that stay; as many
@@ -291,7 +291,7 @@ impl Creatures {
     ) -> Option<RegionStock> {
         let now = self.clock;
         let (rule, says) = counts(spawns, (kind, None), biomes)?;
-        let region = says.region(at)?;
+        let region = says.region(self.kept.realm, at)?;
         let most = u16::try_from(says.most / ONE).unwrap_or(u16::MAX);
         let lacks = &mut self.kept.lacks;
         if let Some(missing) = missing {

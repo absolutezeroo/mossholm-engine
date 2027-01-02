@@ -2,9 +2,9 @@
 //! world lets players harm one another; and what a blow does to one, harm by the rules of every harm (ADR 0086),
 //! then a push that its client learns as it learns any correction.
 
-use crate::realm::Main;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use game_persistence::RealmId;
 use game_protocol::PlayerId;
 use game_sim::{
     Bodies, BodyState, HandsChange, MoveState, PlayModes, PlayerInput, PlayerMode, SimPos, SimVel,
@@ -19,13 +19,14 @@ use crate::gauges::{
 };
 use crate::inventory::{Inventory, PlayerNow, SelectedSlot};
 use crate::player_interest::PlayerInterest;
+use crate::realm::{InRealm, Realms};
 use crate::session::{Placing, SessionPlayer};
 use crate::trail::PlayerTrail;
 use crate::world::WorldClock;
 
 type Body = (
     Entity,
-    &'static SessionPlayer,
+    (&'static SessionPlayer, &'static InRealm),
     (
         &'static SimPos,
         Option<&'static BodyState>,
@@ -50,11 +51,10 @@ pub(crate) struct Hit {
     pub push: u16,
 }
 
-/// The players in the world, alive, as blows find them.
+/// The players in the realms, alive, as blows find them.
 #[derive(SystemParam)]
 pub(crate) struct Struck<'w, 's> {
-    harm_each_other: Main<'w, 's, PlayersHarmPlayers>,
-    interest: Main<'w, 's, PlayerInterest>,
+    realms: Realms<'w, 's, (&'static PlayersHarmPlayers, &'static PlayerInterest)>,
     modes: PlayModes<'w>,
     rules: Option<Res<'w, GaugeRules>>,
     clock: Res<'w, WorldClock>,
@@ -63,18 +63,24 @@ pub(crate) struct Struck<'w, 's> {
 }
 
 impl Struck<'_, '_> {
-    /// The box of each player that `landing` may strike, where its attacker saw it. A blow goes through one whose
+    /// The box of each player of `realm` that `landing` may strike, where its attacker saw it. A blow goes through one whose
     /// mode spares it.
-    pub(super) fn boxes_back(&self, landing: &Landing, bodies: &Bodies) -> Vec<(Met, Aabb)> {
-        if !self.harm_each_other.0 {
+    pub(super) fn boxes_back(
+        &self,
+        realm: RealmId,
+        landing: &Landing,
+        bodies: &Bodies,
+    ) -> Vec<(Met, Aabb)> {
+        let Some((PlayersHarmPlayers(true), interest)) = self.realms.get(realm) else {
             return Vec::new();
-        }
+        };
         let tick = self.clock.ticks().saturating_sub(landing.back.players);
-        (self.interest.seen_by(landing.player))
+        (interest.seen_by(landing.player))
             .filter(|&other| other != landing.player)
             .filter_map(|other| {
-                let (_, session, (feet, state, trail), mode, ..) = self.bodies.get(other).ok()?;
-                if !self.modes.rules(mode).harmed {
+                let (_, (session, shown), (feet, state, trail), mode, ..) =
+                    self.bodies.get(other).ok()?;
+                if shown.0 != realm || !self.modes.rules(mode).harmed {
                     return None;
                 }
                 let state = state.copied().unwrap_or_default();
@@ -107,7 +113,7 @@ impl Struck<'_, '_> {
         player: Entity,
         inventory: Option<&'a Inventory>,
     ) -> Option<PlayerNow<'a>> {
-        let (entity, session, (at, ..), mode, (gauges, statuses), _) =
+        let (entity, (session, _), (at, ..), mode, (gauges, statuses), _) =
             self.bodies.get(player).ok()?;
         let (slot, input) = self.asked.get(player).ok()?;
         let parts = (
@@ -123,20 +129,20 @@ impl Struck<'_, '_> {
         Some(PlayerNow::of(parts, inventory?))
     }
 
-    /// The box of each player that harm may find, with who it is: those whose mode spares them are not there. Whoever
+    /// The box of each player of `realm` that harm may find, with who it is: those whose mode spares them are not there. Whoever
     /// throws something at them is asked about apart (`harm_each_other`).
-    pub fn all(&self, bodies: &Bodies) -> Vec<(PlayerId, Entity, Aabb)> {
+    pub fn all(&self, realm: RealmId, bodies: &Bodies) -> Vec<(PlayerId, Entity, Aabb)> {
         (self.bodies.iter())
-            .filter_map(|(player, session, (feet, state, _), mode, ..)| {
-                let spared = !self.modes.rules(mode).harmed;
-                (!spared).then(|| (session.player, player, bodies.of(state).aabb(feet.0)))
+            .filter_map(|(player, (session, shown), (feet, state, _), mode, ..)| {
+                let found = shown.0 == realm && self.modes.rules(mode).harmed;
+                found.then(|| (session.player, player, bodies.of(state).aabb(feet.0)))
             })
             .collect()
     }
 
-    /// Whether players may harm one another in this world.
-    pub fn harm_each_other(&self) -> bool {
-        self.harm_each_other.0
+    /// Whether players may harm one another in `realm`.
+    pub fn harm_each_other(&self, realm: RealmId) -> bool {
+        (self.realms.get(realm)).is_some_and(|(harm_each_other, _)| harm_each_other.0)
     }
 
     /// Gives `player` the statuses `gives`, each for so many ticks or as long as its file says.

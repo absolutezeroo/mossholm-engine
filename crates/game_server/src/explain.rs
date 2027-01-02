@@ -9,6 +9,7 @@ use crate::realm::{Main, MainMut, RealmBlocks};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::describe::FACE_NAMES;
+use game_persistence::RealmId;
 use game_sim::{Blocks, Bodies, FULL_SPEED, TICK_HZ, Tick};
 use game_voxel::{BlockId, BlockPos, ChunkPos, Face};
 
@@ -106,7 +107,7 @@ fn report_blocks(
         vec!["too many watch the blocks at once".to_owned()]
     };
     let land = bodies.as_deref().map(|bodies| explains.land(bodies));
-    let light = land.and_then(|land| above.light_on(land, pos));
+    let light = land.and_then(|land| above.light_on(RealmId::MAIN, land, pos));
     (reports.sink)(BlockReport { pos, lines, light });
 }
 

@@ -1,14 +1,15 @@
 //! What each client is told of what flies (ADR 0106): one as it leaves, or as it comes into a chunk the client holds near
 //! its player, then its end. In between it computes the way by itself.
 
-use crate::realm::MainMut;
 use bevy::prelude::*;
 use game_net::WorldChannel;
+use game_persistence::RealmId;
 use game_protocol::{BoundedList, FlightEvent, MAX_FLIGHT_EVENTS, WorldToClient};
 use lightyear::prelude::MessageSender;
 
 use super::Flights;
 use crate::lying::LyingLimits;
+use crate::realm::{InRealm, Realms};
 use crate::streaming::{ChunkStream, distance_squared};
 
 /// Every how many ticks each flight is looked at for the links that hold its chunk since: they come over time.
@@ -16,21 +17,42 @@ const LOOKED_AT_EVERY: u32 = 8;
 /// What one event counts against a link's budget: as much as its bytes at most.
 const EVENT_COST: usize = 44;
 
-/// Tells every client what flies near its player, and what no longer does.
+/// Tells every client what flies near its player in the realm it is shown, and what no longer does.
 pub(super) fn tell_flights(
     limits: Res<'_, LyingLimits>,
-    mut flights: MainMut<'_, '_, Flights>,
-    mut links: Query<'_, '_, (Entity, &mut ChunkStream, &mut MessageSender<WorldToClient>)>,
+    mut realms: Realms<'_, '_, &'static mut Flights>,
+    mut links: Links<'_, '_>,
 ) {
-    if flights.flying.is_empty() && flights.over.is_empty() {
-        return;
+    for &realm in &*realms.numbers() {
+        let flights = realms.get_mut(realm);
+        let flying = flights.filter(|all| !(all.flying.is_empty() && all.over.is_empty()));
+        if let Some(mut flights) = flying {
+            tell_in((&mut flights, realm), &limits, &mut links);
+        }
     }
-    let flights = &mut *flights;
+}
+
+type Links<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static mut ChunkStream,
+        &'static mut MessageSender<WorldToClient>,
+        &'static InRealm,
+    ),
+>;
+
+fn tell_in(
+    (flights, realm): (&mut Flights, RealmId),
+    limits: &LyingLimits,
+    links: &mut Links<'_, '_>,
+) {
     flights.looked = flights.looked.wrapping_add(1);
     let looked = flights.looked;
     let reach = i64::from(limits.told_radius) * i64::from(limits.told_radius);
-    for (link, mut stream, mut sender) in &mut links {
-        if stream.cut_off() {
+    for (link, mut stream, mut sender, shown) in links {
+        if shown.0 != realm || stream.cut_off() {
             continue;
         }
         let centre = stream.chunks().centre();

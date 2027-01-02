@@ -2,7 +2,6 @@
 //! chunk the client holds, then its state and its input when its mind changes, now and then while it moves,
 //! and what is seen of what it does, until it is far or no more.
 
-use crate::realm::{Main, MainMut};
 use std::collections::BTreeSet;
 
 use bevy::prelude::*;
@@ -19,6 +18,7 @@ use super::mind::Shown;
 use super::senses::Other;
 use super::{Creature, CreatureLimits, Creatures, Kind, KindId, Kinds, Mark};
 use crate::player_interest::PlayerInterest;
+use crate::realm::{InRealm, Realms};
 use crate::session::{LinkControls, Sessions};
 use crate::streaming::{ChunkStream, distance_squared};
 
@@ -246,11 +246,11 @@ fn corners(centre: ChunkPos, radius: i32) -> (ChunkPos, ChunkPos) {
     (corner(-radius), corner(radius))
 }
 
-/// Tells every client what happened near its player since the last tick.
+/// Tells every client what happened near its player since the last tick, in the realm it is shown.
 pub(crate) fn tell_creatures(
     (limits, kinds): (Res<'_, CreatureLimits>, Res<'_, Kinds>),
-    (sessions, interest): (Res<'_, Sessions>, Main<'_, '_, PlayerInterest>),
-    mut creatures: MainMut<'_, '_, Creatures>,
+    sessions: Res<'_, Sessions>,
+    mut realms: Realms<'_, '_, (&'static mut Creatures, &'static PlayerInterest)>,
     mut links: Query<
         '_,
         '_,
@@ -259,10 +259,14 @@ pub(crate) fn tell_creatures(
             &mut KnownCreatures,
             &mut MessageSender<CreaturesToClient>,
             Option<&LinkControls>,
+            &InRealm,
         ),
     >,
 ) {
-    for (mut stream, mut known, mut sender, controls) in &mut links {
+    for (mut stream, mut known, mut sender, controls, shown) in &mut links {
+        let Some((creatures, interest)) = realms.get(shown.0) else {
+            continue;
+        };
         // There are none, and there were none: a world without creatures costs nothing.
         if stream.cut_off() || (creatures.all.is_empty() && known.known.is_empty()) {
             continue;
@@ -275,7 +279,7 @@ pub(crate) fn tell_creatures(
             (own.zip(sessions.entity_of(player)))
                 .is_some_and(|(own, other)| own == other || interest.sees(own, other))
         };
-        let events = known.follow((&creatures, &kinds), near, (holds, sees), room);
+        let events = known.follow((creatures, &kinds), near, (holds, sees), room);
         for kind in std::mem::take(&mut known.new_kinds) {
             if let Some(takes) = kinds.get(kind).and_then(Kind::takes) {
                 if let CreaturesToClient::Takes { items, .. } = &takes {
@@ -293,15 +297,18 @@ pub(crate) fn tell_creatures(
             sender.send::<CreatureChannel>(CreaturesToClient::Events { events });
         }
     }
-    // Read first: a write would mark it changed at every tick.
-    if creatures.has_news() {
-        creatures.changed.clear();
-        creatures.acted.clear();
-        creatures.marked.clear();
-        creatures.called.clear();
-        creatures.hurt.clear();
-        creatures.gone.clear();
-        creatures.died.clear();
+    for &realm in &*realms.numbers() {
+        // Read first: a write would mark it changed at every tick.
+        let creatures = realms.get_mut(realm).map(|(creatures, _)| creatures);
+        if let Some(mut creatures) = creatures.filter(|creatures| creatures.has_news()) {
+            creatures.changed.clear();
+            creatures.acted.clear();
+            creatures.marked.clear();
+            creatures.called.clear();
+            creatures.hurt.clear();
+            creatures.gone.clear();
+            creatures.died.clear();
+        }
     }
 }
 

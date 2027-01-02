@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use game_persistence::RealmId;
 use game_protocol::{CreatureId, PlayerId};
 use game_script::{
     Command, CreaturesCameEvent, CreaturesDeedEvent, CreaturesDiedEvent, CreaturesHarmedEvent,
@@ -180,7 +181,9 @@ impl ScriptCreatures<'_, '_> {
                     .ok_or_else(|| format!("no harm {:?}", harm.harm))?;
                 let id = CreatureId(harm.id);
                 let seen = creatures.seen(id, kinds);
-                let safe = |cell| self.near_spawn.holds(cell) || ground.areas.harmless(cell);
+                let safe = |cell| {
+                    self.near_spawn.holds(RealmId::MAIN, cell) || ground.areas.harmless(cell)
+                };
                 if seen.is_some_and(|seen| safe(seen.cell)) {
                     return Err("nothing harms where it is".to_owned());
                 }

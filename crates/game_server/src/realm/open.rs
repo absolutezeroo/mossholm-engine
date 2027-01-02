@@ -74,8 +74,8 @@ impl OpenRealms {
     }
 }
 
-/// Puts a state in a realm that opens.
-type Begin = Arc<dyn Fn(&mut EntityWorldMut<'_>) + Send + Sync>;
+/// Puts a state in the realm of that number, which opens.
+type Begin = Arc<dyn Fn(RealmId, &mut EntityWorldMut<'_>) + Send + Sync>;
 
 /// How the state of a realm begins: each of the states the plugins gave a default to, or said how to begin.
 #[derive(Resource, Default)]
@@ -101,6 +101,12 @@ impl<'s, D: QueryData> Realms<'_, 's, D> {
         let state = self.states.get(*self.open.entities.get(&realm)?);
         debug_assert!(state.is_ok(), "{}", lacks::<D>(realm));
         state.ok()
+    }
+
+    /// How many there are of something in all of them, `of` saying how many are in one.
+    pub(crate) fn sum(&self, of: impl Fn(ROQueryItem<'_, 's, D>) -> usize) -> usize {
+        let of = |&realm: &RealmId| self.get(realm).map_or(0, &of);
+        self.open.numbers.iter().map(of).sum()
     }
 
     /// As [`Self::get`], to change.
@@ -142,26 +148,26 @@ pub(super) fn begins_with_default<T: Component + Default>(world: &mut World) {
     if beginnings.0.iter().all(|(other, _)| *other != of) {
         beginnings.0.push((
             of,
-            Arc::new(|realm| {
+            Arc::new(|_, realm| {
                 realm.insert(T::default());
             }),
         ));
     }
 }
 
-/// The state `T` of a realm that opens from now on is what `begin` makes, in place of its default: what follows the
-/// rules of the content, which are known once the packs are read. Those open already keep theirs.
+/// The state `T` of a realm that opens from now on is what `begin` makes for its number, in place of its default: what
+/// follows the rules of the content, which are known once the packs are read, or shares something with the other realms. Those open already keep theirs.
 pub(crate) fn begins_as<T: Component>(
     world: &mut World,
-    begin: impl Fn() -> T + Send + Sync + 'static,
+    begin: impl Fn(RealmId) -> T + Send + Sync + 'static,
 ) {
     let mut beginnings = world.get_resource_or_init::<Beginnings>();
     let of = TypeId::of::<T>();
     beginnings.0.retain(|(other, _)| *other != of);
     beginnings.0.push((
         of,
-        Arc::new(move |realm| {
-            realm.insert(begin());
+        Arc::new(move |number, realm| {
+            realm.insert(begin(number));
         }),
     ));
 }
@@ -180,7 +186,7 @@ pub fn open_realm(world: &mut World, number: RealmId) -> Entity {
             .map(|beginnings| beginnings.0.clone())
     });
     for (_, begin) in beginnings.into_iter().flatten() {
-        begin(&mut realm);
+        begin(number, &mut realm);
     }
     world.resource_mut::<OpenRealms>().open(number, entity);
     entity

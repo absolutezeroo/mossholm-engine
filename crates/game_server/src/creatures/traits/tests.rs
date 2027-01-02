@@ -10,6 +10,7 @@ use super::super::tests::{MORNING, Shipped, field, gauge, shipped_and};
 use super::super::yields::Yields;
 use super::*;
 use crate::creatures::Creatures;
+use crate::creatures::TickShare;
 use crate::world::WorldClock;
 
 const FILE: &str = r#"(body: "cow", senses: (smells: 30),
@@ -53,7 +54,12 @@ fn after_ten_seconds(values: [i32; 3], name: &str) -> i32 {
     one.born_with(kind.unwrap(), born(values), (id, now));
     shipped.put(&mut creatures, &world, "wolf", 3, 0);
     for _ in 0..10 * TICK_HZ {
-        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+        creatures.tick(
+            &shipped.kinds,
+            shipped.land(&world),
+            MORNING,
+            &mut TickShare::of(100),
+        );
     }
     let name = format!("mossholm_survival:{name}");
     gauge((&creatures, &shipped.kinds), id, &name).unwrap()
@@ -83,7 +89,12 @@ fn a_trait_says_how_much_is_given() {
     let lay = kind.rules.does.iter().position(|deed| &*deed.name == "lay");
     one.mind.request(lay.unwrap(), (None, None), None, 0);
     for _ in 0..30 {
-        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+        creatures.tick(
+            &shipped.kinds,
+            shipped.land(&world),
+            MORNING,
+            &mut TickShare::of(100),
+        );
     }
     let [given] = &creatures.yields[..] else {
         panic!("{:?}", creatures.yields);

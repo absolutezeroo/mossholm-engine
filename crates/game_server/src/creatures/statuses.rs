@@ -2,7 +2,6 @@
 //! of its gauges, its body and its blows is worked out again only when they change. Saved with its creature by
 //! name, with the ticks each has left; the time it is away is taken from that.
 
-use crate::realm::MainMut;
 use bevy::prelude::*;
 use game_content::statuses::Again;
 use game_persistence::{MAX_STATUS_LEFT, StoredStatus};
@@ -13,6 +12,7 @@ use super::harmed::DiesOf;
 use super::rules::Rules;
 use super::{Creatures, Kinds};
 use crate::gauges::{BodyRules, Fights, StatusKind, StatusKinds};
+use crate::realm::Realms;
 
 const GONE: &str = "the creature is gone";
 
@@ -397,11 +397,15 @@ impl Creatures {
 
 /// Gives the statuses of the harms of the last tick, and ends those whose time is over, before the creatures think.
 pub(super) fn end_statuses(
-    mut creatures: MainMut<'_, '_, Creatures>,
+    mut realms: Realms<'_, '_, &'static mut Creatures>,
     (bodies, kinds): (Res<'_, BodyRules>, Res<'_, Kinds>),
 ) {
-    let creatures = creatures.bypass_change_detection();
-    creatures.end_due_statuses(&bodies, &kinds);
+    for &realm in &*realms.numbers() {
+        if let Some(mut creatures) = realms.get_mut(realm) {
+            let creatures = creatures.bypass_change_detection();
+            creatures.end_due_statuses(&bodies, &kinds);
+        }
+    }
 }
 
 #[cfg(test)]

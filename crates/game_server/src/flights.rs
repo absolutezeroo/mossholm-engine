@@ -50,7 +50,7 @@ pub(crate) const PROJECTILES_MOVED_PER_TICK_RANGE: RangeInclusive<u32> = 16..=16
 pub struct FlightLimits {
     /// How many of one player fly at once at most: one more is not thrown.
     pub per_player: usize,
-    /// How many are moved in one tick at most, and may fly at once: one more is not thrown.
+    /// How many are moved in one tick at most, and may fly at once in all the realms: one more is not thrown.
     pub moved_per_tick: usize,
 }
 
@@ -68,6 +68,15 @@ impl FlightLimits {
         Self {
             per_player: per_player as usize,
             moved_per_tick: moved_per_tick as usize,
+        }
+    }
+
+    /// Those of a realm with so many of its `own` in the air, out of `all`: what the others leave it.
+    fn of_one(self, own: &Flights, all: usize) -> Self {
+        let elsewhere = all.saturating_sub(own.flying.len());
+        Self {
+            moved_per_tick: self.moved_per_tick.saturating_sub(elsewhere),
+            ..self
         }
     }
 }

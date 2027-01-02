@@ -4,6 +4,7 @@ use game_voxel::ChunkPos;
 
 use super::super::tests::{MORNING, Shipped, feet, field, shipped, shipped_and};
 use super::*;
+use crate::creatures::TickShare;
 use crate::mechanisms::HarmKind;
 
 const LIFE: &str = "mossholm_survival:life";
@@ -27,7 +28,12 @@ fn kinds() -> Shipped {
 fn ticks(creatures: &mut Creatures, there: &Shipped, count: u32) {
     let world = field();
     for _ in 0..count {
-        creatures.tick(&there.kinds, there.land(&world), MORNING, 100);
+        creatures.tick(
+            &there.kinds,
+            there.land(&world),
+            MORNING,
+            &mut TickShare::of(100),
+        );
     }
 }
 
@@ -273,7 +279,12 @@ fn one_goes_to_the_place_a_script_says() {
     creatures.look_who_lives(&near, 5);
     let tick = |creatures: &mut Creatures, count: u32| {
         for _ in 0..count {
-            creatures.tick(&there.kinds, there.land(&world), MORNING, 100);
+            creatures.tick(
+                &there.kinds,
+                there.land(&world),
+                MORNING,
+                &mut TickShare::of(100),
+            );
         }
     };
     let sent = |creatures: &mut Creatures, at: BlockPos| {

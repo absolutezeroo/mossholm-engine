@@ -1,6 +1,7 @@
 //! Creatures that eat what lies on the ground, in a headless app: who has it, what it costs the stack, and that nothing
 //! is eaten twice.
 
+use crate::creatures::TickShare;
 use crate::realm::{MainState as _, RealmBlocks};
 use bevy::ecs::system::RunSystemOnce as _;
 use game_persistence::ItemOp;
@@ -69,7 +70,7 @@ fn one_that_breaks_a_block_waits_for_it() {
         let mut asked = Vec::new();
         for _ in 0..20 * TICK_HZ {
             let land = shipped.land(&world);
-            creatures.tick(&shipped.kinds, land, MORNING, 100);
+            creatures.tick(&shipped.kinds, land, MORNING, &mut TickShare::of(100));
             creatures.look_now(&shipped.kinds, land, 4000);
             let mut works = Vec::new();
             creatures.take_works(&mut works);
@@ -154,7 +155,7 @@ impl Meadow {
                 ..MORNING
             };
             let land = shipped.land(app.main_state::<RealmBlocks>().unwrap());
-            creatures.tick(&shipped.kinds, land, over, 100);
+            creatures.tick(&shipped.kinds, land, over, &mut TickShare::of(100));
             creatures.look_now(&shipped.kinds, land, 4000);
             app.insert_main(creatures);
             app.update();

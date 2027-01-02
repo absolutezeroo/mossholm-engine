@@ -1,7 +1,7 @@
 //! Drawing, throwing and flying in a headless app: what a client may not do, what is taken, what a flight strikes and
 //! where its stack is at each moment.
 
-use crate::realm::{MainState as _, RealmBlocks};
+use crate::realm::{InRealm, MainState as _, RealmBlocks, open_realm};
 use std::num::NonZeroU16;
 
 use game_content::items::{Drawn, ItemRegistry, ItemType, ThrownItems, Throws};
@@ -12,7 +12,9 @@ use game_content::test_support::{
     GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, GAME_STATUS_FILES, shipped,
 };
 use game_net::{Act, PlayerAction};
-use game_persistence::{IdentityProvider, ItemOp, PlayerSession, StoredGrants, StoredStack};
+use game_persistence::{
+    IdentityProvider, ItemOp, PlayerSession, RealmId, StoredGrants, StoredStack,
+};
 use game_protocol::{ItemId, MoveInput};
 use game_sim::{
     Blocks, GaugeNames, Gauges, Items, MoveState, PlayerInput, SimPos, SimVel, Statuses, Tick,
@@ -1096,4 +1098,72 @@ fn creatures_leave_room_for_what_players_throw() {
     assert_eq!(game.flying(), 8);
     game.shoot(15);
     assert!(game.has().0 < 10, "the player has thrown");
+}
+
+/// [`Game`] with its player in a second realm, where the field is the same and so is the creature.
+fn in_another_realm(rules: &str) -> (Game, Entity) {
+    let mut game = Game::new(&[FAR], rules);
+    let mut alike = Game::new(&[FAR], rules);
+    let number = RealmId::new(3).unwrap();
+    let land = (
+        alike.app.take_main::<RealmBlocks>(),
+        alike.app.take_main::<Creatures>(),
+    );
+    let world = game.app.world_mut();
+    let realm = open_realm(world, number);
+    world.entity_mut(realm).insert(land);
+    world.entity_mut(game.player).insert(InRealm(number));
+    (game, realm)
+}
+
+/// The creature of the main realm is where the arrow goes, and a player of it stands on the way: neither is there.
+#[test]
+fn what_flies_meets_those_of_its_realm_alone() {
+    let (mut game, realm) = in_another_realm(&dart(""));
+    let link = game.link;
+    let world = game.app.world_mut();
+    let on_the_way = archer(world, link, (2, (0, -3), 0));
+    // In both, who is there may be harmed.
+    world.insert_main(PlayersHarmPlayers(true));
+    world.entity_mut(realm).insert(PlayersHarmPlayers(true));
+    let life = game.life(on_the_way);
+    game.shoot(15);
+    assert_eq!(game.flying(), 0);
+    let flying = |game: &Game| game.app.world().get::<Flights>(realm).unwrap().len();
+    assert_eq!(flying(&game), 1);
+    game.ticks(4);
+    assert_eq!(flying(&game), 0);
+    assert_eq!((game.life(on_the_way), game.took()), (life, vec![0]));
+    let world = game.app.world();
+    let there = world.get::<Creatures>(realm).unwrap();
+    let left = gauge((there, world.resource::<Kinds>()), game.creatures[0], LIFE);
+    assert_eq!(left, Some(94_000));
+}
+
+/// One may fly in all: while it does in a realm, none is thrown in the other.
+#[test]
+fn the_realms_share_how_many_fly() {
+    let (mut game, realm) = in_another_realm(&dart(""));
+    game.app.insert_resource(FlightLimits {
+        moved_per_tick: 1,
+        ..FlightLimits::default()
+    });
+    let link = game.link;
+    let other = archer(game.app.world_mut(), link, (2, (4, 0), 0));
+    let first = std::mem::replace(&mut game.player, other);
+    let now = game.now();
+    let drawn = game.app.world().resource::<Items>().id_of(BOW);
+    for player in [first, other] {
+        let mut drawing = game.app.world_mut().get_mut::<Drawing>(player).unwrap();
+        drawing.ask(now, drawn);
+    }
+    game.ticks(15);
+    let now = game.now();
+    for player in [first, other] {
+        let mut drawing = game.app.world_mut().get_mut::<Drawing>(player).unwrap();
+        drawing.let_go(now);
+    }
+    game.ticks(1);
+    let there = game.app.world().get::<Flights>(realm).unwrap().len();
+    assert_eq!(game.flying() + there, 1);
 }

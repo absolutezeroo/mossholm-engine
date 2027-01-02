@@ -6,6 +6,7 @@ use game_voxel::{BlockId, BlockPos};
 use super::super::statuses::tests::{bodies, bodies_with};
 use super::super::tests::{MORNING, Shipped, feet, field, gauge, sea, shipped, shipped_and};
 use super::*;
+use crate::creatures::TickShare;
 use crate::creatures::{HowLoud, Perils};
 
 const LIFE: &str = "mossholm_survival:life";
@@ -68,7 +69,8 @@ impl Place {
         for _ in 0..ticks {
             let (kinds, land) = (&self.shipped.kinds, self.shipped.land(&self.world));
             self.creatures.end_due_statuses(&self.rules, kinds);
-            self.creatures.tick(kinds, land, MORNING, 100);
+            self.creatures
+                .tick(kinds, land, MORNING, &mut TickShare::of(100));
             self.creatures.suffer(kinds, land, &self.rules, |_| spares);
         }
     }

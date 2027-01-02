@@ -12,15 +12,15 @@
 //! sight of all. The cost follows the players, never the world (INV-30). Of a file with a `population`, as many as the region
 //! has for them ([`super::stocks`]).
 
-use crate::realm::{Main, MainMut, RealmBlocks};
 use std::collections::{BTreeMap, BTreeSet};
 
+use bevy::ecs::query::QueryData;
 use bevy::prelude::*;
 use game_content::creatures::{PackCreatures, SpawnFile, SpawnOverTime, SpawnWithLand};
 use game_content::dangers::DangerRules;
 use game_content::skies::Daylight;
 use game_content::worldgen::WorldgenSettings;
-use game_persistence::{ColumnKey, LandGiven};
+use game_persistence::{ColumnKey, LandGiven, RealmId};
 use game_protocol::{CreatureId, PlayerId};
 use game_sim::{Blocks, Bodies, BodyState, PlayerInput, SimPos, TICK_HZ};
 use game_voxel::registry::BlockType;
@@ -39,13 +39,14 @@ use super::{
 };
 use crate::danger::WorldDanger;
 use crate::loot::Places;
+use crate::realm::{InRealm, RealmBlocks, Realms, Turns};
 use crate::session::SessionPlayer;
 use crate::skies::WorldDay;
 use crate::world::{BlockBiomes, ChunkGenerator, ServerSky, WorldClock};
 
 /// How many chunks a side a piece of land has.
 const PIECE: i32 = 2;
-/// The pieces of land looked at in a tick at most.
+/// The pieces of land looked at in a tick at most, all realms together.
 const PIECES_PER_TICK: usize = 4;
 /// How many places are tried before none is found.
 const TRIES: u32 = 4;
@@ -340,15 +341,18 @@ enum Gave {
 }
 
 impl Creatures {
-    /// The land that came since is given its creatures, some pieces of it.
+    /// The land that came since is given its creatures: as many `pieces` of it as are left to the tick. `limits`: and how
+    /// many there may be in all here.
     fn give_land(
         &mut self,
         spawns: &Spawns,
         kinds: &Kinds,
         site: Site<'_>,
-        limits: &CreatureLimits,
+        limits: (&CreatureLimits, usize),
+        pieces: &mut usize,
     ) {
-        for _ in 0..PIECES_PER_TICK {
+        while *pieces > 0 {
+            *pieces -= 1;
             let Some(&(x, z)) = self.land_came.first() else {
                 return;
             };
@@ -370,11 +374,10 @@ impl Creatures {
         spawns: &Spawns,
         kinds: &Kinds,
         site: Site<'_>,
-        limits: &CreatureLimits,
+        (limits, most): (&CreatureLimits, usize),
     ) -> Gave {
-        let most = limits.most;
         let mut gave = Gave::All;
-        let Some(key) = ColumnKey::main(x * PIECE, z * PIECE) else {
+        let Some(key) = ColumnKey::of(self.kept.realm, x * PIECE, z * PIECE) else {
             return gave;
         };
         for rule in &spawns.rules {
@@ -692,53 +695,73 @@ type Playing = (
     &'static PlayerInput,
     Option<&'static BodyState>,
     &'static SessionPlayer,
+    &'static InRealm,
 );
 
+/// Where creatures come.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct SpawnLand {
+    world: &'static RealmBlocks,
+    sky: Option<&'static ServerSky>,
+    generator: Option<&'static ChunkGenerator>,
+    day: Option<&'static WorldDay>,
+    danger: Option<&'static WorldDanger>,
+    creatures: &'static mut Creatures,
+}
+
+/// The land that came is given its creatures and others come around the players, in each realm.
 pub(super) fn make_spawns(
-    (world, blocks, bodies): (Main<'_, '_, RealmBlocks>, Res<'_, Blocks>, Res<'_, Bodies>),
+    mut realms: Realms<'_, '_, SpawnLand>,
+    (blocks, bodies): (Res<'_, Blocks>, Res<'_, Bodies>),
     (kinds, limits, spawns): (Res<'_, Kinds>, Res<'_, CreatureLimits>, Res<'_, Spawns>),
-    (sky, generator): (
-        Option<Main<'_, '_, ServerSky>>,
-        Option<Main<'_, '_, ChunkGenerator>>,
-    ),
-    (day, clock, daylight): (
-        Option<Main<'_, '_, WorldDay>>,
-        Option<Res<'_, WorldClock>>,
-        Res<'_, WorldDaylight>,
-    ),
-    danger: Option<Main<'_, '_, WorldDanger>>,
+    (clock, daylight): (Option<Res<'_, WorldClock>>, Res<'_, WorldDaylight>),
     players: Query<'_, '_, Playing>,
-    mut creatures: MainMut<'_, '_, Creatures>,
+    mut turns: Local<'_, Turns>,
 ) {
-    let creatures = creatures.bypass_change_detection();
-    let Some(sky) = sky.filter(|_| !spawns.rules.is_empty()) else {
-        creatures.land_came.clear();
-        return;
-    };
-    let site = Site {
-        land: Land {
-            world: &world,
-            blocks: &blocks,
-            bodies: &bodies,
-        },
-        sky: &sky,
-        generator: generator.as_deref(),
-        hour: super::hour(day.as_deref(), clock.as_deref()),
-        daylight: daylight.0,
-        danger: danger
-            .map_or(DangerRules::PLAIN, |danger| danger.rules())
-            .comes,
-    };
-    creatures.give_land(&spawns, &kinds, site, &limits);
-    let players: Vec<Near> = (players.iter())
-        .map(|(at, input, body, session)| Near {
+    let mut near: BTreeMap<RealmId, Vec<Near>> = BTreeMap::new();
+    for (at, input, body, session, &InRealm(realm)) in &players {
+        near.entry(realm).or_default().push(Near {
             player: session.player,
             feet: at.0,
             eyes: bodies.of(body).eyes,
             yaw: input.0.yaw,
-        })
-        .collect();
-    creatures.give_time(&players, (&spawns, &kinds), site, limits.most);
+        });
+    }
+    let mut pieces = PIECES_PER_TICK;
+    for realm in turns.of(&realms) {
+        // Those of the realms before it came since.
+        let all = realms.sum(|land| land.creatures.all.len());
+        let Some(mut land) = realms.get_mut(realm) else {
+            continue;
+        };
+        let creatures = land.creatures.bypass_change_detection();
+        let Some(sky) = land.sky.filter(|_| !spawns.rules.is_empty()) else {
+            creatures.land_came.clear();
+            continue;
+        };
+        let players = near.get(&realm).map_or(&[][..], Vec::as_slice);
+        if players.is_empty() && creatures.land_came.is_empty() {
+            continue;
+        }
+        let site = Site {
+            land: Land {
+                world: land.world,
+                blocks: &blocks,
+                bodies: &bodies,
+            },
+            sky,
+            generator: land.generator,
+            hour: super::hour(land.day, clock.as_deref()),
+            daylight: daylight.0,
+            danger: (land.danger)
+                .map_or(DangerRules::PLAIN, WorldDanger::rules)
+                .comes,
+        };
+        let most = creatures.most_here(all, limits.most);
+        creatures.give_land(&spawns, &kinds, site, (&limits, most), &mut pieces);
+        creatures.give_time(players, (&spawns, &kinds), site, most);
+    }
 }
 
 #[cfg(test)]

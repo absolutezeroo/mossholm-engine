@@ -82,7 +82,9 @@ impl Game {
             ..CreatureLimits::default()
         };
         for _ in 0..4 {
-            creatures.give_land(&self.spawns, &self.shipped.kinds, self.site(NOON), &limits);
+            let (known, mut pieces) = ((&limits, limits.most), PIECES_PER_TICK);
+            let kinds = &self.shipped.kinds;
+            creatures.give_land(&self.spawns, kinds, self.site(NOON), known, &mut pieces);
         }
     }
 
@@ -285,7 +287,9 @@ fn the_land_waits_for_its_ground_and_for_room() {
     assert_eq!(creatures.counts().0, 2);
     assert!(!creatures.land_came.is_empty());
     let limits = CreatureLimits::default();
-    creatures.give_land(&game.spawns, &game.shipped.kinds, game.site(NOON), &limits);
+    let (known, mut pieces) = ((&limits, limits.most), PIECES_PER_TICK);
+    let kinds = &game.shipped.kinds;
+    creatures.give_land(&game.spawns, kinds, game.site(NOON), known, &mut pieces);
     assert_eq!(creatures.counts().0, 4);
 }
 

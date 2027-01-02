@@ -16,13 +16,13 @@
 //! was struck with, once, in the tick's batch with what it did, and pushes who it struck away from its
 //! attacker. Creatures and players are found together: one blow strikes the nearest of them, whatever they are.
 
-use crate::realm::{Main, MainMut, RealmBlocks};
 use std::collections::BTreeMap;
 use std::num::NonZeroU8;
 
 use bevy::prelude::*;
 use game_content::items::{Holding, Strikes as StrikesFile, StrikesRules, StrikingItems};
 use game_net::{Act, PlayerAction};
+use game_persistence::RealmId;
 use game_protocol::{CreatureId, ItemId, PlayerId};
 use game_sim::{
     Blocks, Blow, Bodies, BodyState, Items, PlayModes, PlayerInput, PlayerMode, SimPos, Tick,
@@ -39,7 +39,8 @@ use crate::gauges::{BodyRules, Dead, GaugeStep, Source};
 use crate::inventory::{ItemSystem, PlayerNow, SelectedSlot};
 use crate::item_use::Uses;
 use crate::mechanisms::{HarmKind, TouchRules};
-use crate::protected::{Areas, SafePlaces};
+use crate::protected::{Areas, SafeIn, SafePlaces};
+use crate::realm::{RealmBlocks, Realms};
 use crate::rights::may_strike;
 use crate::rights::{Rights, ServerRights};
 use crate::session::{Placing, SessionPlayer};
@@ -258,6 +259,8 @@ type Fighter = (
 /// A blow that lands in the tick.
 struct Landing {
     player: Entity,
+    /// Where it is.
+    realm: RealmId,
     blow: Blow,
     back: Back,
     harm: u16,
@@ -303,30 +306,29 @@ type Rules<'w> = (
     Res<'w, StrikeLimits>,
 );
 
+/// What blows strike in the realm of who deals them.
+type StruckLand = (
+    Option<&'static mut RealmBlocks>,
+    &'static mut Creatures,
+    Option<&'static Areas>,
+);
+
 fn strike(
     tick: Res<'_, Tick>,
-    (world, blocks): (
-        Option<MainMut<'_, '_, RealmBlocks>>,
-        Option<Res<'_, Blocks>>,
-    ),
+    blocks: Option<Res<'_, Blocks>>,
+    mut realms: Realms<'_, '_, StruckLand>,
     (bodies, kinds, weapons, harms, limits): Rules<'_>,
     modes: PlayModes<'_>,
-    (areas, safe): (Option<Main<'_, '_, Areas>>, SafePlaces<'_, '_>),
+    safe: SafePlaces<'_, '_>,
     (server, rights): (Option<Res<'_, ServerRights>>, Query<'_, '_, &Rights>),
-    (mut creatures, creature_kinds, mut judge): (
-        MainMut<'_, '_, Creatures>,
-        Res<'_, Kinds>,
-        Option<ResMut<'_, CreatureJudge>>,
-    ),
+    (creature_kinds, mut judge): (Res<'_, Kinds>, Option<ResMut<'_, CreatureJudge>>),
     mut items: ItemSystem<'_, '_>,
     mut players: Query<'_, '_, Fighter, Without<Placing>>,
     mut others: Struck<'_, '_>,
 ) {
-    let (Some(mut world), Some(blocks), Some(kinds)) = (world, blocks, kinds) else {
+    let (Some(blocks), Some(kinds)) = (blocks, kinds) else {
         return;
     };
-    // Lent to who is asked, and given back as it was: nothing of it changes.
-    let world = world.bypass_change_detection();
     let now = *tick;
     let mut landings = Vec::new();
     for (player, mut striking, mut action, body, who, slot, mode, dead) in &mut players {
@@ -387,6 +389,7 @@ fn strike(
             let costs = wears.and_then(|item| Some(item.durability.as_ref()?.costs.strike));
             landings.push(Landing {
                 player,
+                realm: items.realm_of(player),
                 blow: Blow::looking(from, input.0, strikes.reach, blow.arc),
                 back: begun.behind.within(*limits),
                 harm: weapon.harm,
@@ -469,17 +472,36 @@ fn strike(
     if landings.is_empty() || !items.saves().accepts_edits() {
         return;
     }
+    let known = (&*blocks, &*bodies, &*harms, &*creature_kinds);
+    let who = (&mut realms, &mut others, &mut items);
+    land_them(landings, known, (&safe, now), who, judge.as_deref_mut());
+}
+
+/// The blows `landings` land, each in its realm: what they take, and what whoever deals them wears.
+fn land_them(
+    mut landings: Vec<Landing>,
+    (blocks, bodies, harms, kinds): (&Blocks, &Bodies, &BodyRules, &Kinds),
+    (safe, now): (&SafePlaces<'_, '_>, Tick),
+    (realms, others, items): (
+        &mut Realms<'_, '_, StruckLand>,
+        &mut Struck<'_, '_>,
+        &mut ItemSystem<'_, '_>,
+    ),
+    mut judge: Option<&mut CreatureJudge>,
+) {
     // By who strikes: whoever comes first in the players' tables wins nothing by it.
     landings.sort_unstable_by_key(|landing| landing.by.player);
 
     let met: Vec<Vec<Met>> = (landings.iter())
         .map(|landing| {
+            let Some((Some(world), creatures, _)) = realms.get(landing.realm) else {
+                return Vec::new();
+            };
             let from = (landing.blow.eyes, landing.blow.reach);
-            let there =
-                (creatures.boxes_back(from, landing.back.creatures, (&creature_kinds, &bodies)))
-                    .map(|(id, body)| (Met::Creature(id), body))
-                    .chain(others.boxes_back(landing, &bodies));
-            let struck = struck(world, &blocks, &landing.blow, there, landing.deals.most);
+            let there = (creatures.boxes_back(from, landing.back.creatures, (kinds, bodies)))
+                .map(|(id, body)| (Met::Creature(id), body))
+                .chain(others.boxes_back(landing.realm, landing, bodies));
+            let struck = struck(world, blocks, &landing.blow, there, landing.deals.most);
             struck.into_iter().map(|struck| struck.who).collect()
         })
         .collect();
@@ -487,6 +509,12 @@ fn strike(
         let Some(harm) = harms.kind(landing.harm) else {
             continue;
         };
+        let realm = landing.realm;
+        let Some((Some(mut world), mut creatures, areas)) = realms.get_mut(realm) else {
+            continue;
+        };
+        // Lent to who is asked, and given back as it was: nothing of it changes.
+        let world = world.bypass_change_detection();
         let mut any = false;
         for who in met {
             // Where it is now decides, whoever saw it elsewhere.
@@ -498,7 +526,7 @@ fn strike(
             let Some(feet) = feet else {
                 continue;
             };
-            if is_spared(areas.as_deref(), &safe, by, (who, feet)) {
+            if is_spared(areas, safe.of(realm), by, (who, feet)) {
                 continue;
             }
             any |= match who {
@@ -513,22 +541,24 @@ fn strike(
                         from: (by.feet, landing.blow.yaw),
                         push: deals.push,
                     };
-                    let struck = others.strike(player, &hit, &harms, now);
+                    let struck = others.strike(player, &hit, harms, now);
                     if struck && !landing.gives.is_empty() {
-                        others.give(player, &landing.gives, &harms, now);
+                        others.give(player, &landing.gives, harms, now);
                     }
                     struck
                 }
                 Met::Creature(id) => {
+                    // The scripts are asked of those of the main realm alone.
+                    let judge = judge.as_deref_mut().filter(|_| realm == RealmId::MAIN);
                     let struck = strikes_creature(
                         world,
-                        (&mut creatures, &creature_kinds, judge.as_deref_mut()),
+                        (&mut creatures, kinds, judge),
                         (id, *by, None),
                         (harm, deals.amount),
                     );
                     if struck {
                         let from = (*by, landing.blow.yaw);
-                        creatures.push(id, from, deals.push, &creature_kinds);
+                        creatures.push(id, from, deals.push, kinds);
                     }
                     struck
                 }
@@ -544,7 +574,7 @@ fn strike(
 /// players, only what the other could give back: nobody strikes from where they may not be struck.
 pub(crate) fn is_spared(
     areas: Option<&Areas>,
-    safe: &SafePlaces<'_, '_>,
+    safe: SafeIn<'_>,
     by: &Attacker,
     (who, feet): (Met, SubBlockPos),
 ) -> bool {

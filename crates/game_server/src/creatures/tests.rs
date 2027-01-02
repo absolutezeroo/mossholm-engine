@@ -15,6 +15,7 @@ use game_voxel::{BlockId, ChunkStorage, LocalPos};
 use super::senses::{Loudness, MOST_HEARD, reach};
 use super::*;
 use crate::mechanisms::{FlowRules, TouchRules};
+use crate::realm::{MainState as _, open_realm};
 
 const U: i32 = SUB_BLOCK_UNITS;
 
@@ -232,7 +233,12 @@ fn stay<'a>(
         let from = creatures.get(id).unwrap().state.pos;
         let mut went = false;
         for _ in 0..300 * TICK_HZ {
-            creatures.tick(&shipped.kinds, shipped.land(world), over, 100);
+            creatures.tick(
+                &shipped.kinds,
+                shipped.land(world),
+                over,
+                &mut TickShare::of(100),
+            );
             agrees(&creatures);
             let at = creatures.get(id).unwrap().state.pos;
             assert!(at.y >= 0, "{name} is under the floor");
@@ -272,7 +278,12 @@ fn what_they_do_comes_from_their_numbers_and_the_ticks() {
             shipped.put(&mut creatures, &world, "rabbit", 3 * x, 0);
         }
         for _ in 0..600 {
-            creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+            creatures.tick(
+                &shipped.kinds,
+                shipped.land(&world),
+                MORNING,
+                &mut TickShare::of(100),
+            );
         }
         creatures
     };
@@ -292,7 +303,12 @@ fn one_that_stands_is_not_stepped_until_its_ground_changes() {
     let id = shipped.put(&mut creatures, &world, "statue", 0, 0);
     let ticks = |creatures: &mut Creatures, world: &VoxelWorld| {
         for _ in 0..40 {
-            creatures.tick(&shipped.kinds, shipped.land(world), MORNING, 100);
+            creatures.tick(
+                &shipped.kinds,
+                shipped.land(world),
+                MORNING,
+                &mut TickShare::of(100),
+            );
         }
     };
     ticks(&mut creatures, &world);
@@ -330,7 +346,12 @@ fn many_changes_at_once_wake_their_chunks() {
         shipped.put(&mut creatures, &world, "statue", x, 16);
     }
     for _ in 0..40 {
-        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+        creatures.tick(
+            &shipped.kinds,
+            shipped.land(&world),
+            MORNING,
+            &mut TickShare::of(100),
+        );
     }
     let cell = BlockPos::new(15, -1, 16);
     creatures.wake_around([cell]);
@@ -364,7 +385,12 @@ fn one_far_from_every_player_waits_for_them() {
     agrees(&creatures);
     let was = creatures.get(id).unwrap().state;
     for _ in 0..900 {
-        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+        creatures.tick(
+            &shipped.kinds,
+            shipped.land(&world),
+            MORNING,
+            &mut TickShare::of(100),
+        );
     }
     assert_eq!(creatures.get(id).unwrap().state, was);
     assert_eq!(creatures.counts(), (1, 0));
@@ -392,7 +418,12 @@ fn past_the_cap_they_move_in_turn() {
     };
     let from = at(&creatures);
     for _ in 0..90 {
-        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 2);
+        creatures.tick(
+            &shipped.kinds,
+            shipped.land(&world),
+            MORNING,
+            &mut TickShare::of(2),
+        );
     }
     for (from, to) in from.iter().zip(at(&creatures)) {
         assert_ne!(*from, to);
@@ -486,7 +517,12 @@ fn away_after(s: u32, change: impl Fn(&mut Met)) -> f32 {
     change(&mut met);
     for _ in 0..s * TICK_HZ {
         creatures.meet(vec![met], &shipped.kinds);
-        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+        creatures.tick(
+            &shipped.kinds,
+            shipped.land(&world),
+            MORNING,
+            &mut TickShare::of(100),
+        );
         agrees(&creatures);
     }
     apart(creatures.get(id).unwrap().state.pos, met.feet)
@@ -515,7 +551,12 @@ fn what_it_does_is_kept_to_be_told_when_it_changes() {
         let mut acted = 0;
         for _ in 0..TICK_HZ {
             creatures.meet(players.to_vec(), &shipped.kinds);
-            creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+            creatures.tick(
+                &shipped.kinds,
+                shipped.land(&world),
+                MORNING,
+                &mut TickShare::of(100),
+            );
             acted += creatures.acted.len();
             told(creatures);
         }
@@ -612,13 +653,23 @@ fn hears_work_at_20_blocks(works: f32) -> bool {
     };
     for _ in 0..90 {
         creatures.meet(vec![met], &shipped.kinds);
-        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+        creatures.tick(
+            &shipped.kinds,
+            shipped.land(&world),
+            MORNING,
+            &mut TickShare::of(100),
+        );
     }
     assert!(!knows(&creatures));
     creatures.hear_work(PlayerId::new(1).unwrap());
     for _ in 0..8 {
         creatures.meet(vec![met], &shipped.kinds);
-        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+        creatures.tick(
+            &shipped.kinds,
+            shipped.land(&world),
+            MORNING,
+            &mut TickShare::of(100),
+        );
     }
     knows(&creatures)
 }
@@ -641,7 +692,12 @@ fn one_kind_is_moved_by_another() {
     let at = |creatures: &Creatures, id| creatures.get(id).unwrap().state.pos;
     let from = (at(&creatures, prey), at(&creatures, hunter));
     for _ in 0..20 * TICK_HZ {
-        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+        creatures.tick(
+            &shipped.kinds,
+            shipped.land(&world),
+            MORNING,
+            &mut TickShare::of(100),
+        );
     }
     let to = (at(&creatures, prey), at(&creatures, hunter));
     assert!(to.1.x < from.1.x - 4 * U, "the hunter did not come: {to:?}");
@@ -662,4 +718,105 @@ fn the_nearest_one_aimed_at_is_found() {
     assert!((1.0..3.5).contains(&far), "{far}");
     assert_eq!(aimed([0.0, 0.0, -1.0], 0.5), None);
     assert_eq!(aimed([0.0, 0.0, 1.0], 20.0), None);
+}
+
+/// What [`step_creatures`] asks, with a cow in the main realm and one in the realm of that entity, both in the middle of
+/// the same field, and a player beside each of those `there`.
+fn two_realms(players: &[RealmId]) -> (App, Entity) {
+    let shipped = shipped();
+    let mut app = App::new();
+    let number = RealmId::new(3).unwrap();
+    Creatures::begin(app.world_mut(), Creatures::default());
+    let other = open_realm(app.world_mut(), number);
+    for (realm, is_main) in [(number, false), (RealmId::MAIN, true)] {
+        let world = field();
+        let mut creatures = if is_main {
+            app.take_main::<Creatures>()
+        } else {
+            app.world_mut()
+                .entity_mut(other)
+                .take::<Creatures>()
+                .unwrap()
+        };
+        shipped.put(&mut creatures, &world, "cow", 2, 2);
+        if is_main {
+            app.insert_main(RealmBlocks(world)).insert_main(creatures);
+        } else {
+            let land = (RealmBlocks(world), creatures);
+            app.world_mut().entity_mut(other).insert(land);
+        }
+        if players.contains(&realm) {
+            let session = SessionPlayer {
+                player: PlayerId::new(1 + u32::from(is_main)).unwrap(),
+                session: game_persistence::PlayerSession::FIRST,
+            };
+            app.world_mut().spawn((
+                session,
+                InRealm(realm),
+                SimPos(feet(0, 0, 0)),
+                SimVel::default(),
+                MoveState::default(),
+            ));
+        }
+    }
+    app.insert_resource(Blocks(shipped.blocks))
+        .insert_resource(shipped.bodies)
+        .insert_resource(shipped.kinds)
+        .init_resource::<HowLoud>()
+        .init_resource::<CreatureLimits>()
+        .init_resource::<BodyRules>()
+        .init_resource::<StruckPlayers>()
+        .add_systems(Update, step_creatures);
+    (app, other)
+}
+
+/// What `of` says of the creatures of the main realm, then of those of `other`.
+fn of_both<T>(app: &App, other: Entity, of: impl Fn(&Creatures) -> T) -> [T; 2] {
+    let world = app.world();
+    let both = [
+        world.main_state::<Creatures>(),
+        world.get::<Creatures>(other),
+    ];
+    both.map(|creatures| of(creatures.unwrap()))
+}
+
+/// A player stands at the same place of another realm: the creature beside that place lives there alone.
+#[test]
+fn a_creature_lives_by_the_players_of_its_realm() {
+    let (mut app, other) = two_realms(&[RealmId::new(3).unwrap()]);
+    for _ in 0..=NEAR_EVERY {
+        app.update();
+    }
+    let lives = of_both(&app, other, |creatures| creatures.thinks.len());
+    assert_eq!(lives, [0, 1]);
+    let met = of_both(&app, other, |creatures| creatures.players.len());
+    assert_eq!(met, [0, 1]);
+}
+
+/// A tick moves one: that of the one realm, then that of the other.
+#[test]
+fn the_realms_share_the_creatures_moved_in_a_tick() {
+    let (mut app, other) = two_realms(&[RealmId::MAIN, RealmId::new(3).unwrap()]);
+    app.insert_resource(CreatureLimits {
+        moved_per_tick: 1,
+        ..CreatureLimits::default()
+    });
+    for moved in 1..=2 {
+        app.update();
+        let stepped = of_both(&app, other, |creatures| creatures.stepped.is_some());
+        assert_eq!(stepped.iter().filter(|&&stepped| stepped).count(), moved);
+    }
+}
+
+/// Six at most in the two realms, three here and two there: three more may come here, for four there.
+#[test]
+fn the_realms_share_how_many_there_may_be() {
+    let (shipped, world) = (shipped(), field());
+    let mut here = Creatures::default();
+    for x in 0..3 {
+        shipped.put(&mut here, &world, "cow", 4 * x, 0);
+    }
+    assert_eq!(here.most_here(5, 6), 4);
+    assert_eq!(Creatures::default().most_here(3, 6), 3);
+    assert_eq!(here.most_here(9, 6), 0);
 }

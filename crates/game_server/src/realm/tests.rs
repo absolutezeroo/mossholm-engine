@@ -208,8 +208,8 @@ fn a_state_may_begin_otherwise_than_with_its_default() {
     let mut app = App::new();
     app.init_main::<Count>();
     let world = app.world_mut();
-    begins_as(world, || Count(4));
-    begins_as(world, || Count(5));
+    begins_as(world, |_| Count(4));
+    begins_as(world, |_| Count(5));
     world.init_main::<Count>();
     let opened = open_realm(world, realm(1));
     assert_eq!(world.get::<Count>(opened), Some(&Count(5)));

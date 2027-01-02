@@ -12,6 +12,7 @@
 use crate::realm::{Main, MainMut};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use game_persistence::RealmId;
 use game_protocol::{MAX_REPLY_ARG_BYTES, MAX_REPLY_ARGS, MoveInput, ReplyText};
 use game_sim::{
     Bodies, BodyState, PlayModes, PlayerInput, PlayerMode, SimPos, Statuses, body_in, hands_of,
@@ -89,7 +90,7 @@ impl Living<'_, '_> {
         let creature = creatures.get(id)?;
         let name = &kinds.get(creature.kind)?.name;
         let land = explains.land(bodies);
-        let lines = creatures.why(id, kinds, land, self.above.over())?;
+        let lines = creatures.why(id, kinds, land, self.above.over(RealmId::MAIN))?;
         Some(format!("{}: {}", name.as_str(), lines.join("; ")))
     }
 }
@@ -162,7 +163,7 @@ fn why(
     }
     let light = bodies.as_deref().and_then(|bodies| {
         let land = explains.land(bodies);
-        living.above.light_on(land, pos)
+        living.above.light_on(RealmId::MAIN, land, pos)
     });
     if let Some((BlockPos { x, y, z }, level)) = light {
         text.push_str(&format!("; light for creatures at {x} {y} {z}: {level}"));

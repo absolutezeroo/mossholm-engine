@@ -4,13 +4,13 @@
 //! What one that lives gives is noted as it happens and drawn once in the frame, after what the players used on creatures:
 //! the batch that has it has the gauges it was paid with too. While the saves refuse what is new it waits, up to a number.
 
-use crate::realm::{Main, MainMut};
 use std::cell::OnceCell;
 use std::hash::{BuildHasher as _, RandomState};
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::blocks::Way;
+use game_persistence::RealmId;
 use game_sim::Blocks;
 use game_voxel::{BlockId, BlockPos, ItemTypeId};
 
@@ -18,6 +18,7 @@ use super::Creatures;
 use crate::inventory::OwedGives;
 use crate::loot::{Asked, Drawn, LootRules};
 use crate::lying::LyingSource;
+use crate::realm::Realms;
 use crate::world::{BlockBiomes, ChunkGenerator, ChunkSaves};
 
 /// How many tables wait at most for what is saved: one that gives past it gives nothing.
@@ -60,7 +61,7 @@ impl Creatures {
 pub(crate) struct Tables<'w, 's> {
     rules: Option<Res<'w, LootRules>>,
     blocks: Option<Res<'w, Blocks>>,
-    generator: Option<Main<'w, 's, ChunkGenerator>>,
+    generators: Realms<'w, 's, Option<&'static ChunkGenerator>>,
     /// From a seed no client knows, a new one at each start.
     chances: Local<'s, RandomState>,
     /// How many numbers were drawn.
@@ -68,8 +69,13 @@ pub(crate) struct Tables<'w, 's> {
 }
 
 impl Tables<'_, '_> {
-    /// What the table `table` gives in `cell`, `way` being how it comes to give and `tool` what was in hand.
-    pub fn draw(&mut self, table: &str, cell: BlockPos, (way, tool): (Way, Tool)) -> Drawn {
+    /// What the table `table` gives in `cell` of `realm`, `way` being how it comes to give and `tool` what was in hand.
+    pub fn draw(
+        &mut self,
+        table: &str,
+        (realm, cell): (RealmId, BlockPos),
+        (way, tool): (Way, Tool),
+    ) -> Drawn {
         let mut drawn = Drawn::new();
         let (Some(rules), Some(blocks)) = (&self.rules, &self.blocks) else {
             return drawn;
@@ -82,7 +88,7 @@ impl Tables<'_, '_> {
         };
         let place = OnceCell::new();
         let biomes = || {
-            *place.get_or_init(|| match &self.generator {
+            *place.get_or_init(|| match self.generators.get(realm).flatten() {
                 Some(generator) => generator.biomes_at(cell),
                 None => BlockBiomes::default(),
             })
@@ -119,25 +125,29 @@ impl Tables<'_, '_> {
 pub(crate) fn leave_yields(
     mut tables: Tables<'_, '_>,
     saves: Option<Res<'_, ChunkSaves>>,
-    creatures: Option<MainMut<'_, '_, Creatures>>,
-    mut owed: MainMut<'_, '_, OwedGives>,
+    mut realms: Realms<'_, '_, (Option<&'static mut Creatures>, &'static mut OwedGives)>,
 ) {
-    // Read first: a write would mark it changed at every tick.
-    let Some(mut creatures) = creatures.filter(|creatures| !creatures.yields.is_empty()) else {
-        return;
-    };
     if saves.is_some_and(|saves| !saves.accepts_edits()) {
         return;
     }
-    for Yield { cell, what } in std::mem::take(&mut creatures.yields) {
-        let drawn = match what {
-            Yields::Table(table, tool, times) => {
-                let drawn = tables.draw(&table, cell, (Way::Changed, tool));
-                tables.so_much(drawn, times)
-            }
-            Yields::One(item) => Drawn::from([(item, 1)]),
+    for &realm in &*realms.numbers() {
+        let Some((creatures, mut owed)) = realms.get_mut(realm) else {
+            continue;
         };
-        owed.leaves((cell, LyingSource::Creature), drawn, Vec::new());
+        // Read first: a write would mark it changed at every tick.
+        let Some(mut creatures) = creatures.filter(|creatures| !creatures.yields.is_empty()) else {
+            continue;
+        };
+        for Yield { cell, what } in std::mem::take(&mut creatures.yields) {
+            let drawn = match what {
+                Yields::Table(table, tool, times) => {
+                    let drawn = tables.draw(&table, (realm, cell), (Way::Changed, tool));
+                    tables.so_much(drawn, times)
+                }
+                Yields::One(item) => Drawn::from([(item, 1)]),
+            };
+            owed.leaves((cell, LyingSource::Creature), drawn, Vec::new());
+        }
     }
 }
 

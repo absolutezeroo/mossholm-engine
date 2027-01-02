@@ -4,7 +4,7 @@
 //! One whose gauge that kills is empty is noted ([`Creatures::dying`]) and goes at the end of the tick, however many struck
 //! it in it: it dies once. Its row in the world's database and what it gives are in one batch.
 
-use crate::realm::{Main, MainMut, RealmBlocks};
+use bevy::ecs::query::QueryData;
 use bevy::prelude::*;
 use game_content::blocks::Way;
 use game_protocol::{ContentName, CreatureId, MoveInput, PlayerId};
@@ -22,7 +22,9 @@ use crate::inventory::{Inventory, OwedGives, PlayerNow, PlayerParts, StackData};
 use crate::loot::Drawn;
 use crate::lying::LyingSource;
 use crate::mechanisms::HarmKind;
+use crate::realm::{RealmBlocks, Realms};
 use crate::world::{ChunkGenerator, ChunkSaves};
+use game_persistence::RealmId;
 
 /// Half of how wide a player is taken to be until the creature sees it itself, in units.
 const PLAYER_HALF: i32 = 3 * SUB_BLOCK_UNITS / 10;
@@ -311,87 +313,109 @@ pub(super) struct Buried {
     data: Option<StackData>,
 }
 
+/// What creatures die in.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct DiedLand {
+    world: Option<&'static mut RealmBlocks>,
+    generator: Option<&'static ChunkGenerator>,
+    creatures: &'static mut Creatures,
+    owed: &'static mut OwedGives,
+}
+
 /// Those that die in the tick leave, and what they give, once the mods changed it ([`LeftJudge`]), is owed where they
 /// were (`inventory::OwedGives`): the frame's batch has both.
 pub(super) fn die(
     kinds: Res<'_, Kinds>,
     mut tables: Tables<'_, '_>,
-    (mut judge, mut world, players): (
+    (mut judge, players): (
         Option<ResMut<'_, LeftJudge>>,
-        Option<MainMut<'_, '_, RealmBlocks>>,
         Query<'_, '_, (PlayerParts, &Inventory)>,
     ),
     saves: Option<Res<'_, ChunkSaves>>,
-    (spawns, generator): (
-        Option<Res<'_, Spawns>>,
-        Option<Main<'_, '_, ChunkGenerator>>,
-    ),
-    mut creatures: MainMut<'_, '_, Creatures>,
-    mut owed: MainMut<'_, '_, OwedGives>,
+    spawns: Option<Res<'_, Spawns>>,
+    mut realms: Realms<'_, '_, DiedLand>,
     mut commands: Commands<'_, '_>,
 ) {
-    // Read first: a write would mark it changed at every tick. Without saves to tell, they wait.
-    if creatures.dying.is_empty() || saves.is_some_and(|saves| !saves.accepts_edits()) {
+    // Without saves to tell, they wait.
+    if saves.is_some_and(|saves| !saves.accepts_edits()) {
         return;
     }
-    let mut judge = judge.as_mut().and_then(|judge| judge.0.as_mut());
-    for buried in creatures.bury(&kinds) {
-        let Buried {
-            id,
-            wild,
-            kind,
-            feet,
-            gives,
-            of,
-            data,
-        } = buried;
-        let (by, with) = match of {
-            DiesOf::Blow(with, by) => (by, with.item),
-            DiesOf::Itself | DiesOf::Hunted(_) => (None, None),
+    for &realm in &*realms.numbers() {
+        // Read first: a write would mark it changed at every tick.
+        let land = realms.get_mut(realm);
+        let Some(mut land) = land.filter(|land| !land.creatures.dying.is_empty()) else {
+            continue;
         };
-        let by_creature = match of {
-            DiesOf::Hunted(by) => Some(by),
-            DiesOf::Itself | DiesOf::Blow(..) => None,
-        };
-        let cell = feet.block();
-        if let Some((kind, spawns)) = wild.zip(spawns.as_deref()) {
-            let biomes = generator.as_deref();
-            let biomes = biomes.map_or_else(Default::default, |land| land.biomes_at(cell));
-            creatures.is_missed((kind, cell), spawns, biomes);
-        }
-        let how = match of {
-            DiesOf::Blow(with, _) => (Way::Broken, with),
-            DiesOf::Itself => (Way::Changed, Tool::default()),
-            DiesOf::Hunted(_) => (Way::Hunted, Tool::default()),
-        };
-        let mut drawn = gives.map_or_else(Drawn::new, |table| tables.draw(&table, cell, how));
-        let mut carrying = Vec::new();
-        if let (Some(judge), Some(world)) = (judge.as_mut(), world.as_mut()) {
-            // One blow at most killed it: the players are looked at once, and only where somebody is asked.
-            let striker = by
-                .and_then(|by| (players.iter()).find(|((_, session, ..), _)| session.player == by));
-            let leaving = Leaving {
+        let creatures = &mut *land.creatures;
+        // And are asked of it alone.
+        let judge = judge.as_mut().filter(|_| realm == RealmId::MAIN);
+        let mut judge = judge.and_then(|judge| judge.0.as_mut());
+        for buried in creatures.bury(&kinds) {
+            let Buried {
                 id,
-                kind: &kind,
+                wild,
+                kind,
+                feet,
+                gives,
+                of,
+                data,
+            } = buried;
+            let (by, with) = match of {
+                DiesOf::Blow(with, by) => (by, with.item),
+                DiesOf::Itself | DiesOf::Hunted(_) => (None, None),
+            };
+            let by_creature = match of {
+                DiesOf::Hunted(by) => Some(by),
+                DiesOf::Itself | DiesOf::Blow(..) => None,
+            };
+            let cell = feet.block();
+            if let Some((kind, spawns)) = wild.zip(spawns.as_deref()) {
+                let biomes = land.generator;
+                let biomes = biomes.map_or_else(Default::default, |land| land.biomes_at(cell));
+                creatures.is_missed((kind, cell), spawns, biomes);
+            }
+            let how = match of {
+                DiesOf::Blow(with, _) => (Way::Broken, with),
+                DiesOf::Itself => (Way::Changed, Tool::default()),
+                DiesOf::Hunted(_) => (Way::Hunted, Tool::default()),
+            };
+            let mut drawn =
+                gives.map_or_else(Drawn::new, |table| tables.draw(&table, (realm, cell), how));
+            let mut carrying = Vec::new();
+            if let (Some(judge), Some(world)) = (judge.as_mut(), land.world.as_mut()) {
+                // One blow at most killed it: the players are looked at once, and only where somebody is asked.
+                let striker = by.and_then(|by| {
+                    (players.iter()).find(|((_, session, ..), _)| session.player == by)
+                });
+                let leaving = Leaving {
+                    id,
+                    kind: &kind,
+                    cell,
+                    by: striker.map(|(parts, inventory)| PlayerNow::of(parts, inventory)),
+                    with,
+                    by_creature,
+                    data: data.as_ref(),
+                };
+                let world = world.bypass_change_detection();
+                carrying = judge.change_left(world, creatures, &leaving, &mut drawn);
+            }
+            land.owed
+                .leaves((cell, LyingSource::Creature), drawn, carrying);
+            // The scripts hear of the main realm alone.
+            if realm != RealmId::MAIN {
+                continue;
+            }
+            commands.trigger(CreatureDied {
+                id,
+                kind,
                 cell,
-                by: striker.map(|(parts, inventory)| PlayerNow::of(parts, inventory)),
+                by,
                 with,
                 by_creature,
-                data: data.as_ref(),
-            };
-            let world = world.bypass_change_detection();
-            carrying = judge.change_left(world, &mut creatures, &leaving, &mut drawn);
+                data,
+            });
         }
-        owed.leaves((cell, LyingSource::Creature), drawn, carrying);
-        commands.trigger(CreatureDied {
-            id,
-            kind,
-            cell,
-            by,
-            with,
-            by_creature,
-            data,
-        });
     }
 }
 

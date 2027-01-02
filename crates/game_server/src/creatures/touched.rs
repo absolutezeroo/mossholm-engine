@@ -16,7 +16,6 @@
 //! What a rule gives lies where the creature stands ([`super::yields`]). One that has no room for what it would become is
 //! left as it is, and nothing is spent.
 
-use crate::realm::{Main, MainMut, RealmBlocks};
 use std::num::NonZeroU16;
 
 use bevy::prelude::*;
@@ -36,10 +35,12 @@ use super::{Above, CreatureJudge, CreatureUsed, Creatures, Kinds, Land, Over, To
 use crate::gauges::Dead;
 use crate::inventory::{ItemSystem, SelectedSlot};
 use crate::protected::Areas;
+use crate::realm::{InRealm, RealmBlocks, Realms};
 use crate::rights::edit_rights;
 use crate::rights::{Rights, ServerRights};
 use crate::session::{Placing, SessionPlayer};
 use crate::ticks::is_ahead;
+use game_persistence::RealmId;
 
 /// Ticks between two uses of a player answered: one asked sooner waits.
 const BETWEEN_TOUCHES: u32 = TICK_HZ / 5;
@@ -198,51 +199,47 @@ type Toucher = (
     Entity,
     &'static mut TouchesCreature,
     &'static mut PlayerAction,
-    (&'static SimPos, Option<&'static BodyState>),
+    (
+        &'static SimPos,
+        Option<&'static BodyState>,
+        &'static InRealm,
+    ),
     (&'static SessionPlayer, Option<&'static ControlledBy>),
     Option<&'static SelectedSlot>,
     (Option<&'static PlayerMode>, Option<&'static Statuses>),
     Has<Dead>,
 );
 
-/// Answers what players asked to use on creatures.
+/// What players reach in their realm.
+type Reached = (
+    Option<&'static mut RealmBlocks>,
+    Option<&'static mut Creatures>,
+    Option<&'static Areas>,
+);
+
+/// Answers what players asked to use on creatures, in the realm of each.
 pub(crate) fn answer_touches(
     tick: Res<'_, Tick>,
-    (world, blocks, bodies): (
-        Option<MainMut<'_, '_, RealmBlocks>>,
-        Option<Res<'_, Blocks>>,
-        Res<'_, Bodies>,
-    ),
+    mut realms: Realms<'_, '_, Reached>,
+    (blocks, bodies): (Option<Res<'_, Blocks>>, Res<'_, Bodies>),
     (kinds, types): (Option<Res<'_, Kinds>>, Option<Res<'_, Items>>),
     mut above: Above<'_, '_>,
-    (areas, server, modes): (
-        Option<Main<'_, '_, Areas>>,
-        Option<Res<'_, ServerRights>>,
-        PlayModes<'_>,
-    ),
+    (server, modes): (Option<Res<'_, ServerRights>>, PlayModes<'_>),
     (rights, told): (Query<'_, '_, &Rights>, Query<'_, '_, &KnownCreatures>),
     mut players: Query<'_, '_, Toucher, Without<Placing>>,
-    (creatures, mut judge): (
-        Option<MainMut<'_, '_, Creatures>>,
-        Option<ResMut<'_, CreatureJudge>>,
-    ),
+    mut judge: Option<ResMut<'_, CreatureJudge>>,
     mut items: ItemSystem<'_, '_>,
     mut commands: Commands<'_, '_>,
 ) {
-    let (Some(mut world), Some(blocks), Some(kinds), Some(mut creatures)) =
-        (world, blocks, kinds, creatures)
-    else {
+    let (Some(blocks), Some(kinds)) = (blocks, kinds) else {
         return;
     };
     let now = *tick;
-    // Lent to who is asked, and given back as it was: nothing of it changes.
-    let world = world.bypass_change_detection();
-    let creatures = creatures.bypass_change_detection();
     for (
         player,
         mut asks,
         mut action,
-        (pos, body),
+        (pos, body, &InRealm(realm)),
         (session, link),
         slot,
         (mode, statuses),
@@ -257,6 +254,12 @@ pub(crate) fn answer_touches(
             continue;
         };
         asks.answered = Some(now);
+        let Some((Some(mut world), Some(mut creatures), areas)) = realms.get_mut(realm) else {
+            continue;
+        };
+        // Lent to who is asked, and given back as it was: nothing of it changes.
+        let world = world.bypass_change_detection();
+        let creatures = creatures.bypass_change_detection();
         let rules = modes.rules(mode);
         let land = Land {
             world,
@@ -278,7 +281,7 @@ pub(crate) fn answer_touches(
             let body = hands_of(statuses, now).on(body_in(rules, bodies.of(body)));
             creatures.is_at_hand(id, (pos.0, &body), &kinds, land)?;
             let at = (creatures.get(id)).map(|creature| creature.state.pos.block());
-            let kept = (areas.as_deref().zip(at))
+            let kept = (areas.zip(at))
                 .is_some_and(|(areas, at)| areas.forbids(Some(session.player), at, true));
             if kept {
                 return Err("the creature is in an area that keeps it out");
@@ -301,7 +304,7 @@ pub(crate) fn answer_touches(
                 }
             };
             let by = (session.player, item);
-            let Some(rule) = creatures.rule_of(id, by, &kinds, (land, above.over())) else {
+            let Some(rule) = creatures.rule_of(id, by, &kinds, (land, above.over(realm))) else {
                 return Ok(None);
             };
             let said = (creatures.get(id))
@@ -344,8 +347,9 @@ pub(crate) fn answer_touches(
                 harm: None,
                 players: None,
             };
-            let lets = !is_told
-                || (judge.as_mut()).is_none_or(|judge| judge.lets(world, creatures, &touching));
+            // The scripts are asked of those of the main realm alone.
+            let judge = (judge.as_mut()).filter(|_| is_told && realm == RealmId::MAIN);
+            let lets = judge.is_none_or(|judge| judge.lets(world, creatures, &touching));
             lets.then_some(done).ok_or("a script refuses it")
         });
         // As it was used: it may be another once it is done.
@@ -382,7 +386,7 @@ pub(crate) fn answer_touches(
                 blocks: &blocks,
                 bodies: &bodies,
             };
-            creatures.touched((id, rule), by, &kinds, (land, above.over()));
+            creatures.touched((id, rule), by, &kinds, (land, above.over(realm)));
             Ok((true, session.player))
         });
         match done {
@@ -392,7 +396,7 @@ pub(crate) fn answer_touches(
                     action.used = action.used.wrapping_add(1);
                 }
                 let asked = taken || kind.is_some_and(|kind| kind.is_used_with(item));
-                if let Some(seen) = used.filter(|_| asked) {
+                if let Some(seen) = used.filter(|_| asked && realm == RealmId::MAIN) {
                     commands.trigger(CreatureUsed {
                         player: by,
                         id,

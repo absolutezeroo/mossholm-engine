@@ -12,6 +12,7 @@ use super::super::tests::{
 };
 use super::super::{DEFAULT_CREATURE_WAY_PLACES, Over, apart};
 use super::*;
+use crate::creatures::TickShare;
 use crate::mechanisms::HarmKind;
 
 const LIFE: &str = "mossholm_survival:life";
@@ -204,7 +205,8 @@ impl Fight {
         let kinds = &self.shipped.kinds;
         let land = self.shipped.land(&self.world);
         self.creatures.meet(self.players.clone(), kinds);
-        self.creatures.tick(kinds, land, self.over, 100);
+        self.creatures
+            .tick(kinds, land, self.over, &mut TickShare::of(100));
         let most = DEFAULT_CREATURE_WAY_PLACES as usize;
         self.creatures.look_now(kinds, land, most);
         let safe = self.safe;

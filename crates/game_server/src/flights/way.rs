@@ -2,10 +2,11 @@
 //! ([`game_sim::step_flight`]), then the bodies on that way, those the mods' scripts have it go through apart, and what
 //! becomes of it.
 
-use crate::realm::{Main, MainMut, RealmBlocks};
 use std::collections::BTreeMap;
 use std::num::NonZeroU8;
 
+use bevy::ecs::query::QueryData;
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::projectiles::{OnBlock, OnBody};
 use game_protocol::{
@@ -26,9 +27,11 @@ use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::gauges::{BodyRules, Source};
 use crate::inventory::{Answer, Inventory, ItemSystem, PlayerNow};
 use crate::lying::Stuck;
-use crate::protected::{Areas, SafePlaces};
+use crate::protected::{Areas, SafeIn, SafePlaces};
+use crate::realm::{RealmBlocks, Realms, Turns};
 use crate::session::Sessions;
 use crate::striking::{Hit, Met, Struck, is_spared, strikes_creature};
+use game_persistence::RealmId;
 
 /// The ticks during which what is thrown goes through who throws it: it leaves from their eyes.
 const LEAVES_THROWER: u32 = TICK_HZ / 5;
@@ -63,14 +66,15 @@ fn columns(region: Aabb) -> impl Iterator<Item = (i32, i32)> {
 }
 
 /// What a flight does things to.
-struct Reach<'a, 'w, 's, 'p, 'q> {
+struct Reach<'a, 'w, 's> {
+    realm: RealmId,
     world: &'a mut VoxelWorld,
     blocks: &'a Blocks,
     bodies: &'a Bodies,
     harms: &'a BodyRules,
     now: Tick,
     areas: Option<&'a Areas>,
-    safe: &'a SafePlaces<'p, 'q>,
+    safe: SafeIn<'a>,
     creatures: &'a mut Creatures,
     kinds: &'a Kinds,
     judge: Option<&'a mut CreatureJudge>,
@@ -84,53 +88,121 @@ struct Reach<'a, 'w, 's, 'p, 'q> {
     sounds: &'a mut SoundsAsked,
 }
 
+/// What flies in a realm, and what it meets and does there.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct FlownLand {
+    flights: &'static mut Flights,
+    world: Option<&'static mut RealmBlocks>,
+    areas: Option<&'static Areas>,
+    creatures: &'static mut Creatures,
+    particles: &'static mut ParticlesAsked,
+    sounds: &'static mut SoundsAsked,
+}
+
+/// What they go by, the same in every realm.
+#[derive(SystemParam)]
+pub(crate) struct FliesBy<'w> {
+    tick: Res<'w, Tick>,
+    blocks: Option<Res<'w, Blocks>>,
+    items: Option<Res<'w, Items>>,
+    bodies: Res<'w, Bodies>,
+    harms: Res<'w, BodyRules>,
+    rules: Res<'w, FlightRules>,
+    creature_kinds: Res<'w, Kinds>,
+    sessions: Option<Res<'w, Sessions>>,
+}
+
+/// Who is asked of what they do.
+type Judges<'w> = (
+    Option<ResMut<'w, CreatureJudge>>,
+    Option<ResMut<'w, FlightJudge>>,
+);
+
+/// One tick of what flies, in each realm.
 pub(super) fn fly(
-    tick: Res<'_, Tick>,
-    (world, blocks, items_known): (
-        Option<MainMut<'_, '_, RealmBlocks>>,
-        Option<Res<'_, Blocks>>,
-        Option<Res<'_, Items>>,
-    ),
-    (bodies, harms, rules, limits): (
-        Res<'_, Bodies>,
-        Res<'_, BodyRules>,
-        Res<'_, FlightRules>,
-        Res<'_, FlightLimits>,
-    ),
-    (areas, safe): (Option<Main<'_, '_, Areas>>, SafePlaces<'_, '_>),
-    (mut creatures, creature_kinds, mut judge, mut strikes): (
-        MainMut<'_, '_, Creatures>,
-        Res<'_, Kinds>,
-        Option<ResMut<'_, CreatureJudge>>,
-        Option<ResMut<'_, FlightJudge>>,
-    ),
-    (mut particles, mut sounds): (
-        MainMut<'_, '_, ParticlesAsked>,
-        MainMut<'_, '_, SoundsAsked>,
-    ),
-    mut flights: MainMut<'_, '_, Flights>,
+    mut realms: Realms<'_, '_, FlownLand>,
+    by: FliesBy<'_>,
+    (limits, safe): (Res<'_, FlightLimits>, SafePlaces<'_, '_>),
+    mut judges: Judges<'_>,
     mut items: ItemSystem<'_, '_>,
-    (sessions, mut players): (Option<Res<'_, Sessions>>, Struck<'_, '_>),
+    mut players: Struck<'_, '_>,
     mut commands: Commands<'_, '_>,
+    mut turns: Local<'_, Turns>,
 ) {
-    if flights.flying.is_empty() {
-        return;
+    // No more fly than move in a tick, unless the setting came down since.
+    let mut room = limits.moved_per_tick;
+    for realm in turns.of(&realms) {
+        let Some(land) = realms.get_mut(realm) else {
+            continue;
+        };
+        if land.flights.flying.is_empty() {
+            continue;
+        }
+        let with = (&mut items, &mut players, &mut commands);
+        // The scripts are asked and told of the main realm alone.
+        let mut nobody = (None, None);
+        let judges = if realm == RealmId::MAIN {
+            &mut judges
+        } else {
+            &mut nobody
+        };
+        fly_in(
+            (land, realm),
+            &by,
+            (safe.of(realm), judges),
+            with,
+            &mut room,
+        );
     }
-    let (Some(mut world), Some(blocks), Some(kinds)) = (world, blocks, items_known) else {
+}
+
+/// [`fly`] in one realm, `room` being how many the tick may still move.
+fn fly_in(
+    (land, realm): (FlownLandItem<'_, '_>, RealmId),
+    by: &FliesBy<'_>,
+    (safe, (judge, strikes)): (SafeIn<'_>, &mut Judges<'_>),
+    (items, players, commands): (
+        &mut ItemSystem<'_, '_>,
+        &mut Struck<'_, '_>,
+        &mut Commands<'_, '_>,
+    ),
+    room: &mut usize,
+) {
+    let FlownLandItem {
+        mut flights,
+        world,
+        areas,
+        mut creatures,
+        mut particles,
+        mut sounds,
+    } = land;
+    let FliesBy {
+        tick,
+        blocks,
+        items: kinds,
+        bodies,
+        harms,
+        rules,
+        creature_kinds,
+        sessions,
+    } = by;
+    let (Some(mut world), Some(blocks), Some(kinds)) = (world, blocks, kinds) else {
         return;
     };
-    let near = Near::of(players.all(&bodies));
+    let near = Near::of(players.all(realm, bodies));
     let mut there = Reach {
+        realm,
         // Lent to who is asked, and given back as it was: nothing of it changes.
         world: world.bypass_change_detection(),
-        blocks: &blocks,
-        bodies: &bodies,
-        harms: &harms,
-        now: *tick,
-        areas: areas.as_deref(),
-        safe: &safe,
+        blocks,
+        bodies,
+        harms,
+        now: **tick,
+        areas,
+        safe,
         creatures: &mut creatures,
-        kinds: &creature_kinds,
+        kinds: creature_kinds,
         judge: judge.as_deref_mut(),
         strikes: (strikes.as_deref_mut()).filter(|judge| {
             judge
@@ -140,14 +212,14 @@ pub(super) fn fly(
         }),
         holds: &|player| items.inventory_of(player),
         sessions: sessions.as_deref(),
-        players: &mut players,
+        players,
         particles: &mut particles,
         sounds: &mut sounds,
     };
     let flights = &mut *flights;
     let mut turned: Vec<Turned> = Vec::new();
-    // No more fly than move in a tick, unless the setting came down since.
-    for (&id, flies) in flights.flying.iter_mut().take(limits.moved_per_tick) {
+    for (&id, flies) in flights.flying.iter_mut().take(*room) {
+        *room -= 1;
         let projectile = flies.launch.projectile;
         let known = kinds.flights().get(projectile).zip(rules.does(projectile));
         let Some(((_, flight), does)) = known else {
@@ -161,7 +233,7 @@ pub(super) fn fly(
         };
         flies.age = flies.age.saturating_add(1);
         let (from, chunk) = (flies.body, flies.chunk());
-        let turn = step_flight(there.world, &blocks, &from, flight);
+        let turn = step_flight(there.world, blocks, &from, flight);
         let to = turn.map_or(from, |turn| turn.body);
         let mut told = Vec::new();
         let on_body = there.meets_bodies(
@@ -202,8 +274,8 @@ pub(super) fn fly(
             continue;
         };
         let launch = flies.launch;
-        let lies = end.and_then(|(at, _, ends)| put_down(&mut items, &world, flies, (at, ends?)));
-        for (at, what, ends) in told {
+        let lies = end.and_then(|(at, _, ends)| put_down(items, &world, flies, (at, ends?)));
+        for (at, what, ends) in told.into_iter().filter(|_| realm == RealmId::MAIN) {
             commands.trigger(FlightMetSomething {
                 projectile: launch.projectile,
                 item: launch.item,
@@ -332,7 +404,7 @@ fn angle(up: i32, ahead: i32) -> u16 {
     low
 }
 
-impl Reach<'_, '_, '_, '_, '_> {
+impl Reach<'_, '_, '_> {
     /// Strikes the bodies that `flies` meets from one place to another, the nearest first, and says where it stops, if it
     /// does. Each is told once.
     fn meets_bodies(
@@ -346,7 +418,7 @@ impl Reach<'_, '_, '_, '_, '_> {
         let by = flies.launch.by;
         let own = |player: PlayerId| by.is_some_and(|by| by.player == player);
         // Of nobody, it harms as a trap does; of a player, as their blows do.
-        let players = by.is_none() || self.players.harm_each_other();
+        let players = by.is_none() || self.players.harm_each_other(self.realm);
         let region = hull(from, to, size);
         let found = (near.within(region).copied())
             .filter(|&(player, ..)| {
@@ -571,7 +643,7 @@ impl Reach<'_, '_, '_, '_, '_> {
         near: &Near,
     ) {
         let by = flies.launch.by;
-        let players = by.is_none() || self.players.harm_each_other();
+        let players = by.is_none() || self.players.harm_each_other(self.realm);
         let blow = Blow {
             eyes: at,
             yaw: 0,

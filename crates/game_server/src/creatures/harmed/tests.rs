@@ -1,6 +1,7 @@
 //! Creatures harmed: what takes from them, that they die once and give what their file says, and what they do of
 //! who struck them.
 
+use crate::creatures::TickShare;
 use crate::realm::{MainState as _, RealmBlocks};
 use std::sync::{Arc, Mutex};
 
@@ -135,7 +136,12 @@ fn one_whose_life_goes_by_itself_dies_of_it() {
     let mut creatures = Creatures::default();
     let id = shipped.put(&mut creatures, &world, "mayfly", 0, 0);
     for _ in 0..60 {
-        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+        creatures.tick(
+            &shipped.kinds,
+            shipped.land(&world),
+            MORNING,
+            &mut TickShare::of(100),
+        );
     }
     assert_eq!(creatures.dying.get(&id), Some(&DiesOf::Itself));
 }
@@ -148,7 +154,12 @@ fn one_that_is_struck_runs_from_who_did_it() {
     let id = shipped.put(&mut creatures, &world, "shy", 0, 0);
     let ticks = |creatures: &mut Creatures, count: u32| {
         for _ in 0..count {
-            creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+            creatures.tick(
+                &shipped.kinds,
+                shipped.land(&world),
+                MORNING,
+                &mut TickShare::of(100),
+            );
             creatures.look_now(&shipped.kinds, shipped.land(&world), 4000);
         }
     };
@@ -173,7 +184,12 @@ fn a_push_moves_one_by_what_it_does_not_resist() {
         let mut creatures = Creatures::default();
         let id = shipped.put(&mut creatures, &world, name, 0, 0);
         let tick = |creatures: &mut Creatures| {
-            creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+            creatures.tick(
+                &shipped.kinds,
+                shipped.land(&world),
+                MORNING,
+                &mut TickShare::of(100),
+            );
         };
         // It settles first.
         for _ in 0..30 {
@@ -224,7 +240,12 @@ fn a_push_makes_one_let_go() {
     creature.state.movement.prev_modes = MoveInput::CLING;
     (creature.input.modes, creature.input.yaw) = (MoveInput::CLING, 3 << 14);
     let tick = |creatures: &mut Creatures| {
-        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+        creatures.tick(
+            &shipped.kinds,
+            shipped.land(&world),
+            MORNING,
+            &mut TickShare::of(100),
+        );
     };
     for _ in 0..30 {
         tick(&mut creatures);

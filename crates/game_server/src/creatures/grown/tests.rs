@@ -7,6 +7,7 @@ use game_voxel::{BlockId, BlockPos};
 use super::super::tests::{MORNING, Shipped, feet, field, shipped_and};
 use super::*;
 use crate::creatures::CreatureNews;
+use crate::creatures::TickShare;
 use crate::world::WorldClock;
 
 /// A young one, half grown after ten seconds and grown after ten more.
@@ -116,7 +117,12 @@ fn one_that_was_away_grows_through_its_ages() {
     shipped.put(&mut creatures, &world, "young", 3, 4);
     creatures.clock = 100_000;
     for _ in 0..30 {
-        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+        creatures.tick(
+            &shipped.kinds,
+            shipped.land(&world),
+            MORNING,
+            &mut TickShare::of(100),
+        );
     }
     assert_eq!(kinds_of(&creatures, &shipped), ["big"]);
     let creature = creatures.all.values().next().unwrap();

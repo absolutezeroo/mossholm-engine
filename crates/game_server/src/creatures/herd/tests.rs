@@ -6,6 +6,7 @@ use game_sim::TICK_HZ;
 
 use super::super::tests::{MORNING, Shipped, field, shipped_and};
 use super::*;
+use crate::creatures::TickShare;
 
 const ONE: &str = r#"(body: "cow", senses: (hears: 0), group: (within: 20, most: 3),
     does: [(name: "wait", do: stand(s: 1000))])"#;
@@ -36,7 +37,8 @@ impl Herds {
     fn led(&mut self, ids: &[CreatureId]) -> Vec<(Option<CreatureId>, usize)> {
         let land = self.shipped.land(&self.world);
         for _ in 0..3 * TICK_HZ {
-            self.creatures.tick(&self.shipped.kinds, land, MORNING, 100);
+            self.creatures
+                .tick(&self.shipped.kinds, land, MORNING, &mut TickShare::of(100));
         }
         let herd = |id: &CreatureId| {
             let herd = self.creatures.get(*id)?.mind.herd();

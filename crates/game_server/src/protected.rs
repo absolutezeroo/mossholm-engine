@@ -8,14 +8,15 @@
 //! keeps every harm from whoever stands in it (ADR 0086), listed or not: a command alone harms there.
 //! [`SafeSpawn`] does that alone around the spawn point, by the server's settings.
 
-use crate::realm::Main;
 use std::collections::BTreeMap;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use game_persistence::RealmId;
 use game_protocol::PlayerId;
 use game_voxel::{BlockPos, SubBlockPos};
 
+use crate::realm::Realms;
 use crate::world::SpawnPoint;
 
 /// The players one area lists, at most.
@@ -240,32 +241,54 @@ impl SafeSpawn {
     }
 }
 
-/// The place around the spawn point where nothing harms, by the server's settings.
+/// The place around the spawn point of each realm where nothing harms, by the server's settings.
 #[derive(SystemParam)]
 pub(crate) struct NearSpawn<'w, 's> {
     around: Option<Res<'w, SafeSpawn>>,
-    spawn: Option<Main<'w, 's, SpawnPoint>>,
+    spawns: Realms<'w, 's, Option<&'static SpawnPoint>>,
 }
 
 impl NearSpawn<'_, '_> {
-    /// Whether `at` is in it.
-    pub fn holds(&self, at: BlockPos) -> bool {
-        (self.around.as_ref()).is_some_and(|safe| safe.is_around(self.spawn.as_deref(), at))
+    /// Whether `at` is in that of `realm`.
+    pub fn holds(&self, realm: RealmId, at: BlockPos) -> bool {
+        let spawn = self.spawns.get(realm).flatten();
+        (self.around.as_ref()).is_some_and(|safe| safe.is_around(spawn, at))
     }
 }
 
 /// Where nothing harms a player.
 #[derive(SystemParam)]
 pub(crate) struct SafePlaces<'w, 's> {
-    areas: Option<Main<'w, 's, Areas>>,
+    areas: Realms<'w, 's, Option<&'static Areas>>,
     near_spawn: NearSpawn<'w, 's>,
 }
 
 impl SafePlaces<'_, '_> {
+    /// Those of `realm`.
+    pub fn of(&self, realm: RealmId) -> SafeIn<'_> {
+        let near_spawn = &self.near_spawn;
+        SafeIn {
+            areas: self.areas.get(realm).flatten(),
+            around: near_spawn.around.as_deref().copied().unwrap_or_default(),
+            spawn: near_spawn.spawns.get(realm).flatten(),
+        }
+    }
+}
+
+/// Where nothing harms a player in a realm.
+#[derive(Clone, Copy)]
+pub(crate) struct SafeIn<'a> {
+    areas: Option<&'a Areas>,
+    around: SafeSpawn,
+    spawn: Option<&'a SpawnPoint>,
+}
+
+impl SafeIn<'_> {
     /// Whether nothing harms a player whose feet are at `feet`.
     pub fn hold(&self, feet: SubBlockPos) -> bool {
         let at = feet.block();
-        self.near_spawn.holds(at) || (self.areas.as_ref()).is_some_and(|areas| areas.harmless(at))
+        self.around.is_around(self.spawn, at)
+            || (self.areas).is_some_and(|areas| areas.harmless(at))
     }
 }
 

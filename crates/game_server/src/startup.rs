@@ -31,7 +31,7 @@ use game_worldgen::WorldGenerator;
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 
 use crate::cheats::CheatMark;
-use crate::creatures::{HowLoud, Kinds, Perils, Spawns, WorldDaylight, what_hurts};
+use crate::creatures::{Creatures, HowLoud, Kinds, Perils, Spawns, WorldDaylight, what_hurts};
 use crate::emotes::EmoteRules;
 use crate::far::TileGenerator;
 use crate::joining::WorldMode;
@@ -719,6 +719,7 @@ pub fn insert_world(
     insert_loot(app, &loot, &biomes_today);
     insert_scripts(app, &scripts, &mod_data);
     watch_scripts(app, content_dir, &packs);
+    Creatures::begin(app.world_mut(), creatures_there);
     app.insert_resource(database)
         .insert_resource(clock)
         .insert_main(day)
@@ -730,8 +731,7 @@ pub fn insert_world(
         .insert_resource(player_ids)
         .insert_resource(item_ids)
         .insert_main(lying)
-        .insert_main(owed)
-        .insert_main(creatures_there);
+        .insert_main(owed);
     // Last: its chunks owe something by the rules, and bring what lies and lives in them.
     app.insert_main(tiles);
     spawn.insert_into(app);
@@ -845,7 +845,7 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     updates.follow(&rules, distrusts);
     world.insert_main(updates);
     // And those of each realm that opens later.
-    crate::realm::begins_as(world, move || {
+    crate::realm::begins_as(world, move |_| {
         let mut updates = crate::mechanisms::BlockUpdates::default();
         updates.follow(&rules, distrusts);
         updates

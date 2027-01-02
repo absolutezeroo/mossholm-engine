@@ -9,7 +9,6 @@
 //! [`death`], and what had harmed it until then in [`past`]. What became of each player is told once a tick ([`Became`],
 //! [`news`]), for who listens: the scripts.
 
-use crate::realm::{Main, RealmBlocks};
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
@@ -25,6 +24,7 @@ use lightyear::prelude::{ControlledBy, MessageSender};
 
 use crate::mechanisms::BodiesStruck;
 use crate::protected::SafePlaces;
+use crate::realm::{InRealm, RealmBlocks, Realms};
 use crate::schedule::{ServerSet, Step};
 use crate::session::{Placing, SessionPlayer};
 use crate::streaming::ChunkStream;
@@ -339,11 +339,8 @@ fn settle_entering(
     reason = "what a player does is told by all of these"
 )]
 fn step(
-    (world, blocks, bodies): (
-        Main<'_, '_, RealmBlocks>,
-        Option<Res<'_, Blocks>>,
-        Res<'_, Bodies>,
-    ),
+    worlds: Realms<'_, '_, &'static RealmBlocks>,
+    (blocks, bodies): (Option<Res<'_, Blocks>>, Res<'_, Bodies>),
     rules: Option<Res<'_, GaugeRules>>,
     content: Res<'_, BodyRules>,
     (clock, tick, recap): (Res<'_, WorldClock>, Res<'_, Tick>, Res<'_, DeathRecap>),
@@ -353,7 +350,13 @@ fn step(
         '_,
         (
             Entity,
-            (&SimPos, &PrevSimPos, &MoveState, Option<&BodyState>),
+            (
+                &SimPos,
+                &PrevSimPos,
+                &MoveState,
+                Option<&BodyState>,
+                &InRealm,
+            ),
             Option<&PlayerMode>,
             &mut PlayerGauges,
             Option<&mut Statuses>,
@@ -374,7 +377,10 @@ fn step(
     let at = Moment::after(*tick, *clock);
     let now = clock.ticks();
     for (entity, body, mode, mut gauges, mut statuses, abilities, mut hurt, gives) in &mut players {
-        let (feet, before, movement, state) = body;
+        let (feet, before, movement, state, &InRealm(realm)) = body;
+        let Some(world) = worlds.get(realm) else {
+            continue;
+        };
         let own = bodies.of(state);
         // As it moved in the tick that is over: what a status forbids it did not do.
         let change =
@@ -386,7 +392,7 @@ fn step(
         };
         let places = (before.0, feet.0);
         let breathable = |fluid| content.breathable(fluid);
-        let found = doing(&world, &blocks, &body, places, movement, breathable);
+        let found = doing(world, &blocks, &body, places, movement, breathable);
         let gauges = gauges.bypass_change_detection();
         if let Some(statuses) = &mut statuses {
             // Through blocks, it touches nothing.
@@ -427,7 +433,7 @@ fn step(
             }
             continue;
         };
-        let safe = safe_places.hold(feet.0);
+        let safe = safe_places.of(realm).hold(feet.0);
         let of_mode = modes.rules(mode);
         let doing = (doing.with(Doing::UNHARMED, !of_mode.harmed))
             .with(Doing::UNDRAINED, !of_mode.drained)
@@ -437,7 +443,7 @@ fn step(
             held, harmed, told, ..
         } = gauges;
         let place = Where {
-            world: &world,
+            world,
             registry: &blocks,
             body: &body,
             places,

@@ -1,5 +1,6 @@
 //! The searches on their threads: what they read, how many there are, and who hears of them.
 
+use crate::creatures::TickShare;
 use crate::realm::{MainState as _, RealmBlocks};
 use bevy::ecs::system::RunSystemOnce as _;
 use game_voxel::{BlockId, BlockPos};
@@ -7,6 +8,7 @@ use game_voxel::{BlockId, BlockPos};
 use super::super::Land;
 use super::super::tests::{MORNING, Shipped, feet, field, shipped_and};
 use super::*;
+use game_persistence::RealmId;
 
 /// A creature that wants what is behind a wall.
 const SEEKER: &str = r#"(body: "cow", does: [(name: "seek",
@@ -46,7 +48,12 @@ fn that_asked(count: i32) -> (Shipped, VoxelWorld, Creatures, Vec<CreatureId>) {
     }
     // One that finds none of its blocks tries again two seconds later.
     for _ in 0..300 {
-        creatures.tick(&shipped.kinds, shipped.land(&land), MORNING, 100);
+        creatures.tick(
+            &shipped.kinds,
+            shipped.land(&land),
+            MORNING,
+            &mut TickShare::of(100),
+        );
         if creatures.asks.len() == ids.len() {
             break;
         }

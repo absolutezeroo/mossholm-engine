@@ -7,6 +7,7 @@ use game_protocol::CreatureState;
 use super::super::senses::Met;
 use super::super::tests::{MORNING, Shipped, field, shipped, shipped_and};
 use super::*;
+use crate::creatures::TickShare;
 
 const HOME: ChunkPos = ChunkPos::new(0, 0, 0);
 
@@ -154,7 +155,7 @@ fn a_client_knows_those_near_its_player_whatever_way_they_go() {
     let mut client = Client::default();
     let radius = 1;
     for tick in 0..1200 {
-        creatures.tick(&shipped.kinds, land, MORNING, 1000);
+        creatures.tick(&shipped.kinds, land, MORNING, &mut TickShare::of(1000));
         let at = ChunkPos::new([-2, 0, 1][tick / 100 % 3], 0, 0);
         client.hears((&creatures, &shipped), (at, radius), |_| true, true);
         heard(&mut creatures);
@@ -251,7 +252,12 @@ fn what_is_seen_of_one_is_told_with_it() {
     let mut hears = |creatures: &mut Creatures, ticks: u32| {
         let mut all = Vec::new();
         for _ in 0..ticks {
-            creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+            creatures.tick(
+                &shipped.kinds,
+                shipped.land(&world),
+                MORNING,
+                &mut TickShare::of(100),
+            );
             all.extend(client.hears((creatures, &shipped), near, |_| true, true));
             heard(creatures);
         }

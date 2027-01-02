@@ -186,6 +186,10 @@ Order, each line one commit or more: (1) **written 2027-01-02** (`game_server::r
 
 **What stays the server's.** `ChunkSaves`: a tick is one batch and one transaction, whatever realms it touched (INV-08, ADR 0024), with the rows of the players, the clock and the halt; cut by realm, an object passed from one to another would be in two transactions. `ChunkGeneration`: one pool and one queue ("Memory and generation" above). Both are kept by chunk: their keys take the realm's number in R3, as do those of `WorldLoads`. `Ways`, the creatures' searches, for the same reason: one pool of threads. The rules of the packs and the settings, the same for every realm. And the lists of one tick that name a player's entity rather than a place (`Releases`, `StruckPlayers`, `BodiesStruck`, `ItemsBroken`, `ItemsBettered`): the player says the realm.
 
+**What a link keeps of a realm**, to be let go of when its player goes to another (R4, in one function): its `ChunkStream` and
+`TileStream` (replaced), what it was told of lying stacks (`KnownLying`), of creatures (`KnownCreatures`), of flights
+(`Flies::told`), and the container it has open.
+
 **What the compiler does not say.** `Option<Main<..>>` is `None` without a word when a test puts the state nowhere, as `Option<Res<..>>` was. A resource given to `insert_main` compiles, since it is a component: it stops the builds that check assertions. And the tests of `game_client`, `game` and `game_bots` run a real server: whoever moves a state looks for it there too.
 
 ## R3 in detail
@@ -241,8 +245,10 @@ one realm it is today's order to the bit.
 6. Things (**written**): containers, works, movers, lying stacks, what is owed. What a player throws, opens or picks up
    is in its realm; the moves, the events of works, the stacks made, moved and ended in a tick are counted for all realms
    together. The scripts are asked of no cell and no lying stack of another realm than the main one.
-7. Creatures, spawns, flights, effects.
-8. Players: who sees whom, blows, harm, death, placing, joining, commands.
+7. Creatures, spawns, flights, effects (**written**), with what flights strike: blows, where nothing harms, the harms of
+   the gauges. What a tick does for the creatures is one share for all realms (`TickShare`), as are how many there may be
+   and how many fly. The number of a creature's row is counted for the server: the database finds it by that alone.
+8. Players: who sees whom, death, placing, joining, commands.
 9. Scripts: what has no realm is the main one's (ADR 0109, 5); they hear of no other until R6.
 10. `Main` and `MainMut` go. What opens the main realm alone keeps `MainState`.
 

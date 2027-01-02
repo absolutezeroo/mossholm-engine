@@ -1,11 +1,10 @@
 //! What mods' scripts read of the creatures, do to them and hear of them (ADR 0050). A script asks: each
 //! request is judged here, as a blow or a command would be.
 
-use crate::realm::MainMut;
 use std::collections::{BTreeMap, BTreeSet};
 
-use bevy::prelude::{Commands, Component, Event};
-use game_persistence::{MAX_CREATURE_DATA_LEN, MAX_TRUST};
+use bevy::prelude::{Commands, Component, DetectChangesMut as _, Event};
+use game_persistence::{MAX_CREATURE_DATA_LEN, MAX_TRUST, RealmId};
 use game_protocol::{CreatureId, PlayerId};
 use game_voxel::{BlockPos, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 
@@ -13,6 +12,7 @@ use super::harmed::DiesOf;
 use super::senses::{Other, apart, trust_in};
 use super::{Creatures, DeedNews, Kind, Kinds, Land, NotMade, Phase, corners};
 use crate::inventory::StackData;
+use crate::realm::Realms;
 
 /// The most one look around gives, and the farthest it looks, in blocks.
 pub(crate) const MOST_SEEN: usize = 64;
@@ -138,18 +138,23 @@ pub(super) enum CreatureNews {
     Came(CreatureCame),
 }
 
-/// Has the scripts hear who appeared, what became of the told deeds and who was harmed, whenever it was: at the
+/// Has the scripts hear, of the main realm alone, who appeared, what became of the told deeds and who was harmed, whenever it was: at the
 /// tick's turn of the creatures.
 pub(super) fn report_to_scripts(
-    mut creatures: MainMut<'_, '_, Creatures>,
+    mut realms: Realms<'_, '_, &'static mut Creatures>,
     mut commands: Commands<'_, '_>,
 ) {
-    let creatures = creatures.bypass_change_detection();
-    for news in creatures.news.drain(..) {
-        match news {
-            CreatureNews::Deed(deed) => commands.trigger(deed),
-            CreatureNews::Harmed(harmed) => commands.trigger(harmed),
-            CreatureNews::Came(came) => commands.trigger(came),
+    for &realm in &*realms.numbers() {
+        let Some(mut creatures) = realms.get_mut(realm) else {
+            continue;
+        };
+        for news in creatures.bypass_change_detection().news.drain(..) {
+            match news {
+                _ if realm != RealmId::MAIN => {}
+                CreatureNews::Deed(deed) => commands.trigger(deed),
+                CreatureNews::Harmed(harmed) => commands.trigger(harmed),
+                CreatureNews::Came(came) => commands.trigger(came),
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 //! What creatures that live give, and what becomes of them for what is used on them, in a headless app.
 
+use crate::creatures::TickShare;
 use crate::realm::{MainState as _, RealmBlocks};
 use game_persistence::CreatureIndex;
 use game_sim::{SimPos, VoxelWorld};
@@ -322,7 +323,12 @@ fn one_that_is_fed_in_a_new_world_grows_sooner_too() {
 
 fn lay(creatures: &mut Creatures, kinds: &Kinds, there: (&Shipped, &VoxelWorld), ticks: u32) {
     for _ in 0..ticks {
-        creatures.tick(kinds, there.0.land(there.1), MORNING, 100);
+        creatures.tick(
+            kinds,
+            there.0.land(there.1),
+            MORNING,
+            &mut TickShare::of(100),
+        );
     }
 }
 
@@ -375,7 +381,12 @@ fn nothing_is_laid_while_the_saves_take_nothing() {
     let mut over = MORNING;
     over.keeps = false;
     for _ in 0..300 {
-        creatures.tick(&shipped.kinds, shipped.land(&world), over, 100);
+        creatures.tick(
+            &shipped.kinds,
+            shipped.land(&world),
+            over,
+            &mut TickShare::of(100),
+        );
     }
     let egg = "mossholm_survival:egg";
     assert_eq!(gauge((&creatures, &shipped.kinds), id, egg), Some(100_000));

@@ -26,7 +26,7 @@ use crate::creatures::senses::{Loudness, Met, Other};
 use crate::creatures::way::Around;
 use crate::creatures::ways::{TICKS_AT_ONCE, snapshot};
 use crate::creatures::{
-    CreatureLimits, Creatures, Kind, KindId, Kinds, Land, NEAR_EVERY, Over, floor_near,
+    CreatureLimits, Creatures, Kind, KindId, Kinds, Land, NEAR_EVERY, Over, TickShare, floor_near,
 };
 use crate::lying::{Gathered, Lies, Lying};
 use crate::world::PackWorldgen;
@@ -590,7 +590,7 @@ fn all_live(
             lying: Some(&eaten.lying),
             ..Over::under(daylight, day.hour(tick))
         };
-        creatures.tick(kinds, land, over, limits.moved_per_tick);
+        creatures.tick(kinds, land, over, &mut TickShare::of(limits.moved_per_tick));
         eaten.give(&mut creatures);
         let mut took = begun.elapsed();
 

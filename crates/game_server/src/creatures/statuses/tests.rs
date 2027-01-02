@@ -7,6 +7,7 @@ use game_sim::GaugeNames;
 
 use super::super::tests::{MORNING, Shipped, field, gauge, shipped_and};
 use super::*;
+use crate::creatures::TickShare;
 use crate::mechanisms::{FlowRules, TouchRules};
 
 const LIFE: &str = "mossholm_survival:life";
@@ -90,7 +91,12 @@ pub(in crate::creatures) fn ticks(
 ) {
     let world = field();
     for _ in 0..count {
-        creatures.tick(&there.kinds, there.land(&world), MORNING, 100);
+        creatures.tick(
+            &there.kinds,
+            there.land(&world),
+            MORNING,
+            &mut TickShare::of(100),
+        );
         creatures.end_due_statuses(bodies, &there.kinds);
     }
 }

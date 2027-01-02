@@ -3,7 +3,6 @@
 //! here, in the frame's batch: of two that ask for the last one, one has it, and the step of the other fails. Those that break or open
 //! blocks ask and wait alike; the edits do it (`edit/frame/creatures.rs`).
 
-use crate::realm::MainMut;
 use bevy::prelude::*;
 use game_protocol::{CreatureId, LyingId};
 use game_voxel::SubBlockPos;
@@ -11,7 +10,7 @@ use game_voxel::SubBlockPos;
 use super::Creatures;
 use crate::edit::Work;
 use crate::inventory::ItemSystem;
-use game_persistence::RealmId;
+use crate::realm::Realms;
 
 /// How many ask at most between two frames: one past it waits for nothing, and gives up.
 const MOST_ASKING: usize = 1024;
@@ -77,15 +76,18 @@ impl Creatures {
 /// Gives each creature that asks for it one of the stack that lies beside it.
 pub(crate) fn eat_lying(
     mut items: ItemSystem<'_, '_>,
-    creatures: Option<MainMut<'_, '_, Creatures>>,
+    mut realms: Realms<'_, '_, Option<&'static mut Creatures>>,
 ) {
-    // Read first: a write would mark it changed at every tick.
-    let Some(mut creatures) = creatures.filter(|creatures| !creatures.eats.is_empty()) else {
-        return;
-    };
-    for (id, stack, to) in creatures.take_eaters() {
-        let ate = items.eat_lying(RealmId::MAIN, stack, to).is_ok();
-        creatures.is_answered(id, ate);
+    for &realm in &*realms.numbers() {
+        // Read first: a write would mark it changed at every tick.
+        let creatures = realms.get_mut(realm).flatten();
+        let Some(mut creatures) = creatures.filter(|creatures| !creatures.eats.is_empty()) else {
+            continue;
+        };
+        for (id, stack, to) in creatures.take_eaters() {
+            let ate = items.eat_lying(realm, stack, to).is_ok();
+            creatures.is_answered(id, ate);
+        }
     }
 }
 

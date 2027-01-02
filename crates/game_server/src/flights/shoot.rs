@@ -1,7 +1,6 @@
 //! What players let go of leaves their hand: the item itself or what it takes, thrown from their eyes the way they look,
 //! as the server has them at that tick.
 
-use crate::realm::MainMut;
 use std::hash::{BuildHasher, RandomState};
 
 use bevy::prelude::*;
@@ -17,6 +16,7 @@ use crate::creatures::harmed::Attacker;
 use crate::drawing::{AsksToDraw, Handles, Released, Releases};
 use crate::gauges::PlayerGauges;
 use crate::inventory::{Ammunition, ItemSystem};
+use crate::realm::Realms;
 use crate::session::{Cooldowns, SessionPlayer};
 
 /// The slowest one leaves, in thousandths of a block a second: hardly drawn, it falls at the feet of its player.
@@ -80,7 +80,7 @@ pub(super) fn shoot(
     (bodies, kinds): (Res<'_, Bodies>, Option<Res<'_, Items>>),
     (rules, limits, modes): (Res<'_, FlightRules>, Res<'_, FlightLimits>, PlayModes<'_>),
     mut releases: ResMut<'_, Releases>,
-    mut flights: MainMut<'_, '_, Flights>,
+    mut flying: Realms<'_, '_, &'static mut Flights>,
     mut items: ItemSystem<'_, '_>,
     mut asks: AsksToDraw<'_, '_>,
     mut players: Query<'_, '_, Thrower>,
@@ -125,6 +125,12 @@ pub(super) fn shoot(
             free: rules_of_mode.free_items,
             strength: u32::try_from(gauges.fights().strikes(100)).unwrap_or(0),
         };
+        // It flies in the realm of its player.
+        let all = flying.sum(|flights| flights.flying.len());
+        let Some(mut flights) = flying.get_mut(items.realm_of(one.player)) else {
+            continue;
+        };
+        let limits = limits.of_one(&flights, all);
         let mut with = Throwing {
             kinds: &kinds,
             rules: &rules,

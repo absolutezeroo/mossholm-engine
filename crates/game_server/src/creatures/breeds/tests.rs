@@ -6,6 +6,7 @@ use game_voxel::BlockPos;
 
 use super::super::tests::{MORNING, Shipped, feet, field, gauge, shipped_and};
 use super::*;
+use crate::creatures::TickShare;
 use crate::creatures::{CreatureNews, Passing};
 use crate::world::WorldClock;
 
@@ -66,7 +67,7 @@ impl Pen {
     fn tick(&mut self, ticks: u32) {
         for _ in 0..ticks {
             let land = self.shipped.land(&self.world);
-            (self.creatures).tick(&self.shipped.kinds, land, MORNING, 100);
+            (self.creatures).tick(&self.shipped.kinds, land, MORNING, &mut TickShare::of(100));
         }
     }
 

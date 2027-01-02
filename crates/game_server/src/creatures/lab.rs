@@ -22,8 +22,8 @@ use super::harmed::DiesOf;
 use super::rules::{Rules, Step, Test};
 use super::senses::HowLoud;
 use super::{
-    Creature, Creatures, DEFAULT_CREATURE_WAY_PLACES, Kind, KindId, Kinds, Land, Over, floor_near,
-    what_hurts,
+    Creature, Creatures, DEFAULT_CREATURE_WAY_PLACES, Kind, KindId, Kinds, Land, Over, TickShare,
+    floor_near, what_hurts,
 };
 use crate::mechanisms::{FlowRules, TouchRules};
 use crate::skies::WorldDay;
@@ -271,7 +271,7 @@ fn live(
     let ticks = ((f64::from(lab.days) * f64::from(day_ticks)).ceil() as u64).max(1);
     for tick in 0..ticks {
         let over = Over::under(daylight, day.hour(tick));
-        creatures.tick(kinds, land, over, usize::MAX);
+        creatures.tick(kinds, land, over, &mut TickShare::of(usize::MAX));
         creatures.look_now(kinds, land, DEFAULT_CREATURE_WAY_PLACES as usize);
         // There is no player to be struck.
         creatures.land_blows(kinds, land, harms, |_| false);

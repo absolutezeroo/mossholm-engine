@@ -58,13 +58,13 @@ mod way;
 mod ways;
 mod yields;
 
-use crate::realm::{Main, MainMut, MainState as _, RealmBlocks};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
+use bevy::ecs::query::QueryData;
 use bevy::prelude::*;
 use game_content::dangers::DangerRules;
-use game_persistence::{CreatureWrite, StoredTrait};
+use game_persistence::{CreatureWrite, RealmId, StoredTrait};
 use game_protocol::{ActName, ContentName, CreatureId, LyingId, MoveInput, PlayerId};
 use game_sim::{
     Blocks, Bodies, BodyChange, BodyMotion, BodyState, DAY_HOURS, GaugesHeld, Items, MoveAbilities,
@@ -80,6 +80,7 @@ use crate::inventory::StackData;
 use crate::inventory::{Inventory, SelectedSlot};
 use crate::lying::Lying;
 use crate::protected::SafePlaces;
+use crate::realm::{InRealm, RealmBlocks, Realms, Turns};
 use crate::round_robin::round_robin;
 use crate::schedule::{ServerSet, Step};
 use crate::session::SessionPlayer;
@@ -169,10 +170,32 @@ const MOST_MET: usize = 256;
 /// large block and a body are wide.
 const NEAR_A_BLOCK: i32 = 8;
 
+/// What a tick may still do for the creatures, all realms together.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct TickShare {
+    /// How many think.
+    think: usize,
+    /// How many are moved.
+    step: usize,
+    /// How many times the light of a place is worked out.
+    look: u8,
+}
+
+impl TickShare {
+    /// Those of a whole tick, by `creatures_moved_per_tick`.
+    fn of(most: usize) -> Self {
+        Self {
+            think: most,
+            step: most,
+            look: over::LOOKED_FOR,
+        }
+    }
+}
+
 /// The limits of the creatures (`server.ron`).
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct CreatureLimits {
-    /// How many there are in the world at most.
+    /// How many there are at most, in all the realms.
     pub most: usize,
     /// How many groups come with a hundred pieces of land at most, whatever the files that name its biome ask for.
     pub land_groups: u32,
@@ -451,6 +474,11 @@ impl Creatures {
         (self.all.len(), self.moving.len())
     }
 
+    /// How many there may be here, when there are so many in `all` the realms and `most` at most: what the others leave.
+    pub(crate) fn most_here(&self, all: usize, most: usize) -> usize {
+        most.saturating_sub(all.saturating_sub(self.all.len()))
+    }
+
     /// Forgets what the tick has to tell, where there is neither a player, a script nor a world to hear it: what nobody takes
     /// grows without end. The calls made are apart (`called`), for who counts them.
     fn nobody_hears(&mut self) {
@@ -467,7 +495,7 @@ impl Creatures {
         self.all.get(&id)
     }
 
-    /// A creature of `kind` more, standing at `feet`, `most` in all.
+    /// A creature of `kind` more, standing at `feet`, `most` here in all.
     pub(crate) fn make(
         &mut self,
         (id, kind): (KindId, &Kind),
@@ -1039,17 +1067,19 @@ impl Creatures {
 
     /// One tick: the minds whose time has come, the longest waiting first, then the bodies that move, those
     /// after the last one moved first; `most` of each at most.
-    fn tick(&mut self, kinds: &Kinds, land: Land<'_>, over: Over<'_>, most: usize) {
+    fn tick(&mut self, kinds: &Kinds, land: Land<'_>, over: Over<'_>, left: &mut TickShare) {
         self.now += 1;
+        self.lights.left = left.look;
         let now = self.now;
         self.blows.clear();
         self.went.clear();
         self.killed.retain(|_, at| *at + KILL_KNOWN > now);
         let due: Vec<(u64, CreatureId)> = (self.thinks)
             .range(..=(self.now, CreatureId(u32::MAX)))
-            .take(most)
+            .take(left.think)
             .copied()
             .collect();
+        left.think = left.think.saturating_sub(due.len());
         let (mut calls, mut births, mut brought) = (Vec::new(), Vec::new(), Vec::new());
         for &(at, id) in &due {
             self.thinks.remove(&(at, id));
@@ -1073,8 +1103,11 @@ impl Creatures {
         for (_, id) in due {
             self.grows(id, kinds, (land, over));
         }
-        let turn: Vec<_> = round_robin(&self.moving, self.stepped).take(most).collect();
-        self.stepped = turn.last().copied();
+        left.look = self.lights.left;
+        let turn: Vec<_> = (round_robin(&self.moving, self.stepped).take(left.step)).collect();
+        left.step = left.step.saturating_sub(turn.len());
+        // None had its turn where nothing was left.
+        self.stepped = turn.last().copied().or(self.stepped);
         for id in turn {
             self.step(id, kinds, land);
         }
@@ -1384,8 +1417,8 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<ways::Ways>()
         .init_resource::<Spawns>()
         .init_resource::<BodyRules>()
-        .init_resource::<StruckPlayers>()
-        .init_main::<Creatures>();
+        .init_resource::<StruckPlayers>();
+    Creatures::begin(app.world_mut(), Creatures::default());
     app.register_required_components::<ChunkStream, tell::KnownCreatures>();
     app.add_systems(
         FixedUpdate,
@@ -1447,84 +1480,119 @@ type Sensed = (
     Option<&'static PlayerMode>,
     (Option<&'static Inventory>, Option<&'static SelectedSlot>),
     Has<Dead>,
+    &'static InRealm,
 );
 
+/// What the creatures of a realm live in.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct LivedLand {
+    world: &'static RealmBlocks,
+    lying: Option<&'static Lying>,
+    danger: Option<&'static WorldDanger>,
+    creatures: &'static mut Creatures,
+}
+
+/// The players of each realm as its creatures may sense them.
+type MetInRealms = BTreeMap<RealmId, Vec<Met>>;
+
+/// One tick of the creatures of each realm.
 fn step_creatures(
-    (world, blocks, bodies): (Main<'_, '_, RealmBlocks>, Res<'_, Blocks>, Res<'_, Bodies>),
+    mut realms: Realms<'_, '_, LivedLand>,
+    (blocks, bodies): (Res<'_, Blocks>, Res<'_, Bodies>),
     (kinds, loud, limits): (Res<'_, Kinds>, Res<'_, HowLoud>, Res<'_, CreatureLimits>),
-    (clock, saves, lying): (
-        Option<Res<'_, WorldClock>>,
-        Option<Res<'_, ChunkSaves>>,
-        Option<Main<'_, '_, Lying>>,
-    ),
-    (mut above, danger): (Above<'_, '_>, Option<Main<'_, '_, WorldDanger>>),
+    (clock, saves): (Option<Res<'_, WorldClock>>, Option<Res<'_, ChunkSaves>>),
+    mut above: Above<'_, '_>,
     (players, modes, items): (Query<'_, '_, Sensed>, PlayModes<'_>, Option<Res<'_, Items>>),
     (rules, safe): (Res<'_, BodyRules>, SafePlaces<'_, '_>),
-    (mut creatures, mut struck): (MainMut<'_, '_, Creatures>, ResMut<'_, StruckPlayers>),
+    mut struck: ResMut<'_, StruckPlayers>,
+    mut turns: Local<'_, Turns>,
 ) {
-    let danger = danger.map_or(DangerRules::PLAIN, |danger| danger.rules());
-    let creatures = creatures.bypass_change_detection();
-    if let Some(clock) = &clock {
-        creatures.clock = clock.ticks();
+    let mut left = TickShare::of(limits.moved_per_tick);
+    // Looked at once, and only where a creature is.
+    let mut met: Option<MetInRealms> = None;
+    for realm in turns.of(&realms) {
+        let Some(mut lived) = realms.get_mut(realm) else {
+            continue;
+        };
+        let danger = lived.danger.map_or(DangerRules::PLAIN, WorldDanger::rules);
+        let creatures = lived.creatures.bypass_change_detection();
+        if let Some(clock) = &clock {
+            creatures.clock = clock.ticks();
+        }
+        if creatures.all.is_empty() {
+            creatures.now += 1;
+            continue;
+        }
+        if creatures.now.is_multiple_of(NEAR_EVERY) {
+            let here = players.iter().filter(|(.., shown)| shown.0 == realm);
+            let at: Vec<SubBlockPos> = here.map(|(at, ..)| at.0).collect();
+            let chunks: Vec<_> = at.iter().map(|at| at.block().chunk()).collect();
+            creatures.look_who_lives(&chunks, limits.alive_radius);
+            creatures.let_go(&at, danger.comes == 0);
+        }
+        let land = Land {
+            world: lived.world,
+            blocks: &blocks,
+            bodies: &bodies,
+        };
+        let sensed = met.get_or_insert_with(|| {
+            sensed_players(&players, (&bodies, &loud, &modes), items.as_deref())
+        });
+        creatures.meet(sensed.remove(&realm).unwrap_or_default(), &kinds);
+        let over = Over {
+            keeps: saves.as_ref().is_none_or(|saves| saves.accepts_edits()),
+            lying: lived.lying,
+            ..above.over(realm)
+        };
+        creatures.tick(&kinds, land, over, &mut left);
+        let strikes = limits.strikes(danger);
+        let safe = safe.of(realm);
+        let spares = |met: &Met| safe.hold(met.feet) || (met.kind.is_none() && strikes == 0);
+        let mut players = creatures.land_blows(&kinds, land, &rules.touch, spares);
+        for struck in &mut players {
+            struck.amount = part(struck.amount, strikes);
+        }
+        creatures.strikes_players = strikes;
+        creatures.suffer(&kinds, land, &rules, |feet| safe.hold(feet));
+        // Written only then: a write marks it changed.
+        if !players.is_empty() {
+            struck.0.extend(players);
+        }
     }
-    if creatures.all.is_empty() {
-        creatures.now += 1;
-        return;
-    }
-    if creatures.now.is_multiple_of(NEAR_EVERY) {
-        let at: Vec<SubBlockPos> = players.iter().map(|(at, ..)| at.0).collect();
-        let chunks: Vec<_> = at.iter().map(|at| at.block().chunk()).collect();
-        creatures.look_who_lives(&chunks, limits.alive_radius);
-        creatures.let_go(&at, danger.comes == 0);
-    }
-    let land = Land {
-        world: &world,
-        blocks: &blocks,
-        bodies: &bodies,
-    };
-    // The dead are not there.
-    let met = players.iter().filter(|(.., dead)| !dead);
+}
+
+/// The players as creatures sense them, by realm. The dead are not there.
+fn sensed_players(
+    players: &Query<'_, '_, Sensed>,
+    (bodies, loud, modes): (&Bodies, &HowLoud, &PlayModes<'_>),
+    items: Option<&Items>,
+) -> MetInRealms {
     let in_hand = |inventory: Option<&Inventory>, slot: Option<&SelectedSlot>| {
         let held = inventory?.get(slot.map_or(0, |slot| slot.0))?;
-        items.as_ref()?.id_of(&held.name)
+        items?.id_of(&held.name)
     };
-    let met = met.map(
-        |(at, vel, movement, state, session, mode, (inventory, slot), _)| {
-            let (body, loud) = (bodies.of(state), loud.of_player(state, &bodies));
-            Met {
-                who: Other::Player(session.player),
-                kind: None,
-                feet: at.0,
-                eyes: body.eyes,
-                half: body.half_width,
-                loud: loud.moved(*vel, movement),
-                works: loud.work,
-                sneaks: movement.prev_buttons & MoveInput::SNEAK != 0,
-                is_nothing: !modes.rules(mode).sensed,
-                lit: None,
-                holds: in_hand(inventory, slot),
-            }
-        },
-    );
-    creatures.meet(met.collect(), &kinds);
-    let over = Over {
-        keeps: saves.is_none_or(|saves| saves.accepts_edits()),
-        lying: lying.as_deref(),
-        ..above.over()
-    };
-    creatures.tick(&kinds, land, over, limits.moved_per_tick);
-    let strikes = limits.strikes(danger);
-    let spares = |met: &Met| safe.hold(met.feet) || (met.kind.is_none() && strikes == 0);
-    let mut players = creatures.land_blows(&kinds, land, &rules.touch, spares);
-    for struck in &mut players {
-        struck.amount = part(struck.amount, strikes);
+    let mut all = MetInRealms::new();
+    for (at, vel, movement, state, session, mode, (inventory, slot), dead, shown) in players {
+        if dead {
+            continue;
+        }
+        let (body, loud) = (bodies.of(state), loud.of_player(state, bodies));
+        all.entry(shown.0).or_default().push(Met {
+            who: Other::Player(session.player),
+            kind: None,
+            feet: at.0,
+            eyes: body.eyes,
+            half: body.half_width,
+            loud: loud.moved(*vel, movement),
+            works: loud.work,
+            sneaks: movement.prev_buttons & MoveInput::SNEAK != 0,
+            is_nothing: !modes.rules(mode).sensed,
+            lit: None,
+            holds: in_hand(inventory, slot),
+        });
     }
-    creatures.strikes_players = strikes;
-    creatures.suffer(&kinds, land, &rules, |feet| safe.hold(feet));
-    // Written only then: a write marks it changed.
-    if !players.is_empty() {
-        struck.0.extend(players);
-    }
+    all
 }
 
 /// The hour the creatures of a world live at; noon without a day.

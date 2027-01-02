@@ -5,10 +5,12 @@ use game_protocol::PlayerId;
 
 use super::super::tests::{MORNING, Shipped, feet, field, gauge, shipped, shipped_and};
 use super::*;
+use crate::creatures::TickShare;
 use crate::creatures::senses::Other;
 use crate::creatures::statuses::tests::{SECOND, there as with_statuses, ticks};
 use crate::creatures::{Came, Creature, CreatureNews, NotMade};
 use crate::gauges::StatusKinds;
+use crate::realm::open_realm;
 
 const DAY: u64 = AWAY_AT_MOST;
 
@@ -207,7 +209,12 @@ fn a_row_is_written_when_it_must_and_no_more() {
     let id = shipped.put(&mut creatures, &world, "statue", 0, 0);
     let mut wrote = 0;
     for _ in 0..1000 {
-        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+        creatures.tick(
+            &shipped.kinds,
+            shipped.land(&world),
+            MORNING,
+            &mut TickShare::of(100),
+        );
         wrote += written(&mut creatures, &shipped).len();
     }
     // At first, then every hundred ticks.
@@ -217,7 +224,12 @@ fn a_row_is_written_when_it_must_and_no_more() {
     creatures.look_who_lives(&[], 5);
     assert_eq!(written(&mut creatures, &shipped).len(), 1);
     for _ in 0..1000 {
-        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+        creatures.tick(
+            &shipped.kinds,
+            shipped.land(&world),
+            MORNING,
+            &mut TickShare::of(100),
+        );
     }
     assert_eq!(written(&mut creatures, &shipped), []);
     assert!(creatures.kept.due.is_empty());
@@ -382,7 +394,7 @@ fn one_that_passes_is_not_kept() {
     let wait = |creatures: &mut Creatures, player| {
         creatures.let_go(&[player], false);
         for _ in 0..61 {
-            creatures.tick(&shipped.kinds, land, MORNING, 100);
+            creatures.tick(&shipped.kinds, land, MORNING, &mut TickShare::of(100));
         }
         creatures.let_go(&[player], false);
         creatures.get(id).is_some()
@@ -435,7 +447,12 @@ fn led(
 ) -> BTreeMap<i64, Option<i64>> {
     creatures.look_who_lives(&[ChunkPos::new(0, 0, 0)], 5);
     for _ in 0..3 * TICK_HZ {
-        creatures.tick(&shipped.kinds, shipped.land(world), MORNING, 100);
+        creatures.tick(
+            &shipped.kinds,
+            shipped.land(world),
+            MORNING,
+            &mut TickShare::of(100),
+        );
     }
     let row = |id: CreatureId| creatures.all[&id].row.unwrap().key.get();
     let leader = |creature: &Creature| match creature.mind.herd().leader?.who {
@@ -669,4 +686,32 @@ fn what_one_was_born_with_comes_back() {
     let write = again.write(back, rows[0].1, &shipped.kinds).unwrap();
     let (_, record) = write.now.unwrap();
     assert_eq!((record.traits, record.coat), (born, Some(200)));
+}
+
+/// The database finds a row by its number, whatever its realm: of two that come in two realms, none takes the other's.
+#[test]
+fn the_rows_of_every_realm_are_counted_together() {
+    let (shipped, field) = (shipped(), field());
+    let number = RealmId::new(3).unwrap();
+    let mut world = World::new();
+    Creatures::begin(&mut world, opened(&[], 5000));
+    let other = open_realm(&mut world, number);
+    for x in [3, 6] {
+        let mut here = world.main_state_mut::<Creatures>().unwrap();
+        shipped.put(&mut here, &field, "cow", x, 4);
+        let mut there = world.get_mut::<Creatures>(other).unwrap();
+        shipped.put(&mut there, &field, "cow", x, 4);
+    }
+    let mut rows = Vec::new();
+    let mut read = |mut creatures: Mut<'_, Creatures>| {
+        let now = creatures.now;
+        for write in creatures.due(now, &shipped.kinds) {
+            rows.push((write.key.get(), write.now.unwrap().0.realm()));
+        }
+    };
+    read(world.main_state_mut::<Creatures>().unwrap());
+    read(world.get_mut::<Creatures>(other).unwrap());
+    rows.sort_unstable_by_key(|&(key, _)| key);
+    let main = RealmId::MAIN;
+    assert_eq!(rows, [(1, main), (2, number), (3, main), (4, number)]);
 }

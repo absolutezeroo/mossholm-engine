@@ -6,8 +6,9 @@
 //! leaves the memory, and every `creature_save_interval_ticks` while it lives: one that waits costs nothing. A
 //! row that cannot be brought back, for its kind is no pack's any more or its place is taken, stays as it is.
 
-use crate::realm::{Main, MainMut, RealmBlocks, RealmChunk};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use bevy::prelude::*;
 use game_persistence::{
@@ -29,6 +30,7 @@ use super::{
 };
 use crate::gauges::{BodyRules, StatusKinds};
 use crate::inventory::StackData;
+use crate::realm::{MainState as _, RealmBlocks, RealmChunk, Realms, begins_as};
 use crate::world::{ChunkSaves, WorldClock, WorldLoads};
 
 /// The longest a creature is taken to have been away, in ticks: a day of twenty minutes. One found again after
@@ -57,22 +59,61 @@ pub(super) struct Row {
     due: Option<u64>,
 }
 
-/// The rows of all of them.
+/// The highest number ever given to a row: the database has the rows of every realm by these numbers, so they are
+/// counted for the server.
+#[derive(Default, Debug)]
+pub(super) struct RowNumbers(Arc<AtomicI64>);
+
+impl RowNumbers {
+    fn from(last: i64) -> Self {
+        Self(Arc::new(AtomicI64::new(last)))
+    }
+
+    /// The same count, for another realm.
+    fn shared(&self) -> Self {
+        Self(Arc::clone(&self.0))
+    }
+
+    /// `None` once every number was given.
+    fn next(&self) -> Option<CreatureKey> {
+        let last = self.0.load(Ordering::Relaxed);
+        let key = last.checked_add(1).and_then(CreatureKey::new)?;
+        // Alone to count: what changes creatures has those of every realm.
+        self.0.store(key.get(), Ordering::Relaxed);
+        Some(key)
+    }
+}
+
+/// A count of its own from there on: a copy of creatures is another world's.
+impl Clone for RowNumbers {
+    fn clone(&self) -> Self {
+        Self::from(self.0.load(Ordering::Relaxed))
+    }
+}
+
+impl PartialEq for RowNumbers {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.load(Ordering::Relaxed) == other.0.load(Ordering::Relaxed)
+    }
+}
+
+/// The rows of those of a realm.
 #[derive(Clone, PartialEq, Debug)]
 pub(super) struct Kept {
+    /// The realm they are in.
+    pub realm: RealmId,
     /// The chunks that have rows which are not here.
     stored: BTreeSet<ChunkPos>,
     /// Those of them that are loaded: their rows are to be read.
     wanted: BTreeSet<ChunkPos>,
-    /// The highest number ever given.
-    last: i64,
+    numbers: RowNumbers,
     /// Those that are here, by their numbers: a row that is read is never one more of them.
     here: BTreeMap<CreatureKey, CreatureId>,
     /// Those whose row is to be written, the first first.
     due: BTreeSet<(u64, CreatureId)>,
     /// How long one lives before its row is written again, in ticks.
     pub every: u64,
-    /// How many there are in the world at most, for those that are born.
+    /// How many there are in the realm at most, for those that are born: what the others leave it.
     pub most: usize,
     /// The land that was given its creatures.
     given: BTreeSet<LandGiven>,
@@ -87,9 +128,10 @@ pub(super) struct Kept {
 impl Default for Kept {
     fn default() -> Self {
         Self {
+            realm: RealmId::MAIN,
             stored: BTreeSet::new(),
             wanted: BTreeSet::new(),
-            last: 0,
+            numbers: RowNumbers::default(),
             here: BTreeMap::new(),
             due: BTreeSet::new(),
             every: DEFAULT_CREATURE_SAVE_INTERVAL.into(),
@@ -110,6 +152,26 @@ impl Kept {
 }
 
 impl Creatures {
+    /// None yet, in `realm`, whose rows are counted with those of `others`.
+    fn beside(realm: RealmId, numbers: &RowNumbers) -> Self {
+        Self {
+            kept: Kept {
+                realm,
+                numbers: numbers.shared(),
+                ..Kept::default()
+            },
+            ..Self::default()
+        }
+    }
+
+    /// `creatures` are those of the main realm, and a realm that opens later begins without any: the numbers of their
+    /// rows are one count.
+    pub(crate) fn begin(world: &mut World, creatures: Self) {
+        let numbers = creatures.kept.numbers.shared();
+        world.insert_main(creatures);
+        begins_as(world, move |realm| Self::beside(realm, &numbers));
+    }
+
     /// Those of the world `client` serves, none of them read yet, at its clock's time. Start-up only: it
     /// blocks.
     pub fn saved(client: &mut DbClient, clock: WorldClock) -> Result<Self, DbError> {
@@ -131,7 +193,7 @@ impl Creatures {
             clock: clock.ticks(),
             kept: Kept {
                 stored: chunks.into_iter().map(ChunkKey::pos).collect(),
-                last,
+                numbers: RowNumbers::from(last),
                 given: given.into_iter().collect(),
                 lacks: Lacks::stored(lacks),
                 ..Kept::default()
@@ -151,8 +213,7 @@ impl Creatures {
 
     /// The row of one more; `None` once every number was given.
     pub(super) fn new_row(&mut self, id: CreatureId) -> Option<Row> {
-        let key = self.kept.last.checked_add(1).and_then(CreatureKey::new)?;
-        self.kept.last = key.get();
+        let key = self.kept.numbers.next()?;
         self.kept.here.insert(key, id);
         Some(Row {
             key,
@@ -228,7 +289,11 @@ impl Creatures {
         }
         self.kept.dropped.push(CreatureWrite {
             key: row.key,
-            from: row.chunk.and_then(ChunkKey::main).into_iter().collect(),
+            from: (row
+                .chunk
+                .and_then(|chunk| ChunkKey::of(self.kept.realm, chunk)))
+            .into_iter()
+            .collect(),
             now: None,
         });
     }
@@ -246,7 +311,7 @@ impl Creatures {
         chunk: ChunkPos,
         kinds: &Kinds,
     ) -> Option<CreatureWrite> {
-        let (now, clock) = (self.now, self.clock);
+        let (now, clock, realm) = (self.now, self.clock, self.kept.realm);
         let creature = self.all.get_mut(&id)?;
         let kind = kinds.get(creature.kind)?;
         let gauges = (0..).zip(&kind.rules.measures);
@@ -281,8 +346,10 @@ impl Creatures {
         let from = row.chunk.replace(chunk);
         Some(CreatureWrite {
             key: row.key,
-            from: from.and_then(ChunkKey::main).into_iter().collect(),
-            now: Some((ChunkKey::main(chunk)?, record)),
+            from: (from.and_then(|chunk| ChunkKey::of(realm, chunk)))
+                .into_iter()
+                .collect(),
+            now: Some((ChunkKey::of(realm, chunk)?, record)),
         })
     }
 
@@ -307,7 +374,8 @@ impl Creatures {
 
     /// Records all that is to be written by the tick `until`.
     fn record(&mut self, until: u64, kinds: &Kinds, world: &VoxelWorld, saves: &mut ChunkSaves) {
-        let loaded = |chunk: RealmChunk| chunk.realm.is_main() && world.chunk(chunk.pos).is_some();
+        let realm = self.kept.realm;
+        let loaded = |chunk: RealmChunk| chunk.realm == realm && world.chunk(chunk.pos).is_some();
         for write in self.due(until, kinds) {
             saves.record_creature(write, loaded);
         }
@@ -488,69 +556,97 @@ pub(super) enum Reading {
     Again(u64),
 }
 
-/// Brings back the creatures of the chunks that came, and records what is to be written.
+/// Brings back the creatures of the chunks that came, and records what is to be written, in each realm.
 pub(super) fn keep_creatures(
-    (world, blocks, bodies): (Main<'_, '_, RealmBlocks>, Res<'_, Blocks>, Res<'_, Bodies>),
+    mut realms: Realms<'_, '_, (&'static RealmBlocks, &'static mut Creatures)>,
+    (blocks, bodies): (Res<'_, Blocks>, Res<'_, Bodies>),
     (kinds, limits, rules): (Res<'_, Kinds>, Res<'_, CreatureLimits>, Res<'_, BodyRules>),
     loads: Option<Res<'_, WorldLoads>>,
-    mut creatures: MainMut<'_, '_, Creatures>,
     mut saves: ResMut<'_, ChunkSaves>,
-    mut reads: Local<'_, BTreeMap<ChunkPos, Reading>>,
+    mut reads: Local<'_, BTreeMap<RealmId, Reads>>,
 ) {
-    let creatures = creatures.bypass_change_detection();
-    creatures.kept.every = limits.save_interval;
-    creatures.kept.most = limits.most;
-    let land = Land {
-        world: &world,
-        blocks: &blocks,
-        bodies: &bodies,
-    };
-    reads.retain(|chunk, _| creatures.kept.wanted.contains(chunk));
-    let wanted: Vec<ChunkPos> = creatures.kept.wanted.iter().copied().collect();
-    for chunk in wanted {
-        let now = creatures.now;
-        let again = Reading::Again(now.saturating_add(READ_AGAIN));
-        let reading = match reads.remove(&chunk) {
-            Some(Reading::Again(at)) if at > now => Some(Reading::Again(at)),
-            Some(Reading::Waits(pending)) => match pending.try_answer() {
-                Err(pending) => Some(Reading::Waits(pending)),
-                Ok(Ok(found)) => {
-                    creatures.come_back(chunk, found, (&kinds, &rules.statuses), land);
-                    None
-                }
-                Ok(Err(error @ DbError::Corrupt { .. })) => {
-                    warn!(?chunk, %error, "the creatures of a chunk cannot be read: they stay there");
-                    creatures.kept.wanted.remove(&chunk);
-                    None
-                }
-                Ok(Err(_)) => Some(again),
-            },
-            None | Some(Reading::Again(_)) => match (loads.as_deref(), ChunkKey::main(chunk)) {
-                (Some(loads), Some(key)) => {
-                    let pending = loads.0.try_load_creatures(key);
-                    Some(pending.map_or(again, Reading::Waits))
-                }
-                // No world database: nothing was ever kept.
-                _ => {
-                    let none = StoredCreatures::default();
-                    creatures.come_back(chunk, none, (&kinds, &rules.statuses), land);
-                    None
-                }
-            },
+    let all = realms.sum(|(_, creatures)| creatures.all.len());
+    for &realm in &*realms.numbers() {
+        let Some((world, mut creatures)) = realms.get_mut(realm) else {
+            continue;
         };
-        reads.extend(reading.map(|reading| (chunk, reading)));
+        let creatures = creatures.bypass_change_detection();
+        creatures.kept.every = limits.save_interval;
+        creatures.kept.most = creatures.most_here(all, limits.most);
+        let land = Land {
+            world,
+            blocks: &blocks,
+            bodies: &bodies,
+        };
+        let reads = reads.entry(realm).or_default();
+        creatures.read_those_that_came(reads, loads.as_deref(), (&kinds, &rules.statuses), land);
+        let now = creatures.now;
+        creatures.record(now, &kinds, world, &mut saves);
     }
-    let now = creatures.now;
-    creatures.record(now, &kinds, &world, &mut saves);
+}
+
+/// The reads of a realm on their way, by chunk.
+type Reads = BTreeMap<ChunkPos, Reading>;
+
+impl Creatures {
+    /// Moves the read of each chunk whose creatures are to come back one step on.
+    fn read_those_that_came(
+        &mut self,
+        reads: &mut Reads,
+        loads: Option<&WorldLoads>,
+        known: (&Kinds, &StatusKinds),
+        land: Land<'_>,
+    ) {
+        reads.retain(|chunk, _| self.kept.wanted.contains(chunk));
+        let wanted: Vec<ChunkPos> = self.kept.wanted.iter().copied().collect();
+        for chunk in wanted {
+            let now = self.now;
+            let again = Reading::Again(now.saturating_add(READ_AGAIN));
+            let reading = match reads.remove(&chunk) {
+                Some(Reading::Again(at)) if at > now => Some(Reading::Again(at)),
+                Some(Reading::Waits(pending)) => match pending.try_answer() {
+                    Err(pending) => Some(Reading::Waits(pending)),
+                    Ok(Ok(found)) => {
+                        self.come_back(chunk, found, known, land);
+                        None
+                    }
+                    Ok(Err(error @ DbError::Corrupt { .. })) => {
+                        warn!(?chunk, %error, "the creatures of a chunk cannot be read: they stay there");
+                        self.kept.wanted.remove(&chunk);
+                        None
+                    }
+                    Ok(Err(_)) => Some(again),
+                },
+                None | Some(Reading::Again(_)) => {
+                    match (loads, ChunkKey::of(self.kept.realm, chunk)) {
+                        (Some(loads), Some(key)) => {
+                            let pending = loads.0.try_load_creatures(key);
+                            Some(pending.map_or(again, Reading::Waits))
+                        }
+                        // No world database: nothing was ever kept.
+                        _ => {
+                            self.come_back(chunk, StoredCreatures::default(), known, land);
+                            None
+                        }
+                    }
+                }
+            };
+            reads.extend(reading.map(|reading| (chunk, reading)));
+        }
+    }
 }
 
 /// The final save's: every creature as it is.
 pub(super) fn keep_creatures_on_stop(
-    (world, kinds): (Main<'_, '_, RealmBlocks>, Res<'_, Kinds>),
-    mut creatures: MainMut<'_, '_, Creatures>,
+    mut realms: Realms<'_, '_, (&'static RealmBlocks, &'static mut Creatures)>,
+    kinds: Res<'_, Kinds>,
     mut saves: ResMut<'_, ChunkSaves>,
 ) {
-    creatures.record(u64::MAX, &kinds, &world, &mut saves);
+    for &realm in &*realms.numbers() {
+        if let Some((world, mut creatures)) = realms.get_mut(realm) {
+            creatures.record(u64::MAX, &kinds, world, &mut saves);
+        }
+    }
 }
 
 #[cfg(test)]

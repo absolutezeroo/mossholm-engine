@@ -1,5 +1,6 @@
 //! What players use on creatures, in a headless app: what comes of it, what it costs, and what a client may not do.
 
+use crate::creatures::TickShare;
 use crate::realm::{MainState as _, RealmBlocks};
 use game_sim::VoxelWorld;
 use std::sync::Arc;
@@ -126,7 +127,7 @@ impl Game {
         let Self { app, shipped, .. } = self;
         let mut creatures = app.take_main::<Creatures>();
         let land = shipped.land(app.main_state::<RealmBlocks>().unwrap());
-        creatures.tick(&shipped.kinds, land, MORNING, 100);
+        creatures.tick(&shipped.kinds, land, MORNING, &mut TickShare::of(100));
         app.insert_main(creatures);
     }
 

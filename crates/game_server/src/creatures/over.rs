@@ -1,12 +1,12 @@
 //! What is over and around the creatures at a tick: the hour, the weather and the sky, the light that reaches them, and what
 //! lies on the ground.
 
-use crate::realm::Main;
 use std::collections::BTreeMap;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::skies::Daylight;
+use game_persistence::RealmId;
 use game_sim::{Skies, TICK_HZ, VoxelWorld};
 use game_voxel::light::MAX_LIGHT_LEVEL;
 use game_voxel::{BlockFlags, BlockPos, BlockRegistry};
@@ -14,6 +14,7 @@ use game_voxel::{BlockFlags, BlockPos, BlockRegistry};
 use super::light::{WorldDaylight, level, of_the_sky};
 use super::{Land, hour};
 use crate::lying::Lying;
+use crate::realm::Realms;
 use crate::skies::{Stretch, WorldDay, WorldWeather};
 use crate::world::{ServerSky, WorldClock};
 
@@ -21,8 +22,8 @@ use crate::world::{ServerSky, WorldClock};
 const LIT_FOR: u64 = 2 * TICK_HZ as u64;
 /// How many cells on each side of a place share its light, as a shift: 4.
 const SHARED: u32 = 2;
-/// How many times a tick it is worked out from the blocks around.
-const LOOKED_FOR: u8 = 2;
+/// How many times a tick it is worked out from the blocks around, all realms together.
+pub(super) const LOOKED_FOR: u8 = 2;
 /// Past so many places, those that hold no more are let go.
 const MOST_PLACES: usize = 512;
 
@@ -86,9 +87,8 @@ impl Over<'_> {
 pub(super) struct Lights {
     /// By the place, its cells shared: the tick it was worked out, and how much.
     places: BTreeMap<(i32, i32, i32), (u64, u8)>,
-    /// The tick of the last question, and how many were worked out then.
-    now: u64,
-    looked_for: u8,
+    /// How many more may be worked out in the tick ([`TickShare`](super::TickShare)).
+    pub left: u8,
 }
 
 impl Lights {
@@ -99,9 +99,6 @@ impl Lights {
         if open && sky >= MAX_LIGHT_LEVEL {
             return sky;
         }
-        if self.now != now {
-            (self.now, self.looked_for) = (now, 0);
-        }
         let place = (at.x >> SHARED, at.y >> SHARED, at.z >> SHARED);
         let known = self.places.get(&place).copied();
         if let Some((when, light)) = known
@@ -109,12 +106,12 @@ impl Lights {
         {
             return light;
         }
-        if self.looked_for >= LOOKED_FOR {
+        let Some(left) = self.left.checked_sub(1) else {
             // Its turn comes.
             let falls = if open { sky } else { 0 };
             return known.map_or(falls, |(_, light)| light);
-        }
-        self.looked_for += 1;
+        };
+        self.left = left;
         if self.places.len() >= MOST_PLACES {
             self.places.retain(|_, (when, _)| now < *when + LIT_FOR);
         }
@@ -124,42 +121,55 @@ impl Lights {
     }
 }
 
-/// Reads what is over the creatures of the world.
+/// What is over the land of a realm.
+type Skyward = (
+    Option<&'static WorldDay>,
+    Option<Ref<'static, WorldWeather>>,
+    Option<&'static ServerSky>,
+);
+
+/// Reads what is over the creatures of each realm.
 #[derive(SystemParam)]
 pub(crate) struct Above<'w, 's> {
-    day: Option<Main<'w, 's, WorldDay>>,
+    realms: Realms<'w, 's, Skyward>,
     clock: Option<Res<'w, WorldClock>>,
-    weather: Option<Main<'w, 's, WorldWeather>>,
     skies: Option<Res<'w, Skies>>,
-    sky: Option<Main<'w, 's, ServerSky>>,
     daylight: Option<Res<'w, WorldDaylight>>,
-    /// The weather as it was last worked out: it is drawn from numbers, at some cost.
-    stretch: Local<'s, Option<Stretch>>,
+    /// The weather of each as it was last worked out: it is drawn from numbers, at some cost.
+    stretches: Local<'s, BTreeMap<RealmId, Stretch>>,
 }
 
 impl Above<'_, '_> {
-    pub(crate) fn over(&mut self) -> Over<'_> {
-        self.look();
+    /// What is over `realm`: an open sky at noon over one that is not open.
+    pub(crate) fn over(&mut self, realm: RealmId) -> Over<'_> {
+        self.look(realm);
+        let (day, _, sky) = self.realms.get(realm).unwrap_or_default();
         let rules = (self.skies.as_deref()).and_then(|skies| skies.world());
-        let weather = rules.zip(*self.stretch).and_then(|((_, rules), stretch)| {
+        let stretch = self.stretches.get(&realm);
+        let weather = rules.zip(stretch).and_then(|((_, rules), stretch)| {
             let (name, _) = rules.weathers.get(usize::from(stretch.weather))?;
             Some(name.as_str())
         });
         Over {
-            hour: hour(self.day.as_deref(), self.clock.as_deref()),
+            hour: hour(day, self.clock.as_deref()),
             daylight: self.daylight.as_deref().copied().unwrap_or_default().0,
             weather,
-            sky: self.sky.as_deref(),
+            sky,
             // Lent to the ticks alone: what a player does there changes both.
             keeps: true,
             lying: None,
         }
     }
 
-    /// The light that creatures go by for one that would stand on the block at `pos`, and its cell: the one over
+    /// The light that creatures go by for one that would stand on the block at `pos` of `realm`, whose `land` it is, and its cell: the one over
     /// `pos`, or `pos` itself where nothing solid is. `None`: not loaded, or a world that knows no sky.
-    pub(crate) fn light_on(&mut self, land: Land<'_>, pos: BlockPos) -> Option<(BlockPos, u8)> {
-        let over = self.over();
+    pub(crate) fn light_on(
+        &mut self,
+        realm: RealmId,
+        land: Land<'_>,
+        pos: BlockPos,
+    ) -> Option<(BlockPos, u8)> {
+        let over = self.over(realm);
         over.sky?;
         let here = land.world.cell(pos)?;
         let is_solid = |id| land.blocks.is(id, BlockFlags::SOLID);
@@ -173,22 +183,27 @@ impl Above<'_, '_> {
         Some((at, over.light(land, at)))
     }
 
-    /// Works the weather out again once it may be another.
-    fn look(&mut self) {
-        let (Some(clock), Some(weather), Some(skies)) = (&self.clock, &self.weather, &self.skies)
-        else {
-            *self.stretch = None;
+    /// Works the weather of `realm` out again once it may be another.
+    fn look(&mut self, realm: RealmId) {
+        let weather = self.realms.get(realm).and_then(|(_, weather, _)| weather);
+        let (Some(clock), Some(weather), Some(skies)) = (&self.clock, weather, &self.skies) else {
+            self.stretches.remove(&realm);
             return;
         };
         let now = clock.ticks();
         let holds = |stretch: &Stretch| {
             stretch.from <= now && stretch.until.is_none_or(|until| now < until)
         };
-        if self.stretch.as_ref().is_some_and(holds) && !weather.is_changed() && !skies.is_changed()
+        if self.stretches.get(&realm).is_some_and(holds)
+            && !weather.is_changed()
+            && !skies.is_changed()
         {
             return;
         }
-        *self.stretch = (skies.world()).and_then(|(_, rules)| weather.at(rules, now));
+        match (skies.world()).and_then(|(_, rules)| weather.at(rules, now)) {
+            Some(stretch) => self.stretches.insert(realm, stretch),
+            None => self.stretches.remove(&realm),
+        };
     }
 }
 
@@ -198,6 +213,7 @@ mod tests {
 
     use super::super::tests::{field, shipped};
     use super::*;
+    use game_persistence::RealmId;
 
     /// On a block, where one would stand; in the air, there. The sky's part follows the hour.
     #[test]
@@ -222,7 +238,7 @@ mod tests {
             let shipped = super::super::tests::shipped();
             let said = app.world_mut().run_system_once(
                 move |mut above: Above<'_, '_>, world: Main<'_, '_, RealmBlocks>| {
-                    above.light_on(shipped.land(&world), pos)
+                    above.light_on(RealmId::MAIN, shipped.land(&world), pos)
                 },
             );
             said.unwrap()
@@ -248,8 +264,13 @@ mod tests {
             ..Over::at(12 * HOUR)
         };
         let mut lights = Lights::default();
-        let mut at =
-            |world: &_, x, now| lights.at(shipped.land(world), over, BlockPos::new(x, 0, 0), now);
+        let mut last = 0;
+        let mut at = |world: &_, x, now| {
+            if std::mem::replace(&mut last, now) != now {
+                lights.left = LOOKED_FOR;
+            }
+            lights.at(shipped.land(world), over, BlockPos::new(x, 0, 0), now)
+        };
         assert_eq!((at(&world, 40, 1), at(&world, 0, 1)), (15, 0));
         let lamp = (shipped.blocks.ids())
             .find(|&id| shipped.blocks.emission(id).red() == 15)

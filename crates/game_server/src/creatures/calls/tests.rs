@@ -2,6 +2,7 @@
 
 use super::super::tests::{MORNING, Shipped, feet, field, shipped_and};
 use super::*;
+use crate::creatures::TickShare;
 
 /// One that calls at once and for ever, and one that heeds it.
 const CALLER: &str = r#"(body: "cow", calls: {"here": (reaches: 20), "alarm": ()},
@@ -21,7 +22,12 @@ fn calm(hearer: &str, x: i32) -> i32 {
     shipped.put(&mut creatures, &world, "caller", 0, 0);
     let id = shipped.put(&mut creatures, &world, "hearer", x, 0);
     for _ in 0..10 * TICK_HZ {
-        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+        creatures.tick(
+            &shipped.kinds,
+            shipped.land(&world),
+            MORNING,
+            &mut TickShare::of(100),
+        );
     }
     assert!(creatures.called.len() >= 5);
     let rules = &(shipped
@@ -68,7 +74,12 @@ fn a_call_is_sensed_like_a_step() {
     shipped.put(&mut creatures, &world, "caller", 0, 0);
     let id = shipped.put(&mut creatures, &world, "hunter", 16, 0);
     for _ in 0..30 * TICK_HZ {
-        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+        creatures.tick(
+            &shipped.kinds,
+            shipped.land(&world),
+            MORNING,
+            &mut TickShare::of(100),
+        );
     }
     let far = apart(creatures.get(id).unwrap().state.pos, feet(0, 0, 0));
     assert!(far < 5.0, "{far}");
@@ -107,7 +118,12 @@ fn work_is_forgotten_after_a_while() {
     for _ in 0..=SAME_FOR {
         assert_eq!(creatures.noisy.len(), 1);
         creatures.meet(Vec::new(), &shipped.kinds);
-        creatures.tick(&shipped.kinds, shipped.land(&world), MORNING, 100);
+        creatures.tick(
+            &shipped.kinds,
+            shipped.land(&world),
+            MORNING,
+            &mut TickShare::of(100),
+        );
     }
     creatures.meet(Vec::new(), &shipped.kinds);
     assert!(creatures.noisy.is_empty());

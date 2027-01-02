@@ -3,13 +3,13 @@
 //! left out, and nothing is kept for who comes later. All the others, a client starts by itself from
 //! what it sees.
 
-use crate::realm::{MainMut, MainState as _};
 use bevy::prelude::*;
 use game_net::WorldChannel;
 use game_protocol::{ItemBroke, ParticlesStarted, SoundStarted, StartsAt, WorldToClient};
 use game_voxel::ChunkPos;
 use lightyear::prelude::MessageSender;
 
+use crate::realm::{InRealm, MainState as _, Realms};
 use crate::schedule::{ServerSet, Step};
 use crate::streaming::{ChunkStream, distance_squared};
 
@@ -147,22 +147,25 @@ fn told<T: Starts>(
     near.into_iter().map(|(_, started)| started).collect()
 }
 
+/// Tells each client what starts near its player, in the realm it is shown.
 pub(crate) fn tell<T: Starts>(
-    mut asked: MainMut<'_, '_, Asked<T>>,
-    mut links: Query<'_, '_, (&ChunkStream, &mut MessageSender<WorldToClient>)>,
+    mut realms: Realms<'_, '_, &'static mut Asked<T>>,
+    mut links: Query<'_, '_, (&ChunkStream, &mut MessageSender<WorldToClient>, &InRealm)>,
 ) {
-    if asked.0.is_empty() {
-        return;
-    }
-    let asked = std::mem::take(&mut asked.0);
-    for (stream, mut sender) in &mut links {
-        if stream.cut_off() {
+    for &realm in &*realms.numbers() {
+        let asked = realms.get_mut(realm);
+        let Some(mut asked) = asked.filter(|asked| !asked.0.is_empty()) else {
             continue;
-        }
-        for started in told(&asked, stream.chunks().centre(), |chunk| {
-            stream.holds(chunk)
-        }) {
-            sender.send::<WorldChannel>(started.clone().message());
+        };
+        let asked = std::mem::take(&mut asked.0);
+        for (stream, mut sender, shown) in &mut links {
+            if shown.0 != realm || stream.cut_off() {
+                continue;
+            }
+            let holds = |chunk| stream.holds(chunk);
+            for started in told(&asked, stream.chunks().centre(), holds) {
+                sender.send::<WorldChannel>(started.clone().message());
+            }
         }
     }
 }
