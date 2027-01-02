@@ -62,6 +62,23 @@ pub struct PoolSurfaces {
     pub every: i32,
 }
 
+impl CavePools {
+    /// The noise octaves that one block column of a box of `height` blocks asks of this family, at the most. Of
+    /// numbers out of their bounds too: another check refuses them.
+    pub(in crate::worldgen) fn octaves_in(&self, height: f32) -> f32 {
+        let PoolSurfaces {
+            lowest,
+            highest,
+            every,
+        } = self.surfaces;
+        let heights =
+            |over: f32| (over / every.max(MIN_POOL_SPACING) as f32).floor().max(0.0) + 1.0;
+        let all = heights(highest as f32 - lowest as f32);
+        let near = heights(height + self.depth as f32 + self.bed as f32);
+        all.min(near) * self.noise.octaves as f32
+    }
+}
+
 /// Every salt the pools hash into the seed, with its path.
 pub(super) fn salts(pools: &[CavePools]) -> impl Iterator<Item = (String, &String)> {
     pools

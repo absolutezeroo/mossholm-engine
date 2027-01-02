@@ -86,8 +86,7 @@ pub(super) fn reference(generator: &WorldGenerator, pos: ChunkPos) -> ChunkStora
         caves.apply(
             &cave,
             pos.block(LocalPos::default()),
-            &columns,
-            rocks.as_deref(),
+            (&columns, rocks.as_deref()),
             None,
             &mut blocks,
             false,

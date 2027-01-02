@@ -372,7 +372,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Kept**: a world keeps the settings it was made with; its biomes are in the groups of today for creatures and for what is given.
 - **Server**: `generation_threads`, `generation_tasks_per_tick`, `far_view_radius`; `cargo xtask world-report`.
 - **Example**: `content/examples_land`: a country of rock with its coal, its halls and its geodes; a region with its relief; its pools, the place around them and a mouth of its own
-- **Holes**: `MS-37`, `MS-42`, `MS-43`
+- **Holes**: `MS-37`, `MS-42`, `MS-43`, `MS-44`
 
 ### Screens and menus
 

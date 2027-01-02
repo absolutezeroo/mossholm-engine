@@ -26,7 +26,7 @@ use crate::noise::Noise2d;
 use crate::sea::{Beside, Fluid};
 
 use super::Tube;
-use super::places::{held, held_between};
+use super::places::held;
 
 /// Block columns read along x or z: a chunk column's and one more on each side.
 const SIDE: usize = CHUNK_SIZE as usize + 2;
@@ -136,34 +136,37 @@ impl Pools {
             .iter()
             .filter(|level| level.surface >= lo && level.surface - level.depth < hi)
             .filter_map(|level| {
-                let mut any = false;
-                let mut bottoms: Vec<i32> = (0..SIDE * SIDE)
-                    .map(|i| {
-                        let (x, z) = ((i % SIDE) as i32 - 1, (i / SIDE) as i32 - 1);
-                        let bottom = level.bottom(x0 + x, z0 + z);
-                        any |= bottom <= level.surface;
-                        bottom
-                    })
-                    .collect();
-                // Told of no place there, the bowl is not: every chunk that asks reads the field alike, so a cell at the
-                // edge of the place has a side that is in no bowl, and stays rock.
-                if any && let Some(there) = self.held(level, x0, z0) {
-                    let of = bottoms.iter_mut().zip(there);
-                    for (bottom, _) in of.filter(|(_, is_there)| !is_there) {
-                        *bottom = level.surface + 1;
-                    }
-                    any = bottoms.iter().any(|&bottom| bottom <= level.surface);
-                }
-                any.then_some(Bowl { level, bottoms })
+                let (from, to) = ((x0 - 1, z0 - 1), (x0 + CHUNK_SIZE, z0 + CHUNK_SIZE));
+                let bottoms = self.bottoms(level, from, to)?;
+                Some(Bowl { level, bottoms })
             })
             .collect();
         (!bowls.is_empty()).then_some(Bowls(bowls))
     }
 
-    /// Which of the block columns a bowl of `level` is read in its family is told of, `None` for all.
-    fn held(&self, level: &Level, x0: i32, z0: i32) -> Option<Box<[bool]>> {
+    /// [`Level::bottom`] over the block columns from `from` to `to`, both in it, row by row, where its family is told to
+    /// be; `None` without a bowl in any of them.
+    ///
+    /// Told of no place there, the bowl is not: whoever asks reads the field alike, so a cell at the edge of the place
+    /// has a side that is in no bowl, and stays rock.
+    fn bottoms(&self, level: &Level, from: (i32, i32), to: (i32, i32)) -> Option<Vec<i32>> {
+        let mut bottoms: Vec<i32> = (from.1..=to.1)
+            .flat_map(|z| (from.0..=to.0).map(move |x| (x, z)))
+            .map(|(x, z)| level.bottom(x, z))
+            .collect();
+        let is_any = |bottoms: &[i32]| bottoms.iter().any(|&bottom| bottom <= level.surface);
+        // The field after the noise, which leaves most families out of most places.
+        if !is_any(&bottoms) {
+            return None;
+        }
         let mask = self.masks.get(level.mask)?;
-        held(mask, (x0, z0), -1, SIDE)
+        if let Some(there) = held(mask, from, to) {
+            let of = bottoms.iter_mut().zip(there);
+            for (bottom, _) in of.filter(|(_, is_there)| !is_there) {
+                *bottom = level.surface + 1;
+            }
+        }
+        is_any(&bottoms).then_some(bottoms)
     }
 
     /// Takes the rock the pools keep out of `field` (a chunk's caves, bit 0 of each entry at
@@ -233,24 +236,13 @@ impl Pools {
         let mut levels = self.levels.iter().filter(|level| {
             level.surface >= from.y && level.surface - level.depth - level.bed < to.y
         });
-        let places = |level: &Level| {
-            let all = || (from.z..=to.z).flat_map(|z| (from.x..=to.x).map(move |x| (x, z)));
-            let is_bowl = |(x, z): (i32, i32)| {
-                let bottom = level.bottom(x, z);
-                bottom <= level.surface && bottom - level.bed <= to.y
-            };
-            // The field after the noise: most families have no bowl there, and some are everywhere.
-            all().any(is_bowl)
-                && self.masks.get(level.mask).is_none_or(|mask| {
-                    let there = held_between(mask, (from.x, from.z), (to.x, to.z));
-                    there.is_none_or(|there| {
-                        all()
-                            .zip(there)
-                            .any(|(at, is_there)| is_there && is_bowl(at))
-                    })
-                })
-        };
-        levels.any(places)
+        levels.any(|level| {
+            let bottoms = self.bottoms(level, (from.x, from.z), (to.x, to.z));
+            bottoms.is_some_and(|bottoms| {
+                (bottoms.iter())
+                    .any(|&bottom| bottom <= level.surface && bottom - level.bed <= to.y)
+            })
+        })
     }
 
     /// Whether `tube`, in the chunk column whose corner is `(x0, z0)`, carves a cell of a bowl.

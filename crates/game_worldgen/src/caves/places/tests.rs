@@ -61,7 +61,11 @@ fn a_column_has_one_answer() {
     let (mut yes, mut no) = (0, 0);
     for (cx, cz) in [(0, 0), (-1, 4), (7, -3), (-9, -9)] {
         let corner = (cx * CHUNK_SIZE, cz * CHUNK_SIZE);
-        let wide = held(&mask, corner, -1, side + 2).unwrap();
+        let (from, to) = (
+            (corner.0 - 1, corner.1 - 1),
+            (corner.0 + CHUNK_SIZE, corner.1 + CHUNK_SIZE),
+        );
+        let wide = held(&mask, from, to).unwrap();
         for (i, &is_held) in wide.iter().enumerate() {
             let x = corner.0 - 1 + (i % (side + 2)) as i32;
             let z = corner.1 - 1 + (i / (side + 2)) as i32;
@@ -78,7 +82,7 @@ fn a_column_has_one_answer() {
     assert!(yes > 500 && no > 500, "{yes} held, {no} not");
     // Any area, longer one way than the other, on both sides of 0.
     let (from, to) = ((-41, -3), (20, 8));
-    let between = held_between(&mask, from, to).unwrap();
+    let between = held(&mask, from, to).unwrap();
     let columns = (from.1..=to.1).flat_map(|z| (from.0..=to.0).map(move |x| (x, z)));
     assert_eq!(between.len(), 62 * 12);
     for ((x, z), &is_held) in columns.zip(&between) {

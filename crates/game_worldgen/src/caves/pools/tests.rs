@@ -4,7 +4,8 @@
 use std::collections::BTreeMap;
 
 use game_content::worldgen::{
-    FieldNode, Span, VeinHeights, VeinHollow, VeinRadius, VeinSettings, VeinShare, WorldgenSettings,
+    CaveCover, FieldNode, Span, VeinFloor, VeinHeights, VeinHollow, VeinRadius, VeinSettings,
+    VeinShare, WorldgenSettings,
 };
 use game_voxel::shape::ALL_FACES;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Cell, ChunkPos, Face, LocalPos};
@@ -136,14 +137,7 @@ fn no_hollow_lets_anything_run_nor_fall() {
     assert_eq!(seen.len(), 2, "both fluids: {seen:?}");
     let (mut opened, mut beside_a_cave) = (0, 0);
     for (cx, cz) in [(0, 0), (-7, 3), (12, -9), (40, 41)] {
-        // By layer, from the lowest chunk up.
-        let column = |generator: &WorldGenerator| -> Vec<BlockId> {
-            let chunks = (-8..=1).map(|cy| generator.generate_chunk(ChunkPos::new(cx, cy, cz)));
-            chunks
-                .flat_map(|chunk| LocalPos::all().map(move |at| chunk.get(at)))
-                .collect()
-        };
-        let (old, new) = (column(&plain), column(&generator));
+        let (old, new) = (stack(&plain, cx, cz), stack(&generator, cx, cz));
         let layer = (CHUNK_SIZE * CHUNK_SIZE) as usize;
         for i in layer..old.len() - layer {
             if old[i] == BlockId::AIR || new[i] != BlockId::AIR {
@@ -166,6 +160,67 @@ fn no_hollow_lets_anything_run_nor_fall() {
         opened > 1_000 && beside_a_cave > 0,
         "{opened} opened, {beside_a_cave} beside a cave"
     );
+}
+
+/// Across the chunks' borders too: what stands in a hollow is never over a cave, whether the caves have biomes or not,
+/// and no hollow is right under what lies on a cave's floor, which may fall.
+#[test]
+fn what_stands_by_a_hollow_has_its_ground() {
+    let (mut settings, registry) = settings(false);
+    let caves = settings.caves.as_mut().unwrap();
+    caves.pools.clear();
+    let mut covered = settings.clone();
+    for biome in &mut covered.caves.as_mut().unwrap().biomes {
+        biome.floor = Some(CaveCover {
+            block: "mossholm_survival:gravel".into(),
+            patches: None,
+        });
+    }
+    settings.caves.as_mut().unwrap().biomes.clear();
+    let id = |name: &str| registry.id_of(name).unwrap();
+    let (bud, gravel) = (
+        id("mossholm_survival:crystal_bud[stage=3]"),
+        id("mossholm_survival:gravel"),
+    );
+    let (mut stood, mut lay) = (0, 0);
+    for mut settings in [settings, covered] {
+        let plain = WorldGenerator::new(42, &settings, &registry).unwrap();
+        let mut hollow = hollows();
+        hollow.hollow.as_mut().unwrap().floor = Some(VeinFloor {
+            block: "mossholm_survival:crystal_bud[stage=3]".into(),
+            chance: 1.0,
+        });
+        settings.veins = vec![hollow];
+        let generator = WorldGenerator::new(42, &settings, &registry).unwrap();
+        for (cx, cz) in [(0, 0), (-7, 3), (12, -9), (40, 41)] {
+            let (old, new) = (stack(&plain, cx, cz), stack(&generator, cx, cz));
+            let layer = (CHUNK_SIZE * CHUNK_SIZE) as usize;
+            for i in layer..new.len() {
+                let under = new[i - layer];
+                if new[i] == bud {
+                    stood += 1;
+                    let holds = registry.stands_on(bud, under);
+                    assert!(holds, "a crystal on {:?}", registry.name(under));
+                }
+                if new[i] == gravel && old[i - layer] != BlockId::AIR {
+                    lay += 1;
+                    assert!(
+                        under != BlockId::AIR && under != bud,
+                        "gravel over a hollow"
+                    );
+                }
+            }
+        }
+    }
+    assert!(stood > 1_000 && lay > 1_000, "{stood} stood, {lay} lay");
+}
+
+/// The blocks of ten chunks one over the other, by layer, from the lowest up.
+fn stack(generator: &WorldGenerator, cx: i32, cz: i32) -> Vec<BlockId> {
+    let chunks = (-8..=1).map(|cy| generator.generate_chunk(ChunkPos::new(cx, cy, cz)));
+    chunks
+        .flat_map(|chunk| LocalPos::all().map(move |at| chunk.get(at)))
+        .collect()
 }
 
 /// A pool takes away the hollows it would meet, and only where it is told to be: none of a land where it is not. Where
