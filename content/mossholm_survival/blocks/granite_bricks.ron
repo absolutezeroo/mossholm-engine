@@ -2,6 +2,6 @@
 // Courses of dressed `granite`.
 // `color` is only the map colour; the in-game look is in assets/blocks/granite_bricks.ron.
 (
-    color: (137, 91, 74), tags: ["mossholm_survival:rock"],
+    color: (137, 91, 74), tags: ["mossholm_survival:masonry"],
     mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
 )

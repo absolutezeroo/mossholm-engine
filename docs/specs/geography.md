@@ -228,7 +228,7 @@ rock      = the layer of the province at height (y - fold(x, z))
   pack, with their dressed forms and recipes; nothing places them. Two things come before they are met underground. The
   recipes that take `cobblestone` (tools, furnace, signals) must take a tag of every rock's cobbles, or who lives on granite
   has no pickaxe. And the looks use 245 of the 256 texture layers (`MAX_TEXTURE_LAYERS`, ADR 0022): the twenty ores of these
-  five rocks do not fit. Either an ore is drawn as an overlay that the shader lays on the rock, or the cap is raised.
+  five rocks do not fit. `MS-41` in the roadmap says what may be done.
 - **Caves**: cave terms and pools gain a `where`, cave biomes a `provinces` and a `within`. That gives limestone its
   cavities, flooded caves where a field says water is, ice caves under a glacier. The proofs keep working because a field's
   bounds are known.

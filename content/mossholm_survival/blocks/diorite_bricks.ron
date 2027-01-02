@@ -2,6 +2,6 @@
 // Courses of dressed `diorite`.
 // `color` is only the map colour; the in-game look is in assets/blocks/diorite_bricks.ron.
 (
-    color: (180, 180, 181), tags: ["mossholm_survival:rock"],
+    color: (180, 180, 181), tags: ["mossholm_survival:masonry"],
     mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
 )

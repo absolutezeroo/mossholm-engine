@@ -2,6 +2,6 @@
 // `granite` cut flat, and a figure carved in it.
 // `color` is only the map colour; the in-game look is in assets/blocks/chiseled_granite.ron.
 (
-    color: (144, 96, 79), tags: ["mossholm_survival:rock"],
+    color: (144, 96, 79), tags: ["mossholm_survival:masonry"],
     mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
 )

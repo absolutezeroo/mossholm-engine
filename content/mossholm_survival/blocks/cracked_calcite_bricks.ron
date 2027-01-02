@@ -2,6 +2,6 @@
 // `calcite_bricks` that too much heat split.
 // `color` is only the map colour; the in-game look is in assets/blocks/cracked_calcite_bricks.ron.
 (
-    color: (210, 210, 204), tags: ["mossholm_survival:rock"],
+    color: (210, 210, 204), tags: ["mossholm_survival:masonry"],
     mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
 )

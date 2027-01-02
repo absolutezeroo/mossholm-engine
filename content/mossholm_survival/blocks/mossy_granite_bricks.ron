@@ -2,6 +2,6 @@
 // `granite_bricks` where moss took hold.
 // `color` is only the map colour; the in-game look is in assets/blocks/mossy_granite_bricks.ron.
 (
-    color: (121, 97, 68), tags: ["mossholm_survival:rock"],
+    color: (121, 97, 68), tags: ["mossholm_survival:masonry"],
     mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
 )

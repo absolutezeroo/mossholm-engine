@@ -2,6 +2,6 @@
 // `tuff_bricks` where moss took hold.
 // `color` is only the map colour; the in-game look is in assets/blocks/mossy_tuff_bricks.ron.
 (
-    color: (91, 102, 81), tags: ["mossholm_survival:rock"],
+    color: (91, 102, 81), tags: ["mossholm_survival:masonry"],
     mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
 )

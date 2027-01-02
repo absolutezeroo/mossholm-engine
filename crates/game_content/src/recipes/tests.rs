@@ -661,47 +661,46 @@ fn the_shipped_recipes_load_and_are_made() {
     }
 }
 
-/// Each rock of the survival pack gives the same dressed blocks, by the same recipes: one forgotten for
-/// one rock alone would be met only by who builds with it.
+/// Each rock of the survival pack is broken, cooked, dressed and cut into shapes as stone is: the same
+/// recipes, places, numbers and drops, but for its name. One forgotten for one rock alone would be met
+/// only by who builds with it.
 #[test]
 fn every_shipped_rock_is_dressed_alike() {
-    let items = shipped().items;
-    let recipes = shipped_recipes();
-    let item = |name: &str| {
-        let full = format!("mossholm_survival:{name}");
-        items.id_of(&full).unwrap_or_else(|| panic!("no {full}"))
-    };
-    let made = |from: &str, to: &str| {
-        recipes.recipes().iter().any(|recipe| {
-            let takes = |ingredient: &Ingredient| ingredient.items.contains(&item(from));
-            recipe.ingredients.iter().any(takes)
-                && recipe.gives.iter().any(|&(given, _)| given == item(to))
-        })
-    };
-    for rock in ["stone", "andesite", "diorite", "granite", "calcite", "tuff"] {
-        let cobbles = if rock == "stone" {
-            "cobblestone".to_owned()
-        } else {
-            format!("cobbled_{rock}")
+    let loaded = shipped();
+    let table = shipped_recipes();
+    let named = |id: &ItemTypeId| loaded.items.get(*id).unwrap().name.as_str();
+    // Every recipe and the drops that name `rock`, with ROCK for it; stone's cobbles are `cobblestone`.
+    let dressed = |rock: &str| -> BTreeMap<String, String> {
+        let any = |text: &str| {
+            let text = text.replace("cobblestone", "cobbled_stone");
+            text.replace(rock, "ROCK")
         };
-        let (polished, bricks) = (format!("polished_{rock}"), format!("{rock}_bricks"));
-        for (from, to) in [
-            (&cobbles, rock.to_owned()),
-            (&cobbles, format!("mossy_{cobbles}")),
-            (&rock.to_owned(), polished.clone()),
-            (&polished, bricks.clone()),
-            (&polished, format!("chiseled_{rock}")),
-            (&bricks, format!("cracked_{bricks}")),
-            (&bricks, format!("mossy_{bricks}")),
-        ] {
-            assert!(made(from, &to), "nothing makes {to} of {from}");
+        let recipes = table.recipes().iter().map(|recipe| {
+            let takes: Vec<_> = (recipe.ingredients.iter())
+                .map(|one| (one.items.iter().map(named).collect::<Vec<_>>(), one.count))
+                .collect();
+            let gives: Vec<_> = (recipe.gives.iter())
+                .map(|(id, count)| (named(id), *count))
+                .collect();
+            let said = format!("{:?} {takes:?} {:?} {gives:?}", recipe.at, recipe.shape);
+            (any(&recipe.name), any(&said))
+        });
+        let drops = loaded.drops.iter().map(|(block, drops)| {
+            let said = format!("{:?}", drops.gives);
+            (format!("drops of {}", any(block)), any(&said))
+        });
+        let all = recipes.chain(drops);
+        all.filter(|(name, _)| name.contains("ROCK")).collect()
+    };
+    let stone = dressed("stone");
+    for rock in ["andesite", "diorite", "granite", "calcite", "tuff"] {
+        let mine = dressed(rock);
+        for (name, said) in &mine {
+            assert_eq!(stone.get(name), Some(said), "{name} of {rock}");
         }
-        for from in [&cobbles, &polished, &bricks] {
-            for shape in ["slab", "stairs", "slope", "wall"] {
-                let to = format!("{from}_{shape}");
-                assert!(made(from, &to), "nothing makes {to} of {from}");
-            }
-        }
+        // Its cobbles cooked and made mossy, polished, in bricks, cracked, mossy, chiseled; four
+        // shapes of three of them; and what it drops.
+        assert_eq!(mine.len(), 7 + 4 * 3 + 1, "{rock}: {:?}", mine.keys());
     }
 }
 
