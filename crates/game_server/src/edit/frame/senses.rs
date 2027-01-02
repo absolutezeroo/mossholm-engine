@@ -36,7 +36,7 @@ impl FrameEdits {
         &mut self,
         ctx: &mut FlowContext<'_>,
         senses: &mut SenseUpdates,
-        limits: ResponseLimits,
+        limits: &mut ResponseLimits,
         counts: Counts<'_>,
         bodies: &[Aabb],
     ) {
@@ -57,12 +57,13 @@ impl FrameEdits {
                 senses.known(chunk);
             }
         }
-        for _ in 0..limits.per_tick {
-            let Some(turn) = senses.next(ctx.now) else {
-                break;
-            };
+        let each = *limits;
+        while limits.per_tick > 0
+            && let Some(turn) = senses.next(ctx.now)
+        {
+            limits.per_tick -= 1;
             let seen = (players, lying.as_deref(), items);
-            self.count(ctx, senses, limits, seen, bodies, turn);
+            self.count(ctx, senses, each, seen, bodies, turn);
         }
     }
 

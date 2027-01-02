@@ -273,7 +273,7 @@ impl FrameEdits {
         &mut self,
         ctx: &mut FlowContext<'_>,
         updates: &mut BlockUpdates,
-        limits: SignalLimits,
+        limits: &mut SignalLimits,
         max_chain: u16,
         observed: impl Fn(ChunkPos) -> bool,
     ) {
@@ -313,21 +313,22 @@ impl FrameEdits {
             return;
         }
         let start = self.records.len();
-        let mut left = limits.per_tick;
+        let each = *limits;
+        let left = &mut limits.per_tick;
         for _ in 0..PASSES {
             let mut chunks = VecDeque::from(follows.signals.chunks(ctx.now, &observed));
             if chunks.is_empty() {
                 break;
             }
-            while left > 0
+            while *left > 0
                 && let Some(chunk) = chunks.pop_front()
             {
                 let (taken, more) = follows.signals.take(chunk, ctx.now);
                 if more {
                     chunks.push_back(chunk);
                 }
-                let cost = self.carry(ctx, &mut follows, limits, chunk, taken);
-                left = left.saturating_sub(cost.max(1));
+                let cost = self.carry(ctx, &mut follows, each, chunk, taken);
+                *left = left.saturating_sub(cost.max(1));
             }
         }
         follows.begin(ctx);

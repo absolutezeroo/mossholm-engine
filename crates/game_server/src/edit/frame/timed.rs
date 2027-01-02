@@ -60,7 +60,7 @@ impl FrameEdits {
         &mut self,
         ctx: &mut FlowContext<'_>,
         updates: &mut BlockUpdates,
-        limits: TimedLimits,
+        limits: &mut TimedLimits,
         clock: u64,
         observed: impl Fn(ChunkPos) -> bool,
         bodies: &[Aabb],
@@ -72,33 +72,27 @@ impl FrameEdits {
         // press put it.
         self.follow(ctx.world, &mut updates.timed, clock);
         let mut stands = Vec::new();
-        let mut left = limits.per_tick;
+        let each = *limits;
+        let left = &mut limits.per_tick;
         for chunk in updates.timed.chunks() {
-            if left == 0 {
+            if *left == 0 {
                 break;
             }
             updates.timed.served(chunk);
             if updates.timed.due(chunk, clock).is_none() || !observed(chunk) {
                 continue;
             }
-            let mut share = left.min(limits.per_chunk);
+            let mut share = (*left).min(each.per_chunk);
             while share > 0 {
                 let Some((pos, held)) = updates.timed.due(chunk, clock) else {
                     break;
                 };
                 let before = self.records.len();
-                stands.extend(self.grow(
-                    ctx,
-                    &mut updates.timed,
-                    limits,
-                    clock,
-                    bodies,
-                    (pos, held),
-                ));
+                stands.extend(self.grow(ctx, &mut updates.timed, each, clock, bodies, (pos, held)));
                 // Each cell it writes counts: a block of several is as many changes.
                 let cost = self.records.len().saturating_sub(before).max(1);
                 share = share.saturating_sub(cost);
-                left = left.saturating_sub(cost);
+                *left = left.saturating_sub(cost);
             }
         }
         // Nothing says that what holds a block holds the one that took its place.
@@ -182,7 +176,7 @@ impl FrameEdits {
         registry: &BlockRegistry,
         sky: &ServerSky,
         timed: &mut TimedUpdates,
-        limits: TimedLimits,
+        limits: &mut TimedLimits,
         clock: u64,
         now: u32,
     ) {
@@ -217,21 +211,21 @@ impl FrameEdits {
             bodies: &[],
             now,
         };
-        let mut left = limits.checks;
-        while left > 0 {
+        let left = &mut limits.checks;
+        while *left > 0 {
             let Some(chunk) = timed.next_to_check() else {
                 break;
             };
             // One is judged at each turn, whatever finding them took.
-            left = left.saturating_sub(timed.read(chunk));
+            *left = left.saturating_sub(timed.read(chunk));
             while let Some((pos, held)) = timed.take_check(chunk) {
-                left = left.saturating_sub(rules.cost(held.id));
+                *left = left.saturating_sub(rules.cost(held.id));
                 match rules.judge(around, pos, held.id) {
                     Ok(Some(speed)) => timed.judge(pos, speed, clock),
                     Ok(None) => {}
                     Err(missing) => timed.park(pos, missing),
                 }
-                if left == 0 {
+                if *left == 0 {
                     break;
                 }
             }

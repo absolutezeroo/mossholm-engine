@@ -83,7 +83,7 @@ impl FrameEdits {
         reservoirs: &mut ReservoirUpdates,
         held: &mut Held<'_>,
         areas: Option<&Areas>,
-        limits: ReservoirLimits,
+        limits: &mut ReservoirLimits,
         clock: u64,
     ) {
         if reservoirs.rules.is_empty() {
@@ -98,10 +98,10 @@ impl FrameEdits {
         let start = self.records.len();
         reservoirs.plan(clock);
         let rules = Arc::clone(&reservoirs.rules);
-        for _ in 0..limits.moves {
-            let Some((pos, way)) = reservoirs.due(clock) else {
-                break;
-            };
+        while limits.moves > 0
+            && let Some((pos, way)) = reservoirs.due(clock)
+        {
+            limits.moves -= 1;
             let block = reservoirs.state(pos);
             let went = block.map_or(Went::Nothing, |block| {
                 let own = (pos, block, way);
@@ -249,7 +249,7 @@ impl FrameEdits {
         ctx: &mut FlowContext<'_>,
         reservoirs: &mut ReservoirUpdates,
         held: &mut Held<'_>,
-        limits: ReservoirLimits,
+        limits: &mut ReservoirLimits,
         clock: u64,
         bodies: &[Aabb],
     ) {
@@ -259,10 +259,10 @@ impl FrameEdits {
         self.follow_reservoirs(ctx.world, reservoirs);
         self.follow_block_fluids(held.fluids, ctx.registry, &mut held.saves);
         let rules = Arc::clone(&reservoirs.rules);
-        for _ in 0..limits.moves {
-            let Some(pos) = reservoirs.next_unseen(clock) else {
-                break;
-            };
+        while limits.moves > 0
+            && let Some(pos) = reservoirs.next_unseen(clock)
+        {
+            limits.moves -= 1;
             let Some((id, own)) = reservoirs
                 .state(pos)
                 .and_then(|id| Some((id, rules.reservoir(id)?)))

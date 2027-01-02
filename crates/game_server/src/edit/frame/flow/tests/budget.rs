@@ -103,7 +103,13 @@ fn server_tick(game: &mut Game) -> Duration {
         now: game.now,
     };
     let started = Instant::now();
-    frame.flow(&mut ctx, &mut game.flow, game.budget, |_| true, &[]);
+    frame.flow(
+        &mut ctx,
+        &mut game.flow,
+        &mut { game.budget },
+        |_| true,
+        &[],
+    );
     frame.wake(&game.world, &game.registry, &mut game.flow, game.now);
     let took = started.elapsed();
     game.now += 1;

@@ -135,12 +135,13 @@ impl FrameEdits {
     /// down counting as one check: those whose turn has come first, with half of the
     /// checks, then the queue. So is a block that pushes (ADR 0057), each cell it changes
     /// counting as one: those whose turn has come take half of what the falls left, and the queue
-    /// has one check at least. `bodies`: the players' boxes, which no block comes in.
+    /// has one check at least. What is done is taken off `budget`. `bodies`: the players' boxes, which no
+    /// block comes in.
     pub(crate) fn settle(
         &mut self,
         ctx: &mut FlowContext<'_>,
         updates: &mut BlockUpdates,
-        budget: SettleBudget,
+        budget: &mut SettleBudget,
         bodies: &[Aabb],
     ) {
         let changed: Vec<BlockPos> = self.records.iter().map(|record| record.pos).collect();
@@ -172,7 +173,8 @@ impl FrameEdits {
                 updates.changed(ctx.world, ctx.registry, pos);
             }
         }
-        let mut left = budget.updates;
+        let least = budget.updates.min(1);
+        let left = &mut budget.updates;
         let mut turns = left.div_ceil(2);
         for pos in updates.falls.turns.due(ctx.now, turns) {
             if turns == 0 {
@@ -182,10 +184,10 @@ impl FrameEdits {
             }
             let cost = self.come_down(ctx, updates, &settling, pos, true, Judges::Queue);
             turns = turns.saturating_sub(cost);
-            left = left.saturating_sub(cost);
+            *left = left.saturating_sub(cost);
         }
         // One at least, however much the falls took.
-        let mut turns = left.div_ceil(2).max(budget.updates.min(1));
+        let mut turns = left.div_ceil(2).max(least);
         for pos in updates.pushes.turns.due(ctx.now, turns) {
             if turns == 0 {
                 updates.pushes.turns.add(pos, ctx.now);
@@ -196,24 +198,24 @@ impl FrameEdits {
                 None => 1,
             };
             turns = turns.saturating_sub(cost);
-            left = left.saturating_sub(cost);
+            *left = left.saturating_sub(cost);
         }
         // Whatever the turns took, the queue goes on.
-        left = left.max(budget.updates.min(1));
-        while left > 0
+        *left = (*left).max(least);
+        while *left > 0
             && let Some(pos) = updates.next()
         {
-            left = left.saturating_sub(self.judge(ctx, updates, &settling, pos, Judges::Queue));
+            *left = left.saturating_sub(self.judge(ctx, updates, &settling, pos, Judges::Queue));
         }
         // Then the checks owed by chunks that loaded (ADR 0038), with a budget of their own:
         // never ahead of the players' cascades. Their consequences stay in the catch-up.
         let caught_up = self.records.len();
-        let mut left = budget.catch_up;
-        while left > 0
+        let left = &mut budget.catch_up;
+        while *left > 0
             && let Some(pos) = updates.catch_up.next()
         {
             updates.catch_up.checks = updates.catch_up.checks.saturating_add(1);
-            left = left.saturating_sub(self.judge(ctx, updates, &settling, pos, Judges::CatchUp));
+            *left = left.saturating_sub(self.judge(ctx, updates, &settling, pos, Judges::CatchUp));
         }
         // Each change may free a block that pushes, or be one: judged from the next tick on.
         let settled = [

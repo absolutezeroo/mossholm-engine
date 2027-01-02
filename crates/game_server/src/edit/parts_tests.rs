@@ -204,7 +204,7 @@ impl Server {
                 now: 100,
             },
             &mut self.updates,
-            SettleBudget {
+            &mut SettleBudget {
                 updates: budget,
                 catch_up: budget,
                 falls: FallLimits::default(),

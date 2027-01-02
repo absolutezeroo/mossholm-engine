@@ -118,6 +118,23 @@ impl Bounded for MechanismLimits {
 }
 
 impl MechanismLimits {
+    /// What the mechanisms may do in one tick, in all the realms together.
+    pub(crate) fn of_a_tick(&self) -> TickBudget {
+        TickBudget {
+            schedule: self.schedule,
+            timed: self.timed,
+            spreads: self.spreads,
+            responses: self.responses,
+            senses: self.responses,
+            matches: self.matches,
+            pours: self.reservoirs,
+            shows: self.reservoirs,
+            flow: self.flow,
+            settle: self.settle_budget(),
+            signals: self.signals,
+        }
+    }
+
     /// What settling one frame may do.
     pub(crate) fn settle_budget(&self) -> SettleBudget {
         SettleBudget {
@@ -127,6 +144,26 @@ impl MechanismLimits {
             push_retry_ticks: self.push_retry_ticks,
         }
     }
+}
+
+/// What is left of a tick to each mechanism, which takes off it what it does: a realm settled after another has the
+/// rest, so that their number multiplies nothing (ADR 0109).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct TickBudget {
+    pub schedule: ScheduleLimits,
+    pub timed: TimedLimits,
+    pub spreads: SpreadLimits,
+    pub responses: ResponseLimits,
+    /// Of the blocks that count, which have as much as those that answer.
+    pub senses: ResponseLimits,
+    pub matches: MatchLimits,
+    /// Of the blocks that move a fluid.
+    pub pours: ReservoirLimits,
+    /// Of those that show what they hold, which have as much.
+    pub shows: ReservoirLimits,
+    pub flow: FlowBudget,
+    pub settle: SettleBudget,
+    pub signals: SignalLimits,
 }
 
 /// What settling one frame may do.

@@ -229,7 +229,7 @@ impl Game {
             messages: &mut self.messages,
             now: self.now,
         };
-        frame.flow(&mut ctx, &mut self.flow, self.budget, seen, bodies);
+        frame.flow(&mut ctx, &mut self.flow, &mut { self.budget }, seen, bodies);
         frame.wake(&self.world, &self.registry, &mut self.flow, self.now);
         for (_, message) in &frame.flowed {
             self.follow(message);

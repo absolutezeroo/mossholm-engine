@@ -437,14 +437,14 @@ impl Game {
         frame.fire(
             &mut ctx,
             &mut self.updates.scheduled,
-            ScheduleLimits::default(),
+            &mut ScheduleLimits::default(),
             observed,
             &bodies,
         );
         frame.age(
             &mut ctx,
             &mut self.updates,
-            self.timed,
+            &mut { self.timed },
             self.clock,
             observed,
             &bodies,
@@ -452,7 +452,7 @@ impl Game {
         frame.spread(
             &mut ctx,
             &mut self.updates,
-            self.spreads,
+            &mut { self.spreads },
             &self.sky,
             observed,
             &bodies,
@@ -460,7 +460,7 @@ impl Game {
         frame.respond(
             &mut ctx,
             &mut self.updates,
-            self.responses,
+            &mut { self.responses },
             &self.sky,
             observed,
             &players,
@@ -469,7 +469,7 @@ impl Game {
         frame.sense(
             &mut ctx,
             &mut self.updates.senses,
-            self.responses,
+            &mut { self.responses },
             Counts {
                 players: &players,
                 lying: Some(&mut self.lying),
@@ -477,7 +477,12 @@ impl Game {
             },
             &bodies,
         );
-        frame.match_structures(&mut ctx, &mut self.updates.matches, self.matches, &bodies);
+        frame.match_structures(
+            &mut ctx,
+            &mut self.updates.matches,
+            &mut { self.matches },
+            &bodies,
+        );
         let mut held = Held {
             fluids: &mut self.fluids,
             saves: self.saves.of_mut(RealmId::MAIN),
@@ -487,26 +492,32 @@ impl Game {
             &mut self.updates.reservoirs,
             &mut held,
             Some(&self.areas),
-            self.reservoirs,
+            &mut { self.reservoirs },
             self.clock,
         );
-        if let Some(budget) = self.flow {
-            frame.flow(&mut ctx, &mut self.updates.flow, budget, observed, &bodies);
+        if let Some(mut budget) = self.flow {
+            frame.flow(
+                &mut ctx,
+                &mut self.updates.flow,
+                &mut budget,
+                observed,
+                &bodies,
+            );
         }
         frame.show_fluids(
             &mut ctx,
             &mut self.updates.reservoirs,
             &mut held,
-            self.reservoirs,
+            &mut { self.reservoirs },
             self.clock,
             &bodies,
         );
         frame.note_rest(&self.registry);
-        frame.settle(&mut ctx, &mut self.updates, self.budget, &bodies);
+        frame.settle(&mut ctx, &mut self.updates, &mut { self.budget }, &bodies);
         frame.signal(
             &mut ctx,
             &mut self.updates,
-            self.signals,
+            &mut { self.signals },
             self.responses.max_chain,
             observed,
         );
@@ -542,7 +553,7 @@ impl Game {
             &self.registry,
             &self.sky,
             &mut self.updates.timed,
-            self.timed,
+            &mut { self.timed },
             self.clock,
             self.now,
         );
@@ -551,7 +562,7 @@ impl Game {
             &self.registry,
             &self.sky,
             &mut self.updates.spreads,
-            self.spreads,
+            &mut { self.spreads },
             self.now,
         );
         frame.follow_block_fluids(

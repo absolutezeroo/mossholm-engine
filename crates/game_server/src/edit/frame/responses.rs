@@ -91,7 +91,7 @@ impl FrameEdits {
         &mut self,
         ctx: &mut FlowContext<'_>,
         updates: &mut BlockUpdates,
-        limits: ResponseLimits,
+        limits: &mut ResponseLimits,
         sky: &ServerSky,
         observed: impl Fn(ChunkPos) -> bool,
         players: &[(PlayerId, Aabb)],
@@ -124,16 +124,17 @@ impl FrameEdits {
         }
         let felt: Vec<Aabb> = players.iter().map(|&(_, body)| body).collect();
         let mut stands = Vec::new();
-        let mut left = limits.per_tick;
+        let each = *limits;
+        let left = &mut limits.per_tick;
         for chunk in responses.chunks() {
-            if left == 0 {
+            if *left == 0 {
                 break;
             }
             responses.served(chunk);
             if !responses.is_due(chunk, ctx.now) || !observed(chunk) {
                 continue;
             }
-            let mut share = left.min(limits.per_chunk);
+            let mut share = (*left).min(each.per_chunk);
             while share > 0 {
                 let Some(due) = responses.next(chunk, ctx.now) else {
                     break;
@@ -147,7 +148,7 @@ impl FrameEdits {
                 stands.extend(self.answer(
                     ctx,
                     (responses, &signals),
-                    limits,
+                    each,
                     sky,
                     (players, [&felt, bodies]),
                     due,
@@ -155,7 +156,7 @@ impl FrameEdits {
                 // Each cell it writes counts: a block of several is as many changes.
                 let cost = self.records.len().saturating_sub(before).max(looks);
                 share = share.saturating_sub(cost);
-                left = left.saturating_sub(cost);
+                *left = left.saturating_sub(cost);
             }
         }
         // Nothing says that what holds a block holds the one that took its place.

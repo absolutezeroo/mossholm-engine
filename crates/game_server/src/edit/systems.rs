@@ -536,6 +536,7 @@ pub(crate) fn settle_edits(
         mut struck,
     } = followers;
     let limits = limits.clamped();
+    let mut budget = limits.of_a_tick();
     frame.begin_settling();
     frame.follow_trace(&trace);
     frame.note_rest(&blocks);
@@ -572,16 +573,30 @@ pub(crate) fn settle_edits(
     frame.fire(
         &mut flow,
         &mut updates.scheduled,
-        limits.schedule,
+        &mut budget.schedule,
         observed,
         &bodies,
     );
-    frame.age(&mut flow, updates, limits.timed, clock, observed, &bodies);
-    frame.spread(&mut flow, updates, limits.spreads, &sky, observed, &bodies);
+    frame.age(
+        &mut flow,
+        updates,
+        &mut budget.timed,
+        clock,
+        observed,
+        &bodies,
+    );
+    frame.spread(
+        &mut flow,
+        updates,
+        &mut budget.spreads,
+        &sky,
+        observed,
+        &bodies,
+    );
     frame.respond(
         &mut flow,
         updates,
-        limits.responses,
+        &mut budget.responses,
         &sky,
         observed,
         &felt,
@@ -591,7 +606,7 @@ pub(crate) fn settle_edits(
     frame.sense(
         &mut flow,
         &mut updates.senses,
-        limits.responses,
+        &mut budget.senses,
         Counts {
             players: &felt,
             lying: around.lying.as_deref_mut(),
@@ -600,7 +615,12 @@ pub(crate) fn settle_edits(
         &bodies,
     );
     // And the structures around their cores.
-    frame.match_structures(&mut flow, &mut updates.matches, limits.matches, &bodies);
+    frame.match_structures(
+        &mut flow,
+        &mut updates.matches,
+        &mut budget.matches,
+        &bodies,
+    );
     for started in frame.take_particles() {
         particles.ask(started);
     }
@@ -618,11 +638,17 @@ pub(crate) fn settle_edits(
         };
         let areas = around.areas.as_deref();
         let reservoirs = &mut updates.reservoirs;
-        frame.pour(&mut flow, reservoirs, held, areas, limits.reservoirs, clock);
+        frame.pour(&mut flow, reservoirs, held, areas, &mut budget.pours, clock);
     }
     {
         let _scope = FLOW.scope();
-        frame.flow(&mut flow, &mut updates.flow, limits.flow, observed, &bodies);
+        frame.flow(
+            &mut flow,
+            &mut updates.flow,
+            &mut budget.flow,
+            observed,
+            &bodies,
+        );
     }
     if let Some(fluids) = fluids.as_deref_mut() {
         let held = &mut Held {
@@ -634,7 +660,7 @@ pub(crate) fn settle_edits(
             &mut flow,
             reservoirs,
             held,
-            limits.reservoirs,
+            &mut budget.shows,
             clock,
             &bodies,
         );
@@ -642,14 +668,14 @@ pub(crate) fn settle_edits(
     frame.note_rest(&blocks);
     {
         let _scope = SETTLE.scope();
-        frame.settle(&mut flow, updates, limits.settle_budget(), &bodies);
+        frame.settle(&mut flow, updates, &mut budget.settle, &bodies);
     }
     // How strong the signals these changes touch are now (ADR 0075): nothing but what reads them follows
     // from it, at the next tick.
     frame.signal(
         &mut flow,
         updates,
-        limits.signals,
+        &mut budget.signals,
         limits.responses.max_chain,
         observed,
     );
@@ -682,7 +708,7 @@ pub(crate) fn settle_edits(
         &blocks,
         &sky,
         &mut updates.timed,
-        limits.timed,
+        &mut budget.timed,
         clock,
         tick.0,
     );
@@ -692,7 +718,7 @@ pub(crate) fn settle_edits(
         &blocks,
         &sky,
         &mut updates.spreads,
-        limits.spreads,
+        &mut budget.spreads,
         tick.0,
     );
     drop(told);

@@ -82,7 +82,7 @@ impl FrameEdits {
         &mut self,
         ctx: &mut FlowContext<'_>,
         flow: &mut FlowUpdates,
-        budget: FlowBudget,
+        budget: &mut FlowBudget,
         observed: impl Fn(ChunkPos) -> bool,
         bodies: &[Aabb],
     ) {
@@ -92,13 +92,12 @@ impl FrameEdits {
         let rules = Arc::clone(&flow.rules);
         let granted = budget.borders.saturating_mul(BORDER_CELLS);
         let mut cells = granted;
-        for _ in 0..budget.borders.saturating_mul(PASSED_OVER) {
-            if cells == 0 {
-                break;
-            }
-            let Some(border) = flow.schedule.border() else {
-                break;
-            };
+        let mut passes = budget.borders.saturating_mul(PASSED_OVER);
+        while cells > 0
+            && passes > 0
+            && let Some(border) = flow.schedule.border()
+        {
+            passes -= 1;
             let sides = [border.chunk, border.other];
             // Never: a chunk that unloads takes its borders with it.
             if sides.iter().any(|&side| ctx.world.chunk(side).is_none()) {
@@ -122,17 +121,20 @@ impl FrameEdits {
             }
         }
         flow.border_cells = flow.border_cells.saturating_add((granted - cells) as u64);
+        // Whole ones alone: a part of one is not had twice.
+        budget.borders = (cells / BORDER_CELLS).min(passes / PASSED_OVER);
         // With what blocks took and made of it just before ([`Self::pour`]).
         let poured = std::mem::take(&mut self.poured);
         let start = self.records.len().saturating_sub(poured);
         // Of each record from `start`, whether only its fluid changed.
         let mut fluid_only = vec![true; poured];
-        let mut left = budget.updates;
-        for _ in 0..left.min(flow.writes.len()) {
+        let per_chunk = budget.per_chunk;
+        let left = &mut budget.updates;
+        for _ in 0..(*left).min(flow.writes.len()) {
             let Some((pos, fluid)) = flow.writes.pop_front() else {
                 break;
             };
-            left -= 1;
+            *left -= 1;
             let fits = ctx
                 .world
                 .cell(pos)
@@ -149,18 +151,18 @@ impl FrameEdits {
             }
         }
         for chunk in flow.schedule.chunks() {
-            if left == 0 {
+            if *left == 0 {
                 break;
             }
             flow.schedule.served(chunk);
             if !observed(chunk) {
                 continue;
             }
-            for _ in 0..left.min(budget.per_chunk) {
+            for _ in 0..(*left).min(per_chunk) {
                 let Some(pos) = flow.schedule.next(chunk, ctx.now) else {
                     break;
                 };
-                left -= 1;
+                *left -= 1;
                 flow.steps = flow.steps.saturating_add(1);
                 let roll = roll(pos, ctx.now, flow.steps);
                 let schedule = &mut flow.schedule;

@@ -448,8 +448,8 @@ fn nothing_moves_while_the_world_cannot_be_saved() {
     };
     let limits = ReservoirLimits::default();
     let updates = &mut game.updates.reservoirs;
-    frame.pour(&mut ctx, updates, &mut kept, None, limits, clock);
-    frame.show_fluids(&mut ctx, updates, &mut kept, limits, clock, &[]);
+    frame.pour(&mut ctx, updates, &mut kept, None, &mut { limits }, clock);
+    frame.show_fluids(&mut ctx, updates, &mut kept, &mut { limits }, clock, &[]);
     assert_eq!(held(&game, START), 200);
     assert_eq!(game.value(START, "level"), 0);
     game.ticks(ONE_MOVE);

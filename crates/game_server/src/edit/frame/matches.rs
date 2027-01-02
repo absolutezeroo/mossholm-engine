@@ -22,7 +22,7 @@ impl FrameEdits {
         &mut self,
         ctx: &mut FlowContext<'_>,
         matches: &mut MatchUpdates,
-        limits: MatchLimits,
+        limits: &mut MatchLimits,
         bodies: &[Aabb],
     ) {
         if self.not_saving || matches.rules.is_empty() {
@@ -30,16 +30,17 @@ impl FrameEdits {
         }
         self.follow_matches(ctx.world, matches);
         matches.wake(ctx.now);
-        let mut left = limits.cells;
-        while left > 0 {
+        let each = *limits;
+        let left = &mut limits.cells;
+        while *left > 0 {
             let Some(pos) = matches.next() else {
                 break;
             };
-            let verdict = matches.look(ctx.world, pos, &mut left);
+            let verdict = matches.look(ctx.world, pos, left);
             // One that has nothing to look at counts too.
-            left = left.saturating_sub(1);
+            *left = left.saturating_sub(1);
             if let Some(Verdict::Known(is_there)) = verdict {
-                self.show_structure(ctx, matches, limits, bodies, (pos, is_there));
+                self.show_structure(ctx, matches, each, bodies, (pos, is_there));
             }
         }
     }

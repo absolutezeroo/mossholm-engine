@@ -96,7 +96,13 @@ impl Game {
             messages: &mut self.messages,
             now: self.now,
         };
-        frame.fire(&mut ctx, &mut self.scheduled, self.limits, observed, bodies);
+        frame.fire(
+            &mut ctx,
+            &mut self.scheduled,
+            &mut { self.limits },
+            observed,
+            bodies,
+        );
         frame.schedule(&mut self.scheduled, self.now);
         self.now += 1;
         frame

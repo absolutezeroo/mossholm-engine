@@ -34,7 +34,7 @@ impl FrameEdits {
         &mut self,
         ctx: &mut FlowContext<'_>,
         scheduled: &mut ScheduledChanges,
-        limits: ScheduleLimits,
+        limits: &mut ScheduleLimits,
         observed: impl Fn(ChunkPos) -> bool,
         bodies: &[Aabb],
     ) {
@@ -51,21 +51,22 @@ impl FrameEdits {
             crate::round_robin::round_robin(&scheduled.chunks, scheduled.cursor)
                 .take(CHUNKS_LOOKED_AT)
                 .collect();
-        let mut left = limits.per_tick;
+        let each = *limits;
+        let left = &mut limits.per_tick;
         for chunk in chunks {
-            if left == 0 {
+            if *left == 0 {
                 break;
             }
             scheduled.cursor = Some(chunk);
             if !scheduled.is_due(chunk, ctx.now) || !observed(chunk) {
                 continue;
             }
-            for _ in 0..left.min(limits.per_chunk) {
+            for _ in 0..(*left).min(each.per_chunk) {
                 let Some((pos, owed)) = scheduled.next(chunk, ctx.now) else {
                     break;
                 };
-                left -= 1;
-                self.revert(ctx, scheduled, limits, bodies, pos, owed);
+                *left -= 1;
+                self.revert(ctx, scheduled, each, bodies, pos, owed);
             }
         }
     }
