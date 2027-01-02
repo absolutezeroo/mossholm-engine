@@ -10,17 +10,23 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_content::animations::BodySlot;
-use game_content::creature_looks::{CreatureLook, Glides, TurningHead};
+use game_content::creature_looks::{CreatureLook, Glides, MovementClip, TurningHead};
+use game_profiler::Measure;
 use game_protocol::{ActName, MoveInput};
 use game_sim::{
     Blocks, Bodies, BodyState, PlayerState, Posture, SimVel, VoxelWorld, fluid_contact,
 };
 
-use super::clips::{Clip, Pose};
+use super::clips::{Clip, Pose, Skeleton};
 use super::fades::Fades;
 use super::fidgets::{AllFidgets, Fidgets, PlayedFidget};
-use super::part::{Found, Lent, PartBone, PartClips, Plays, bones_for, fill, find_plays, hold};
+use super::part::{
+    Found, Kept, Lent, PartBone, PartClips, Plays, bones_for, fill, find_plays, hold,
+};
 use super::{AnimationSettings, Gait, InFluid, Models, Motion, fade, next_anim, playback_speed};
+
+/// The clips of a kind sampled, once for all of it.
+static READ: Measure = Measure::new("creatures.clips");
 
 /// How far from its place at rest a clip may hold a bone, in blocks: one with long legs that lies down comes down by
 /// as much as they are long. Who strikes it aims at its box all the same.
@@ -80,19 +86,24 @@ struct Neck {
     rate: f32,
 }
 
-impl CreatureClips {
+/// The clips of a creature's model, found but not read: to read them is to sample every one of them, which takes longer
+/// than a frame. It holds nothing of the assets, so that it is done behind the frame ([`Self::read`]).
+pub struct UnreadClips {
+    look: CreatureLook,
+    skeleton: Skeleton,
+    /// Those that are there and that its bones have room for, by what the look calls them.
+    plays: Vec<(BodySlot, Kept)>,
+    acts: Vec<(String, Kept)>,
+    fidgets: Vec<(String, Kept)>,
+}
+
+impl UnreadClips {
     /// Those `look` names in `models`, and what is wrong with the ones that cannot be played, which show
     /// nothing. `None` when nothing moves.
-    pub fn read(models: Models<'_>, look: &CreatureLook) -> (Option<Self>, Vec<String>) {
+    pub fn find(models: Models<'_>, look: &CreatureLook) -> (Option<Self>, Vec<String>) {
         let mut problems = Vec::new();
         let lent = Lent::new(models);
-        let plays = look.plays.iter().map(|(&slot, said)| Plays {
-            slot,
-            clip: &said.clip,
-            model: said.model.as_deref(),
-            stride: said.stride,
-            fade_ms: said.fade_ms,
-        });
+        let plays = look.plays.iter().map(|(&slot, said)| says(slot, said));
         let plays = find_plays(models, &lent, plays, &mut problems);
         let mut named = Vec::new();
         for (name, act) in &look.acts {
@@ -126,41 +137,74 @@ impl CreatureClips {
         };
         // In the order of `clips`.
         let mut left_out = left_out.into_iter();
-        let mut kept = Vec::with_capacity(plays.len());
-        for (said, clip) in plays {
-            match left_out.next().flatten() {
-                None => kept.push((said, clip)),
-                Some(why) => problems.push(format!("{}: `{}`: {why}", said.slot.name(), said.clip)),
+        let mut room = |at: String| match left_out.next().flatten() {
+            None => true,
+            Some(why) => {
+                problems.push(format!("{at}: {why}"));
+                false
             }
-        }
-        let filled = fill(&kept, &skeleton, &mut problems);
+        };
+        let plays = (plays.into_iter())
+            .filter(|(said, _)| room(format!("{}: `{}`", said.slot.name(), said.clip)))
+            .map(|(said, clip)| (said.slot, clip.kept()))
+            .collect();
+        let acts = (named.into_iter())
+            .filter(|(name, act, _)| room(format!("the act `{name}`: `{}`", act.clip)))
+            .map(|(name, _, clip)| (name.clone(), clip.kept()))
+            .collect();
+        let fidgets = (small.into_iter())
+            .filter(|(name, fidget, _)| room(format!("the fidget `{name}`: `{}`", fidget.clip)))
+            .map(|(name, _, clip)| (name.clone(), clip.kept()))
+            .collect();
+        let unread = Self {
+            look: look.clone(),
+            skeleton,
+            plays,
+            acts,
+            fidgets,
+        };
+        (Some(unread), problems)
+    }
+
+    /// The clips, sampled, and what is wrong with the ones that cannot be played.
+    pub fn read(self) -> (CreatureClips, Vec<String>) {
+        let _scope = READ.scope();
+        let Self {
+            look,
+            skeleton,
+            plays,
+            acts: named,
+            fidgets: small,
+        } = self;
+        let mut problems = Vec::new();
+        let plays: Vec<_> = (plays.iter())
+            .filter_map(|(slot, clip)| Some((says(*slot, look.plays.get(slot)?), clip.found())))
+            .collect();
+        let filled = fill(&plays, &skeleton, &mut problems);
         let mut acts = BTreeMap::new();
-        for (name, act, clip) in named {
-            let at = format!("the act `{name}`: `{}`", act.clip);
-            let read = match left_out.next().flatten() {
-                None => clip.read(&skeleton, FARTHEST),
-                Some(why) => Err(why),
+        for (name, clip) in named {
+            let Some(act) = look.acts.get(&name) else {
+                continue;
             };
-            match read {
+            let at = format!("the act `{name}`: `{}`", act.clip);
+            match clip.found().read(&skeleton, FARTHEST) {
                 Ok(clip) => {
                     if let Some(gap) = clip.gap() {
                         problems.push(format!("{at}: it plays in a loop, but {gap}"));
                     }
                     let fade = f32::from(act.fade_ms) / 1000.0;
                     let moving = act.moving;
-                    let played = PlayedAct { clip, fade, moving };
-                    acts.insert(name.clone(), Arc::new(played));
+                    acts.insert(name, Arc::new(PlayedAct { clip, fade, moving }));
                 }
                 Err(problem) => problems.push(format!("{at}: {problem}")),
             }
         }
         let mut fidgets = Vec::with_capacity(small.len());
-        for (name, fidget, clip) in small {
-            let read = match left_out.next().flatten() {
-                None => clip.read(&skeleton, FARTHEST),
-                Some(why) => Err(why),
+        for (name, clip) in small {
+            let Some(fidget) = look.fidgets.get(&name) else {
+                continue;
             };
-            match read {
+            match clip.found().read(&skeleton, FARTHEST) {
                 Ok(clip) => fidgets.push(PlayedFidget {
                     clip,
                     fade: f32::from(fidget.fade_ms) / 1000.0,
@@ -180,17 +224,29 @@ impl CreatureClips {
             }
             neck
         });
-        let glides = look.glides;
-        let clips = Self {
+        let clips = CreatureClips {
             body,
             acts,
             fidgets: fidgets.into(),
             head,
-            glides,
+            glides: look.glides,
         };
-        (Some(clips), problems)
+        (clips, problems)
     }
+}
 
+/// What `said` plays for the movement `slot`.
+fn says(slot: BodySlot, said: &MovementClip) -> Plays<'_> {
+    Plays {
+        slot,
+        clip: &said.clip,
+        model: said.model.as_deref(),
+        stride: said.stride,
+        fade_ms: said.fade_ms,
+    }
+}
+
+impl CreatureClips {
     /// The nodes that are moved, by name.
     pub fn bones(&self) -> impl Iterator<Item = &str> {
         self.body.bones()
