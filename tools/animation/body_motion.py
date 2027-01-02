@@ -5,6 +5,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .foot_ik import NEVER_STRAIGHT
+
 TURN = 2 * math.pi
 
 
@@ -26,6 +28,7 @@ class Style:
     gaze: float = 0.0       # how much of the rise and fall of its body its neck takes back, 0 to 1
     gives: float = 1.0      # below 1, it comes down on a foot sooner than it is carried up by it: a weight
     waves: int = 0          # how many harmonics its weight goes by, few for a heavy one: no corner in its way; 0: as its feet say
+    straight: float = NEVER_STRAIGHT   # how straight its legs are as they carry it, of their length: near 1, pillars
     thrown: float = 0.0     # 2: a leap twice as long is four times as high, as what is thrown; 0: they are all as high
 
 

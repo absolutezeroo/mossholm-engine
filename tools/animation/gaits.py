@@ -21,6 +21,7 @@ class Gait:
     swings: float = 27.0   # how far a leg goes each way, at most, in degrees
     throws: float = 1.5    # how far past where it lands and where it leaves a foot goes through the air, in halves of its way on the ground
     softly: float = 0.0    # how much slower a foot comes down than it goes up, 0 to 1
+    folds: float = 1.0     # how much a foot rolls over its toe as it leaves and hangs folded in the air, beside those of others: a pad hardly does
 
 
 def _by(hr, hl, fr, fl):
@@ -51,6 +52,9 @@ COURSE = Gait("course", _by(0.0, 0.09, 0.56, 0.46), 0.27, True, 0.26, 38, 3.4, 0
 # A deer leaves the ground off both hind feet, and is long in the air.
 SPRINGS = Gait("springs", _by(0.0, 0.07, 0.52, 0.43), 0.25, True, 0.34, 37, 3.2, 0.6)
 LUMBERS = Gait("lumbers", _by(0.0, 0.13, 0.57, 0.45), 0.32, True, 0.20, 36, 2.6, 0.5)
+# What is too heavy to leave the ground walks at any speed: two feet or three hold it, and as it hurries never less than two.
+PILLARS = replace(WALK, lands=_by(0.0, 0.5, 0.20, 0.70), duty=0.68, lift=0.055, swings=24, throws=1.8, softly=0.6, folds=0.45)
+HASTENS = replace(PILLARS, lands=_by(0.0, 0.5, 0.18, 0.68), duty=0.54, lift=0.08, swings=29, throws=1.7, softly=0.5, folds=0.5)
 
 
 def _later(gait, by):
@@ -96,7 +100,7 @@ def paced(gait, long, speed, runs, hurried=1.0, glides=0.0):
     often = hurried * (2.2 * tall ** -0.2 if runs else 1.05 * tall ** -0.5)
     wanted = 16 * speed / often
     reach = 2 * long * math.sin(math.radians(gait.swings)) / (1 - glides)
-    if runs and gait.duty * wanted > reach:
-        # It is longer in the air.
+    if runs and gait.springs and gait.duty * wanted > reach:
+        # It is longer in the air; what walks, however it hurries, makes more steps.
         gait = replace(gait, duty=max(0.72 * gait.duty, reach / wanted))
     return gait, min(wanted, reach / gait.duty)

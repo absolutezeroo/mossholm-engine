@@ -86,8 +86,8 @@ def going(rig, how, speed, runs):
         return rig.places({b: (turn(*r), p) for b, (r, p) in pose(t).items()})
 
     def foot(leg, t):
-        return foot_lock.step(leg, t, gait.lands[leg.back, leg.side], gait.duty, stride, lift, rolls=36 if runs else 26,
-                              wide=0.8 if runs else 0.9, shift=0.05 * stride * gait.duty, tuck=40 if runs else 10, throws=gait.throws, softly=gait.softly)
+        return foot_lock.step(leg, t, gait.lands[leg.back, leg.side], gait.duty, stride, lift, rolls=gait.folds * (36 if runs else 26),
+                              wide=0.8 if runs else 0.9, shift=0.05 * stride * gait.duty, tuck=gait.folds * (40 if runs else 10), throws=gait.throws, softly=gait.softly)
     # Evenly, and at the moments a foot lands or leaves: between two keys the game goes straight.
     times = sorted({round(k / KEYS, 5) for k in range(KEYS)}
                    | {round((c + d) % 1.0, 5) for c in gait.lands.values() for d in (0.0, 0.009, 0.022, 0.04, gait.duty * (1 - foot_lock.ROLLS), gait.duty, gait.duty + 0.012, -0.012)} - {1.0})
@@ -113,7 +113,7 @@ def going(rig, how, speed, runs):
                 for leg in legs:
                     ankle, sole, down = foot(leg, t)
                     if down:
-                        need[leg.back][k] = max(need[leg.back][k], foot_ik.short(leg, places[leg.parent], ankle, sole))
+                        need[leg.back][k] = max(need[leg.back][k], foot_ik.short(leg, places[leg.parent], ankle, sole, style.straight))
             if max(float(v.max()) for v in need.values()) < 0.01:
                 break
             for back in lowered:
@@ -142,7 +142,7 @@ def going(rig, how, speed, runs):
             ankle, sole, down = foot(leg, t)
             if gait.throws > 1.5 and not down:
                 ankle = foot_ik.above(leg, foot_ik.within(leg, places[leg.parent], ankle), sole, 0.0)
-            turned, _, slid = foot_ik.folded(leg, places[leg.parent], ankle, sole)
+            turned, _, slid = foot_ik.folded(leg, places[leg.parent], ankle, sole, straight=style.straight)
             if leg.meat:
                 turned[leg.meat] = foot_ik.carried(turned, leg, 1.0)
             for b, m in turned.items():

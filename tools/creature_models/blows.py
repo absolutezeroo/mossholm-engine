@@ -62,6 +62,21 @@ def ram(beast, nod, names):
     return out
 
 
+def hook(beast, nod, names):
+    """`ram` of one whose tusks go out before it and nearly to the ground: its head drawn in, then all its weight forward under it, its tusks low; and thrown up, which is
+    the blow. Slow to come back."""
+    n, far = LONG["ram"], min(top for _, top, *_ in beast.legs) / 25
+    out = {nod: {"rotation": keys(n, (0.2, -7), (0.32, -8), (0.46, 15), (0.66, 13), (1.0, 2))},
+           "body": {"rotation": keys(n, (0.2, -1.5), (0.32, -2), (0.48, 2.5), (0.7, 1.5), (1.05, 0)),
+                    "position": keys(n, (0.2, (0, -0.5 * far, 2.6 * far)), (0.4, (0, -0.6 * far, -4.2 * far)), (0.6, (0, 0, -3.6 * far)), (1.0, (0, 0, -0.6 * far)))}}
+    if nod == "neck":
+        out["head"] = {"rotation": keys(n, (0.2, -8), (0.32, -9), (0.46, 15), (0.66, 11), (1.0, 2))}
+    for side, way in (("r", 1), ("l", -1)):
+        if f"flap_{side}" in names:
+            out[f"flap_{side}"] = {"rotation": keys(n, (0.2, (0, way * 16, 0)), (0.5, (0, way * 16, 0)), (0.95, 0))}
+    return out
+
+
 def maul(beast, nod, names):
     """Its front up from the ground, one paw high, brought down across."""
     n, deg = LONG["maul"], 17
@@ -133,5 +148,5 @@ def bellow(beast, nod, names):
 def blows(beast, nod):
     """[(name, seconds, loops, tracks)] of those this animal has."""
     names = {b for b, *_ in beast.bones}
-    made = {"bite": snap if beast.name == "wolf" else bite, "ram": ram, "maul": maul, "stomp": stomp, "volley": volley, "hide": hide, "bellow": bellow}
+    made = {"bite": snap if beast.name == "wolf" else bite, "ram": hook if any(box.name.startswith("proboscis") for box in beast.boxes) else ram, "maul": maul, "stomp": stomp, "volley": volley, "hide": hide, "bellow": bellow}
     return [(way, LONG[way], True, made[way](beast, nod, names)) for way in getattr(beast, "strikes", None) or WAYS.get(beast.name, ())]

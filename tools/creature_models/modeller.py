@@ -186,6 +186,7 @@ class Like:
     tail: Tail
     grain: object
     nose: str = "pad"         # "pad", as a dog's; "nostrils"
+    kneels: bool = False      # its hind legs fold at a knee, forward, and not at a hock
 
 
 # Measured on those of the pack that the owner approved: the wolf and the fox, the lynx, the doe, the horse, the cow, the boar, the bear.
@@ -205,8 +206,8 @@ LIKE = {
     "bear": Like("bear", "bear", Trunk(1.15, 0.6, 0.4, 0.95, 1.06, 0.03), Neck(-0.18, 0.1, 0.46, 0.64), Head(0.4, 0.4, 0.35, eyes="front"), Muzzle(0.5, 0.5, 0.57), Ears("round", 0.14, 0.12, 10, 0.75),
                  Legs(0.25, 0.25, foot="claw"), Tail("bob", 0.1, 0.13, 30), fur.fur(3, 1.0)),
     # None of the pack is one: legs as pillars, a heavy head held high, hardly a neck.
-    "elephant": Like("elephant", "moose", Trunk(1.06, 0.6, 0.42, 0.93, 0.96, 0.04), Neck(0.06, 0.04, 0.5, 0.66), Head(0.4, 0.46, 0.34), Muzzle(0.66, 0.4, 0.2, 0.1), Ears("leaf", 0.34, 0.26, 96, 0.96, 0.1),
-                     Legs(0.22, 0.22, foot="pad"), Tail("rope", 0.42, 0.05, 84), fur.sleek(1.0, 0.04, 10)),
+    "elephant": Like("elephant", "elephant", Trunk(1.06, 0.6, 0.42, 0.93, 0.96, 0.04), Neck(0.06, 0.04, 0.5, 0.66), Head(0.4, 0.46, 0.34), Muzzle(0.66, 0.4, 0.2, 0.1), Ears("leaf", 0.34, 0.26, 96, 0.96, 0.1),
+                     Legs(0.22, 0.22, foot="pad"), Tail("rope", 0.42, 0.05, 84), fur.sleek(1.0, 0.04, 10), kneels=True),
 }
 
 
@@ -215,7 +216,7 @@ def settled(creature):
     if creature.like not in LIKE:
         raise ValueError(f"{creature.name}: there is no build {creature.like!r}; there are {', '.join(LIKE)}")
     build = LIKE[creature.like]
-    left = {f.name: getattr(build, f.name) for f in fields(Like) if f.name not in ("family", "nose") and not getattr(creature, f.name)}
+    left = {f.name: getattr(build, f.name) for f in fields(Like) if f.name not in ("family", "nose", "kneels") and not getattr(creature, f.name)}
     return replace(creature, **left)
 
 
@@ -244,7 +245,7 @@ def modelled(creature):
     a.family, a.goes, a.speeds, a.strikes, a.coats = build.family, c.goes, c.speeds, c.strikes, {name: replace(c.coat, **said).ramps() for name, said in c.coat.others.items()}
     a.shaped = {"ear": c.ears.kind, **{f"hump{k}": hump.kind for k, hump in enumerate(c.humps)}}
     a.mounds = {}
-    a.gait = dict(walk=24, run=40, bob=0.5)
+    a.gait = dict(walk=24, run=40, bob=0.5, kneels=build.kneels)
 
     # The trunk: a chest and a rump, one behind the other.
     t = c.trunk
