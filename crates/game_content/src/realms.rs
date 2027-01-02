@@ -271,6 +271,11 @@ impl PackRealms {
         self.0.get(name)
     }
 
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     /// Every one, by name.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &RealmDef)> {
         self.0.iter().map(|(name, def)| (name.as_str(), def))

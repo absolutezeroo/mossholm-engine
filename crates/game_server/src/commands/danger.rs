@@ -4,9 +4,9 @@
 use crate::realm::MainMut;
 use bevy::prelude::*;
 use game_content::dangers::PackDangers;
-use game_protocol::{MAX_REPLY_ARG_BYTES, ReplyText};
+use game_protocol::ReplyText;
 
-use super::{AppCommandExt, CommandCall, CommandResult};
+use super::{AppCommandExt, CommandCall, CommandResult, joined};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::danger::WorldDanger;
 use crate::roles::DANGER;
@@ -58,20 +58,12 @@ fn short<'a>(dangers: &PackDangers, name: &'a str) -> &'a str {
 
 /// Every one from the calmest, each as the command takes it back, as many as a reply holds.
 fn listed(dangers: &PackDangers) -> String {
-    const MORE: &str = "...";
-    const NEXT: &str = ", ";
-    let mut list = String::new();
-    for (name, _) in dangers.listed() {
-        let said = short(dangers, name);
-        if list.len() + said.len() + NEXT.len() + MORE.len() > MAX_REPLY_ARG_BYTES {
-            return list + MORE;
-        }
-        if !list.is_empty() {
-            list.push_str(NEXT);
-        }
-        list.push_str(said);
-    }
-    list
+    joined(
+        dangers
+            .listed()
+            .into_iter()
+            .map(|(name, _)| short(dangers, name)),
+    )
 }
 
 #[cfg(test)]
@@ -80,6 +72,7 @@ mod tests {
     use game_content::dangers::{DangerSource, load_dangers};
     use game_content::pack::parse_manifest;
     use game_persistence::IdentityProvider;
+    use game_protocol::MAX_REPLY_ARG_BYTES;
 
     use super::super::particle::tests::said;
     use super::super::plugin;

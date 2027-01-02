@@ -32,6 +32,7 @@ use crate::mechanisms::{
 use crate::metrics::{MetricsFileSettings, SlowTickSettings};
 use crate::player_interest::PlayerInterestLimits;
 use crate::protected::SafeSpawn;
+use crate::realms::RealmLimits;
 use crate::roles::DefaultRoleFlight;
 use crate::screens::ListLimits;
 use crate::scripts::ScriptSettings;
@@ -495,6 +496,18 @@ impl ServerConfig {
                 self.creatures_strike_players.value,
                 self.creatures_change_blocks.value,
             ),
+        )
+    }
+
+    /// How many realms there may be beside the main one, and for how long (validated by `load`).
+    pub fn realm_limits(&self) -> RealmLimits {
+        RealmLimits::of(
+            self.realm_idle_secs.value,
+            (
+                self.realms_open_most.value,
+                self.realms_opening_at_once.value,
+            ),
+            self.realm_memory_mib.value,
         )
     }
 

@@ -314,8 +314,9 @@ today is told that there is no such entry, not left to believe that it works.
 7. **Written**: `realms` in `world/spawns/`, and in the fragments of `world/worldgen/`; without it, the main realm alone, which files name
    `main`. What packs name of biomes goes by one number in every land (`game_content::worldgen::WorldBiomes`): each land numbers
    its own by their place in its file. A realm keeps the changes of its land with it.
-8. `server.ron`: `realms_open_most`, `realms_opening_at_once`, `realm_memory_mib`, `realm_idle_secs`. The command `/realms`,
-   the counts by realm in the metrics file.
+8. **Written**: `server.ron`: `realms_open_most`, `realms_opening_at_once`, `realm_memory_mib` (counted from the loaded chunks),
+   `realm_idle_secs`. The command `/realms`, the counts by realm in the metrics file (`RealmsInUse`), the columns each keeps among them.
+   The openings take a quarter of the generation threads at most; the first chunks of who arrives wait for R5, where somebody does.
 9. An example pack with two realms, its test; `docs/MODDING_SURFACE.md`, the crates' `DESIGN.md`.
 
 **What R5 owes line 6.** The client takes everything from the sky of the world: as somebody enters a realm it is told that realm's sky

@@ -663,6 +663,20 @@
     // The most projectiles in the air of the whole world, moved at each tick: one more is
     // not thrown. Range: 16 to 16384.
     projectiles_moved_per_tick: 1024,
+    // Realms, the lands beside the main one, open at once at most, those on their way
+    // counted. 0: none opens. Range: 0 to 1024.
+    realms_open_most: 64,
+    // Realms on their way at once: the others wait. Never more than a quarter of
+    // generation_threads, one at least: the land players walk in is made there too.
+    // Range: 1 to 16.
+    realms_opening_at_once: 2,
+    // MiB of loaded land in all the realms beside the main one (68 chunks each) past
+    // which no other opens. Who is in one is never refused its land.
+    // Range: 16 to 65536.
+    realm_memory_mib: 512,
+    // Seconds a realm stays open once nobody is in it nor on their way to it.
+    // Range: 5 to 86400.
+    realm_idle_secs: 60,
     // Milliseconds a stop request (Ctrl+C, closing the window) gives the final save:
     // it waits for the world database at most this long minus
     // shutdown_close_reserve_ms (what is not saved by then is replayed from the

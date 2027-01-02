@@ -1,14 +1,24 @@
-//! How many realms there may be beside the main one, and how long one stays open for nobody.
+//! How many realms there may be beside the main one, what they may hold, and how long one stays open for nobody.
+
+use std::ops::RangeInclusive;
 
 use bevy::prelude::Resource;
 use game_sim::TICK_HZ;
 
-/// Default ticks a realm stays open once nobody is in it nor asks for it: a minute, so that who goes out and back finds it.
-pub(crate) const DEFAULT_IDLE_TICKS: u32 = 60 * TICK_HZ;
-/// Default realms open at once, those on their way counted.
-pub(crate) const DEFAULT_OPEN_MOST: usize = 64;
+/// Default seconds a realm stays open once nobody is in it nor asks for it: who goes out and back finds it.
+pub(crate) const DEFAULT_REALM_IDLE_SECS: u32 = 60;
+pub(crate) const REALM_IDLE_SECS_RANGE: RangeInclusive<u32> = 5..=86_400;
+/// Default realms open at once, those on their way counted. At 0 none opens.
+pub(crate) const DEFAULT_REALMS_OPEN_MOST: u32 = 64;
+pub(crate) const REALMS_OPEN_MOST_RANGE: RangeInclusive<u32> = 0..=1024;
 /// Default realms on their way at once: each has its generator made on the threads that make the players' chunks.
-pub(crate) const DEFAULT_OPENING_AT_ONCE: usize = 2;
+pub(crate) const DEFAULT_REALMS_OPENING_AT_ONCE: u32 = 2;
+pub(crate) const REALMS_OPENING_AT_ONCE_RANGE: RangeInclusive<u32> = 1..=16;
+/// Default MiB of loaded chunks past which no other realm opens: what fourteen players far apart are shown.
+pub(crate) const DEFAULT_REALM_MEMORY_MIB: u32 = 512;
+pub(crate) const REALM_MEMORY_MIB_RANGE: RangeInclusive<u32> = 16..=65_536;
+/// What a loaded chunk weighs on the server, in KiB: the most that was measured (`perf/budgets.json`).
+const CHUNK_KIB: u32 = 15;
 /// How long before one that the database did not answer for is tried again: a few seconds, as its chunks are.
 pub(super) const TRIED_AGAIN_TICKS: u32 = 5 * TICK_HZ;
 
@@ -17,15 +27,62 @@ pub(super) const TRIED_AGAIN_TICKS: u32 = 5 * TICK_HZ;
 pub struct RealmLimits {
     pub idle_ticks: u32,
     pub open_most: usize,
+    /// Never more than a quarter of the threads that generate, one at least ([`Self::opening_on`]).
     pub opening_at_once: usize,
+    /// The chunks loaded in all of them past which no other opens. Who is in one is never refused its land.
+    pub chunks_most: usize,
+}
+
+impl RealmLimits {
+    /// Those of the settings `realm_idle_secs`, `realms_open_most`, `realms_opening_at_once` and `realm_memory_mib`.
+    pub(crate) fn of(idle_secs: u32, (open, opening): (u32, u32), memory_mib: u32) -> Self {
+        // Far below what a `usize` holds: their ranges say so.
+        let size = |count: u32| usize::try_from(count).unwrap_or(usize::MAX);
+        Self {
+            idle_ticks: idle_secs.saturating_mul(TICK_HZ),
+            open_most: size(open),
+            opening_at_once: size(opening),
+            chunks_most: size(memory_mib.saturating_mul(1024) / CHUNK_KIB),
+        }
+    }
+
+    /// How many may be on their way at once where `threads` generate.
+    pub(super) fn opening_on(&self, threads: usize) -> usize {
+        self.opening_at_once.min((threads / 4).max(1))
+    }
 }
 
 impl Default for RealmLimits {
     fn default() -> Self {
-        Self {
-            idle_ticks: DEFAULT_IDLE_TICKS,
-            open_most: DEFAULT_OPEN_MOST,
-            opening_at_once: DEFAULT_OPENING_AT_ONCE,
-        }
+        Self::of(
+            DEFAULT_REALM_IDLE_SECS,
+            (DEFAULT_REALMS_OPEN_MOST, DEFAULT_REALMS_OPENING_AT_ONCE),
+            DEFAULT_REALM_MEMORY_MIB,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The chunks that the players wait for are never behind realms on all the threads.
+    #[test]
+    fn openings_leave_the_threads_to_the_land() {
+        let limits = RealmLimits {
+            opening_at_once: 4,
+            ..RealmLimits::default()
+        };
+        assert_eq!(
+            [1, 4, 8, 12, 64].map(|threads| limits.opening_on(threads)),
+            [1, 1, 2, 3, 4]
+        );
+    }
+
+    #[test]
+    fn memory_is_counted_in_chunks() {
+        let limits = RealmLimits::of(60, (0, 1), 15);
+        assert_eq!(limits.chunks_most, 1024);
+        assert_eq!((limits.idle_ticks, limits.open_most), (60 * TICK_HZ, 0));
     }
 }

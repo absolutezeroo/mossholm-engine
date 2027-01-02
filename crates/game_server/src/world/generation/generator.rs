@@ -9,7 +9,7 @@ use game_profiler::Measure;
 use game_protocol::{BIOME_COLUMNS, ChunkBiomes, WorldToClient};
 use game_voxel::light::is_sky_blocker;
 use game_voxel::{BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, ChunkRevision, ChunkStorage};
-use game_worldgen::{FlatLand, WorldGenerator};
+use game_worldgen::{ColumnShare, FlatLand, WorldGenerator};
 
 use crate::world::acquire::ChunkCells;
 use crate::world::sky::ColumnTops;
@@ -35,6 +35,8 @@ pub struct ChunkGenerator {
     /// By that index, the biome's number on the wire (`SkyRules::biome_number`); empty: a world
     /// whose sky names none.
     numbers: Arc<[u8]>,
+    /// What it keeps of the columns it computed; `None` for one that computes none.
+    kept: Option<Arc<dyn Fn() -> ColumnShare + Send + Sync>>,
 }
 
 /// The biomes of a block, by the numbers that the lands of the world share (`game_content::worldgen::WorldBiomes`).
@@ -62,6 +64,7 @@ impl ChunkGenerator {
         let tops = Arc::clone(&generator);
         let biomes = Arc::clone(&generator);
         let columns = Arc::clone(&generator);
+        let kept = Arc::clone(&generator);
         Self {
             generate: Arc::new(move |pos| generator.generate(pos).into()),
             tops: Some(Arc::new(move |x, z| tops.column_tops(x, z).into())),
@@ -73,6 +76,7 @@ impl ChunkGenerator {
             })),
             columns: Some(Arc::new(move |x, z| columns.column_biomes(x, z))),
             numbers: Arc::default(),
+            kept: Some(Arc::new(move || kept.column_share())),
         }
     }
 
@@ -93,7 +97,13 @@ impl ChunkGenerator {
             biomes: None,
             columns: None,
             numbers: Arc::default(),
+            kept: None,
         }
+    }
+
+    /// What it has of the columns the generators keep together.
+    pub(crate) fn columns_kept(&self) -> ColumnShare {
+        (self.kept.as_ref()).map_or_else(ColumnShare::default, |kept| kept())
     }
 
     /// The biomes of a block, from its own column alone (microseconds); none for a stand-in

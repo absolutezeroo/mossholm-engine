@@ -108,6 +108,11 @@ use crate::player_interest::{
     DEFAULT_SWAP_MARGIN, HYSTERESIS_RANGE, MAX_VISIBLE_RANGE, RADIUS_RANGE, SWAP_MARGIN_RANGE,
 };
 use crate::protected::SAFE_SPAWN_RANGE;
+use crate::realms::{
+    DEFAULT_REALM_IDLE_SECS, DEFAULT_REALM_MEMORY_MIB, DEFAULT_REALMS_OPEN_MOST,
+    DEFAULT_REALMS_OPENING_AT_ONCE, REALM_IDLE_SECS_RANGE, REALM_MEMORY_MIB_RANGE,
+    REALMS_OPEN_MOST_RANGE, REALMS_OPENING_AT_ONCE_RANGE,
+};
 use crate::rights::{AdminList, MAX_INITIAL_ADMINS};
 use crate::roles::DEFAULT_MAX_FLY_SPEED;
 use crate::screens::{
@@ -1736,6 +1741,41 @@ server_settings! {
                  not thrown. Range: {} to {}.",
                 PROJECTILES_MOVED_PER_TICK_RANGE.start(),
                 PROJECTILES_MOVED_PER_TICK_RANGE.end()
+            );
+        /// How many realms beside the main one are open at once (`realms.rs`, ADR 0109).
+        realms_open_most: u32 = DEFAULT_REALMS_OPEN_MOST, range(REALMS_OPEN_MOST_RANGE),
+            format!(
+                "Realms, the lands beside the main one, open at once at most, those on their way\n\
+                 counted. 0: none opens. Range: {} to {}.",
+                REALMS_OPEN_MOST_RANGE.start(),
+                REALMS_OPEN_MOST_RANGE.end()
+            );
+        /// How many are on their way at once.
+        realms_opening_at_once: u32 = DEFAULT_REALMS_OPENING_AT_ONCE,
+            range(REALMS_OPENING_AT_ONCE_RANGE),
+            format!(
+                "Realms on their way at once: the others wait. Never more than a quarter of\n\
+                 generation_threads, one at least: the land players walk in is made there too.\n\
+                 Range: {} to {}.",
+                REALMS_OPENING_AT_ONCE_RANGE.start(),
+                REALMS_OPENING_AT_ONCE_RANGE.end()
+            );
+        /// The land loaded in them past which no other opens.
+        realm_memory_mib: u32 = DEFAULT_REALM_MEMORY_MIB, range(REALM_MEMORY_MIB_RANGE),
+            format!(
+                "MiB of loaded land in all the realms beside the main one (68 chunks each) past\n\
+                 which no other opens. Who is in one is never refused its land.\n\
+                 Range: {} to {}.",
+                REALM_MEMORY_MIB_RANGE.start(),
+                REALM_MEMORY_MIB_RANGE.end()
+            );
+        /// How long one stays open for nobody.
+        realm_idle_secs: u32 = DEFAULT_REALM_IDLE_SECS, range(REALM_IDLE_SECS_RANGE),
+            format!(
+                "Seconds a realm stays open once nobody is in it nor on their way to it.\n\
+                 Range: {} to {}.",
+                REALM_IDLE_SECS_RANGE.start(),
+                REALM_IDLE_SECS_RANGE.end()
             );
         /// From a stop request to the world closed, in ms (`shutdown::run`'s final save).
         shutdown_save_timeout_ms: u32 = DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,

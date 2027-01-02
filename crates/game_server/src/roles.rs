@@ -12,8 +12,8 @@ pub mod rules;
 
 pub use capability::{
     BODY, BUILD, CREATURE, Capabilities, CapabilityId, CapabilitySet, DANGER, FLUID, FLY, GAUGE,
-    GIVE, IMPROVE, INTERACT, MODE, NOCLIP, PARTICLES, PVP, REPAIR, SCRIPTS, SOUNDS, TIME, TRACE,
-    WEATHER, valid_capability_name,
+    GIVE, IMPROVE, INTERACT, MODE, NOCLIP, PARTICLES, PVP, REALMS, REPAIR, SCRIPTS, SOUNDS, TIME,
+    TRACE, WEATHER, valid_capability_name,
 };
 #[cfg(test)]
 pub(crate) use capability::{

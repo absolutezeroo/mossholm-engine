@@ -40,6 +40,7 @@ mod own;
 mod particle;
 mod permissions;
 mod pvp;
+mod realms;
 mod repair;
 mod sound;
 mod status;
@@ -55,7 +56,8 @@ use bevy::log::{debug, error, info, warn};
 use bevy::prelude::*;
 use game_net::WorldChannel;
 use game_protocol::{
-    BoundedText, CommandFailure, CommandLine, CommandOutcome, PlayerId, ReplyText, WorldToClient,
+    BoundedText, CommandFailure, CommandLine, CommandOutcome, MAX_REPLY_ARG_BYTES, PlayerId,
+    ReplyText, WorldToClient,
 };
 use game_sim::Tick;
 use lightyear::prelude::{ControlledBy, MessageSender};
@@ -115,6 +117,24 @@ impl CommandCall {
 
 /// A handler's answer: what to show (`Ok`), or why it refused (`Err`).
 pub type CommandResult = Result<ReplyText, ReplyText>;
+
+/// `names` one after the other, as many as one value of a reply holds, and a sign that there are more.
+fn joined(names: impl IntoIterator<Item: AsRef<str>>) -> String {
+    const MORE: &str = "...";
+    const NEXT: &str = ", ";
+    let mut list = String::new();
+    for name in names {
+        let name = name.as_ref();
+        if list.len() + name.len() + NEXT.len() + MORE.len() > MAX_REPLY_ARG_BYTES {
+            return list + MORE;
+        }
+        if !list.is_empty() {
+            list.push_str(NEXT);
+        }
+        list.push_str(name);
+    }
+    list
+}
 
 pub(crate) type Handler = SystemId<In<CommandCall>, CommandResult>;
 
@@ -250,6 +270,7 @@ pub(crate) fn plugin(app: &mut App) {
     particle::register(app);
     pvp::register(app);
     danger::register(app);
+    realms::register(app);
     sound::register(app);
     why::register(app);
     vitals::register(app);

@@ -40,6 +40,7 @@ use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use super::histogram::{PhaseHistograms, TickHistograms, TickPhase};
 use super::tick::end_tick;
 use super::{Counters, ServerMetrics};
+use crate::realms::{RealmUse, RealmsInUse};
 use crate::schedule::TickEnd;
 use crate::streaming::ChunkStream;
 
@@ -305,6 +306,7 @@ fn write_interval(
     metrics: Res<'_, ServerMetrics>,
     histograms: Option<ResMut<'_, TickHistograms>>,
     streams: Query<'_, '_, (Entity, &ChunkStream)>,
+    realms: RealmsInUse<'_, '_>,
 ) {
     file.ticks = file.ticks.saturating_add(1);
     if file.ticks < file.interval_ticks {
@@ -329,7 +331,7 @@ fn write_interval(
         histograms.interval(),
         file.elapsed(),
         file.dropped,
-        links,
+        (links, RealmRow::all(realms.each())),
     )));
     histograms.reset_interval();
     file.send(row);
@@ -483,9 +485,71 @@ struct Interval {
     view_missing_per_link: LinkSpread,
     /// The process's memory when the row was written; `None` where `sysinfo` cannot read it.
     memory: Option<Memory>,
+    /// What each open realm takes: the [`REALMS_TOLD`] that keep the most columns, then the others together.
+    realms: Vec<RealmRow>,
     /// Rows dropped since the file was opened (this one excluded).
     dropped_rows: u64,
     phases: BTreeMap<&'static str, PhaseRow>,
+}
+
+/// The realms with a row of their own in an interval.
+const REALMS_TOLD: usize = 8;
+
+/// What one realm takes, or several that are counted together.
+#[derive(Serialize, Clone, PartialEq, Eq, Default, Debug)]
+struct RealmRow {
+    /// Its file, `main` for the main one; `None` for the others together.
+    name: Option<String>,
+    /// How many are counted here.
+    realms: usize,
+    players: usize,
+    chunks: usize,
+    /// Chunk columns its generator keeps of those all share; then, since it was made, those it asked for that were there,
+    /// those it computed, and those of others that went to make room for them.
+    columns: usize,
+    column_hits: u64,
+    column_misses: u64,
+    columns_driven_out: u64,
+}
+
+impl RealmRow {
+    fn of(realm: RealmUse) -> Self {
+        Self {
+            name: Some(realm.name),
+            realms: 1,
+            players: realm.players,
+            chunks: realm.chunks,
+            columns: realm.columns.held,
+            column_hits: realm.columns.hits,
+            column_misses: realm.columns.misses,
+            columns_driven_out: realm.columns.drove_out,
+        }
+    }
+
+    fn add(&mut self, other: &Self) {
+        self.realms += other.realms;
+        self.players += other.players;
+        self.chunks += other.chunks;
+        self.columns += other.columns;
+        self.column_hits += other.column_hits;
+        self.column_misses += other.column_misses;
+        self.columns_driven_out += other.columns_driven_out;
+    }
+
+    /// The rows of `realms`.
+    fn all(realms: Vec<RealmUse>) -> Vec<Self> {
+        let mut rows: Vec<Self> = realms.into_iter().map(Self::of).collect();
+        // By number where they keep as many: the order they come in.
+        rows.sort_by_key(|row| std::cmp::Reverse(row.columns));
+        if rows.len() > REALMS_TOLD {
+            let mut others = Self::default();
+            for row in rows.drain(REALMS_TOLD..) {
+                others.add(&row);
+            }
+            rows.push(others);
+        }
+        rows
+    }
 }
 
 impl Interval {
@@ -494,7 +558,7 @@ impl Interval {
         interval: &PhaseHistograms,
         elapsed: Duration,
         dropped: u64,
-        links: LinkRows,
+        (links, realms): (LinkRows, Vec<RealmRow>),
     ) -> Self {
         Self {
             t_ms: millis(elapsed),
@@ -505,6 +569,7 @@ impl Interval {
             packet_bytes_per_link: links.packet_bytes,
             view_missing_per_link: links.view_missing,
             memory: None,
+            realms,
             dropped_rows: dropped,
             phases: phase_rows(interval),
         }

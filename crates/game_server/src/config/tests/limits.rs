@@ -309,6 +309,17 @@ fn how_far_a_blow_puts_the_others_back_reaches_its_limit() {
     assert_eq!([0, 100, 250, 500].map(of), [0, 3, 8, 15]);
 }
 
+#[test]
+fn the_settings_of_the_realms_reach_their_limits() {
+    let text = "(realms_open_most: 3, realms_opening_at_once: 4, realm_memory_mib: 30, \
+                realm_idle_secs: 7)";
+    let limits = config(Some(text), &[]).realm_limits();
+    assert_eq!((limits.open_most, limits.opening_at_once), (3, 4));
+    assert_eq!((limits.chunks_most, limits.idle_ticks), (2048, 7 * 30));
+    let usual = config(None, &[]).realm_limits();
+    assert_eq!(usual, crate::realms::RealmLimits::default());
+}
+
 /// Each setting of the creatures reaches its own limit; none stops where a client still sees it.
 #[test]
 fn the_settings_of_the_creatures_reach_their_limits() {

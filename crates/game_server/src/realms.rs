@@ -16,7 +16,8 @@ mod land;
 mod limits;
 mod rules;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
+mod usage;
 
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -39,7 +40,7 @@ use game_worldgen::GENERATOR_VERSION;
 use crate::creatures::Creatures;
 use crate::inventory::OwedGives;
 use crate::lying::Lying;
-use crate::realm::RealmFile;
+use crate::realm::{RealmBlocks, RealmFile, Realms};
 use crate::schedule::{ServerSet, running};
 use crate::world::{
     ChunkGeneration, ChunkSaves, SaveMark, WorkPlaces, WorldClock, WorldDatabase, WorldLimits,
@@ -50,7 +51,13 @@ use land::Said;
 pub(crate) use land::biome_numbers;
 pub use land::{LandColumns, LandMaker, RealmLand, open_land};
 pub use limits::RealmLimits;
+pub(crate) use limits::{
+    DEFAULT_REALM_IDLE_SECS, DEFAULT_REALM_MEMORY_MIB, DEFAULT_REALMS_OPEN_MOST,
+    DEFAULT_REALMS_OPENING_AT_ONCE, REALM_IDLE_SECS_RANGE, REALM_MEMORY_MIB_RANGE,
+    REALMS_OPEN_MOST_RANGE, REALMS_OPENING_AT_ONCE_RANGE,
+};
 use rules::RealmRules;
+pub(crate) use usage::{RealmUse, RealmsInUse};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<RealmLimits>().add_systems(
@@ -100,6 +107,8 @@ pub enum RealmRefused {
     Unknown(String),
     #[error("as many realms are open as the server may have")]
     TooMany,
+    #[error("the realms that are open hold as much land as they may")]
+    TooMuchLand,
     #[error("the world cannot be saved any more")]
     Unsaved,
     #[error("the world's database did not answer: {0}")]
@@ -112,7 +121,7 @@ pub enum RealmRefused {
 impl RealmRefused {
     /// Whether it may be otherwise a little later, with nobody doing anything.
     const fn passes(&self) -> bool {
-        matches!(self, Self::Unread(_) | Self::TooMany)
+        matches!(self, Self::Unread(_) | Self::TooMany | Self::TooMuchLand)
     }
 }
 
@@ -138,10 +147,13 @@ struct Described {
 #[derive(Resource)]
 pub struct WorldRealms {
     described: BTreeMap<String, Described>,
+    packs: PackRealms,
     /// The world's seed.
     seed: u64,
     maker: Arc<LandMaker>,
     known: BTreeMap<RealmName, Known>,
+    /// The chunks loaded in all of them, as the last tick counted.
+    chunks: usize,
 }
 
 /// One that somebody asked for.
@@ -188,6 +200,15 @@ impl Stage {
         Self::Refused { why, wait }
     }
 
+    /// What whoever asks is told.
+    const fn said(&self) -> Result<RealmState, &RealmRefused> {
+        match self {
+            Self::Open(open) => Ok(RealmState::Open(open.number)),
+            Self::Refused { why, .. } => Err(why),
+            _ => Ok(RealmState::Opening),
+        }
+    }
+
     /// Whether the server works for it now.
     const fn is_on_its_way(&self) -> bool {
         matches!(
@@ -220,9 +241,11 @@ impl WorldRealms {
             .collect::<Result<_, ContentError>>()?;
         Ok(Self {
             described,
+            packs: realms.clone(),
             seed,
             maker: Arc::new(maker),
             known: BTreeMap::new(),
+            chunks: 0,
         })
     }
 
@@ -236,11 +259,7 @@ impl WorldRealms {
     ) -> Result<RealmState, RealmRefused> {
         if let Some(known) = self.known.get_mut(of) {
             known.asked = now;
-            return match &known.stage {
-                Stage::Open(open) => Ok(RealmState::Open(open.number)),
-                Stage::Refused { why, .. } => Err(why.clone()),
-                _ => Ok(RealmState::Opening),
-            };
+            return known.stage.said().map_err(Clone::clone);
         }
         if !self.described.contains_key(&of.name) {
             return Err(RealmRefused::Unknown(of.name.clone()));
@@ -252,6 +271,9 @@ impl WorldRealms {
         let refused = |known: &&Known| matches!(known.stage, Stage::Refused { .. });
         if self.known.values().filter(|known| !refused(known)).count() >= limits.open_most {
             return Err(RealmRefused::TooMany);
+        }
+        if self.chunks >= limits.chunks_most {
+            return Err(RealmRefused::TooMuchLand);
         }
         let known = Known {
             asked: now,
@@ -269,6 +291,18 @@ impl WorldRealms {
                 Stage::Open(open) => Some((open.number, name)),
                 _ => None,
             })
+    }
+
+    /// Those the packs describe.
+    pub(crate) const fn packs(&self) -> &PackRealms {
+        &self.packs
+    }
+
+    /// How the first realm of the file `name` is that somebody asked for; `None` if nobody did, or not of late.
+    pub(crate) fn state_of(&self, name: &str) -> Option<Result<RealmState, &RealmRefused>> {
+        let mut known = self.known.iter();
+        let (_, known) = known.find(|(known, _)| known.name == name)?;
+        Some(known.stage.said())
     }
 
     fn open_mut(&mut self, number: RealmId) -> Option<&mut Open> {
@@ -309,7 +343,7 @@ fn open_realms(
     (database, loads, mut generation, places): Sources<'_>,
     (limits, world): (Res<'_, RealmLimits>, Res<'_, WorldLimits>),
     (tick, clock): (Res<'_, Tick>, Option<Res<'_, WorldClock>>),
-    saves: Res<'_, ChunkSaves>,
+    (saves, lands): (Res<'_, ChunkSaves>, Realms<'_, '_, &'static RealmBlocks>),
     mut commands: Commands<'_, '_>,
 ) {
     let Some(mut realms) = realms.filter(|realms| !realms.known.is_empty()) else {
@@ -324,14 +358,22 @@ fn open_realms(
         seed,
         maker,
         known,
+        chunks,
+        packs: _,
     } = &mut *realms;
+    let open = lands.numbers();
+    *chunks = (open.iter().filter(|number| !number.is_main()))
+        .filter_map(|&number| lands.get(number))
+        .map(|blocks| blocks.len())
+        .sum();
     // One that could not open, and that nobody asks for any more: the next to ask has it tried again.
     known.retain(|_, known| {
         let waits = matches!(known.stage, Stage::Wanted | Stage::Refused { .. });
         !waits || ticks_since(*tick, known.asked) < limits.idle_ticks
     });
     let on_their_way = known.values().filter(|known| known.stage.is_on_its_way());
-    let mut room = (limits.opening_at_once).saturating_sub(on_their_way.count());
+    let at_once = limits.opening_on(world.generation_threads());
+    let mut room = at_once.saturating_sub(on_their_way.count());
     for (name, known) in known {
         let describes = described.get(&name.name);
         let stage = match &mut known.stage {

@@ -199,6 +199,7 @@ fn an_interval_row_has_these_columns() {
         "phases",
         "players_joining",
         "players_online",
+        "realms",
         "slow_ticks",
         "system_failures",
         "t_ms",
@@ -457,4 +458,32 @@ fn a_linux_process_private_memory_is_its_anonymous_pages() {
     if cfg!(target_os = "linux") {
         assert!(sampled.private_bytes < 64 * sampled.working_set_bytes.max(1));
     }
+}
+
+/// A server with many realms writes as much as one with a few.
+#[test]
+fn the_realms_that_keep_the_most_columns_have_a_row_each() {
+    use game_persistence::RealmId;
+    use game_worldgen::ColumnShare;
+
+    let used = |number: u32| RealmUse {
+        number: RealmId::new(number).unwrap_or(RealmId::MAIN),
+        name: format!("a:{number}"),
+        key: String::new(),
+        players: 1,
+        chunks: 10,
+        columns: ColumnShare {
+            held: number as usize,
+            ..ColumnShare::default()
+        },
+    };
+    let few = RealmRow::all((0..8).map(used).collect());
+    assert_eq!(few.len(), 8);
+    assert_eq!(few[0].name.as_deref(), Some("a:7"));
+    let many = RealmRow::all((0..20).map(used).collect());
+    assert_eq!(many.len(), 9);
+    let others = many.last().unwrap();
+    assert_eq!((&others.name, others.realms), (&None, 12));
+    assert_eq!((others.players, others.chunks), (12, 120));
+    assert_eq!(others.columns, (0..12).sum::<usize>());
 }

@@ -18,7 +18,7 @@ use crate::world::{
 };
 
 /// Three blocks of stone, the highest at 10.
-const FLAT: &str =
+pub(crate) const FLAT: &str =
     r#"(generation: flat(top: 10, layers: [(block: "mossholm_survival:stone", thick: 3)]))"#;
 
 /// The realms of one pack, `mymod`.
@@ -45,7 +45,7 @@ fn described(files: &[(&str, &str)]) -> PackRealms {
 }
 
 /// Those of `files`, in a world whose blocks are `registry`.
-fn realms_of(files: &[(&str, &str)], registry: BlockRegistry) -> WorldRealms {
+pub(crate) fn realms_of(files: &[(&str, &str)], registry: BlockRegistry) -> WorldRealms {
     let maker = LandMaker {
         registry: Arc::new(registry),
         fluids: BTreeMap::new(),
@@ -67,6 +67,7 @@ const LIMITS: RealmLimits = RealmLimits {
     idle_ticks: 10,
     open_most: 2,
     opening_at_once: 1,
+    chunks_most: 10_000,
 };
 
 impl Running {
@@ -515,6 +516,15 @@ fn a_realm_is_refused_to_whom_it_cannot_be_given() {
         open.len() == 2
     });
     assert_ne!(open[0], open[1]);
+
+    // Those that are open hold as much as they may, until a tick finds that they do not.
+    let world = running.app.world_mut();
+    world.resource_mut::<RealmLimits>().open_most = 9;
+    world.resource_mut::<WorldRealms>().chunks = LIMITS.chunks_most;
+    assert_eq!(running.ask(&arena("c")), Err(RealmRefused::TooMuchLand));
+    assert_eq!(running.ask(&arena("a")), Ok(open[0]), "it is open");
+    running.tick();
+    assert_eq!(running.ask(&arena("c")), Ok(RealmState::Opening));
     running.close();
 }
 
