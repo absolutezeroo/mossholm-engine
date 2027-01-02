@@ -1,10 +1,7 @@
 """The ground: earth, coarse earth, the litter of a forest, grass, sand, gravel. Each has the mean colour of what it took the place of, for the
 tint of the biomes and what lies beside it were made for that. Earth is built as Faithful's is (a plain ground, small lit clods, short flecks of
 shade, a few pebbles), which the owner asked for after other manners were refused; its forms and their places are ours."""
-from PIL import Image
-
 import soil
-from palette import rgba
 from picture import Picture
 
 BLOCKS = "content/mossholm_survival/assets/textures/blocks/"
@@ -64,10 +61,7 @@ def _grass(seed=2):
 
 
 def _fringe():
-    out = Image.new("RGBA", (soil.SIDE, soil.SIDE), (0, 0, 0, 0))
-    for at, tone in soil.fringe(soil.blades(2), 5).items():
-        out.putpixel(at, rgba(GRASS[tone]))
-    return out
+    return soil.fringe(1, GRASS)
 
 
 def _sand(seed=63):

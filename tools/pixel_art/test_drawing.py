@@ -7,13 +7,16 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import craft
 import profiles
 import studio
+from art.archery import ANTLER, DRAWS, WOODEN, bow
+from art.forge import HEADS, SHAPES, hammer
 from drawing import light, tidy
 from drawing.canvas import Canvas
 from drawing.paths import Limb, arc, bezier, smooth, spun, straight, traced
 from drawing.shape import Shape, Sheet, far_from
-from validation import faults
+from validation import crafted, faults
 
 SHEET = Sheet(32)
 
@@ -126,6 +129,12 @@ class Curves(unittest.TestCase):
         self.assertGreater(grain.half[26, 15], grain.half[10, 15])
 
 
+    def test_a_limb_thin_at_both_ends_is_not_a_bow_with_its_string(self):
+        shape = Limb([(4, 20), (16, 8), (28, 20)], [1, 5, 1]).drawn(Sheet(32)).shape
+        self.assertFalse(shape.holes())
+        self.assertNotIn((16, 20), shape)
+
+
 class Light(unittest.TestCase):
     def test_it_comes_from_the_upper_left(self):
         for ends, lit, dark in (([(15, 28), (15, 4)], (12, 16), (18, 16)), ([(4, 15), (28, 15)], (16, 12), (16, 18))):
@@ -137,6 +146,17 @@ class Light(unittest.TestCase):
 
     def test_few_cuts_make_few_tones(self):
         self.assertEqual(light.banded(np.array([-1, 0.1, 0.5, 1]), (0.1, 0.6), first=2).tolist(), [2, 3, 3, 4])
+
+
+class Inflated(unittest.TestCase):
+    def test_a_body_is_light_towards_the_light_and_each_lobe_has_its_own_swell(self):
+        sheet = Sheet(32)
+        ball = light.inflated(sheet.oval(15.5, 15.5, 24))
+        self.assertGreater(ball[9, 9], ball[15, 15])
+        self.assertGreater(ball[15, 15], ball[22, 22])
+        two = light.inflated(sheet.oval(8, 16, 13) | sheet.oval(23, 16, 13))
+        self.assertGreater(two[13, 20], two[19, 11])
+        self.assertAlmostEqual(two[13, 5], two[13, 20], places=2)
 
 
 class Layers(unittest.TestCase):
@@ -215,6 +235,52 @@ class Tidy(unittest.TestCase):
         self.assertEqual((layer.tone[3, 3], layer.tone[6, 6]), (1, 2))
 
 
+class Craft(unittest.TestCase):
+    def picture(self, rows, **tones):
+        px = np.zeros((32, 32, 4), np.uint8)
+        for y, row in enumerate(rows):
+            for x, letter in enumerate(row):
+                if letter in tones:
+                    px[y + 4, x + 4] = (*(tones[letter],) * 3, 255)
+        return Image.fromarray(px)
+
+    def test_runs_that_end_together_are_told_and_shifted_ones_are_not(self):
+        self.assertGreater(craft.stacked(self.picture(["aaaaa", "bbbbb"], a=60, b=120)), 0)
+        self.assertEqual(craft.stacked(self.picture(["aaaaa.", ".bbbbb"], a=60, b=120)), 0)
+
+    def test_a_curve_that_stutters_is_told_and_an_even_one_is_not(self):
+        def stairs(*longs):
+            canvas, x = Sheet(32), 2
+            shape = canvas.none()
+            for k, long in enumerate(longs):
+                shape = shape | canvas.box(x, 4 + k, x + long - 1, 30)
+                x += long
+            return Image.fromarray(np.dstack([np.full((32, 32, 3), 90, np.uint8), shape.mask * np.uint8(255)]))
+        self.assertEqual(craft.jagged(stairs(1, 2, 3, 4, 5, 6)), 0)
+        self.assertGreater(craft.jagged(stairs(3, 1, 4, 1, 4, 1, 3)), 0.1)
+
+    def test_crumbs_are_swept_into_what_they_touch(self):
+        canvas = Canvas(16)
+        layer = canvas.layer("one", ("#101010", "#808080", "#f0f0f0")).paint(canvas.box(2, 2, 12, 12), 1).paint(canvas.pixels((5, 5), (6, 5), (9, 9)), 2)
+        self.assertGreater(craft.crumbs(canvas.image()), 0)
+        self.assertEqual(len(tidy.swept(layer, but=canvas.pixels((9, 9)))), 2)
+        self.assertEqual(layer.tone[9, 9], 2)
+        tidy.swept(layer)
+        self.assertEqual(craft.crumbs(canvas.image()), 0)
+
+    def test_a_part_throws_its_shadow_away_from_the_light_alone(self):
+        canvas = Canvas(16)
+        canvas.layer("under", ("#101010", "#505050", "#a0a0a0")).paint(canvas.box(0, 0, 15, 15), 2)
+        canvas.layer("over", ("#ff0000",)).paint(canvas.box(5, 5, 8, 8), 0)
+        canvas.shaded_by("over", by=-1)
+        tone = canvas["under"].tone
+        self.assertEqual((tone[9, 7], tone[7, 9], tone[4, 7], tone[7, 4]), (1, 1, 2, 2))
+
+    def test_the_tools_are_as_clean_as_what_they_are_measured_by(self):
+        told = {f"{of} {name}": [fault.rule for fault in crafted(make(of).image())] for of in HEADS for name, make in SHAPES.items()} | {"hammer": [f.rule for f in crafted(hammer().image())]}
+        self.assertEqual({name: rules for name, rules in told.items() if "crumbled" in rules}, {})
+
+
 class Studies(unittest.TestCase):
     def test_each_is_the_same_twice_and_keeps_to_its_sheet(self):
         drawn = {name: picture for name, picture in studio.pictures().items() if picture.parts}
@@ -222,7 +288,8 @@ class Studies(unittest.TestCase):
         for name, picture in drawn.items():
             image = picture.draw()
             self.assertEqual(studio.digest(image), studio.digest(picture.draw()), name)
-            self.assertEqual(len(profiles.outline(image).parts()), 1, name)
+            # A handful of seeds is a handful; everything else is one thing.
+            self.assertEqual(len(profiles.outline(image).parts()), 6 if name.endswith("seeds") else 1, name)
 
     def test_kin_are_not_one_drawing(self):
         for family in ("study_antler_", "study_axe_"):
@@ -230,6 +297,29 @@ class Studies(unittest.TestCase):
             for k, one in enumerate(shapes):
                 for other in shapes[k + 1:]:
                     self.assertLess(profiles.overlap(one, other), profiles.SAME)
+
+
+class Bows(unittest.TestCase):
+    def test_a_drawn_bow_is_the_one_at_rest(self):
+        for bow in (WOODEN, ANTLER):
+            lengths, limbs, before = [], [], 0.0
+            for draw in DRAWS:
+                points, string = bow.held(draw)
+                x, y = points[-1]
+                lengths.append(np.hypot(x - string, y - string))
+                limbs.append(np.hypot(*np.diff(np.array(points), axis=0).T).sum())
+                self.assertEqual(points[0], (bow.grip, bow.grip))
+                # Nearer the line of the arrow each time it is drawn farther.
+                self.assertTrue(draw is None or x - y < before)
+                before = x - y
+            self.assertLess(max(lengths) - min(lengths), 0.05)
+            self.assertLess(max(limbs) - min(limbs), 0.05)
+
+    def test_its_grip_stays_in_the_hand(self):
+        for horn in (False, True):
+            grips = [bow(draw, horn)["grip"].shape for draw in DRAWS]
+            for one in grips[1:]:
+                self.assertGreater(profiles.overlap(grips[0], one), 0.85)
 
 
 class Profiles(unittest.TestCase):

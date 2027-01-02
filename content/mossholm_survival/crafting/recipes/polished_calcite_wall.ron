@@ -1,0 +1,13 @@
+// The recipe `mossholm_survival:polished_calcite_wall` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "SSS",
+        "SSS",
+    ],
+    keys: {
+        "S": (item: "mossholm_survival:polished_calcite"),
+    },
+    gives: [(item: "mossholm_survival:polished_calcite_wall", count: 6)],
+    group: "building",
+)

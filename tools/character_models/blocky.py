@@ -10,14 +10,15 @@ and, for review only (git-ignored), target/character_models/:
   looks/<look>.bbmodel                  assembled looks with their composited skin
   looks.png                             contact sheet: looks from the front, at 3/4 and from the back
 
-Units are texels at 16 per block (1 texel = 1 Blockbench unit). The character faces -Z, its right
+A unit is a sixteenth of a block (1 Blockbench unit), and the skin has `wardrobe.FINE` pixels to a unit: 32 to a
+block, as the blocks. The painters are in `wardrobe.py`. The character faces -Z, its right
 side is +X, feet at y = 0. Every box face has a fixed rectangle in one skin layout (a box unfolded
 as top and bottom above east, north, west and south), so every layer of the shape paints the same
-texels. Overlay boxes are inflated; their texture keeps the size of the box before inflation.
+pixels. Overlay boxes are inflated; their texture keeps the size of the box before inflation.
 
 Usage: python tools/character_models/blocky.py
 """
-import base64, io, json, math, os, sys, uuid
+import base64, io, json, os, sys, uuid
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,16 +29,19 @@ sys.path.insert(0, HERE)  # -I drops the script dir
 import render as R  # noqa: E402
 import clips  # noqa: E402
 import gait  # noqa: E402
+import wardrobe  # noqa: E402
 from gltf import glb_bytes, quat, read_glb  # noqa: E402
+from wardrobe import FINE  # noqa: E402
 
 NS = uuid.UUID("5b0e2f7c-43a1-4f0e-9d2b-000000000043")
 uid = lambda s: str(uuid.uuid5(NS, s))
 hx = lambda c: tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
 to_hex = lambda c: "#%02x%02x%02x" % c
 RAMP_LEN = 8
-BASE_INDEX = 4  # a ramp's base colour, where a shade of 0.5 lands
+BASE_INDEX = 4  # a ramp's base colour
+fine = lambda size: tuple(n * FINE for n in size)  # noqa: E731, of units, in pixels
 
-# ------------------------------------------------------------------ skeleton (texels)
+# ------------------------------------------------------------------ skeleton (units)
 # A humanoid's: what motion capture moves, less what a body of boxes has no use for (fingers, toes, a neck
 # of its own). `hips` carries the trunk and the legs; `root` stays on the ground between the feet.
 BONES = [("root", None, (0, 0, 0)), ("hips", "root", (0, 11, 0)), ("body", "hips", (0, 11, 0)),
@@ -230,218 +234,33 @@ def ramps_of(channel, entry):
     return ramp(base, *((0.45, 1.35) if channel in DARK else (0.55, 1.25)))
 
 
-# ------------------------------------------------------------------ painting
-def noise(i, j, k, seed):
-    h = (i * 374761393 + j * 668265263 + k * 2147483647 + seed * 144269504) & 0xFFFFFFFF
-    h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF
-    return ((h ^ (h >> 16)) & 0xFFFF) / 65535.0 * 2 - 1
-
-
-class Texel:
-    """One texel of one box face: grid cell (i, j) from the face's top-left, its mirrored column
-    distance from the centre line `ci`, its row from the bottom `r`, the world point `p`."""
-
-    def __init__(self, box, face, i, j):
-        self.box, self.face, self.i, self.j = box, face, i, j
-        w, h = box.face_size(face)
-        self.w, self.h = w, h
-        self.ci = (i - w // 2) if i >= w // 2 else (w // 2 - 1 - i)
-        self.r = h - 1 - j
-        n, u, v, sel = FACES[face]
-        o = [box.b[s] for s in sel]
-        self.p = tuple(o[k] + u[k] * (i + 0.5) + v[k] * (j + 0.5) for k in range(3))
-        self.front, self.back = face == "north", face == "south"
-        self.side = face in ("east", "west")
-
-    def base_t(self):
-        t = 0.5 + (0.07 if self.face == "up" else (-0.14 if self.face == "down" else 0))
-        if self.face not in ("up", "down"):
-            t += 0.08 * ((self.r + 0.5) / self.h - 0.5)
-        return t
-
-    def jitter(self, amount, seed):
-        x, y, z = (math.floor(c) for c in self.p)
-        return amount * noise(x, y, z, seed)
-
-
-C = lambda channel, t: (channel, t)
-
-
-def layer_base(x):
-    """Skin over every inner box: the bare body, faces of every look start from it."""
-    b = x.box
-    if b.overlay:
-        return None
-    t = x.base_t()
-    if b.kind == "head" and x.front and x.r >= 6:
-        t -= 0.06  # forehead under any fringe
-    if b.kind == "torso" and x.r < 2:
-        return C("cloth_b", 0.35)  # underwear, darkest trousers ramp
-    if b.kind == "thigh" and x.r >= 4:
-        return C("cloth_b", 0.35)
-    if b.kind == "lower_arm" and x.r < 2 and x.front:
-        t += 0.05 if x.r == 1 else -0.03  # knuckles, fingers
-    return C("skin", t)
-
-
-def layer_face(x):
-    b = x.box
-    if b.overlay or b.kind != "head" or not x.front:
-        return None
-    feats = {(0, 1): C("mouth", 0.6), (3, 2): C("blush", 0.55),
-             (1, 3): C("eyes", 0.2), (1, 2): C("eyes", 0.62),
-             (2, 2): C("eye_white", 0.7), (2, 3): C("eye_white", 0.45),
-             (1, 4): C("lash", 0.45), (2, 4): C("lash", 0.45), (3, 3): C("lash", 0.62),
-             (1, 5): C("hair", 0.22), (2, 5): C("hair", 0.22)}
-    return feats.get((x.ci, x.r))
-
-
-def layer_trousers(x):
-    b = x.box
-    if b.overlay:
-        return None
-    t = x.base_t()
-    if b.kind == "torso" and x.r < 2 and x.face != "up":
-        if x.r == 1:
-            if x.front and x.ci == 0:
-                return C("metal", 0.6)
-            return C("leather", 0.5)
-        return C("cloth_b", t - 0.08)
-    if b.kind == "thigh":  # every face: its top shows at the hip when the leg swings
-        if x.front and x.ci == 1 and x.r >= 4:
-            t -= 0.08  # pocket seam
-        return C("cloth_b", t)
-    if b.kind == "shin" and (x.face == "up" or (x.r >= 3 and x.face != "down")):  # up: the knee core
-        return C("cloth_b", t - (0.06 if x.r == 4 else 0))
-    return None
-
-
-def layer_boots(x):
-    b = x.box
-    if b.overlay or b.kind != "shin" or (x.r >= 3 and x.face != "down"):
-        return None
-    t = x.base_t()
-    if x.face == "down" or x.r == 0:
-        return C("sole", 0.5)
-    if x.r == 2 and not x.front:
-        return C("accent", 0.55)
-    if x.front and x.ci == 0 and x.r == 1:
-        t -= 0.08  # tongue seam
-    return C("leather", t + (0.08 if x.r == 2 else 0))
-
-
-def neck(x):
-    """The skin between the shoulders, seen when the head and the chest part."""
-    return x.face == "up" and x.ci < 3
-
-
-def layer_shirt(x):
-    b = x.box
-    if b.overlay:
-        return None
-    t = x.base_t()
-    if b.kind == "torso" and neck(x):
-        return None
-    if b.kind == "torso" and x.r >= 2:
-        if x.front and x.r >= 8 and ((x.r == 9 and x.ci < 2) or x.ci < 1):
-            return None  # V neck: the skin below shows
-        if x.front and x.r >= 8 and x.ci < 3:
-            t -= 0.1
-        if x.front and x.r == 5:
-            t -= 0.05  # under the chest
-        return C("cloth_a", t)
-    if b.kind == "upper_arm":
-        return C("cloth_a", t + (0.08 if x.r == 0 and x.face != "down" else 0))
-    return None
-
-
-def layer_tunic(x):
-    """A longer, belted tunic: the torso, the sleeves down to the elbow, a skirt on the thighs'
-    overlay."""
-    b = x.box
-    t = x.base_t()
-    if not b.overlay:
-        if b.kind == "torso" and x.face != "down":
-            if neck(x) or (x.front and x.r >= 8 and x.ci < 1):
-                return None
-            if x.r == 2:
-                return C("metal", 0.6) if x.front and x.ci == 0 else C("leather", 0.5)
-            return C("cloth_a", t)
-        if b.kind == "upper_arm":
-            return C("cloth_a", t)
-        return None
-    if b.kind == "thigh" and x.face not in ("up", "down") and x.r >= 3:
-        return C("cloth_a", t - 0.04 - (0.08 if x.r == 3 else 0))
-    return None
-
-
-def layer_hair(long):
-    def paint(x):
-        b, r, h = x.box, x.r, x.h
-        across = x.p[0] if x.face in ("north", "south", "up") else x.p[2]
-        t = 0.5 + 0.1 * noise(math.floor(across), 0, 0, 7) + x.jitter(0.03, 8)
-        if b.kind == "head" and not b.overlay:
-            covered = (x.face == "up" or (x.side and r >= 6) or (x.back and r >= 2) or (x.front and r == 7))
-            return C("hair", t - 0.08) if covered else None
-        if b.kind == "head" and b.overlay:
-            if x.face == "down":
-                return None
-            zf = (x.p[2] - b.b["z0"]) / (b.b["z1"] - b.b["z0"])
-            if x.front:
-                tips = {3, 0}
-                if not (r >= h - 2 or (r >= h - 3 and x.ci in tips) or (r >= h - 4 and x.ci == 3)):
-                    return None
-            elif x.side:
-                if not (r >= h - 4 or (zf < 0.26 and r >= 1) or (zf > 0.45 and r >= (0 if long else 2))):
-                    return None
-            elif x.back and not long and r < 1 and math.floor(x.p[0]) % 2 == 0:
-                return None
-            if x.face != "up" and h - 2 <= r < h - 1:
-                t += 0.24  # highlight band
-            return C("hair", t + (0.05 if x.face == "up" else 0))
-        if long and b.kind == "torso" and b.overlay and x.back and r >= h - 4:
-            if r == h - 4 and math.floor(x.p[0]) % 2 == 0:
-                return None
-            return C("hair", t - 0.06)
-        return None
-    return paint
-
-
-LAYERS = {  # id: (category, painter)
-    "base/default": ("base", layer_base),
-    "face/default": ("face", layer_face),
-    "legs/trousers": ("legs", layer_trousers),
-    "feet/boots": ("feet", layer_boots),
-    "torso/shirt": ("torso", layer_shirt),
-    "torso/tunic": ("torso", layer_tunic),
-    "hair/short": ("hair", layer_hair(False)),
-    "hair/long": ("hair", layer_hair(True)),
-}
+# ------------------------------------------------------------------ the layers
+LAYERS = wardrobe.LAYERS  # id: (category, painter)
 DEFAULTS = {"base": "base/default", "face": "face/default", "legs": "legs/trousers", "feet": "feet/boots",
             "torso": "torso/shirt", "hair": "hair/short"}
 
 
 def encode(painter, bxs, place, size):
-    """The layer image: R shade, G channel code, B 0, A 255 where the painter covers."""
-    img = Image.new("RGBA", size, (0, 0, 0, 0))
+    """The layer image, `FINE` pixels to a unit: R shade, G channel code, B 0, A 255 where the painter covers."""
+    img = Image.new("RGBA", fine(size), (0, 0, 0, 0))
     above = {}  # the box above the joint, of the box below
     for _, parts, *_ in chains(bxs):
         above.update((lower.name, upper) for upper, lower in zip(parts, parts[1:]))
     for b in bxs:
         U, V = place[b.name]
         for f, (fu, fv) in b.unfolded().items():
-            w, h = b.face_size(f)
+            w, h = fine(b.face_size(f))
             for j in range(h):
                 for i in range(w):
-                    # The joint is in the middle of the row both boxes have: one paint for both.
-                    shared = j == 0 and f in SIDES and b.name in above
+                    # The joint is in the middle of the rows both boxes have: one paint for both.
+                    shared = j < FINE and f in SIDES and b.name in above
                     over = above[b.name] if shared else b
-                    res = painter(Texel(over, f, i, over.h - 1 if shared else j))
-                    if res is None:
+                    said = painter(wardrobe.Pixel(over, f, i, (over.h - 1) * FINE + j if shared else j))
+                    if said is None:
                         continue
-                    channel, t = res
-                    shade = int(round(min(max(t, 0.0), 1.0) * 255))
-                    img.putpixel((U + fu + i, V + fv + j), (shade, CODES[channel], 0, 255))
+                    channel, tone = said
+                    shade = round(min(max(tone, 0), RAMP_LEN - 1) * 255 / (RAMP_LEN - 1))
+                    img.putpixel(((U + fu) * FINE + i, (V + fv) * FINE + j), (shade, CODES[channel], 0, 255))
     return img
 
 
@@ -467,7 +286,7 @@ def composite(layer_imgs, colors):
 
 # ------------------------------------------------------------------ Blockbench model and glb
 def box_quads(b, place):
-    """The box's faces: (4 corners relative to its bone's pivot, 4 uv in texels), counter-clockwise
+    """The box's faces: (4 corners relative to its bone's pivot, 4 uv in units), counter-clockwise
     seen from outside, the texture of each face on its rectangle of the layout."""
     g = b.geometry()
     piv = PIVOT[b.bone]
@@ -553,7 +372,7 @@ def model_doc(name, bxs, place, size, skin):
         "groups": [{"name": b, "uuid": uid(f"group:{b}"), "origin": list(p), "rotation": [0, 0, 0], "export": True}
                    for b, _, p in BONES],
         "outliner": [node("root")],
-        "textures": [{"name": f"{name}.png", "uuid": uid(f"tex:{name}"), "internal": True, "width": w, "height": h,
+        "textures": [{"name": f"{name}.png", "uuid": uid(f"tex:{name}"), "internal": True, "width": skin.width, "height": skin.height,
                       "uv_width": w, "uv_height": h,
                       "source": "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()}],
         "animations": [],
@@ -586,7 +405,7 @@ ANATOMY = ('anatomy: (core: ["root", "hips", "body", "chest", "head"], torso: "b
 
 
 def player_ron(size):
-    w, h = size
+    w, h = fine(size)
     bxs = boxes()
     overlays = [b.name for b in rigid_boxes(bxs) if b.overlay]
     overlays += [name for name, parts, *_ in chains(bxs) if parts[0].overlay]
@@ -731,7 +550,7 @@ def main():
               [q for _, quads in chain_pieces(parts, top, joints, bottom, place) for q in quads])
              for name, parts, top, joints, bottom in chains(bxs)]
     glb = glb_bytes(BONES + MIDS, [(b.name, b.bone, box_quads(b, place)) for b in rigid_boxes(bxs)], limbs,
-                    default_skin, clips.ANIMS, clips.SMOOTH_CLIPS)
+                    default_skin, clips.ANIMS, clips.SMOOTH_CLIPS, sheet=size)
     check_glb(glb, bxs)
     write_if_changed(os.path.join(PACK, "assets", "models", "player", "slim.glb"), glb)
 
@@ -747,10 +566,10 @@ def main():
                                             bg=bg, ss=2), f"{look} {n}")
                            for n, y in (("front", 0), ("3/4", 30), ("back", 160))]))
     R.column(rows).save(os.path.join(SCRATCH, "looks.png"))
-    big = default_skin.resize((size[0] * 4, size[1] * 4), Image.NEAREST)
+    big = default_skin.resize((size[0] * 8, size[1] * 8), Image.NEAREST)
     big.save(os.path.join(SCRATCH, "default_skin_x4.png"))
     tris = triangles(bxs)
-    print(f"clips {len(clips.ANIMS)}, boxes {len(bxs)} ({sum(b.overlay for b in bxs)} overlays), triangles {tris}, layout {size[0]}x{size[1]}, "
+    print(f"clips {len(clips.ANIMS)}, boxes {len(bxs)} ({sum(b.overlay for b in bxs)} overlays), triangles {tris}, skin {FINE * size[0]}x{FINE * size[1]}, "
           f"layers {len(LAYERS)}")
 
 
