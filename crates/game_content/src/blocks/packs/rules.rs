@@ -80,6 +80,8 @@ pub struct ServerRules {
     pub striking: crate::items::StrikingItems,
     /// What becomes of the items that lie in the world (ADR 0091).
     pub lying: crate::items::LyingItems,
+    /// What the file of each item says at all: for whoever checks that it does it.
+    pub item_sections: crate::items::ItemSections,
     /// Each type's `script` component: what a mod's script reads of the block (ADR 0050).
     pub scripted: BTreeMap<String, ScriptedBlock>,
     /// Each type's `container` component: the screen, `pack:name`, that shows what a cell of it
@@ -141,6 +143,7 @@ impl ServerRules {
             holders,
             striking,
             thrown,
+            sections: item_sections,
         } = items;
         let Shown {
             containers,
@@ -178,6 +181,7 @@ impl ServerRules {
             thrown,
             projectiles: crate::projectiles::PackProjectiles::default(),
             lying,
+            item_sections,
             scripted: by_name(all(), type_script),
             containers,
             opens,

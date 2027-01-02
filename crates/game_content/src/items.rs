@@ -16,6 +16,7 @@ mod load;
 mod lying;
 mod places;
 mod pours;
+mod sections;
 mod strikes;
 mod tags;
 #[cfg(test)]
@@ -52,6 +53,7 @@ pub use lying::{
 };
 pub use places::{MAX_PLACED_ON, PLACES_WITHIN, PlacesRules, Placing};
 pub use pours::{PouringItems, PoursRules};
+pub use sections::ItemSections;
 pub use strikes::{
     BLOW_MS, BlowRules, MAX_ARC, MAX_BLOWS, MAX_CHAIN_MS, MAX_PUSH, MAX_STRUCK, STRIKE_REACH,
     StrikeBlow, Strikes, StrikesRules, StrikingItems,

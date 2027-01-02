@@ -186,6 +186,8 @@ impl ContentRules {
             daylight,
             // The world that was opened has them, with the one it is in (`crate::WorldDanger`).
             dangers: _,
+            // For whoever checks a pack (`crate::pack_lab`): no rule.
+            item_sections: _,
             // Resolved by the recipes' table, where the edits read them.
             worked: _,
             pouring: _,
