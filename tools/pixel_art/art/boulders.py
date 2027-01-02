@@ -3,8 +3,8 @@ import numpy as np
 
 import materials as M
 import relief as R
-from drawing.face import Face, cut, faceted, merged, over, picture, shaded, small, strokes
-from picture import Picture, among
+from drawing.face import Face, cut, faceted, over, picture, shaded, small, strokes
+from picture import Picture
 
 MANNERS = {
     # Low blocks that parted along level beds, each with a plane of its own.
@@ -53,31 +53,12 @@ def earth(seed=1, pebbles=4, roots=3, shares=(8, 22, 34, 26, 10)):
     return image
 
 
-def mossy_brick(seed=1, moss=0.3, rows=4, shares=(10, 16, 30, 30, 14)):
-    """Dressed stone in courses, its corners gone here and there; moss holds in the joints, where water stays, and hangs from them over the stone below."""
-    face = Face(seed).courses(rows=rows).breaks(main=2, long=(5, 9), branches=1, way=60, spread=40, wide=0.5).rough(0.1, 0.9)
-    at = face.toned(shares, steep=1.0, hollow=0.8)
-    near = small(np.clip(1 - face.joint / 3.2, 0, 1))
-    wet = near + 0.9 * small(R.rough(seed + 21, 2.6)) + 0.35 * small(R.rough(seed + 22, 0.9))
-    green = merged((wet > np.percentile(wet, 100 * (1 - moss))).astype(int), 6).astype(bool)
-    image = picture(shaded(at, green, 1), M.STONE.calm(2, 2, 0.045))
-    if not green.any():
-        return image
-    tufts = Face(seed + 31).masses(across=8, corners=2.0, tilt=0.3, deep=0.9, own=0.3, soft=1.6)
-    light = tufts.light(0.9, 0.9, 0.5) + 0.25 * small(R.soft(np.kron(green.astype(float), np.ones((R.FINE, R.FINE))), 1.0))
-    return over(image, merged(cut(light, green, (16, 28, 34, 22)), 2, ~green), M.MOSS.calm(2, 1), green)
-
-
 # The quietest of 24 to 120 of each (`variants.quietest`, `craft.counted`), then looked at.
 SEEDS = {"ledges": 90, "frost": 25, "worn": 66, "slabs": 112}
 TRY = {f"stone_{manner}": (lambda manner=manner: stone(manner, SEEDS[manner])) for manner in MANNERS} | {
     "earth": lambda: earth(22, 3, 2),
-    "mossy_brick": lambda: mossy_brick(21),
-    "mossy_brick_bare": lambda: mossy_brick(14, 0.18),
-    "mossy_brick_large": lambda: mossy_brick(13, 0.3, 2),
 }
 VARIES = {
     "earth": (earth, dict(pebbles=(0, 2, 4, 6), roots=(0, 2, 4))),
-    "mossy_brick": (mossy_brick, dict(moss=(0.1, 0.2, 0.3, 0.45), rows=(2, 4))),
 } | {f"stone_{manner}": (stone, dict(manner=(manner,), marks=(0, 6, 12), step=(0.026, 0.034, 0.042))) for manner in MANNERS}
 PICTURES = {f"study_{name}": Picture(None, make, "block", beside=("dirt", "gravel"), varies=VARIES.get(name)) for name, make in TRY.items()}
