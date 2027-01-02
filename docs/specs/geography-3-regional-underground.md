@@ -323,3 +323,20 @@ Files of the pack alone: if one needs engine work, that is a hole of the mechani
 4. No country is needed to progress: each has coal and iron, and is only better at something.
 5. Twelve ores in other rocks, not twenty: coal is not in granite, nor gold in limestone.
 6. Nothing new is drawn. Basalt, marble and slate may come with the regions of delivery 4.
+
+## Gate B, 2027-01-02
+
+On `308431113`, the map tool's census (`--census 12`, chunk layers -12 to 8) before and after, seeds 42 and 7, by center:
+
+| Seed, center | Bytes before | After | Change |
+|---|---|---|---|
+| 42, 0,0 | 3,600,634 | 3,723,545 | +3.4 % |
+| 42, 6000,-9000 | 3,520,747 | 3,721,259 | +5.7 % |
+| 42, -14000,4000 | 4,374,996 | 4,704,199 | +7.5 % |
+| 7, 0,0 | 3,702,702 | 3,846,702 | +3.9 % |
+| 7, 6000,-9000 | 2,263,261 | 2,323,174 | +2.6 % |
+| 7, -14000,4000 | 3,204,130 | 3,341,238 | +4.3 % |
+
+Time a chunk: +13 % in all (-6 to +22 % by place), one pass each. Mouths of caves: 302 before, 301 after; cave air the same to 0.1 %. `perf gate` PASS, the machine at a load of 6 to 10: cold 2,679 µs (+6.6 % over
+its baseline), warm 364 (+21.3 %), caves 889 (+9.8 %), far tiles 1,545 (+8.9 %) and 10,190 (+6.5 %). `cargo xtask all` on `e36b028a4`: all but two
+tests of 7,771, one of them this delivery's, mended since.
