@@ -7,10 +7,12 @@
 //! `Single` by itself: it skips the system without a word, so a forgotten state would pass for a system with
 //! nothing to do.
 
+use std::any::type_name;
 use std::marker::PhantomData;
 use std::ops::{Deref, DerefMut};
 
 use bevy::ecs::component::Mutable;
+use bevy::ecs::resource::IsResource;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
@@ -107,7 +109,15 @@ pub trait MainState {
 impl MainState for World {
     fn insert_main<T: Component>(&mut self, state: T) -> &mut Self {
         let realm = main_realm(self);
-        self.entity_mut(realm).insert(state);
+        let mut realm = self.entity_mut(realm);
+        realm.insert(state);
+        // It would compile: a resource of Bevy is a component too. It brings `IsResource` with it, or is taken away
+        // at once when the world has one already.
+        debug_assert!(
+            realm.contains::<T>() && !realm.contains::<IsResource>(),
+            "`{}` is a resource, which is no state of a realm",
+            type_name::<T>()
+        );
         self.insert_resource(InMain::<T>(PhantomData));
         self
     }
