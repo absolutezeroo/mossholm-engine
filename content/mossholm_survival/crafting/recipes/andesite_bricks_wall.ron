@@ -1,0 +1,13 @@
+// The recipe `mossholm_survival:andesite_bricks_wall` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:crafting"],
+    pattern: [
+        "SSS",
+        "SSS",
+    ],
+    keys: {
+        "S": (item: "mossholm_survival:andesite_bricks"),
+    },
+    gives: [(item: "mossholm_survival:andesite_bricks_wall", count: 6)],
+    group: "building",
+)

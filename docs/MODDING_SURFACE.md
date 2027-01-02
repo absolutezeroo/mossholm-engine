@@ -53,7 +53,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Kept**: a block without its pack stays, named, until its removal is accepted (ADR 0037); `aliases` follow a rename.
 - **Server**: a budget a tick for each mechanism (`block_updates_per_tick`, `responses_per_tick`...); the roles say who builds.
 - **Example**: `content/examples/blocks`, `content/examples/assets/blocks/rollers.ron`, `content/examples/scripts/cables.luau`, `content/examples/tests/cables.ron`
-- **Holes**: `MS-07`, a block of another pack cannot be changed.
+- **Holes**: `MS-07`, a block of another pack cannot be changed; `MS-41`, all packs together have 2,048 pictures of blocks.
 
 ### Items
 
@@ -375,7 +375,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Other packs**: each may add realms, with the blocks, skies and dangers of the packs it depends on, and have creatures come in those
   of another (`realms` of `world/spawns/`; without it, in the main land alone), or change what its land is made of (`realms` of
   `world/worldgen/`, for the worlds where it was never opened). None takes one away: people may be in it. Nor does one change the sky, the
-  hour, the danger, the rules or the arrival of a realm of another pack: there is no file of changes for them yet (`MS-41`).
+  hour, the danger, the rules or the arrival of a realm of another pack: there is no file of changes for them yet (`MS-42`).
 - **Scripts**: none, for now: they know the main realm alone, and what happens elsewhere is not told to them.
 - **Shown**: the sky of packs. Nobody can go to one yet.
 - **Kept**: a realm keeps the land it was made with, as the world does; without its pack it is kept, and does not open. A renamed
@@ -383,7 +383,7 @@ What is written here was read in the two references and in the code on 2026-12-3
 - **Server**: `realms_open_most`, `realms_opening_at_once`, `realm_memory_mib`, `realm_idle_secs`; `/realms` (`mossholm.realms`) says which
   are open and why one does not open. Nothing in the game opens one yet.
 - **Example**: `content/examples_realms`: a quarry with a land of its own, what grows and lives in it, and a flat arena at night
-- **Holes**: `MS-41`
+- **Holes**: `MS-42`
 
 ### Screens and menus
 

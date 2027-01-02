@@ -18,6 +18,7 @@ from PIL import Image
 import blocky as B
 import render as R
 from gltf import glb_bytes, quat
+from wardrobe import FINE
 
 OUT = os.path.join(B.REPO, "content", "examples_worn")
 STRAW, BAND, HIDE, FEATHER = "#d9b660", "#8a4a32", "#9c7442", "#cfd4cf"
@@ -26,21 +27,27 @@ HEAD_TOP = B.PIVOT["head_slot"][1]
 
 # ------------------------------------------------------------------ the gloves
 def gloves(x):
-    """The hands and a cuff, on the arm and on the box over it, so that they stand out of a sleeve."""
-    if x.box.kind != "lower_arm":
+    """The hands and a cuff, on the arm and on the box over it, so that they stand out of a sleeve: fingers sewn one by one, and a seam round the wrist."""
+    if x.kind != "lower_arm":
         return None
-    if x.face == "up" or (x.r >= 4 and x.face != "down"):
+    if x.up or x.level and x.r >= 8:
         return None
-    t = x.base_t()
-    if x.r == 3 and x.face != "down":
-        return "hide", t + 0.14  # the hem
-    if x.face == "north" and x.r in (0, 1):
-        t -= 0.08  # the fingers, folded
-    return "hide", t
+    if x.down:
+        return "hide", 3
+    if x.r in (6, 7):
+        return "hide", 6 if x.r == 7 else 5  # the hem, turned down
+    if x.r == 5:
+        return "hide", 2
+    if x.side and x.r <= 3:
+        return "hide", 2 if x.i % 2 and x.r < 3 else 5 if x.r == 3 else 4
+    if x.front and x.r <= 3:
+        inner = x.i if x.x < 0 else x.w - 1 - x.i
+        return "hide", 2 if inner == 4 else 5 if x.r == 3 else 4
+    return "hide", 3 if x.r == 0 else 4
 
 
 # ------------------------------------------------------------------ the hat
-# (x0, x1, y0, y1, z0, z1) in texels from the feet, as the body's boxes, and what it is of. The crown goes round the
+# (x0, x1, y0, y1, z0, z1) in units from the feet, as the body's boxes, and what it is of. The crown goes round the
 # hair, whose box is half a texel over the head's.
 HAT = [((-7, 7, 26.75, 27.75, -7, 7), "brim"),
        ((-4.75, 4.75, 27.5, 29, -4.75, 4.75), "band"),
@@ -49,20 +56,27 @@ SHEET = (64, 64)
 
 
 def straw(of, face, i, j):
-    """The shade of a texel of the hat: straw laid in rows, darker below."""
-    t = {"up": 0.62, "down": 0.3}.get(face, 0.5)
-    ramp = B.ramp(BAND if of == "band" and face not in ("up", "down") else STRAW, 0.55, 1.2)
-    if of == "brim" and face == "up":
-        ring = max(abs(2 * i - 13), abs(2 * j - 13)) // 2  # rings of straw, from the middle
-        t += 0.07 if ring % 2 else -0.05
+    """The colour of a pixel of the hat: straw plaited in rows, each over the last, darker below."""
+    t = {"up": 4, "down": 2}.get(face, 4)
+    if of == "brim" and face in ("up", "down"):
+        ring = int(max(abs(i - 13.5), abs(j - 13.5)))  # rings of straw, from the middle
+        along = j if abs(i - 13.5) > abs(j - 13.5) else i
+        t += -2 if ring % 3 == 0 else 1 if (along + ring) % 4 < 2 else 0
+    elif of == "brim":
+        t = 5 if j == 0 else 3
     elif of == "crown":
-        t += 0.05 if j % 2 else -0.04
-    return ramp[B.shade_index(int(round(min(max(t, 0), 1) * 255)))]
+        row, along = j // 2, i + j // 2
+        t += -1 if j % 2 else 1 if along % 4 < 2 else 0
+    elif face not in ("up", "down"):
+        t = 5 if j == 0 else 2 if j == 2 else 4  # the ribbon
+    ramp = B.ramp(BAND if of == "band" and face not in ("up", "down") else STRAW, 0.55, 1.2)
+    return ramp[min(max(t, 0), 7)]
 
 
 def painted(boxes, size, shade, pivot):
     """([(name, bone, quads)], the sheet they are painted on), each face with a rectangle of its own. `boxes`: (box, what
-    it is of, its bone); `pivot`: where each bone is."""
+    it is of, its bone); `pivot`: where each bone is; `size` and the uv are in units, the sheet has `FINE` pixels to each."""
+    size = B.fine(size)
     sheet = Image.new("RGBA", size, (0, 0, 0, 0))
     meshes, at, row = [], [0, 0], 0
     for b, of, bone in boxes:
@@ -72,7 +86,7 @@ def painted(boxes, size, shade, pivot):
             o = [g[s] for s in corner]
             sides = [g["x1"] - g["x0"], g["y1"] - g["y0"], g["z1"] - g["z0"]]
             width, height = (sides[[abs(c) for c in way].index(1)] for way in (u, v))
-            w, h = max(round(width), 1), max(round(height), 1)
+            w, h = max(round(width * FINE), 1), max(round(height * FINE), 1)
             if at[0] + w > size[0]:
                 at, row = [0, at[1] + row], 0
             row = max(row, h)
@@ -82,7 +96,7 @@ def painted(boxes, size, shade, pivot):
                     sheet.putpixel((at[0] + i, at[1] + j), (*shade(of, face, i, j), 255))
             points = [[o[k] + u[k] * width * a + v[k] * height * c - pivot[bone][k] for k in range(3)]
                       for a, c in ((0, 0), (0, 1), (1, 1), (1, 0))]
-            uvs = [(at[0] + w * a, at[1] + h * c) for a, c in ((0, 0), (0, 1), (1, 1), (1, 0))]
+            uvs = [((at[0] + w * a) / FINE, (at[1] + h * c) / FINE) for a, c in ((0, 0), (0, 1), (1, 1), (1, 0))]
             quads.append((points, uvs))
             at[0] += w
         meshes.append((of, bone, quads))
@@ -114,12 +128,13 @@ def wing_boxes():
 
 
 def feathered(of, face, i, j):
-    t = {"up": 0.62, "down": 0.34}.get(face, 0.52)
+    """Quills side by side, three pixels each, pale along one edge, darker and apart at their ends."""
+    t = {"up": 5, "down": 2}.get(face, 4)
     if of == "spar":
-        return B.ramp(BAND, 0.55, 1.2)[B.shade_index(round(t * 255))]
-    # Quills side by side, darker to their ends.
-    t += (0.08 if i % 2 else -0.05) - (0.03 * j if face in ("north", "south") else 0)
-    return B.ramp(FEATHER, 0.55, 1.2)[B.shade_index(round(min(max(t, 0), 1) * 255))]
+        return B.ramp(BAND, 0.55, 1.2)[5 if face not in ("up", "down") and j == 0 else t]
+    if face in ("north", "south"):
+        t = (5, 4, 2)[i % 3] - (1 if j >= 8 else 0)
+    return B.ramp(FEATHER, 0.55, 1.2)[t]
 
 
 def turned(at, wing, tip):
@@ -165,10 +180,10 @@ def main():
     layer = B.encode(gloves, bxs, place, size)
     save("assets/skins/gloves.png", B.png_bytes(layer))
     meshes, sheet = hat()
-    save("assets/models/straw_hat.glb", glb_bytes([("hat", None, (0, 0, 0))], meshes, [], sheet, [], set()))
+    save("assets/models/straw_hat.glb", glb_bytes([("hat", None, (0, 0, 0))], meshes, [], sheet, [], set(), sheet=SHEET))
     feathers, feather_sheet = wings()
     save("assets/models/wings.glb", glb_bytes(WING_BONES, feathers, [], feather_sheet, WING_CLIPS,
-                                       {name for name, *_ in WING_CLIPS}))
+                                       {name for name, *_ in WING_CLIPS}, sheet=WING_SHEET))
     hide = [B.to_hex(c) for c in B.ramp(HIDE, 0.55, 1.25)]
     print(json.dumps(hide))
 
@@ -176,15 +191,16 @@ def main():
     layers, colors = B.LOOKS["default"]
     skin = B.composite([Image.open(os.path.join(B.PACK, "assets", "skins", "slim", layers[c] + ".png")) for c in B.CATEGORIES
                         if c in layers], colors)
-    for y in range(size[1]):
-        for x in range(size[0]):
+    for y in range(skin.height):
+        for x in range(skin.width):
             r, _, _, a = layer.getpixel((x, y))
             if a:
                 skin.putpixel((x, y), (*B.ramp(HIDE, 0.55, 1.25)[B.shade_index(r)], 255))
-    both = Image.new("RGBA", (size[0], size[1] + SHEET[1]), (0, 0, 0, 0))
+    whole = (size[0], size[1] + SHEET[1])
+    both = Image.new("RGBA", B.fine(whole), (0, 0, 0, 0))
     both.paste(skin, (0, 0))
-    both.paste(sheet, (0, size[1]))
-    doc = B.model_doc("worn", bxs, place, both.size, both)
+    both.paste(sheet, (0, skin.height))
+    doc = B.model_doc("worn", bxs, place, whole, both)
     for of, _, quads in meshes:
         verts, faces = {}, {}
         for points, uvs in quads:
@@ -212,10 +228,11 @@ def draw_wings():
                         for layer in B.LOOKS["default"][0].values()], B.LOOKS["default"][1])
     bxs = B.boxes()
     place, size = B.layout(bxs)
-    both = Image.new("RGBA", (max(size[0], WING_SHEET[0]), size[1] + WING_SHEET[1]), (0, 0, 0, 0))
+    whole = (max(size[0], WING_SHEET[0]), size[1] + WING_SHEET[1])
+    both = Image.new("RGBA", B.fine(whole), (0, 0, 0, 0))
     both.paste(skin, (0, 0))
     meshes, sheet = wings()
-    both.paste(sheet, (0, size[1]))
+    both.paste(sheet, (0, skin.height))
     parent, pivot = {b: p for b, p, _ in WING_BONES}, {b: at for b, _, at in WING_BONES}
 
     def around(q, p):
@@ -226,7 +243,7 @@ def draw_wings():
 
     images = []
     for _, _, _, tracks in WING_CLIPS:
-        doc = B.model_doc("wings", bxs, place, both.size, both)
+        doc = B.model_doc("wings", bxs, place, whole, both)
         for k, (of, bone, quads) in enumerate(meshes):
             faces, verts = {}, {}
             for points, uvs in quads:

@@ -6,16 +6,17 @@ description: Use when adding or changing a hairstyle, outfit, face, colour palet
 # Player character and looks
 
 **Art direction** (the owner's choice of 2026-12-20, ADR 0043; how it was reached: `reports/Modular low poly pixel character.md` and the lineups in `target/study/`):
-- **Our own blocky humanoid** ("M1, comme Minecraft"): boxes only, a pixel skin at **16 texels per block** (1 texel = 1 Blockbench unit), about 29 texels tall (head 8, torso 10, legs 11, slim arms 3 wide). Never Minecraft's or Luanti's art, files or skin layout (Luanti's `character.b3d` is CC BY-SA).
-- **Face "V2, anime doux"**: 2 x 2 eyes (iris inside, white outside), a lash line over them with a flick, brows in the hair colour, a 2-texel mouth, a touch of blush. The owner rejected bigger eyes (too anime) and smaller ones with a modelled nose (too realistic).
-- **Soft, clean painting**: wide flat areas, shading in bands (lighter tops, darker undersides and lower rows), never random per-texel noise (it reads as stains); hair strands by column (and a faint jitter in them) are the only noise.
+- **Our own blocky humanoid** ("M1, comme Minecraft"): boxes only, a pixel skin at **32 texels per block** since 2027-01-02, as the blocks (`FINE` = 2 to a unit of the model, which is a sixteenth of a block), about 29 units tall (head 8, torso 10, legs 11, slim arms 3 wide). Never Minecraft's or Luanti's art, files or skin layout (Luanti's `character.b3d` is CC BY-SA).
+- **Face**: drawn as a map of letters (`FACE` in `wardrobe.py`), 16 x 16: eyes 4 wide under a lash line (white outside, iris, pupil, a glint on the same side in both, for the light is one), brows apart from the lashes, a shade for the nose, a mouth 4 wide, a little blush. It grew out of the "V2, anime doux" the owner chose; they rejected bigger eyes (too anime) and smaller ones with a modelled nose (too realistic).
+- **Placed, never scattered**: folds are strokes that run down by runs of 2 pixels or more (`Folds`), hair is locks with a place, a width, a lean and a tip (`Hair`), seams and pockets where a tailor puts them. No random per-texel noise: it reads as stains.
 - **Modularity is data**: a look is a body shape, at most 8 skin layers (one per category) and a palette entry per tint channel. A new hairstyle or outfit is a layer painter in the generator, never new code in the game.
 
 ## Where things are
 
 | What | Where |
 |---|---|
-| Generator (source of truth) | `tools/character_models/blocky.py` (boxes, layout, painters, `player.ron`, `.bbmodel`, `.glb`, review sheets) |
+| Painters of the layers | `tools/character_models/wardrobe.py` (body, face, clothes, hair), its tests `test_wardrobe.py` |
+| Generator (source of truth) | `tools/character_models/blocky.py` (boxes, layout, `player.ron`, `.bbmodel`, `.glb`, review sheets) |
 | Animation clips | `tools/character_models/clips.py` (the fitted motions, and clips keyed in degrees per bone) |
 | Motions of real people, fitted to our body | `tools/character_models/mocap.py`, kept in `motions/` |
 | Clips drawn for review, still or moving | `tools/character_models/play.py` |
@@ -32,7 +33,7 @@ description: Use when adding or changing a hairstyle, outfit, face, colour palet
 ## Workflow
 
 1. **Brief**: one line and 2 or 3 real-world references for the garment or hairstyle. Never another game's asset.
-2. **Write the painter** in `blocky.py`: a function `Texel -> (channel, shade) | None`, added to `LAYERS` with its category. `None` leaves the texel to the layers below. A `Texel` gives the box and face, the column distance from the face's centre line `ci` (symmetric features are written once), the row from the bottom `r`, the world point `p`.
+2. **Write the painter** in `wardrobe.py`: a function `Pixel -> (channel, tone) | None`, `tone` 0 (dark) to 7 (light), 4 the colour itself, added to `LAYERS` with its category. `None` leaves the pixel to the layers below. A `Pixel` gives the box (`kind`, `over` for the box round it) and the face, the row from the bottom `r`, the distance from the middle column `ci` (symmetric features are written once), and the way round the box `a`, on which what goes over an edge is drawn. What stands out (a rolled sleeve, a cuff, a collar) goes on the box round the limb.
 3. **Run** `python tools/character_models/blocky.py`. It asserts the glb (node names unique, boxes under their bones, clip names, looping clips closed, NEAREST sampler, triangle count, the rotation convention).
 4. **Look**: add the layer to a look in `LOOKS` with at least one non-default palette, open `target/character_models/looks.png` (front, 3/4, back per look) and a pose sheet (render the glb at clip times: walk, run, jump, break). Two passes before showing anything to the owner.
 5. **Test**: `cargo nextest run -p game_content skins::` (`the_shipped_player_and_its_layers_validate` decodes every layer and checks it against `player.ron`).
@@ -43,11 +44,11 @@ description: Use when adding or changing a hairstyle, outfit, face, colour palet
 **Boxes and layout**
 - Inner boxes: `face` (the head box, named apart from its bone), `torso`, `upper_arm_*`, `lower_arm_*`, `thigh_*`, `calf_*`. Each has an overlay box (`*_overlay`) inflated by 0.25 to 0.5 texel for volume (hair, collars, skirts, boot cuffs); an overlay texel that no layer covers is cut out.
 - **Box names never equal bone names** (a glb node name is used once: `face` not `head`, `calf` not `shin`).
-- The layout is **fixed**: every box unfolds as top and bottom above east, north, west and south, packed in a deterministic order into 128 x 64. Changing a box's size moves the layout and **every layer is regenerated**; a pack's own layers would break, so treat it as a format change.
-- Lower arms and calves have one row of texels in common with the box above; the joint is in the middle of it, and the generator paints it as the upper box's last row (`encode`). In the `.glb` each limb is one mesh that bends (`arm_limb_*`, `leg_limb_*`), held by its two bones and `<below>_mid`, which the game turns by half: never a box or a cube added in a joint (the owner refused it, 2026-12-25).
+- The layout is **fixed**: every box unfolds as top and bottom above east, north, west and south, packed in a deterministic order into 128 x 64 units, 256 x 128 pixels. Changing a box's size moves the layout and **every layer is regenerated**; a pack's own layers would break, so treat it as a format change.
+- Lower arms and calves have one unit (two rows of pixels) in common with the box above; the joint is in the middle of it, and the generator paints it as the upper box's last rows (`encode`). In the `.glb` each limb is one mesh that bends (`arm_limb_*`, `leg_limb_*`), held by its two bones and `<below>_mid`, which the game turns by half: never a box or a cube added in a joint (the owner refused it, 2026-12-25).
 
 **Texels and colour**
-- A layer texel is RGBA8: R the shade, G the channel code (the player channels in `CHANNELS` order, then the fixed ramps in name order), B 0, A 255 (covered) or 0. Shade 0.5 lands on the ramp's base colour (index 4 of 8).
+- A layer texel is RGBA8: R the shade, G the channel code (the player channels in `CHANNELS` order, then the fixed ramps in name order), B 0, A 255 (covered) or 0. A painter says the index itself, 4 of 0 to 7 for the base colour; `encode` writes the shade.
 - **Player channels**: `skin`, `hair`, `eyes`, `cloth_a`, `cloth_b`, `leather`, `accent`. **Fixed ramps**: `blush`, `eye_white`, `lash`, `metal`, `mouth`, `sole`. A colour the player should choose goes on a channel; a colour that defines the item stays fixed.
 - Ramps are generated from one base colour: shadows cooler and a little more saturated, lights warmer and a little desaturated. Palettes hold base colours; dark materials (hair, trousers, leather) get a wider value range.
 - Categories in draw order: `base` (skin, underwear) < `face` < `legs` (trousers, belt) < `feet` (boots) < `torso` (shirt, tunic) < `hair`. A later category covers an earlier one where it paints.
@@ -58,7 +59,7 @@ description: Use when adding or changing a hairstyle, outfit, face, colour palet
 - These are items, not appearance options. They will go in `content/mossholm_survival/assets/models/items/<name>.{bbmodel,glb}` (`*.glb` there is git-ignored: a model of ours needs an exception), outside the `parts`. `content/<pack>/assets/items/<name>.ron` names the model, or a square picture given thickness (what the shipped wooden tools use), and how the hand holds it; the client hangs it from `item_r` (`game_client`'s `character/held.rs`). See `docs/specs/animations.md`, "What an item looks like in the hand".
 - They are modeled **upright, in their own space** (ADR 0023), not posed in the hand: Generic format, 1 unit = 1 voxel, head or blade toward +Y, striking edge toward −Z, origin at the center of the grip. The hand turns them by −90° around X unless their file says otherwise (`back`, `ground` and `icon` transforms are not written yet); keep them usable from either hand. The handle is 2 to 3 voxels thick.
 - The runtime `.glb` is in blocks, like the player glb (1 glb unit = 1 block), so a held item needs no scale under `item_r` / `item_l`.
-- Same density as the character, 16 texels per block, never scaled, and no empty volume around the item. Style and sizes: follow `references/tool-style.md`: one-hand tools 1.1 to 1.4 blocks, two-hand 1.5 to 1.8, polearms up to 2.3; shafts about 2 x 2 voxels with small kinks, bindings as raised rings, chunky heads with stepped edges, at most one leaf; up to about 260 triangles per tool; material tiers by texture swap on one mesh, painted from a palette strip.
+- Modelled at 16 voxels per block, never scaled, and no empty volume around the item. Style and sizes: follow `references/tool-style.md`: one-hand tools 1.1 to 1.4 blocks, two-hand 1.5 to 1.8, polearms up to 2.3; shafts about 2 x 2 voxels with small kinks, bindings as raised rings, chunky heads with stepped edges, at most one leaf; up to about 260 triangles per tool; material tiers by texture swap on one mesh, painted from a palette strip.
 - **Colors**: equipment colors are fixed, because a different look is a different item. The shades of a fixed color are computed with `ramp()` of `blocky.py`, never by eye.
 
 **Rig and animation**
@@ -91,4 +92,7 @@ description: Use when adding or changing a hairstyle, outfit, face, colour palet
 | glb with two nodes `head` | A box named like its bone | Boxes named apart from bones (`face`, `calf`) |
 | Rejected: boxes and tubes "partout, pas naturel" | Chamfered tubes, a box torso, stiff pose (faceted prototype) | The owner chose blocky M1 knowingly afterwards: keep it blocky and clean |
 | Rejected: eyes too big / realistic face "horrible" | V1 anime 3 x 3 eyes; V3, V4 small eyes and a modelled nose | Face V2 |
+| Eyes on the boots | Two pale dots beside a dark one: laces drawn as points | Laces are bars across the tongue |
+| Cloth like a sieve | Folds drawn as one-pixel diagonals with a light beside | Folds go down by runs (`Folds`) |
+| Tears | Blush bright and touching the white of the eye | Blush is a row lower, darker than the skin of light faces |
 | Retro Diffusion models "nul" | Noisy textures, near-black outlines, no rig | Do it in our generator |

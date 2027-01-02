@@ -551,10 +551,8 @@ pub fn merge_worldgen(
             }
         }
     }
-    fields::apply_changes(
-        &mut merged.shape,
-        changes.into_iter().map(|(_, change)| change).collect(),
-    );
+    let changes: Vec<ShapeChange> = changes.into_iter().map(|(_, change)| change).collect();
+    fields::apply_changes(&mut merged.shape, &changes);
     errors.extend(land.finish(&mut merged));
     errors.extend(validate_worldgen(&merged, registry));
     if errors.is_empty() {

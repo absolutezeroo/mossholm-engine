@@ -82,15 +82,16 @@ def packed(doc, buf):
     return bytes(out)
 
 
-def glb_bytes(bones, meshes, limbs, skin, clips, smooth, bright=()):
+def glb_bytes(bones, meshes, limbs, skin, clips, smooth, bright=(), sheet=None):
     """bones: [(name, parent, pivot in BB units)]; meshes: [(name, bone, [(4 corners relative to the
     bone's pivot in BB units, 4 uv in texels)])], counter-clockwise seen from outside; limbs: [(name, [bones that hold it], quads)] with the corners
     from the model's origin and, third in each quad, the bone that holds each corner; skin: PIL RGBA
     image; clips: [(name, length, loop, tracks)] with tracks {bone: {"rotation"|"position": [(t, xyz)]}}, or "quat" with (t, xyzw);
-    smooth: names of the clips resampled with Catmull-Rom; bright: names of the meshes that are as bright in the dark."""
+    smooth: names of the clips resampled with Catmull-Rom; bright: names of the meshes that are as bright in the dark;
+    sheet: the size the uv are counted in, when the skin has more pixels than that."""
     buf = Buffer()
     pivot = {b: p for b, _, p in bones}
-    w, h = skin.size
+    w, h = sheet or skin.size
     nodes, node_of = [], {}
     for name, parent, piv in bones:
         rel = [(piv[k] - (pivot[parent][k] if parent else 0)) / BB for k in range(3)]
