@@ -8,8 +8,8 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_sim::Tick;
-use game_voxel::ChunkPos;
 
+use crate::realm::RealmChunk;
 use crate::world::ticks_since;
 
 #[derive(Debug, Default)]
@@ -18,26 +18,26 @@ pub(super) struct JournalIndex {
     /// counted): past `chunk_checkpoint_edits`, its next edit carries a checkpoint, which
     /// deletes them. Without it a chunk loaded from disk never got a checkpoint again, and
     /// its journal grew across sessions until the loader quarantined it.
-    rows: BTreeMap<ChunkPos, usize>,
+    rows: BTreeMap<RealmChunk, usize>,
     /// The sum of `rows` (the scheduler's global cap).
     total: usize,
     /// The chunks with journal rows, longest journal first (ties by position): the global
     /// cap looks at its head only.
-    by_rows: BTreeSet<(Reverse<usize>, ChunkPos)>,
+    by_rows: BTreeSet<(Reverse<usize>, RealmChunk)>,
     /// Chunks with journal rows since their last checkpoint, with the tick of the first one
     /// (or of their load, for rows read back) and its place in `age_order`: the age rule.
-    dirty_since: BTreeMap<ChunkPos, (Tick, u64)>,
+    dirty_since: BTreeMap<RealmChunk, (Tick, u64)>,
     /// `dirty_since` in the order the chunks became dirty (oldest first, a counter rather
     /// than the wrapping tick): the age rule looks at its head only.
-    age_order: BTreeSet<(u64, ChunkPos)>,
+    age_order: BTreeSet<(u64, RealmChunk)>,
     /// The next place in `age_order`.
     dirty_seq: u64,
 }
 
 impl JournalIndex {
-    /// Journal rows of `pos` since its last checkpoint (0 if unknown).
-    pub(super) fn rows(&self, pos: ChunkPos) -> usize {
-        self.rows.get(&pos).copied().unwrap_or(0)
+    /// Journal rows of `chunk` since its last checkpoint (0 if unknown).
+    pub(super) fn rows(&self, chunk: RealmChunk) -> usize {
+        self.rows.get(&chunk).copied().unwrap_or(0)
     }
 
     /// The journal rows of every known chunk together.
@@ -45,37 +45,37 @@ impl JournalIndex {
         self.total
     }
 
-    /// Sets chunk `pos`'s journal rows (`None`: forgotten), keeping `total` and `by_rows` in
+    /// Sets chunk `chunk`'s journal rows (`None`: forgotten), keeping `total` and `by_rows` in
     /// step.
-    pub(super) fn set_rows(&mut self, pos: ChunkPos, rows: Option<usize>) {
+    pub(super) fn set_rows(&mut self, chunk: RealmChunk, rows: Option<usize>) {
         let before = match rows {
-            Some(rows) => self.rows.insert(pos, rows),
-            None => self.rows.remove(&pos),
+            Some(rows) => self.rows.insert(chunk, rows),
+            None => self.rows.remove(&chunk),
         }
         .unwrap_or(0);
         let after = rows.unwrap_or(0);
         self.total = self.total.saturating_sub(before).saturating_add(after);
         if before > 0 {
-            self.by_rows.remove(&(Reverse(before), pos));
+            self.by_rows.remove(&(Reverse(before), chunk));
         }
         if after > 0 {
-            self.by_rows.insert((Reverse(after), pos));
+            self.by_rows.insert((Reverse(after), chunk));
         }
     }
 
-    /// `pos` has journal rows from `now` on (kept if it had some already).
-    pub(super) fn mark_dirty(&mut self, pos: ChunkPos, now: Tick) {
-        if !self.dirty_since.contains_key(&pos) {
+    /// `chunk` has journal rows from `now` on (kept if it had some already).
+    pub(super) fn mark_dirty(&mut self, chunk: RealmChunk, now: Tick) {
+        if !self.dirty_since.contains_key(&chunk) {
             self.dirty_seq = self.dirty_seq.wrapping_add(1);
-            self.dirty_since.insert(pos, (now, self.dirty_seq));
-            self.age_order.insert((self.dirty_seq, pos));
+            self.dirty_since.insert(chunk, (now, self.dirty_seq));
+            self.age_order.insert((self.dirty_seq, chunk));
         }
     }
 
-    /// `pos` has no journal rows any more.
-    pub(super) fn clear_dirty(&mut self, pos: ChunkPos) {
-        if let Some((_, seq)) = self.dirty_since.remove(&pos) {
-            self.age_order.remove(&(seq, pos));
+    /// `chunk` has no journal rows any more.
+    pub(super) fn clear_dirty(&mut self, chunk: RealmChunk) {
+        if let Some((_, seq)) = self.dirty_since.remove(&chunk) {
+            self.age_order.remove(&(seq, chunk));
         }
     }
 
@@ -89,8 +89,10 @@ impl JournalIndex {
     }
 
     /// The chunks with journal rows and their rows, most rows first, ties by position.
-    pub(super) fn longest_first(&self) -> impl Iterator<Item = (usize, ChunkPos)> + '_ {
-        self.by_rows.iter().map(|&(Reverse(rows), pos)| (rows, pos))
+    pub(super) fn longest_first(&self) -> impl Iterator<Item = (usize, RealmChunk)> + '_ {
+        self.by_rows
+            .iter()
+            .map(|&(Reverse(rows), chunk)| (rows, chunk))
     }
 
     /// The chunks whose journal is at least `age_ticks` old at `now`, oldest first: the head
@@ -99,27 +101,27 @@ impl JournalIndex {
         &self,
         now: Tick,
         age_ticks: u32,
-    ) -> impl Iterator<Item = ChunkPos> + '_ {
+    ) -> impl Iterator<Item = RealmChunk> + '_ {
         self.age_order
             .iter()
-            .map(|&(_, pos)| pos)
-            .take_while(move |pos| {
+            .map(|&(_, chunk)| chunk)
+            .take_while(move |chunk| {
                 self.dirty_since
-                    .get(pos)
+                    .get(chunk)
                     .is_some_and(|&(since, _)| ticks_since(now, since) >= age_ticks)
             })
     }
 
     /// The chunks with journal rows, in the order they became dirty.
     #[cfg(test)]
-    pub(super) fn dirty_order(&self) -> impl Iterator<Item = ChunkPos> + '_ {
-        self.age_order.iter().map(|&(_, pos)| pos)
+    pub(super) fn dirty_order(&self) -> impl Iterator<Item = RealmChunk> + '_ {
+        self.age_order.iter().map(|&(_, chunk)| chunk)
     }
 
-    /// The tick `pos` became dirty at, if it has journal rows.
+    /// The tick `chunk` became dirty at, if it has journal rows.
     #[cfg(test)]
-    pub(super) fn dirty_since(&self, pos: ChunkPos) -> Option<Tick> {
-        self.dirty_since.get(&pos).map(|&(since, _)| since)
+    pub(super) fn dirty_since(&self, chunk: RealmChunk) -> Option<Tick> {
+        self.dirty_since.get(&chunk).map(|&(since, _)| since)
     }
 
     /// Chunks marked dirty.

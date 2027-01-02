@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use bevy::prelude::*;
-use game_persistence::{FluidRecord, StoredFluids};
+use game_persistence::{FluidRecord, RealmId, StoredFluids};
 use game_sim::VoxelWorld;
 use game_voxel::registry::BlockType;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, LocalPos};
@@ -75,7 +75,7 @@ impl BlockFluids {
                 Some(kind) => {
                     cells.insert(local, Kept { kind, held });
                 }
-                None => saves.record_fluid(pos, local, None),
+                None => saves.of_mut(RealmId::MAIN).record_fluid(pos, local, None),
             }
         }
         if !cells.is_empty() {
@@ -111,7 +111,9 @@ impl BlockFluids {
             fluid: fluid.to_owned(),
             amount,
         };
-        saves.record_fluid(chunk, local, Some(held.clone()));
+        saves
+            .of_mut(RealmId::MAIN)
+            .record_fluid(chunk, local, Some(held.clone()));
         let cells = self.chunks.entry(chunk).or_default();
         cells.insert(local, Kept { kind, held });
     }
@@ -123,7 +125,7 @@ impl BlockFluids {
             return;
         };
         if cells.remove(&local).is_some() {
-            saves.record_fluid(chunk, local, None);
+            saves.of_mut(RealmId::MAIN).record_fluid(chunk, local, None);
         }
         if cells.is_empty() {
             self.chunks.remove(&chunk);

@@ -273,20 +273,24 @@ fn rows_the_writer_would_refuse_are_never_recorded() {
 #[test]
 fn a_request_with_chunks_and_players_is_confirmed_or_halted_as_one() {
     let pos = game_voxel::ChunkPos::new(0, 0, 0);
+    let chunk = crate::realm::RealmChunk {
+        realm: RealmId::MAIN,
+        pos,
+    };
     let mut saves = ChunkSaves::default();
-    saves.confirmations.sent(RequestId(4), vec![pos]);
+    saves.confirmations.sent(RequestId(4), vec![chunk]);
     saves.players.confirmations.sent(RequestId(4), vec![id(1)]);
     assert!(saves.on_reply(&committed(4)));
-    assert!(!saves.is_unconfirmed(pos) && !saves.is_player_unconfirmed(id(1)));
+    assert!(!saves.of(RealmId::MAIN).is_unconfirmed(pos) && !saves.is_player_unconfirmed(id(1)));
 
-    saves.confirmations.sent(RequestId(5), vec![pos]);
+    saves.confirmations.sent(RequestId(5), vec![chunk]);
     saves.players.confirmations.sent(RequestId(5), vec![id(1)]);
     assert!(saves.on_reply(&Reply {
         id: RequestId(5),
         result: Ok(Outcome::Flushed),
     }));
     assert!(saves.halted());
-    assert!(saves.is_unconfirmed(pos) && saves.is_player_unconfirmed(id(1)));
+    assert!(saves.of(RealmId::MAIN).is_unconfirmed(pos) && saves.is_player_unconfirmed(id(1)));
 }
 
 fn save(raw: u32, x: i32) -> game_persistence::PlayerSave {

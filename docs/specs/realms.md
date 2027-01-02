@@ -164,7 +164,7 @@ Found by the review of R1. Each is harmless while every row is the main realm's,
 | What a realm reads as it opens (lying stacks, what is owed, creatures and their land), the far surface | **Done**: each asks for one realm, a range of keys; nothing lists those of all | R3 |
 | `ItemOwner::Block` and `Lying`, the load of a container | **Done**: they say their realm | R3 |
 | `PlayerSnapshot`, its save, its insert and its load | **Done**: the realm goes with the place. A player of a realm that is not open comes back at the main spawn, where they were refused as damaged | R3 |
-| `opening/missing_content/removal.rs`: **done**, the cleaned chunk goes back under the key it was read from. `world/save/batch.rs` (`checkpoint_from`) | A checkpoint names the place alone, which is the main realm's | R3, with the keys of `ChunkSaves` |
+| `opening/missing_content/removal.rs`, `world/save/batch.rs` (`checkpoint_from`) | **Done**: a checkpoint is made for a realm, and a cleaned chunk goes back where it was | R3 |
 | `opening/check.rs` | **Done**: `world-check` names the realm of a place | R3 |
 | `probe/stacks.rs` | **Done**: it lists the stacks of every realm, and `world-check` says which | R3 |
 | `database/rename.rs` | `realm.name` holds a name of a pack: it needs its line, and a rule for two living realms that a rename makes one (`realm_living`) | R4 |
@@ -228,7 +228,9 @@ one realm it is today's order to the bit.
    that changes nothing would close worlds to older builds for no reason.
 2. **Written**: the parameters above and `InRealm`. The test of the two entities comes with the last state that a realm
    begins otherwise than with its default (line 9).
-3. `ChunkSaves`, `ChunkGeneration`, `WorldLoads`, `Ways`: their keys.
+3. `ChunkSaves` (**written**: a position is given to `saves.of(realm)` or `of_mut(realm)`, never to the saves
+   themselves, and the encodings of a tick are bounded for all realms together), `ChunkGeneration`, `WorldLoads`, `Ways`:
+   their keys.
 4. Blocks: movement (**written**), edits, `BlockUpdates`, block data, work, fluids, sky.
 5. Streaming: who holds a chunk, residency, unloading, messages, the far view.
 6. Things: containers, works, movers, lying stacks, what is owed.

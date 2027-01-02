@@ -4,7 +4,7 @@ use game_sim::VoxelWorld;
 
 use super::systems::{reachable_below, warm_orders};
 use super::*;
-use crate::world::{ChunkMessages, CurrentBytes, StaleChunks};
+use crate::world::{ChunkMessages, CurrentBytes, Encodings, StaleChunks};
 use game_protocol::EncodedChunk;
 use game_voxel::{BlockId, ChunkRevision, ChunkStorage, LocalPos};
 
@@ -340,7 +340,8 @@ fn changed_chunks_are_encoded_within_the_ticks_room_and_shared() {
     let mut first = stream(MAX_WINDOW);
     let mut sent = 0;
     while sent < wanted.len() {
-        let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
+        let mut room = Encodings::default();
+        let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world, &mut room);
         let tick = first.next_messages(&mut bytes, |_| false);
         assert_eq!(tick.len(), MAX_ENCODES_PER_TICK.min(wanted.len() - sent));
         assert!(tick.iter().all(current), "old bytes sent");
@@ -350,7 +351,8 @@ fn changed_chunks_are_encoded_within_the_ticks_room_and_shared() {
 
     // Everything is current now: the next client gets it all at once.
     let mut second = stream(MAX_WINDOW);
-    let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
+    let mut room = Encodings::default();
+    let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world, &mut room);
     let tick = second.next_messages(&mut bytes, |_| false);
     assert_eq!(tick.len(), wanted.len());
     assert!(tick.iter().all(current));

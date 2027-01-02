@@ -8,6 +8,7 @@ use game_voxel::{BlockId, ChunkRevision, ChunkStorage};
 
 use super::*;
 use crate::mechanisms::BlocksKeeping;
+use game_persistence::RealmId;
 
 const AT: BlockPos = BlockPos::new(1, 2, 3);
 const BESIDE: BlockPos = BlockPos::new(2, 2, 3);
@@ -73,7 +74,11 @@ fn stored(saved_as: BlockId, bytes: &[u8]) -> LoadedData {
 /// The data of `AT` in `saves`' next batch: `None` when it says nothing of the cell.
 fn written(saves: &ChunkSaves) -> Option<Option<Vec<u8>>> {
     let (chunk, local) = AT.split();
-    saves.pending_data().get(&(chunk, local)).cloned()
+    saves
+        .of(RealmId::MAIN)
+        .pending_data()
+        .get(&(chunk, local))
+        .cloned()
 }
 
 /// A world where the keeper at `AT` has `data`.

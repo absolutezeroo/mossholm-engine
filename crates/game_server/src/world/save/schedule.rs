@@ -9,11 +9,11 @@ use std::collections::BTreeSet;
 use bevy::log::error;
 use game_persistence::TickBatch;
 use game_sim::Tick;
-use game_voxel::ChunkPos;
 
 use super::clock::ClockTurn;
-use super::{ChunkSaves, checkpoint_from};
-use crate::streaming::ChunkBytes;
+use super::{ChunkSaves, RealmBytes, checkpoint_from};
+use crate::realm::RealmChunk;
+use crate::streaming::ChunkBytes as _;
 use crate::world::{WorldClock, WorldLimits};
 
 /// Default checkpoints the scheduler adds to a tick, beyond the ones an edit makes due
@@ -91,56 +91,56 @@ impl ChunkSaves {
     /// one chunk is refused by the writer).
     pub(super) fn schedule(
         &mut self,
-        bytes: &mut impl ChunkBytes,
+        bytes: &mut impl RealmBytes,
         schedule: SaveSchedule,
         batch: &mut TickBatch,
-        in_batch: &mut BTreeSet<ChunkPos>,
+        in_batch: &mut BTreeSet<RealmChunk>,
     ) {
         let mut budget = schedule.budget;
         // 1. Chunks the unload sweep waits to drop, round robin: under a sustained flight
         // every waiting chunk is served within `max_unload_waits / budget` ticks, never only
         // the smallest positions.
-        for pos in self.first_saves.unload_turn(budget) {
+        for chunk in self.first_saves.unload_turn(budget) {
             if budget == 0 {
                 break;
             }
-            if !self.first_saves.needs(pos) {
+            if !self.first_saves.needs(chunk) {
                 // Saved since it started waiting (read back from the database).
-                self.first_saves.cancel_unload_wait(pos);
+                self.first_saves.cancel_unload_wait(chunk);
                 continue;
             }
-            if self.add_optional(pos, bytes, batch, in_batch) {
+            if self.add_optional(chunk, bytes, batch, in_batch) {
                 budget -= 1;
-                self.first_saves.served_unload(pos);
+                self.first_saves.served_unload(chunk);
             }
         }
         // 2. The longest journals while all of them together exceed the cap.
         if budget > 0 && self.journal.total() > schedule.max_journal_rows {
             // Most rows first, ties by position (the index's order): its head only.
-            let longest: Vec<ChunkPos> = self
+            let longest: Vec<RealmChunk> = self
                 .journal
                 .longest_first()
-                .map(|(_, pos)| pos)
+                .map(|(_, chunk)| chunk)
                 .take(budget)
                 .collect();
-            for pos in longest {
+            for chunk in longest {
                 if budget == 0 || self.journal.total() <= schedule.max_journal_rows {
                     break;
                 }
-                if self.add_optional(pos, bytes, batch, in_batch) {
+                if self.add_optional(chunk, bytes, batch, in_batch) {
                     budget -= 1;
                 }
             }
         }
         // 3. Journals older than the age, oldest first (the head of the age order).
         if budget > 0 {
-            let old: Vec<ChunkPos> = self
+            let old: Vec<RealmChunk> = self
                 .journal
                 .older_than(schedule.now, schedule.age_ticks)
                 .take(budget)
                 .collect();
-            for pos in old {
-                if self.add_optional(pos, bytes, batch, in_batch) {
+            for chunk in old {
+                if self.add_optional(chunk, bytes, batch, in_batch) {
                     budget -= 1;
                 }
             }
@@ -148,50 +148,52 @@ impl ChunkSaves {
         // 4. First saves of explored chunks, round robin.
         if budget > 0 {
             // The last class: the turn's length already bounds it.
-            for pos in self.first_saves.first_turn(budget) {
-                if self.add_optional(pos, bytes, batch, in_batch) {
-                    self.first_saves.served_first(pos);
+            for chunk in self.first_saves.first_turn(budget) {
+                if self.add_optional(chunk, bytes, batch, in_batch) {
+                    self.first_saves.served_first(chunk);
                 }
             }
         }
     }
 
-    /// Adds a checkpoint of `pos` to `batch` if it has none yet and is loaded; returns whether
+    /// Adds a checkpoint of `chunk` to `batch` if it has none yet and is loaded; returns whether
     /// it did. A chunk not in `bytes` is not loaded any more: forgotten. One that changed since
     /// it was encoded, with no room left this tick to encode it again, keeps its place for the
     /// next ticks.
     fn add_optional(
         &mut self,
-        pos: ChunkPos,
-        bytes: &mut impl ChunkBytes,
+        chunk: RealmChunk,
+        bytes: &mut impl RealmBytes,
         batch: &mut TickBatch,
-        in_batch: &mut BTreeSet<ChunkPos>,
+        in_batch: &mut BTreeSet<RealmChunk>,
     ) -> bool {
-        if in_batch.contains(&pos) {
+        if in_batch.contains(&chunk) {
             return false;
         }
-        if !bytes.is_loaded(pos) {
-            self.forget(pos);
+        let RealmChunk { realm, pos } = chunk;
+        let Some(mut bytes) = bytes.of(realm).filter(|bytes| bytes.is_loaded(pos)) else {
+            self.drop_chunk(chunk);
             return false;
-        }
+        };
         if !bytes.has_room(pos) {
             return false;
         }
-        let Some(checkpoint) = bytes.current(pos).and_then(checkpoint_from) else {
+        let message = bytes.current(pos);
+        let Some(checkpoint) = message.and_then(|message| checkpoint_from(realm, message)) else {
             // A cached chunk is always a `ChunkData`: its bytes could not be made (no memory).
             // Not scheduled again by age or first save; its journal rows stay in the database.
             error!(
-                ?pos,
+                ?chunk,
                 "a loaded chunk has no bytes to save: checkpoint skipped"
             );
             // Out of every class: never tried again each tick.
-            self.journal.clear_dirty(pos);
-            self.journal.set_rows(pos, Some(0));
-            self.first_saves.remove(pos);
+            self.journal.clear_dirty(chunk);
+            self.journal.set_rows(chunk, Some(0));
+            self.first_saves.remove(chunk);
             return false;
         };
-        self.checkpointed(pos);
-        in_batch.insert(pos);
+        self.checkpointed(chunk);
+        in_batch.insert(chunk);
         batch.checkpoints.push(checkpoint);
         true
     }

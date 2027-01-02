@@ -4,6 +4,7 @@ use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_voxel::ChunkRevision;
 
 use super::*;
+use game_persistence::RealmId;
 
 const AT: BlockPos = BlockPos::new(1, 2, 3);
 
@@ -52,7 +53,11 @@ fn stored(saved_as: BlockId) -> LoadedFluids {
 
 /// What `saves`' next batch says of `AT`: `None` for nothing.
 fn written(saves: &ChunkSaves) -> Option<Option<FluidRecord>> {
-    saves.pending_fluids().get(&AT.split()).cloned()
+    saves
+        .of(RealmId::MAIN)
+        .pending_fluids()
+        .get(&AT.split())
+        .cloned()
 }
 
 fn record(block: BlockId) -> EditRecord {

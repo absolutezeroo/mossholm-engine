@@ -4,6 +4,7 @@ use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_voxel::ChunkRevision;
 
 use super::*;
+use game_persistence::RealmId;
 
 const AT: BlockPos = BlockPos::new(1, 2, 3);
 
@@ -49,7 +50,11 @@ fn stored(saved_as: BlockId) -> LoadedWork {
 
 /// What `saves`' next batch says of `AT`: `None` for nothing.
 fn written(saves: &ChunkSaves) -> Option<Option<WorkRecord>> {
-    saves.pending_work().get(&AT.split()).cloned()
+    saves
+        .of(RealmId::MAIN)
+        .pending_work()
+        .get(&AT.split())
+        .cloned()
 }
 
 #[test]

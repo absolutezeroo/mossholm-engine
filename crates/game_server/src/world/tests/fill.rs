@@ -8,7 +8,7 @@
 
 use crate::realm::RealmBlocks;
 use game_persistence::{
-    ChunkLoads, DbClient, DbSettings, Request, TickBatch, WorldDb, WriterThread,
+    ChunkLoads, DbClient, DbSettings, RealmId, Request, TickBatch, WorldDb, WriterThread,
 };
 use game_protocol::WorldToClient;
 use game_voxel::ChunkRevision;
@@ -260,7 +260,7 @@ fn fill_radius_32() {
             let saves = app.world().resource::<ChunkSaves>();
             wanted
                 .iter()
-                .filter(|&&pos| saves.needs_first_save(pos))
+                .filter(|&&pos| saves.of(RealmId::MAIN).needs_first_save(pos))
                 .count()
         };
         if pending(&filled.app) > 0 {

@@ -64,7 +64,11 @@ fn of_chunks() -> Vec<Kind> {
             name: "edits",
             record: |saves| {
                 let pos = here().block(cell());
-                saves.record([record(pos, 1)], DEFAULT_CHECKPOINT_EDITS, Tick(0));
+                saves.of_mut(RealmId::MAIN).record(
+                    [record(pos, 1)],
+                    DEFAULT_CHECKPOINT_EDITS,
+                    Tick(0),
+                );
             },
             rows: |batch| batch.edits.len(),
             keeps: KEEPS,
@@ -76,7 +80,9 @@ fn of_chunks() -> Vec<Kind> {
                     columns: ColumnMask::FULL,
                     generated: ColumnMask::EMPTY,
                 };
-                saves.record_sky([(here(), Some(row))]);
+                saves
+                    .of_mut(RealmId::MAIN)
+                    .record_sky([(here(), Some(row))]);
             },
             rows: |batch| batch.sky.len(),
             keeps: KEEPS,
@@ -99,20 +105,26 @@ fn of_chunks() -> Vec<Kind> {
                     speed: 3,
                     seed: 4,
                 };
-                saves.record_timed(TimedRows::from([((here(), cell()), Some(row))]));
+                saves
+                    .of_mut(RealmId::MAIN)
+                    .record_timed(TimedRows::from([((here(), cell()), Some(row))]));
             },
             rows: |batch| batch.timed.len(),
             keeps: KEEPS,
         },
         Kind {
             name: "released",
-            record: |saves| saves.record_release(here(), Some(9)),
+            record: |saves| saves.of_mut(RealmId::MAIN).record_release(here(), Some(9)),
             rows: |batch| batch.released.len(),
             keeps: KEEPS,
         },
         Kind {
             name: "data",
-            record: |saves| saves.record_data(here(), cell(), Some(vec![1])),
+            record: |saves| {
+                saves
+                    .of_mut(RealmId::MAIN)
+                    .record_data(here(), cell(), Some(vec![1]))
+            },
             rows: |batch| batch.data.len(),
             keeps: KEEPS,
         },
@@ -126,7 +138,9 @@ fn of_chunks() -> Vec<Kind> {
                     burns: 3,
                     at: 4,
                 };
-                saves.record_work(here(), cell(), Some(work));
+                saves
+                    .of_mut(RealmId::MAIN)
+                    .record_work(here(), cell(), Some(work));
             },
             rows: |batch| batch.work.len(),
             keeps: KEEPS,
@@ -138,7 +152,9 @@ fn of_chunks() -> Vec<Kind> {
                     fluid: "a:b".to_owned(),
                     amount: NonZeroU32::MIN,
                 };
-                saves.record_fluid(here(), cell(), Some(held));
+                saves
+                    .of_mut(RealmId::MAIN)
+                    .record_fluid(here(), cell(), Some(held));
             },
             rows: |batch| batch.fluids.len(),
             keeps: KEEPS,
@@ -151,7 +167,9 @@ fn of_chunks() -> Vec<Kind> {
                     left: None,
                     gathered: None,
                 };
-                saves.record_lying(here(), ItemId::new(1).unwrap(), place);
+                saves
+                    .of_mut(RealmId::MAIN)
+                    .record_lying(here(), ItemId::new(1).unwrap(), place);
             },
             rows: |batch| batch.lying.len(),
             keeps: KEEPS,
@@ -163,7 +181,7 @@ fn of_chunks() -> Vec<Kind> {
                     local: cell(),
                     what: OwedWhat::Container,
                 };
-                saves.record_owed(here(), vec![give]);
+                saves.of_mut(RealmId::MAIN).record_owed(here(), vec![give]);
             },
             rows: |batch| batch.owed.len(),
             keeps: FREE,
@@ -350,7 +368,7 @@ fn of_no_chunk() -> Vec<Kind> {
 /// Saves whose chunk is on disk already, with `kind` alone recorded: no checkpoint comes with it.
 fn with(kind: &Kind) -> ChunkSaves {
     let mut saves = ChunkSaves::default();
-    saves.mark_on_disk(here(), 0);
+    saves.of_mut(RealmId::MAIN).mark_on_disk(here(), 0);
     (kind.record)(&mut saves);
     saves
 }
@@ -383,7 +401,11 @@ fn a_row_of_each_kind_is_sent_alone_and_waited_for() {
             saves.has_unsent(),
             "{name}: the server would stop without it"
         );
-        assert_eq!(saves.is_unconfirmed(here()), kind.keeps, "{name}");
+        assert_eq!(
+            saves.of(RealmId::MAIN).is_unconfirmed(here()),
+            kind.keeps,
+            "{name}"
+        );
         saves.send_with(&messages_with(here(), 1, 0), DUE_ONLY, |request| {
             Err(SendError::Full(Box::new(request)))
         });
@@ -392,9 +414,16 @@ fn a_row_of_each_kind_is_sent_alone_and_waited_for() {
         assert_eq!((kind.rows)(&batch), 1, "{name}");
         assert!(!batch.is_empty(), "{name}: the writer would leave it out");
         assert!(!saves.has_unsent(), "{name}");
-        assert_eq!(saves.is_unconfirmed(here()), kind.keeps, "{name}: sent");
+        assert_eq!(
+            saves.of(RealmId::MAIN).is_unconfirmed(here()),
+            kind.keeps,
+            "{name}: sent"
+        );
         assert!(saves.on_reply(&committed(7, &[])));
-        assert!(!saves.is_unconfirmed(here()), "{name}: on disk");
+        assert!(
+            !saves.of(RealmId::MAIN).is_unconfirmed(here()),
+            "{name}: on disk"
+        );
         assert!(send(&mut saves, 8).is_none(), "{name}: sent twice");
     }
 }
@@ -403,7 +432,7 @@ fn a_row_of_each_kind_is_sent_alone_and_waited_for() {
 #[test]
 fn the_kinds_of_a_tick_ride_one_batch() {
     let mut saves = ChunkSaves::default();
-    saves.mark_on_disk(here(), 0);
+    saves.of_mut(RealmId::MAIN).mark_on_disk(here(), 0);
     // A player is either new or back: the others are of the chunks, the world and one player.
     let both = |kind: &Kind| kind.name != "join";
     for kind in every_kind().filter(both) {
@@ -429,10 +458,13 @@ fn a_row_behind_a_carried_batch_keeps_its_chunk_waiting() {
         (kind.record)(&mut saves);
         send(&mut saves, 7).unwrap();
         assert!(saves.on_reply(&committed(7, &[])));
-        assert!(saves.is_unconfirmed(here()), "{name}: its last row waits");
+        assert!(
+            saves.of(RealmId::MAIN).is_unconfirmed(here()),
+            "{name}: its last row waits"
+        );
         send(&mut saves, 8).unwrap_or_else(|| panic!("{name}: never sent"));
         assert!(saves.on_reply(&committed(8, &[])));
-        assert!(!saves.is_unconfirmed(here()), "{name}");
+        assert!(!saves.of(RealmId::MAIN).is_unconfirmed(here()), "{name}");
     }
 }
 
@@ -451,6 +483,6 @@ fn a_row_of_each_kind_is_dropped_when_nothing_is_saved_any_more() {
         let mut saves = with(&kind);
         saves.discard();
         assert!(!saves.has_unsent(), "{name}: kept without a database");
-        assert!(!saves.is_unconfirmed(here()), "{name}");
+        assert!(!saves.of(RealmId::MAIN).is_unconfirmed(here()), "{name}");
     }
 }

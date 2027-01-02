@@ -6,35 +6,35 @@
 use std::collections::BTreeSet;
 
 use bevy::prelude::*;
-use game_voxel::ChunkPos;
 
+use crate::realm::RealmChunk;
 use crate::round_robin::round_robin;
 
 #[derive(Debug, Default)]
 pub(super) struct FirstSaves {
     /// Explored chunks waiting for their first save.
-    explored: BTreeSet<ChunkPos>,
+    explored: BTreeSet<RealmChunk>,
     /// Chunks the unload sweep wants to drop that still need their first save: served first.
     /// A chunk saved since (`saved`) may stay here until the scheduler meets it.
-    unload_waiting: BTreeSet<ChunkPos>,
+    unload_waiting: BTreeSet<RealmChunk>,
     /// The last chunk given its first save: the next tick starts after it.
-    first_cursor: Option<ChunkPos>,
+    first_cursor: Option<RealmChunk>,
     /// The last chunk the unload class saved: the next tick starts after it.
-    unload_cursor: Option<ChunkPos>,
+    unload_cursor: Option<RealmChunk>,
     /// Explored chunks unloaded without their first save because `max_unload_waits` chunks
     /// were already held for theirs.
     dropped: u64,
 }
 
 impl FirstSaves {
-    /// `pos` was explored: it waits for its first save.
-    pub(super) fn explored(&mut self, pos: ChunkPos) {
-        self.explored.insert(pos);
+    /// `chunk` was explored: it waits for its first save.
+    pub(super) fn explored(&mut self, chunk: RealmChunk) {
+        self.explored.insert(chunk);
     }
 
-    /// `pos` waits for its first save.
-    pub(super) fn needs(&self, pos: ChunkPos) -> bool {
-        self.explored.contains(&pos)
+    /// `chunk` waits for its first save.
+    pub(super) fn needs(&self, chunk: RealmChunk) -> bool {
+        self.explored.contains(&chunk)
     }
 
     /// How many chunks wait for their first save.
@@ -42,21 +42,21 @@ impl FirstSaves {
         self.explored.len()
     }
 
-    /// `pos` is on disk (read back from the database): no first save. Its place in the unload
+    /// `chunk` is on disk (read back from the database): no first save. Its place in the unload
     /// class, if any, is freed when the scheduler meets it.
-    pub(super) fn saved(&mut self, pos: ChunkPos) {
-        self.explored.remove(&pos);
+    pub(super) fn saved(&mut self, chunk: RealmChunk) {
+        self.explored.remove(&chunk);
     }
 
-    /// `pos` was checkpointed or unloaded: out of both classes.
-    pub(super) fn remove(&mut self, pos: ChunkPos) {
-        self.explored.remove(&pos);
-        self.unload_waiting.remove(&pos);
+    /// `chunk` was checkpointed or unloaded: out of both classes.
+    pub(super) fn remove(&mut self, chunk: RealmChunk) {
+        self.explored.remove(&chunk);
+        self.unload_waiting.remove(&chunk);
     }
 
-    /// `pos` is wanted again: it leaves the unload class (keeping its first save).
-    pub(super) fn cancel_unload_wait(&mut self, pos: ChunkPos) {
-        self.unload_waiting.remove(&pos);
+    /// `chunk` is wanted again: it leaves the unload class (keeping its first save).
+    pub(super) fn cancel_unload_wait(&mut self, chunk: RealmChunk) {
+        self.unload_waiting.remove(&chunk);
     }
 
     /// Nothing waits for a first save any more (the saves halted, or there is no database).
@@ -66,15 +66,15 @@ impl FirstSaves {
     }
 
     /// See `ChunkSaves::wants_unload`.
-    pub(super) fn wants_unload(&mut self, pos: ChunkPos, max_waits: usize) -> bool {
-        if !self.explored.contains(&pos) {
+    pub(super) fn wants_unload(&mut self, chunk: RealmChunk, max_waits: usize) -> bool {
+        if !self.explored.contains(&chunk) {
             return false;
         }
-        if self.unload_waiting.contains(&pos) {
+        if self.unload_waiting.contains(&chunk) {
             return true;
         }
         if self.unload_waiting.len() < max_waits {
-            self.unload_waiting.insert(pos);
+            self.unload_waiting.insert(chunk);
             return true;
         }
         if self.dropped == 0 {
@@ -85,7 +85,7 @@ impl FirstSaves {
             );
         }
         self.dropped = self.dropped.saturating_add(1);
-        self.explored.remove(&pos);
+        self.explored.remove(&chunk);
         false
     }
 
@@ -95,27 +95,27 @@ impl FirstSaves {
     }
 
     /// The unload class's next `budget` chunks, round robin after the last one served.
-    pub(super) fn unload_turn(&self, budget: usize) -> Vec<ChunkPos> {
+    pub(super) fn unload_turn(&self, budget: usize) -> Vec<RealmChunk> {
         round_robin(&self.unload_waiting, self.unload_cursor)
             .take(budget)
             .collect()
     }
 
     /// The first-save class's next `budget` chunks, round robin after the last one served.
-    pub(super) fn first_turn(&self, budget: usize) -> Vec<ChunkPos> {
+    pub(super) fn first_turn(&self, budget: usize) -> Vec<RealmChunk> {
         round_robin(&self.explored, self.first_cursor)
             .take(budget)
             .collect()
     }
 
-    /// The unload class saved `pos`: its next turn starts after it.
-    pub(super) fn served_unload(&mut self, pos: ChunkPos) {
-        self.unload_cursor = Some(pos);
+    /// The unload class saved `chunk`: its next turn starts after it.
+    pub(super) fn served_unload(&mut self, chunk: RealmChunk) {
+        self.unload_cursor = Some(chunk);
     }
 
-    /// The first-save class saved `pos`: its next turn starts after it.
-    pub(super) fn served_first(&mut self, pos: ChunkPos) {
-        self.first_cursor = Some(pos);
+    /// The first-save class saved `chunk`: its next turn starts after it.
+    pub(super) fn served_first(&mut self, chunk: RealmChunk) {
+        self.first_cursor = Some(chunk);
     }
 
     /// Chunks held in the unload class.
@@ -124,9 +124,9 @@ impl FirstSaves {
         self.unload_waiting.len()
     }
 
-    /// Whether `pos` is held in the unload class.
+    /// Whether `chunk` is held in the unload class.
     #[cfg(test)]
-    pub(super) fn is_waiting(&self, pos: ChunkPos) -> bool {
-        self.unload_waiting.contains(&pos)
+    pub(super) fn is_waiting(&self, chunk: RealmChunk) -> bool {
+        self.unload_waiting.contains(&chunk)
     }
 }

@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use bevy::app::ScheduleRunnerPlugin;
 use bevy::prelude::*;
-use game_persistence::{DbSettings, Request, RequestId, SendError, TickBatch, WorldDb};
+use game_persistence::{DbSettings, RealmId, Request, RequestId, SendError, TickBatch, WorldDb};
 use game_sim::Tick;
 use game_voxel::ChunkPos;
 
@@ -49,7 +49,9 @@ fn send(saves: &mut ChunkSaves, now: u64, full: bool) -> Option<TickBatch> {
 }
 
 fn sky_row(saves: &mut ChunkSaves) {
-    saves.record_sky([(ChunkPos::new(0, 0, 0), None)]);
+    saves
+        .of_mut(RealmId::MAIN)
+        .record_sky([(ChunkPos::new(0, 0, 0), None)]);
 }
 
 #[test]

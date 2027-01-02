@@ -660,7 +660,9 @@ fn saved(lies: &Lies, held: &HeldStack) -> SavedStack {
 }
 
 fn record_place(saves: &mut ChunkSaves, lies: &Lies, now: u64) {
-    saves.record_lying(lies.at.0, lies.item, lies.place(now));
+    saves
+        .of_mut(RealmId::MAIN)
+        .record_lying(lies.at.0, lies.item, lies.place(now));
 }
 
 /// What `LyingBody::tossed` draws from for the stack `item`: those that leave a place together do not all go

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bevy::prelude::*;
-use game_persistence::{ChunkLoads, DbError};
+use game_persistence::{ChunkLoads, DbError, RealmId};
 use game_sim::{Blocks, Tick, VoxelWorld};
 use game_voxel::{BlockPos, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos, chunk::ColumnMask};
 use game_worldgen::WorldGenerator;
@@ -356,12 +356,12 @@ impl ServerWorld {
         let mut saves = app.world_mut().get_resource_or_init::<ChunkSaves>();
         // The spawn chunks read back from the database: their next edit needs no checkpoint.
         for &(pos, journal_rows) in &self.on_disk {
-            saves.mark_on_disk(pos, journal_rows);
+            saves.of_mut(RealmId::MAIN).mark_on_disk(pos, journal_rows);
         }
         // The others were generated: explored, each gets its first save from the checkpoint
         // scheduler (a spawn chunk is pinned, so this only guards against generator drift).
         for &pos in &self.spawn_area {
-            saves.mark_explored(pos);
+            saves.of_mut(RealmId::MAIN).mark_explored(pos);
         }
         insert_block_data(app, &self.voxels, self.data);
         // Those with stacks lying in them have them read in the first ticks.

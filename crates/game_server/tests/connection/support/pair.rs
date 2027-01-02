@@ -7,7 +7,7 @@ use std::num::NonZeroU16;
 
 use bevy::prelude::*;
 use game_content::recipes::RecipeTable;
-use game_persistence::WriterThread;
+use game_persistence::{RealmId, WriterThread};
 use game_protocol::{
     ClientIntent, CommandLine, CommandOutcome, Container, Edit, EditResult, ItemId, PlaceAim,
     PlayerId, PreGameToClient, Seen, SlotAction, SlotRef, UiToClient, WorldToClient,
@@ -482,7 +482,7 @@ impl<'c> Pair<'c> {
             let left = pair.net.server_players().is_empty();
             let saves = pair.net.server.world().resource::<ChunkSaves>();
             let unsaved = |&player: &PlayerId| saves.is_player_unconfirmed(player);
-            let unwritten = |cell: &BlockPos| saves.is_unconfirmed(cell.chunk());
+            let unwritten = |cell: &BlockPos| saves.of(RealmId::MAIN).is_unconfirmed(cell.chunk());
             left && !pair.players.iter().any(unsaved) && !pair.cells.iter().any(unwritten)
         });
         let saves = self.net.server.world().resource::<ChunkSaves>();

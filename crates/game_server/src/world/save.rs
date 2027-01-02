@@ -42,23 +42,29 @@
 //! journal index (`journal.rs`), the confirmations (`confirm.rs`, one map for chunks, one for
 //! players), the first saves (`first_save.rs`) and the player rows (`players.rs`), beside the clock.
 
-use crate::realm::{Main, MainMut, RealmBlocks};
 use std::collections::BTreeSet;
+use std::ops::{Deref, DerefMut};
 
 use bevy::prelude::*;
-use game_persistence::{ColumnKey, TickBatch};
+use game_persistence::{ColumnKey, RealmId, TickBatch};
 use game_protocol::PlayerId;
 use game_sim::Tick;
 use game_voxel::ChunkPos;
 
-use super::{ChunkMessages, CurrentBytes, StaleChunks, WorldClock, WorldDatabase, WorldLimits};
+use crate::realm::{RealmBlocks, RealmChunk, Realms};
+
+use super::{
+    ChunkMessages, CurrentBytes, Encodings, StaleChunks, WorldClock, WorldDatabase, WorldLimits,
+};
 use crate::schedule::{FinalSave, SavingExplored, ServerSet, Step, Stopping};
+use crate::streaming::ChunkBytes;
 
 mod batch;
 mod clock;
 mod confirm;
 mod first_save;
 mod journal;
+mod of;
 mod players;
 mod record;
 mod rows;
@@ -73,6 +79,7 @@ pub use clock::{
 use confirm::Confirmations;
 use first_save::FirstSaves;
 use journal::JournalIndex;
+pub use of::SavesOf;
 use players::PlayerRows;
 use rows::TickRows;
 pub(crate) use schedule::SaveSchedule;
@@ -82,7 +89,7 @@ pub use schedule::{
     MAX_JOURNAL_ROWS_TOTAL, MAX_UNLOAD_WAITS, MIN_JOURNAL_ROWS,
 };
 
-pub(crate) use batch::checkpoint_from;
+pub(crate) use batch::{RealmBytes, checkpoint_from};
 
 /// Default journal rows after which a chunk's next edit carries a checkpoint (server setting
 /// `chunk_checkpoint_edits`): replaying 256 rows costs little, and a checkpoint every 256
@@ -102,16 +109,16 @@ pub struct ChunkSaves {
     /// their entries in memory until then: `ServerSurface::release_written`).
     surface_unconfirmed: Confirmations<ColumnKey>,
     /// The chunks out of the loaded world whose release is not confirmed: all else of them is.
-    leaving: BTreeSet<ChunkPos>,
+    leaving: BTreeSet<RealmChunk>,
     /// Those that may be loaded again since the last [`Self::take_gone`].
-    gone: Vec<ChunkPos>,
+    gone: Vec<RealmChunk>,
     /// Chunks whose checkpoint the tick's batch must carry.
-    due: BTreeSet<ChunkPos>,
+    due: BTreeSet<RealmChunk>,
     /// Loaded chunks with a checkpoint committed or queued (FIFO writer: a queued checkpoint
     /// commits before any later edit). Updated when queued, never when confirmed.
-    on_disk: BTreeSet<ChunkPos>,
+    on_disk: BTreeSet<RealmChunk>,
     /// What the writer has not confirmed yet.
-    confirmations: Confirmations<ChunkPos>,
+    confirmations: Confirmations<RealmChunk>,
     /// The tick's player rows and the players not confirmed yet.
     players: PlayerRows,
     /// Each loaded chunk's journal rows since its last checkpoint, and the scheduler's orders.
@@ -129,6 +136,14 @@ pub struct ChunkSaves {
 }
 
 impl ChunkSaves {
+    /// `chunk` is no longer loaded: nothing is known of it any more.
+    fn drop_chunk(&mut self, chunk: RealmChunk) {
+        self.on_disk.remove(&chunk);
+        self.journal.set_rows(chunk, None);
+        self.journal.clear_dirty(chunk);
+        self.first_saves.remove(chunk);
+    }
+
     /// Edits may be accepted: they will be journaled (the writer keeps up, nothing failed).
     pub fn accepts_edits(&self) -> bool {
         !self.halted && self.carry.is_none()
@@ -171,57 +186,6 @@ impl ChunkSaves {
         self.players.confirmations.contains(player)
     }
 
-    /// `pos` was read back from the database with `journal_rows` rows after its checkpoint:
-    /// its checkpoint is on disk, its next edit needs none until the journal reaches
-    /// `chunk_checkpoint_edits`.
-    pub(crate) fn mark_on_disk(&mut self, pos: ChunkPos, journal_rows: usize) {
-        self.on_disk.insert(pos);
-        self.first_saves.saved(pos);
-        self.journal.set_rows(pos, Some(journal_rows));
-        if journal_rows > 0 {
-            // The rows are older, but their age counts from the load: a restart does not make
-            // every journal due at once.
-            self.journal.mark_dirty(pos, self.now);
-        }
-    }
-
-    /// `pos` was generated and integrated with nothing on disk (explored): the scheduler
-    /// gives it its first save. Nothing to do for a chunk already on disk, or once halted
-    /// (nothing more is saved: a chunk never edited is generated again identical).
-    pub(crate) fn mark_explored(&mut self, pos: ChunkPos) {
-        if !self.halted && !self.on_disk.contains(&pos) {
-            self.first_saves.explored(pos);
-        }
-    }
-
-    /// `pos` was unloaded: forget what was known of it, so these maps stay the size of the
-    /// chunks in memory; a later load marks it again with the journal it reads back. Its
-    /// unconfirmed entry stays until confirmed (the unload sweep never drops an unconfirmed
-    /// chunk anyway).
-    pub(crate) fn forget(&mut self, pos: ChunkPos) {
-        self.on_disk.remove(&pos);
-        self.journal.set_rows(pos, None);
-        self.journal.clear_dirty(pos);
-        self.first_saves.remove(pos);
-    }
-
-    /// Something of `pos` (a journal row or a checkpoint) is recorded and not confirmed by
-    /// the writer yet: its bytes on disk are older than in memory.
-    pub fn is_unconfirmed(&self, pos: ChunkPos) -> bool {
-        self.confirmations.contains(pos)
-    }
-
-    /// `pos` has a checkpoint committed or queued (FIFO writer): with
-    /// [`is_unconfirmed`](Self::is_unconfirmed) false, every edit of it is on disk.
-    pub fn is_on_disk(&self, pos: ChunkPos) -> bool {
-        self.on_disk.contains(&pos)
-    }
-
-    /// `pos` was explored and is not saved yet.
-    pub fn needs_first_save(&self, pos: ChunkPos) -> bool {
-        self.first_saves.needs(pos)
-    }
-
     /// Explored chunks that wait for their first save.
     pub(crate) fn explored_waiting(&self) -> usize {
         self.first_saves.waiting()
@@ -234,26 +198,9 @@ impl ChunkSaves {
         self.first_saves.dropped()
     }
 
-    /// `pos` is wanted again (a stream holds it, or it is pinned): it no longer waits to be
-    /// unloaded, so it leaves the unload class and frees its place under `max_unload_waits`
-    /// (it keeps its first save, served later by its own class).
-    pub(crate) fn cancel_unload_wait(&mut self, pos: ChunkPos) {
-        self.first_saves.cancel_unload_wait(pos);
-    }
-
     /// The current tick: rows read back by the next `mark_on_disk` count their age from it.
     pub(crate) fn set_now(&mut self, now: Tick) {
         self.now = now;
-    }
-
-    /// The unload sweep wants to drop `pos`, which is confirmed: returns whether it must wait
-    /// for its first save. If so, the scheduler serves it before anything else. With
-    /// `max_waits` chunks already held for theirs, it is released instead (counted in
-    /// [`first_saves_dropped`](Self::first_saves_dropped), one warning per run) and unloads
-    /// like a chunk never explored: chunks left behind faster than the writer saves them
-    /// never pile up in memory, and a chunk never edited is generated again identical.
-    pub(crate) fn wants_unload(&mut self, pos: ChunkPos, max_waits: usize) -> bool {
-        self.first_saves.wants_unload(pos, max_waits)
     }
 
     /// The journal rows waiting for this tick's commit.
@@ -261,14 +208,9 @@ impl ChunkSaves {
         self.rows.edits.len()
     }
 
-    /// Journal rows of loaded chunk `pos` since its last checkpoint (0 if unknown).
-    pub fn journal_rows(&self, pos: ChunkPos) -> usize {
-        self.journal.rows(pos)
-    }
-
     /// The chunks that left, and may be loaded again since the last call. A stream that came back
     /// to one before that passed it, as if it were being loaded.
-    pub(crate) fn take_gone(&mut self) -> Vec<ChunkPos> {
+    pub(crate) fn take_gone(&mut self) -> Vec<RealmChunk> {
         std::mem::take(&mut self.gone)
     }
 
@@ -281,6 +223,111 @@ impl ChunkSaves {
     }
 }
 
+impl<S: Deref<Target = ChunkSaves>> SavesOf<S> {
+    /// Something of `pos` (a journal row or a checkpoint) is recorded and not confirmed by
+    /// the writer yet: its bytes on disk are older than in memory.
+    pub fn is_unconfirmed(&self, pos: ChunkPos) -> bool {
+        self.confirmations.contains(self.chunk(pos))
+    }
+
+    /// `pos` has a checkpoint committed or queued (FIFO writer): with
+    /// [`is_unconfirmed`](Self::is_unconfirmed) false, every edit of it is on disk.
+    pub fn is_on_disk(&self, pos: ChunkPos) -> bool {
+        self.on_disk.contains(&self.chunk(pos))
+    }
+
+    /// `pos` was explored and is not saved yet.
+    pub fn needs_first_save(&self, pos: ChunkPos) -> bool {
+        self.first_saves.needs(self.chunk(pos))
+    }
+
+    /// Journal rows of loaded chunk `pos` since its last checkpoint (0 if unknown).
+    pub fn journal_rows(&self, pos: ChunkPos) -> usize {
+        self.journal.rows(self.chunk(pos))
+    }
+}
+
+impl<S: DerefMut<Target = ChunkSaves>> SavesOf<S> {
+    /// `pos` was read back from the database with `journal_rows` rows after its checkpoint:
+    /// its checkpoint is on disk, its next edit needs none until the journal reaches
+    /// `chunk_checkpoint_edits`.
+    pub(crate) fn mark_on_disk(&mut self, pos: ChunkPos, journal_rows: usize) {
+        let chunk = self.chunk(pos);
+        self.on_disk.insert(chunk);
+        self.first_saves.saved(chunk);
+        self.journal.set_rows(chunk, Some(journal_rows));
+        if journal_rows > 0 {
+            // The rows are older, but their age counts from the load: a restart does not make
+            // every journal due at once.
+            let now = self.now;
+            self.journal.mark_dirty(chunk, now);
+        }
+    }
+
+    /// `pos` was generated and integrated with nothing on disk (explored): the scheduler
+    /// gives it its first save. Nothing to do for a chunk already on disk, or once halted
+    /// (nothing more is saved: a chunk never edited is generated again identical).
+    pub(crate) fn mark_explored(&mut self, pos: ChunkPos) {
+        let chunk = self.chunk(pos);
+        if !self.halted && !self.on_disk.contains(&chunk) {
+            self.first_saves.explored(chunk);
+        }
+    }
+
+    /// `pos` was unloaded: forget what was known of it, so these maps stay the size of the
+    /// chunks in memory; a later load marks it again with the journal it reads back. Its
+    /// unconfirmed entry stays until confirmed (the unload sweep never drops an unconfirmed
+    /// chunk anyway).
+    pub(crate) fn forget(&mut self, pos: ChunkPos) {
+        let chunk = self.chunk(pos);
+        self.drop_chunk(chunk);
+    }
+
+    /// `pos` is wanted again (a stream holds it, or it is pinned): it no longer waits to be
+    /// unloaded, so it leaves the unload class and frees its place under `max_unload_waits`
+    /// (it keeps its first save, served later by its own class).
+    pub(crate) fn cancel_unload_wait(&mut self, pos: ChunkPos) {
+        let chunk = self.chunk(pos);
+        self.first_saves.cancel_unload_wait(chunk);
+    }
+
+    /// The unload sweep wants to drop `pos`, which is confirmed: returns whether it must wait
+    /// for its first save. If so, the scheduler serves it before anything else. With
+    /// `max_waits` chunks already held for theirs, it is released instead (counted in
+    /// [`first_saves_dropped`](Self::first_saves_dropped), one warning per run) and unloads
+    /// like a chunk never explored: chunks left behind faster than the writer saves them
+    /// never pile up in memory, and a chunk never edited is generated again identical.
+    pub(crate) fn wants_unload(&mut self, pos: ChunkPos, max_waits: usize) -> bool {
+        let chunk = self.chunk(pos);
+        self.first_saves.wants_unload(chunk, max_waits)
+    }
+}
+
+/// What the saves read of a realm: its chunks as they are sent, brought up to date from its blocks.
+type SavedLand = (
+    &'static mut ChunkMessages,
+    &'static mut StaleChunks,
+    &'static RealmBlocks,
+);
+
+/// The bytes of every open realm, under one bound for them all.
+struct SavedBytes<'a, 'w, 's> {
+    realms: &'a mut Realms<'w, 's, SavedLand>,
+    room: Encodings,
+}
+
+impl RealmBytes for SavedBytes<'_, '_, '_> {
+    fn of(&mut self, realm: RealmId) -> Option<impl ChunkBytes + '_> {
+        let (messages, stale, world) = self.realms.get_mut(realm)?;
+        Some(CurrentBytes::new(
+            messages.into_inner(),
+            stale.into_inner(),
+            world,
+            &mut self.room,
+        ))
+    }
+}
+
 /// Sends the tick's chunk saves, in `PostUpdate`, after every edit of the tick: the changed
 /// chunks they hold are encoded here if no client needed them before. Also in
 /// [`FinalSave`], which runs until its batch is queued; while the server stops, the scheduler
@@ -289,9 +336,7 @@ impl ChunkSaves {
 pub(crate) fn commit_chunk_saves(
     mut saves: ResMut<'_, ChunkSaves>,
     database: Option<ResMut<'_, WorldDatabase>>,
-    mut messages: MainMut<'_, '_, ChunkMessages>,
-    mut stale: MainMut<'_, '_, StaleChunks>,
-    world: Main<'_, '_, RealmBlocks>,
+    mut realms: Realms<'_, '_, SavedLand>,
     limits: Res<'_, WorldLimits>,
     tick: Res<'_, Tick>,
     clock: Option<Res<'_, WorldClock>>,
@@ -305,7 +350,10 @@ pub(crate) fn commit_chunk_saves(
     }
     match database {
         Some(mut database) => {
-            let bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
+            let bytes = SavedBytes {
+                realms: &mut realms,
+                room: Encodings::default(),
+            };
             saves.send(&mut database.0, bytes, schedule);
         }
         None => saves.discard(),

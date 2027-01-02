@@ -9,6 +9,7 @@ use game_voxel::{ChunkPos, LocalPos, SubBlockPos};
 use crate::support::{
     Net, NetOptions, Received, TempDir, break_and_save, send_break, server_block, session_player,
 };
+use game_persistence::RealmId;
 
 /// End to end: a client breaks a block, and the server journals it in its world
 /// database (with the chunk's first checkpoint in one transaction, unless the checkpoint
@@ -39,6 +40,7 @@ fn a_client_edit_is_saved_in_the_world_database() {
         !net.server
             .world()
             .resource::<ChunkSaves>()
+            .of(RealmId::MAIN)
             .is_unconfirmed(chunk)
     });
     assert!(net.server.world().resource::<ChunkSaves>().accepts_edits());
@@ -212,6 +214,7 @@ fn edits_survive_restarts_in_the_spawn_area_and_beyond() {
         net.server
             .world()
             .resource::<game_server::ChunkSaves>()
+            .of(RealmId::MAIN)
             .journal_rows(far_chunk)
             > 0,
         "a chunk read back from disk needs no new checkpoint for its next edit"

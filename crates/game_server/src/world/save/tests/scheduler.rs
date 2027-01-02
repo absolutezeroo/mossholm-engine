@@ -5,10 +5,10 @@ use crate::mechanisms::EditRecord;
 use crate::realm::{MainState as _, RealmBlocks};
 use std::collections::BTreeSet;
 
-use game_persistence::{ChunkKey, DbSettings, RequestId, StoredChunk, WorldDb};
+use game_persistence::{ChunkKey, DbSettings, RealmId, RequestId, StoredChunk, WorldDb};
 use game_voxel::{ChunkPos, ChunkRevision, LocalPos};
 
-use super::{WAIT, checkpointed, chunk_x, messages_of, messages_with, record};
+use super::{WAIT, checkpointed, chunk_x, in_main, messages_of, messages_with, record};
 use crate::test_support::{TempDir, wait_until};
 use crate::world::save::*;
 
@@ -33,18 +33,22 @@ fn optional_checkpoints_follow_the_class_order_within_the_budget() {
     let messages = messages_of(0..8);
     let mut saves = ChunkSaves::default();
     // 3: its journal, read back at load (tick 0), is old by tick AGE + 1.
-    saves.mark_on_disk(chunk_x(3), 5);
+    saves.of_mut(RealmId::MAIN).mark_on_disk(chunk_x(3), 5);
     // 2: the longest journal (also old).
-    saves.mark_on_disk(chunk_x(2), 50);
+    saves.of_mut(RealmId::MAIN).mark_on_disk(chunk_x(2), 50);
     // 1: explored, and the unload sweep waits for it.
-    saves.mark_explored(chunk_x(1));
-    assert!(saves.wants_unload(chunk_x(1), usize::MAX));
+    saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(1));
+    assert!(
+        saves
+            .of_mut(RealmId::MAIN)
+            .wants_unload(chunk_x(1), usize::MAX)
+    );
     // 4 and 5: explored.
-    saves.mark_explored(chunk_x(4));
-    saves.mark_explored(chunk_x(5));
+    saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(4));
+    saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(5));
     // 0: explored, then edited: its first edit makes its checkpoint due.
-    saves.mark_explored(chunk_x(0));
-    saves.record(
+    saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(0));
+    saves.of_mut(RealmId::MAIN).record(
         [record(chunk_x(0).block(LocalPos::new(0, 0, 0).unwrap()), 1)],
         DEFAULT_CHECKPOINT_EDITS,
         Tick(AGE + 1),
@@ -60,10 +64,13 @@ fn optional_checkpoints_follow_the_class_order_within_the_budget() {
         "due, then one per class within a budget of 3"
     );
     assert_eq!(saves.journal.total(), 0);
-    assert!(saves.needs_first_save(chunk_x(4)) && saves.needs_first_save(chunk_x(5)));
+    assert!(
+        saves.of(RealmId::MAIN).needs_first_save(chunk_x(4))
+            && saves.of(RealmId::MAIN).needs_first_save(chunk_x(5))
+    );
     assert_eq!(saves.first_saves.waiting_len(), 0);
     // Every checkpointed chunk waits for this batch's request.
-    assert!((0..4).all(|x| saves.confirmations.entry(chunk_x(x)) == Some(None)));
+    assert!((0..4).all(|x| saves.confirmations.entry(in_main(chunk_x(x))) == Some(None)));
 
     let batch = saves
         .take_batch(&messages, scheduler(3, 10, AGE + 2))
@@ -88,15 +95,17 @@ fn a_batch_never_holds_two_checkpoints_of_a_chunk() {
     let messages = messages_of(0..40);
     let mut saves = ChunkSaves::default();
     for x in 0..40 {
-        saves.mark_on_disk(chunk_x(x), 10 + x as usize);
+        saves
+            .of_mut(RealmId::MAIN)
+            .mark_on_disk(chunk_x(x), 10 + x as usize);
     }
     // Every chunk edited at the threshold: all due, all long, all old.
     let edits: Vec<EditRecord> = (0..40)
         .map(|x| record(chunk_x(x).block(LocalPos::new(0, 0, 0).unwrap()), 1))
         .collect();
-    saves.record(edits, 1, Tick(AGE + 1));
+    saves.of_mut(RealmId::MAIN).record(edits, 1, Tick(AGE + 1));
     for x in 40..60 {
-        saves.mark_explored(chunk_x(x));
+        saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(x));
     }
     let messages = ChunkMessages(
         messages
@@ -125,9 +134,13 @@ fn a_batch_never_holds_two_checkpoints_of_a_chunk() {
 fn nothing_optional_is_scheduled_while_the_server_stops() {
     let messages = messages_of(0..2);
     let mut saves = ChunkSaves::default();
-    saves.mark_explored(chunk_x(0));
-    saves.mark_explored(chunk_x(1));
-    assert!(saves.wants_unload(chunk_x(1), usize::MAX));
+    saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(0));
+    saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(1));
+    assert!(
+        saves
+            .of_mut(RealmId::MAIN)
+            .wants_unload(chunk_x(1), usize::MAX)
+    );
     assert!(
         !saves.has_unsent(),
         "optional saves never hold the final save"
@@ -143,7 +156,10 @@ fn nothing_optional_is_scheduled_while_the_server_stops() {
         limits.checkpoints_per_tick()
     );
     assert!(saves.take_batch(&messages, stopping).is_none());
-    assert!(saves.needs_first_save(chunk_x(0)) && saves.needs_first_save(chunk_x(1)));
+    assert!(
+        saves.of(RealmId::MAIN).needs_first_save(chunk_x(0))
+            && saves.of(RealmId::MAIN).needs_first_save(chunk_x(1))
+    );
     let batch = saves
         .take_batch(&messages, scheduler(8, usize::MAX, 0))
         .unwrap();
@@ -152,7 +168,10 @@ fn nothing_optional_is_scheduled_while_the_server_stops() {
         [chunk_x(1), chunk_x(0)],
         "the waited one first"
     );
-    assert!(!saves.needs_first_save(chunk_x(0)) && !saves.needs_first_save(chunk_x(1)));
+    assert!(
+        !saves.of(RealmId::MAIN).needs_first_save(chunk_x(0))
+            && !saves.of(RealmId::MAIN).needs_first_save(chunk_x(1))
+    );
 }
 
 /// Past `max_journal_rows`, the chunks with the most rows get checkpoints first, until the
@@ -161,9 +180,9 @@ fn nothing_optional_is_scheduled_while_the_server_stops() {
 fn past_the_global_cap_the_longest_journals_go_first() {
     let messages = messages_of(0..3);
     let mut saves = ChunkSaves::default();
-    saves.mark_on_disk(chunk_x(0), 200);
-    saves.mark_on_disk(chunk_x(1), 600);
-    saves.mark_on_disk(chunk_x(2), 300);
+    saves.of_mut(RealmId::MAIN).mark_on_disk(chunk_x(0), 200);
+    saves.of_mut(RealmId::MAIN).mark_on_disk(chunk_x(1), 600);
+    saves.of_mut(RealmId::MAIN).mark_on_disk(chunk_x(2), 300);
     // Young journals (age rule off): only the cap applies.
     let batch = saves.take_batch(&messages, scheduler(8, 500, 0)).unwrap();
     assert_eq!(checkpointed(&batch), [chunk_x(1)], "1,100 rows, then 500");
@@ -182,13 +201,15 @@ fn old_journals_get_checkpoints_across_a_tick_wrap() {
     let messages = messages_of(0..3);
     let mut saves = ChunkSaves::default();
     for x in 0..3 {
-        saves.mark_on_disk(chunk_x(x), 0);
+        saves.of_mut(RealmId::MAIN).mark_on_disk(chunk_x(x), 0);
     }
     let start = u32::MAX - 5;
     let edits: Vec<EditRecord> = (0..3)
         .map(|x| record(chunk_x(x).block(LocalPos::new(0, 0, 0).unwrap()), 1))
         .collect();
-    saves.record(edits, DEFAULT_CHECKPOINT_EDITS, Tick(start));
+    saves
+        .of_mut(RealmId::MAIN)
+        .record(edits, DEFAULT_CHECKPOINT_EDITS, Tick(start));
     let batch = saves
         .take_batch(&messages, scheduler(2, usize::MAX, start))
         .unwrap();
@@ -223,28 +244,32 @@ fn old_journals_get_checkpoints_across_a_tick_wrap() {
 fn forgotten_chunks_leave_the_scheduler() {
     let messages = messages_of(0..3);
     let mut saves = ChunkSaves::default();
-    saves.mark_on_disk(chunk_x(0), 7);
-    saves.mark_explored(chunk_x(1));
-    assert!(saves.wants_unload(chunk_x(1), usize::MAX));
+    saves.of_mut(RealmId::MAIN).mark_on_disk(chunk_x(0), 7);
+    saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(1));
+    assert!(
+        saves
+            .of_mut(RealmId::MAIN)
+            .wants_unload(chunk_x(1), usize::MAX)
+    );
     assert_eq!(saves.journal.total(), 7);
-    saves.forget(chunk_x(0));
-    saves.forget(chunk_x(1));
+    saves.of_mut(RealmId::MAIN).forget(chunk_x(0));
+    saves.of_mut(RealmId::MAIN).forget(chunk_x(1));
     assert_eq!(saves.journal.total(), 0);
     assert!(saves.journal.dirty_len() == 0 && saves.first_saves.waiting_len() == 0);
-    assert!(!saves.needs_first_save(chunk_x(1)));
+    assert!(!saves.of(RealmId::MAIN).needs_first_save(chunk_x(1)));
     assert!(
         saves
             .take_batch(&messages, scheduler(8, MIN_JOURNAL_ROWS, AGE * 2))
             .is_none()
     );
     // Explored, then gone from the cache without a `forget`: dropped when met.
-    saves.mark_explored(chunk_x(9));
+    saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(9));
     assert!(
         saves
             .take_batch(&messages, scheduler(8, MIN_JOURNAL_ROWS, 0))
             .is_none()
     );
-    assert!(!saves.needs_first_save(chunk_x(9)));
+    assert!(!saves.of(RealmId::MAIN).needs_first_save(chunk_x(9)));
 }
 
 /// A chunk only waiting for its confirmation needs nothing from the scheduler: the unload
@@ -252,15 +277,23 @@ fn forgotten_chunks_leave_the_scheduler() {
 #[test]
 fn only_a_chunk_needing_its_first_save_waits_in_the_unload_class() {
     let mut saves = ChunkSaves::default();
-    saves.confirmations.sent(RequestId(1), vec![chunk_x(0)]);
+    saves
+        .confirmations
+        .sent(RequestId(1), vec![in_main(chunk_x(0))]);
     assert!(
-        !saves.wants_unload(chunk_x(0), usize::MAX),
+        !saves
+            .of_mut(RealmId::MAIN)
+            .wants_unload(chunk_x(0), usize::MAX),
         "no first save to wait for (the sweep checks `is_unconfirmed` itself)"
     );
     assert_eq!(saves.first_saves.waiting_len(), 0);
-    saves.mark_explored(chunk_x(1));
-    assert!(saves.wants_unload(chunk_x(1), usize::MAX));
-    assert!(saves.first_saves.is_waiting(chunk_x(1)));
+    saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(1));
+    assert!(
+        saves
+            .of_mut(RealmId::MAIN)
+            .wants_unload(chunk_x(1), usize::MAX)
+    );
+    assert!(saves.first_saves.is_waiting(in_main(chunk_x(1))));
 }
 
 /// Past `max_unload_waits` chunks held for their first save, an explored chunk the unload
@@ -269,19 +302,22 @@ fn only_a_chunk_needing_its_first_save_waits_in_the_unload_class() {
 fn explored_chunks_past_the_wait_cap_unload_unsaved() {
     let mut saves = ChunkSaves::default();
     for x in 0..3 {
-        saves.mark_explored(chunk_x(x));
+        saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(x));
     }
-    assert!(saves.wants_unload(chunk_x(0), 2));
-    assert!(saves.wants_unload(chunk_x(1), 2));
+    assert!(saves.of_mut(RealmId::MAIN).wants_unload(chunk_x(0), 2));
+    assert!(saves.of_mut(RealmId::MAIN).wants_unload(chunk_x(1), 2));
     assert!(
-        saves.wants_unload(chunk_x(0), 2),
+        saves.of_mut(RealmId::MAIN).wants_unload(chunk_x(0), 2),
         "already waiting: still waits"
     );
-    assert!(!saves.wants_unload(chunk_x(2), 2), "past the cap: released");
-    assert!(!saves.needs_first_save(chunk_x(2)));
+    assert!(
+        !saves.of_mut(RealmId::MAIN).wants_unload(chunk_x(2), 2),
+        "past the cap: released"
+    );
+    assert!(!saves.of(RealmId::MAIN).needs_first_save(chunk_x(2)));
     assert_eq!(saves.first_saves_dropped(), 1);
     assert!(
-        !saves.wants_unload(chunk_x(7), 2),
+        !saves.of_mut(RealmId::MAIN).wants_unload(chunk_x(7), 2),
         "never explored: nothing to wait for"
     );
     assert_eq!(saves.first_saves_dropped(), 1);
@@ -293,8 +329,8 @@ fn explored_chunks_past_the_wait_cap_unload_unsaved() {
 fn optional_checkpoints_wait_while_the_writer_is_behind() {
     let messages = messages_of(0..2);
     let mut saves = ChunkSaves::default();
-    saves.mark_explored(chunk_x(1));
-    saves.record(
+    saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(1));
+    saves.of_mut(RealmId::MAIN).record(
         [record(chunk_x(0).block(LocalPos::new(0, 0, 0).unwrap()), 1)],
         DEFAULT_CHECKPOINT_EDITS,
         Tick(0),
@@ -306,7 +342,7 @@ fn optional_checkpoints_wait_while_the_writer_is_behind() {
         .unwrap();
     assert_eq!(batch.edits.len(), 1);
     assert_eq!(checkpointed(&batch), [chunk_x(0)], "the due one only");
-    assert!(saves.needs_first_save(chunk_x(1)));
+    assert!(saves.of(RealmId::MAIN).needs_first_save(chunk_x(1)));
     assert!(saves.confirmations.answered(RequestId(1)).is_some());
     let batch = saves
         .take_batch(&messages, scheduler(8, usize::MAX, 0))
@@ -323,23 +359,30 @@ fn optional_checkpoints_wait_while_the_writer_is_behind() {
 #[test]
 fn the_scheduler_indexes_follow_the_journals() {
     let mut saves = ChunkSaves::default();
-    saves.mark_on_disk(chunk_x(0), 3);
-    saves.mark_on_disk(chunk_x(1), 0);
+    saves.of_mut(RealmId::MAIN).mark_on_disk(chunk_x(0), 3);
+    saves.of_mut(RealmId::MAIN).mark_on_disk(chunk_x(1), 0);
     let cell = chunk_x(1).block(LocalPos::new(0, 0, 0).unwrap());
     for revision in 1..=2 {
-        saves.record([record(cell, revision)], DEFAULT_CHECKPOINT_EDITS, Tick(5));
+        saves.of_mut(RealmId::MAIN).record(
+            [record(cell, revision)],
+            DEFAULT_CHECKPOINT_EDITS,
+            Tick(5),
+        );
     }
-    let by_rows: Vec<(usize, ChunkPos)> = saves.journal.longest_first().collect();
-    assert_eq!(by_rows, [(3, chunk_x(0)), (2, chunk_x(1))]);
-    let ages: Vec<ChunkPos> = saves.journal.dirty_order().collect();
+    let by_rows: Vec<(usize, RealmChunk)> = saves.journal.longest_first().collect();
+    assert_eq!(
+        by_rows,
+        [(3, in_main(chunk_x(0))), (2, in_main(chunk_x(1)))]
+    );
+    let ages: Vec<RealmChunk> = saves.journal.dirty_order().collect();
     assert_eq!(
         ages,
-        [chunk_x(0), chunk_x(1)],
+        [in_main(chunk_x(0)), in_main(chunk_x(1))],
         "in the order they became dirty"
     );
     assert_eq!(saves.journal.total(), 5);
-    saves.forget(chunk_x(0));
-    saves.checkpointed(chunk_x(1));
+    saves.of_mut(RealmId::MAIN).forget(chunk_x(0));
+    saves.checkpointed(in_main(chunk_x(1)));
     assert!(
         saves.journal.longest_first().next().is_none()
             && saves.journal.dirty_order().next().is_none()
@@ -356,8 +399,8 @@ fn edits_recorded_together_count_as_they_do_one_by_one() {
     let known = || {
         let mut saves = ChunkSaves::default();
         // After the edits below, one row short of a checkpoint, and exactly at one.
-        saves.mark_on_disk(chunk_x(0), 1);
-        saves.mark_on_disk(chunk_x(1), 3);
+        saves.of_mut(RealmId::MAIN).mark_on_disk(chunk_x(0), 1);
+        saves.of_mut(RealmId::MAIN).mark_on_disk(chunk_x(1), 3);
         saves
     };
     let cell = |chunk: i32| chunk_x(chunk).block(LocalPos::default());
@@ -367,16 +410,20 @@ fn edits_recorded_together_count_as_they_do_one_by_one() {
         .into();
 
     let mut together = known();
-    together.record(edits.iter().copied(), CHECKPOINT_EDITS, Tick(5));
+    together
+        .of_mut(RealmId::MAIN)
+        .record(edits.iter().copied(), CHECKPOINT_EDITS, Tick(5));
     let mut alone = known();
     for &edit in &edits {
-        alone.record([edit], CHECKPOINT_EDITS, Tick(5));
+        alone
+            .of_mut(RealmId::MAIN)
+            .record([edit], CHECKPOINT_EDITS, Tick(5));
     }
 
     let rows = |saves: &ChunkSaves| saves.journal.longest_first().collect::<Vec<_>>();
     assert_eq!(
         rows(&together),
-        [(5, chunk_x(1)), (4, chunk_x(0)), (1, chunk_x(2))]
+        [(5, 1), (4, 0), (1, 2)].map(|(rows, x)| (rows, in_main(chunk_x(x))))
     );
     assert_eq!(rows(&together), rows(&alone));
     assert_eq!(together.journal.total(), 10);
@@ -386,8 +433,8 @@ fn edits_recorded_together_count_as_they_do_one_by_one() {
             .dirty_order()
             .eq(alone.journal.dirty_order())
     );
-    let due: Vec<ChunkPos> = together.due.iter().copied().collect();
-    assert_eq!(due, [chunk_x(1), chunk_x(2)]);
+    let due: Vec<RealmChunk> = together.due.iter().copied().collect();
+    assert_eq!(due, [in_main(chunk_x(1)), in_main(chunk_x(2))]);
     assert_eq!(together.due, alone.due);
     assert_eq!(together.rows.edits.len(), edits.len());
 }
@@ -422,28 +469,32 @@ fn an_optional_checkpoint_rides_with_its_chunks_edit_of_the_tick() {
     let other = pos.block(LocalPos::new(4, 1, 1).unwrap());
 
     // Tick 0: the first edit, with the due checkpoint.
-    app.world_mut().resource_mut::<ChunkSaves>().record(
-        [record(cell, 1)],
-        DEFAULT_CHECKPOINT_EDITS,
-        Tick(0),
-    );
+    app.world_mut()
+        .resource_mut::<ChunkSaves>()
+        .of_mut(RealmId::MAIN)
+        .record([record(cell, 1)], DEFAULT_CHECKPOINT_EDITS, Tick(0));
     app.update();
     wait_until(WAIT, || {
         app.update();
-        !app.world().resource::<ChunkSaves>().is_unconfirmed(pos)
+        !app.world()
+            .resource::<ChunkSaves>()
+            .of(RealmId::MAIN)
+            .is_unconfirmed(pos)
     });
     // Tick 1: an edit to revision 2, not due; its journal is a tick old, so the age rule
     // adds the chunk's checkpoint to the same batch.
     app.insert_resource(Tick(1))
         .insert_main(messages_with(pos, 2, 4));
-    app.world_mut().resource_mut::<ChunkSaves>().record(
-        [record(other, 2)],
-        DEFAULT_CHECKPOINT_EDITS,
-        Tick(0),
-    );
+    app.world_mut()
+        .resource_mut::<ChunkSaves>()
+        .of_mut(RealmId::MAIN)
+        .record([record(other, 2)], DEFAULT_CHECKPOINT_EDITS, Tick(0));
     app.update();
     assert_eq!(
-        app.world().resource::<ChunkSaves>().journal_rows(pos),
+        app.world()
+            .resource::<ChunkSaves>()
+            .of(RealmId::MAIN)
+            .journal_rows(pos),
         0,
         "the scheduler checkpointed it"
     );
@@ -457,7 +508,7 @@ fn an_optional_checkpoint_rides_with_its_chunks_edit_of_the_tick() {
     });
     let saves = app.world().resource::<ChunkSaves>();
     assert!(saves.accepts_edits(), "the writer took the batch");
-    assert!(!saves.is_unconfirmed(pos));
+    assert!(!saves.of(RealmId::MAIN).is_unconfirmed(pos));
     let StoredChunk {
         revision, edits, ..
     } = loads
@@ -477,16 +528,24 @@ fn the_unload_class_serves_its_chunks_in_turn() {
     let messages = messages_of(0..4);
     let mut saves = ChunkSaves::default();
     for x in 0..4 {
-        saves.mark_explored(chunk_x(x));
-        assert!(saves.wants_unload(chunk_x(x), usize::MAX));
+        saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(x));
+        assert!(
+            saves
+                .of_mut(RealmId::MAIN)
+                .wants_unload(chunk_x(x), usize::MAX)
+        );
     }
     let batch = saves
         .take_batch(&messages, scheduler(2, usize::MAX, 0))
         .unwrap();
     assert_eq!(checkpointed(&batch), [chunk_x(0), chunk_x(1)]);
     // A newcomer below the cursor waits for its turn.
-    saves.mark_explored(chunk_x(-1));
-    assert!(saves.wants_unload(chunk_x(-1), usize::MAX));
+    saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(-1));
+    assert!(
+        saves
+            .of_mut(RealmId::MAIN)
+            .wants_unload(chunk_x(-1), usize::MAX)
+    );
     let batch = saves
         .take_batch(&messages_of(-1..4), scheduler(2, usize::MAX, 0))
         .unwrap();
@@ -498,15 +557,24 @@ fn the_unload_class_serves_its_chunks_in_turn() {
 #[test]
 fn a_chunk_wanted_again_leaves_the_unload_class() {
     let mut saves = ChunkSaves::default();
-    saves.mark_explored(chunk_x(0));
-    saves.mark_explored(chunk_x(1));
-    assert!(saves.wants_unload(chunk_x(0), 1));
-    assert!(!saves.wants_unload(chunk_x(1), 1), "the cap is reached");
-    saves.cancel_unload_wait(chunk_x(0));
+    saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(0));
+    saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(1));
+    assert!(saves.of_mut(RealmId::MAIN).wants_unload(chunk_x(0), 1));
+    assert!(
+        !saves.of_mut(RealmId::MAIN).wants_unload(chunk_x(1), 1),
+        "the cap is reached"
+    );
+    saves.of_mut(RealmId::MAIN).cancel_unload_wait(chunk_x(0));
     assert_eq!(saves.first_saves.waiting_len(), 0);
-    assert!(saves.needs_first_save(chunk_x(0)), "its first save stays");
-    saves.mark_explored(chunk_x(2));
-    assert!(saves.wants_unload(chunk_x(2), 1), "its place is free again");
+    assert!(
+        saves.of(RealmId::MAIN).needs_first_save(chunk_x(0)),
+        "its first save stays"
+    );
+    saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(2));
+    assert!(
+        saves.of_mut(RealmId::MAIN).wants_unload(chunk_x(2), 1),
+        "its place is free again"
+    );
 }
 
 /// Without a world database, nothing is kept: the journal index is cleared whole with the
@@ -514,15 +582,15 @@ fn a_chunk_wanted_again_leaves_the_unload_class() {
 #[test]
 fn without_a_database_the_journal_index_is_cleared_whole() {
     let mut saves = ChunkSaves::default();
-    saves.mark_on_disk(chunk_x(0), 0);
-    saves.record(
+    saves.of_mut(RealmId::MAIN).mark_on_disk(chunk_x(0), 0);
+    saves.of_mut(RealmId::MAIN).record(
         [record(chunk_x(0).block(LocalPos::default()), 1)],
         1_000,
         Tick(0),
     );
-    assert_eq!(saves.journal_rows(chunk_x(0)), 1);
+    assert_eq!(saves.of(RealmId::MAIN).journal_rows(chunk_x(0)), 1);
     saves.discard();
-    assert_eq!(saves.journal_rows(chunk_x(0)), 0);
+    assert_eq!(saves.of(RealmId::MAIN).journal_rows(chunk_x(0)), 0);
     assert_eq!(saves.journal.total(), 0);
     assert!(
         saves.journal.longest_first().next().is_none()

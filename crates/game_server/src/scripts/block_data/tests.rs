@@ -8,6 +8,7 @@ use game_script::{BlocksSetCommand, BlocksSetDataCommand, Pos};
 use game_voxel::ChunkStorage;
 
 use super::*;
+use game_persistence::RealmId;
 
 const AT: BlockPos = BlockPos::new(1, 2, 3);
 const BESIDE: BlockPos = BlockPos::new(2, 2, 3);
@@ -109,7 +110,7 @@ fn a_write_is_read_back_and_nil_takes_it_away() {
 fn what_changes_nothing_is_not_written() {
     let mut blocks = Blocks::new();
     blocks.set(AT, None).unwrap();
-    assert!(blocks.saves.pending_data().is_empty());
+    assert!(blocks.saves.of(RealmId::MAIN).pending_data().is_empty());
 }
 
 #[test]

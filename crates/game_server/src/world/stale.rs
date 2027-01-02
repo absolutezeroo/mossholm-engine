@@ -89,28 +89,39 @@ pub(crate) fn refresh_cached_payload(
     }
 }
 
+/// How many changed chunks one system may still encode this tick for who can wait, whatever realms they are of:
+/// [`MAX_ENCODES_PER_TICK`] at first.
+#[derive(Debug)]
+pub(crate) struct Encodings(usize);
+
+impl Default for Encodings {
+    fn default() -> Self {
+        Self(MAX_ENCODES_PER_TICK)
+    }
+}
+
 /// The server's [`ChunkBytes`]: the cache, brought up to date from the world chunk by chunk.
 pub(crate) struct CurrentBytes<'a> {
     messages: &'a mut ChunkMessages,
     stale: &'a mut StaleChunks,
     world: &'a VoxelWorld,
-    /// Encodings left this tick for who can wait.
-    room: usize,
+    room: &'a mut Encodings,
 }
 
 impl<'a> CurrentBytes<'a> {
-    /// The bytes one system reads in one tick, [`MAX_ENCODES_PER_TICK`] encodings at most for
-    /// what can wait.
+    /// The bytes of a realm that one system reads in one tick, encoded while there is `room` in it for what can
+    /// wait: one for the system, which goes from a realm to the next with what is left of it.
     pub(crate) fn new(
         messages: &'a mut ChunkMessages,
         stale: &'a mut StaleChunks,
         world: &'a VoxelWorld,
+        room: &'a mut Encodings,
     ) -> Self {
         Self {
             messages,
             stale,
             world,
-            room: MAX_ENCODES_PER_TICK,
+            room,
         }
     }
 }
@@ -121,20 +132,20 @@ impl ChunkBytes for CurrentBytes<'_> {
     }
 
     fn has_room(&self, pos: ChunkPos) -> bool {
-        self.room > 0 || !self.stale.chunks.contains(&pos)
+        self.room.0 > 0 || !self.stale.chunks.contains(&pos)
     }
 
     fn current(&mut self, pos: ChunkPos) -> Option<&WorldToClient> {
         if self.stale.chunks.contains(&pos) {
             if !refresh_cached_payload(self.messages, self.world, pos) {
                 // Without a bug, zstd found no memory: nothing else is tried this tick.
-                self.room = 0;
+                self.room.0 = 0;
                 if !std::mem::replace(&mut self.stale.failed, true) {
                     error!(?pos, "a changed chunk could not be encoded");
                 }
                 return None;
             }
-            self.room = self.room.saturating_sub(1);
+            self.room.0 = self.room.0.saturating_sub(1);
             self.stale.chunks.remove(&pos);
         }
         self.messages.0.get(&pos)

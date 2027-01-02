@@ -34,6 +34,7 @@
 // resident chunks (`PlayerId`) rather than the connection, as `docs/ROADMAP.md` schedules.
 
 use crate::realm::{Main, MainMut, MainState as _, RealmBlocks};
+use game_persistence::RealmId;
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::ecs::system::SystemParam;
@@ -255,7 +256,7 @@ pub(crate) fn may_unload(
     modified: bool,
     max_waits: usize,
 ) -> bool {
-    if saves.is_unconfirmed(pos) {
+    if saves.of(RealmId::MAIN).is_unconfirmed(pos) {
         return false;
     }
     if modified {
@@ -263,9 +264,9 @@ pub(crate) fn may_unload(
         // without a world database nothing saves them, it stays. Once the saves halted it
         // stays too: an edit that could not be journaled (the halt's cause) is in memory only,
         // and its chunk is not marked unconfirmed.
-        return !saves.halted() && saves.is_on_disk(pos);
+        return !saves.halted() && saves.of(RealmId::MAIN).is_on_disk(pos);
     }
-    !saves.wants_unload(pos, max_waits)
+    !saves.of_mut(RealmId::MAIN).wants_unload(pos, max_waits)
 }
 
 /// Looks at the next [`SWEEP_PER_TICK`] loaded chunks (in `ChunkPos` order, wrapping
@@ -321,7 +322,7 @@ pub(crate) fn unload_idle_chunks(
         // Held: in its holder's retained cylinder. The cylinders are tried only for the others.
         if holders.is_held(pos) || retained.wants(pos) {
             residency.idle_since.remove(&pos);
-            saves.cancel_unload_wait(pos);
+            saves.of_mut(RealmId::MAIN).cancel_unload_wait(pos);
             continue;
         }
         let since = *residency.idle_since.entry(pos).or_insert(*tick);
@@ -338,7 +339,7 @@ pub(crate) fn unload_idle_chunks(
             world.remove_chunk(pos);
             messages.0.remove(&pos);
             stale.unloaded(pos);
-            saves.forget(pos);
+            saves.of_mut(RealmId::MAIN).forget(pos);
             if let Some(data) = data.as_deref_mut() {
                 data.unloaded(pos);
             }
@@ -354,16 +355,22 @@ pub(crate) fn unload_idle_chunks(
                 && updates.chunk_unloaded(pos)
                 && let Some(clock) = &clock
             {
-                saves.record_release(pos, Some(clock.ticks()));
+                saves
+                    .of_mut(RealmId::MAIN)
+                    .record_release(pos, Some(clock.ticks()));
             }
             // Nobody is near: those that lie there stop, and so does their time.
             for lies in (lying.as_deref_mut()).map_or_else(Vec::new, |lying| lying.unload(pos)) {
                 let now = clock.as_ref().map_or(0, |clock| clock.ticks());
-                saves.record_lying_left(pos, lies.item, lies.place(now));
+                saves
+                    .of_mut(RealmId::MAIN)
+                    .record_lying_left(pos, lies.item, lies.place(now));
             }
             if let (Some(creatures), Some(kinds)) = (creatures.as_deref_mut(), &kinds) {
                 for write in creatures.unload(pos, kinds) {
-                    saves.record_creature(write, |chunk| world.chunk(chunk).is_some());
+                    saves.record_creature(write, |chunk| {
+                        chunk.realm.is_main() && world.chunk(chunk.pos).is_some()
+                    });
                 }
             }
             if let Some(sky) = sky.as_deref_mut() {

@@ -11,7 +11,8 @@ use std::sync::Arc;
 use bevy::ecs::query::{QueryData, ROQueryItem};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_persistence::RealmId;
+use game_persistence::{ChunkKey, RealmId};
+use game_voxel::ChunkPos;
 
 /// On the entity of a realm: which one it is.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
@@ -22,6 +23,30 @@ pub(super) struct Realm(RealmId);
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[component(immutable)]
 pub struct InRealm(pub RealmId);
+
+/// A chunk of a realm: what names one wherever all realms are kept together. In the order of the realms, then in
+/// that of the positions.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
+pub struct RealmChunk {
+    pub realm: RealmId,
+    pub pos: ChunkPos,
+}
+
+impl RealmChunk {
+    /// Its key in the database; `None` outside the world.
+    pub(crate) const fn key(self) -> Option<ChunkKey> {
+        ChunkKey::of(self.realm, self.pos)
+    }
+}
+
+impl From<ChunkKey> for RealmChunk {
+    fn from(key: ChunkKey) -> Self {
+        Self {
+            realm: key.realm(),
+            pos: key.pos(),
+        }
+    }
+}
 
 /// The entity of each open realm. They are gone through by number, never in the order of their entities: that of
 /// the rows of a tick and of the ids of its items follows, and must not change from one run to the next.

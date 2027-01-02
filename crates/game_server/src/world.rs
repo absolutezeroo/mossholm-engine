@@ -108,7 +108,7 @@ pub use spawn::{
     DEFAULT_SPAWN_PREGEN_RADIUS, MAX_SPAWN_PREGEN_RADIUS, ServerWorld, SpawnAreaError, SpawnPoint,
     spawn_feet,
 };
-pub(crate) use stale::{CurrentBytes, StaleChunks};
+pub(crate) use stale::{CurrentBytes, Encodings, StaleChunks};
 #[cfg(test)]
 pub(crate) use stale::{MAX_ENCODES_PER_TICK, refresh_cached_payload};
 pub use started::STARTED_FILE;

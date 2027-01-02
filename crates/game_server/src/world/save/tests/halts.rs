@@ -4,11 +4,11 @@ use crate::realm::{MainState as _, RealmBlocks};
 use std::time::{Duration, Instant};
 
 use game_persistence::{
-    ChunkKey, DbError, DbSettings, Outcome, Reply, Request, RequestId, WorldDb,
+    ChunkKey, DbError, DbSettings, Outcome, RealmId, Reply, Request, RequestId, WorldDb,
 };
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, LocalPos};
 
-use super::{DUE_ONLY, WAIT, chunk_x, messages_of, messages_with, record};
+use super::{DUE_ONLY, WAIT, chunk_x, in_main, messages_of, messages_with, record};
 use crate::test_support::{TempDir, WriteLock, uniform_checkpoint, wait_until};
 use crate::world::save::*;
 
@@ -17,18 +17,18 @@ use crate::world::save::*;
 fn a_failed_commit_leaves_its_chunks_unconfirmed() {
     let pos = chunk_x(0);
     let mut saves = ChunkSaves::default();
-    saves.confirmations.sent(RequestId(4), vec![pos]);
-    saves.mark_explored(chunk_x(1));
+    saves.confirmations.sent(RequestId(4), vec![in_main(pos)]);
+    saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(1));
     assert!(saves.on_reply(&Reply {
         id: RequestId(4),
         result: Err(DbError::JournalHalted),
     }));
     assert!(saves.halted());
-    assert!(saves.is_unconfirmed(pos));
+    assert!(saves.of(RealmId::MAIN).is_unconfirmed(pos));
     // Nothing more can be saved: an explored chunk is released (generated again identical).
-    assert!(!saves.needs_first_save(chunk_x(1)));
-    saves.mark_explored(chunk_x(2));
-    assert!(!saves.needs_first_save(chunk_x(2)));
+    assert!(!saves.of(RealmId::MAIN).needs_first_save(chunk_x(1)));
+    saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(2));
+    assert!(!saves.of(RealmId::MAIN).needs_first_save(chunk_x(2)));
 }
 
 #[test]
@@ -47,7 +47,7 @@ fn a_failed_commit_halts_the_saves_and_refuses_edits() {
         assert!(saves.halted());
         assert!(!saves.accepts_edits());
         // Halted: nothing more is sent, and nothing is held for the final save.
-        saves.record(
+        saves.of_mut(RealmId::MAIN).record(
             [record(BlockPos::new(0, 0, 0), 1)],
             DEFAULT_CHECKPOINT_EDITS,
             Tick(0),
@@ -84,7 +84,7 @@ fn a_full_queue_keeps_the_batch_and_refuses_edits_until_the_writer_catches_up() 
     // queue, the third is refused and kept.
     for x in 0..3 {
         let pos = ChunkPos::new(x, 0, 0);
-        saves.record(
+        saves.of_mut(RealmId::MAIN).record(
             [record(pos.block(LocalPos::new(0, 0, 0).unwrap()), 1)],
             DEFAULT_CHECKPOINT_EDITS,
             Tick(0),
@@ -97,12 +97,12 @@ fn a_full_queue_keeps_the_batch_and_refuses_edits_until_the_writer_catches_up() 
     // Every chunk is unconfirmed: the first sent with its request, the last one unsent (in
     // the carried batch, or behind it).
     assert!(matches!(
-        saves.confirmations.entry(chunk_x(0)),
+        saves.confirmations.entry(in_main(chunk_x(0))),
         Some(Some(_))
     ));
-    assert!(saves.is_unconfirmed(chunk_x(1)));
+    assert!(saves.of(RealmId::MAIN).is_unconfirmed(chunk_x(1)));
     assert_eq!(
-        saves.confirmations.entry(chunk_x(2)),
+        saves.confirmations.entry(in_main(chunk_x(2))),
         Some(None),
         "not sent"
     );
@@ -117,7 +117,7 @@ fn a_full_queue_keeps_the_batch_and_refuses_edits_until_the_writer_catches_up() 
         saves.accepts_edits()
     });
     // The carried batch is sent now: its chunk waits for that request.
-    assert!(saves.is_unconfirmed(chunk_x(2)));
+    assert!(saves.of(RealmId::MAIN).is_unconfirmed(chunk_x(2)));
     wait_until(WAIT, || {
         while let Some(reply) = client.try_recv().unwrap() {
             assert!(saves.on_reply(&reply), "{reply:?}");
@@ -125,7 +125,7 @@ fn a_full_queue_keeps_the_batch_and_refuses_edits_until_the_writer_catches_up() 
         saves.confirmations.in_flight() == 0
     });
     assert!(!saves.halted());
-    assert!((0..3).all(|x| !saves.is_unconfirmed(chunk_x(x))));
+    assert!((0..3).all(|x| !saves.of(RealmId::MAIN).is_unconfirmed(chunk_x(x))));
     writer.shutdown().unwrap();
 }
 
@@ -134,7 +134,7 @@ fn a_full_queue_keeps_the_batch_and_refuses_edits_until_the_writer_catches_up() 
 #[test]
 fn an_edit_outside_the_saved_world_halts_the_saves() {
     let mut saves = ChunkSaves::default();
-    saves.record(
+    saves.of_mut(RealmId::MAIN).record(
         [record(BlockPos::new(i32::MAX, 0, 0), 1)],
         DEFAULT_CHECKPOINT_EDITS,
         Tick(0),
@@ -147,8 +147,8 @@ fn an_edit_outside_the_saved_world_halts_the_saves() {
 #[test]
 fn an_edited_chunk_without_bytes_halts_the_saves() {
     let mut saves = ChunkSaves::default();
-    saves.mark_explored(chunk_x(5));
-    saves.record(
+    saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(5));
+    saves.of_mut(RealmId::MAIN).record(
         [record(BlockPos::new(0, 0, 0), 1)],
         DEFAULT_CHECKPOINT_EDITS,
         Tick(0),
@@ -163,7 +163,7 @@ fn an_edited_chunk_without_bytes_halts_the_saves() {
     assert!(!saves.accepts_edits());
     assert!(!saves.has_unsent());
     assert!(
-        !saves.needs_first_save(chunk_x(5)),
+        !saves.of(RealmId::MAIN).needs_first_save(chunk_x(5)),
         "a halt releases the first saves: nothing holds the chunk in memory"
     );
 }
@@ -188,7 +188,7 @@ fn a_commit_failed_during_the_final_save_halts_the_chunk_saves() {
         }))
         .unwrap();
     let mut saves = ChunkSaves::default();
-    saves.record(
+    saves.of_mut(RealmId::MAIN).record(
         [record(pos.block(LocalPos::default()), 1)],
         DEFAULT_CHECKPOINT_EDITS,
         Tick(0),
@@ -237,7 +237,7 @@ fn a_final_save_that_could_not_send_everything_says_it_is_lost() {
         .unwrap();
     wait_until(WAIT, || client.try_send(Request::Flush).is_ok());
     let mut saves = ChunkSaves::default();
-    saves.record(
+    saves.of_mut(RealmId::MAIN).record(
         [record(chunk_x(1).block(LocalPos::default()), 1)],
         DEFAULT_CHECKPOINT_EDITS,
         Tick(0),
@@ -288,10 +288,10 @@ fn the_final_save_uses_its_time_left_for_explored_chunks() {
     } = WorldDb::open(&temp.db(), settings).unwrap();
     let mut saves = ChunkSaves::default();
     for x in 0..chunks {
-        saves.mark_explored(chunk_x(x));
+        saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(x));
     }
     // One of them left before it was saved: it holds nothing back.
-    saves.mark_explored(chunk_x(chunks));
+    saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(chunks));
     let mut app = App::new();
     app.add_plugins(MinimalPlugins)
         .add_systems(FinalSave, commit_chunk_saves)

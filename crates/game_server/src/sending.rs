@@ -11,7 +11,9 @@ use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
 use crate::schedule::{ServerSet, Step};
 use crate::streaming::{ChunkHolders, ChunkStream, SendOrders};
-use crate::world::{ChunkGeneration, ChunkMessages, CurrentBytes, ServerSky, StaleChunks};
+use crate::world::{
+    ChunkGeneration, ChunkMessages, CurrentBytes, Encodings, ServerSky, StaleChunks,
+};
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
@@ -128,7 +130,8 @@ fn stream_chunks(
         stream.leave(unload);
     }
     // The changed chunks the links need are encoded here, once for all of them.
-    let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
+    let mut room = Encodings::default();
+    let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world, &mut room);
     for (link, mut stream, mut sender, _) in &mut links {
         for pos in stream.next_unloads() {
             sender.send::<WorldChannel>(WorldToClient::ChunkUnload { pos });

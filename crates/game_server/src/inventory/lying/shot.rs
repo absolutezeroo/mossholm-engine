@@ -238,7 +238,9 @@ impl ItemSystem<'_, '_> {
                     left,
                     gathered: None,
                 };
-                self.saves.record_lying(chunk, aloft.item, place);
+                self.saves
+                    .of_mut(RealmId::MAIN)
+                    .record_lying(chunk, aloft.item, place);
             }
             _ => apply(stacks, &op),
         }

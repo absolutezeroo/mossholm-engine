@@ -44,7 +44,8 @@ mod generator;
 mod limits;
 mod progress;
 
-use crate::realm::{Main, MainMut, MainState as _, RealmBlocks};
+use crate::realm::{Main, MainMut, MainState as _, RealmBlocks, RealmChunk};
+use game_persistence::RealmId;
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap};
 
@@ -225,7 +226,9 @@ pub(crate) fn spawn_generation(
             stream.chunks_mut().queue_again(pos);
         }
     }
-    for pos in saves.take_gone() {
+    // Every stream is of the main realm.
+    let gone = (saves.take_gone().into_iter()).filter(|chunk| chunk.realm.is_main());
+    for RealmChunk { pos, .. } in gone {
         for (_, mut stream) in &mut streams {
             stream.chunks_mut().ask_again(pos);
         }
@@ -258,7 +261,7 @@ pub(crate) fn spawn_generation(
             // Its last save is not confirmed: a load would read what was before it. A chunk
             // is unloaded once confirmed, but for when it left (`record_release`): the
             // streams ask for it again then (`take_gone`).
-            || saves.is_unconfirmed(pos)
+            || saves.of(RealmId::MAIN).is_unconfirmed(pos)
     };
     // The streams' send orders merged: the first chunk of each, and the next one of a stream
     // only once its first is taken, so the work follows the tasks started, not the players
@@ -456,7 +459,7 @@ pub(crate) fn collect_generated(
                 );
                 // Explored: the checkpoint scheduler gives it its first save, so a later
                 // generator cannot change what the players saw.
-                saves.mark_explored(pos);
+                saves.of_mut(RealmId::MAIN).mark_explored(pos);
                 save_arrival(
                     &mut saves,
                     pos,
@@ -501,7 +504,7 @@ pub(crate) fn collect_generated(
                 // Its checkpoint is on disk: its next edit needs none (until its journal is long).
                 // Its rows' age counts from now, whatever tick the resource saw last.
                 saves.set_now(*tick);
-                saves.mark_on_disk(pos, journal_rows);
+                saves.of_mut(RealmId::MAIN).mark_on_disk(pos, journal_rows);
                 save_arrival(
                     &mut saves,
                     pos,
@@ -551,7 +554,7 @@ pub(crate) fn collect_generated(
         }
     }
     // Those of the chunks time changed before they came, in the batch that says how.
-    saves.record_sky(sky.sky.take_rows());
+    saves.of_mut(RealmId::MAIN).record_sky(sky.sky.take_rows());
 }
 
 /// What time did of the chunk `pos`, just put into the world, before it came is saved:
@@ -563,11 +566,13 @@ pub(super) fn save_arrival(
     checkpoint_edits: usize,
     now: Tick,
 ) {
-    saves.record_arrival(pos, &arrival.edits, checkpoint_edits, now);
+    saves
+        .of_mut(RealmId::MAIN)
+        .record_arrival(pos, &arrival.edits, checkpoint_edits, now);
     if arrival.was_away {
-        saves.record_release(pos, None);
+        saves.of_mut(RealmId::MAIN).record_release(pos, None);
     }
-    saves.record_timed(arrival.rows);
+    saves.of_mut(RealmId::MAIN).record_timed(arrival.rows);
 }
 
 /// The server's sky and the registry its blockers are computed with when the acquire had

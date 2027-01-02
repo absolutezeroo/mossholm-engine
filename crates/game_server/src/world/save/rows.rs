@@ -7,16 +7,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_persistence::{
-    CellWrite, ChunkKey, ColumnKey, CreatureKey, CreatureWrite, FluidRecord, FluidWrite,
-    JournalEdit, LandGiven, LandLack, LyingPlace, LyingWrite, MetaChange, ModSpace, ModWrite,
-    OwedChunk, OwedGive, SkyRow, SkyWrite, SurfaceWrite, TickBatch, TimedRelease, TimedWrite,
+    CellWrite, ColumnKey, CreatureKey, CreatureWrite, FluidRecord, FluidWrite, JournalEdit,
+    LandGiven, LandLack, LyingPlace, LyingWrite, MetaChange, ModSpace, ModWrite, OwedChunk,
+    OwedGive, SkyRow, SkyWrite, SurfaceWrite, TickBatch, TimedRecord, TimedRelease, TimedWrite,
     WorkRecord, WorkWrite,
 };
 use game_protocol::ItemId;
-use game_voxel::{ChunkPos, LocalPos};
+use game_voxel::LocalPos;
 
 use super::record::creature_chunks;
-use crate::mechanisms::TimedRows;
+use crate::realm::RealmChunk;
 
 #[derive(Debug, Default)]
 pub(super) struct TickRows {
@@ -24,22 +24,22 @@ pub(super) struct TickRows {
     pub(super) edits: Vec<JournalEdit>,
     /// The tick's stored sky rows (ADR 0042): each chunk's latest, `None` to delete.
     /// Each comes from an edit of its chunk in the same tick, so it is confirmed with it.
-    pub(super) sky: BTreeMap<ChunkPos, Option<SkyRow>>,
+    pub(super) sky: BTreeMap<RealmChunk, Option<SkyRow>>,
     /// The tick's stored surface rows (ADR 0046): each chunk column's latest. Derived
     /// data like the sky rows: a lost row only makes the far view show the generated land
     /// there, so it keeps no chunk unconfirmed.
     pub(super) surface: BTreeMap<ColumnKey, SurfaceWrite>,
     /// The tick's rows of cells that change with time (ADR 0053): each cell's latest,
     /// `None` to delete.
-    pub(super) timed: TimedRows,
+    pub(super) timed: BTreeMap<(RealmChunk, LocalPos), Option<TimedRecord>>,
     /// When chunks with such cells left the loaded world, `None` for one that is back: each one's
     /// latest.
-    pub(super) released: BTreeMap<ChunkPos, Option<u64>>,
+    pub(super) released: BTreeMap<RealmChunk, Option<u64>>,
     /// Where the stacks that lie in the world came to be (ADR 0091): each one's chunk and latest place.
-    pub(super) lying: BTreeMap<ItemId, (ChunkPos, LyingPlace)>,
+    pub(super) lying: BTreeMap<ItemId, (RealmChunk, LyingPlace)>,
     /// What the blocks gone from a chunk are to leave still (ADR 0092): each chunk's latest list. It is read at
     /// start-up alone, never with its chunk, so it keeps none unconfirmed.
-    pub(super) owed: BTreeMap<ChunkPos, Vec<OwedGive>>,
+    pub(super) owed: BTreeMap<RealmChunk, Vec<OwedGive>>,
     /// The creatures that came, moved or are no more (ADR 0096): each one's latest.
     pub(super) creatures: BTreeMap<CreatureKey, CreatureWrite>,
     /// The land that was given its creatures.
@@ -47,11 +47,11 @@ pub(super) struct TickRows {
     /// What is missing in the regions of land (ADR 0105), by the file that brings them: each one's latest.
     pub(super) land_lacks: BTreeMap<(String, ColumnKey), LandLack>,
     /// What mods keep on blocks, set or gone: each cell's latest.
-    pub(super) data: BTreeMap<(ChunkPos, LocalPos), Option<Vec<u8>>>,
+    pub(super) data: BTreeMap<(RealmChunk, LocalPos), Option<Vec<u8>>>,
     /// What the blocks that work alone are at (ADR 0092), set or gone: each cell's latest.
-    pub(super) work: BTreeMap<(ChunkPos, LocalPos), Option<WorkRecord>>,
+    pub(super) work: BTreeMap<(RealmChunk, LocalPos), Option<WorkRecord>>,
     /// The fluids blocks hold (ADR 0098), set or gone: each cell's latest.
-    pub(super) fluids: BTreeMap<(ChunkPos, LocalPos), Option<FluidRecord>>,
+    pub(super) fluids: BTreeMap<(RealmChunk, LocalPos), Option<FluidRecord>>,
     /// What the world keeps beside its clock, changed and not sent yet: each key's latest.
     pub(super) meta: Vec<MetaChange>,
     /// What mods changed of what they keep (ADR 0050), not sent yet: each key's latest.
@@ -95,7 +95,7 @@ impl TickRows {
     }
 
     /// The chunks with rows recorded while a batch was carried, which that batch does not confirm.
-    pub(super) fn chunks_behind(&self) -> BTreeSet<ChunkPos> {
+    pub(super) fn chunks_behind(&self) -> BTreeSet<RealmChunk> {
         let Self {
             // Refused while a batch is carried, and the sky with the edit that changes it.
             edits: _,
@@ -117,13 +117,13 @@ impl TickRows {
             meta: _,
             mod_data: _,
         } = self;
-        (timed.keys().map(|&(pos, _)| pos))
+        (timed.keys().map(|&(at, _)| at))
             .chain(released.keys().copied())
-            .chain(lying.values().map(|&(pos, _)| pos))
+            .chain(lying.values().map(|&(at, _)| at))
             .chain(creatures.values().flat_map(creature_chunks))
-            .chain(data.keys().map(|&(pos, _)| pos))
-            .chain(work.keys().map(|&(pos, _)| pos))
-            .chain(fluids.keys().map(|&(pos, _)| pos))
+            .chain(data.keys().map(|&(at, _)| at))
+            .chain(work.keys().map(|&(at, _)| at))
+            .chain(fluids.keys().map(|&(at, _)| at))
             .collect()
     }
 
@@ -150,15 +150,15 @@ impl TickRows {
         TickBatch {
             edits,
             sky: (sky.into_iter())
-                .filter_map(|(pos, row)| {
-                    let chunk = ChunkKey::main(pos)?;
+                .filter_map(|(at, row)| {
+                    let chunk = at.key()?;
                     Some(SkyWrite { chunk, row })
                 })
                 .collect(),
             surface: surface.into_values().collect(),
             timed: (timed.into_iter())
-                .filter_map(|((pos, local), record)| {
-                    let chunk = ChunkKey::main(pos)?;
+                .filter_map(|((at, local), record)| {
+                    let chunk = at.key()?;
                     Some(TimedWrite {
                         chunk,
                         local,
@@ -167,38 +167,38 @@ impl TickRows {
                 })
                 .collect(),
             released: (released.into_iter())
-                .filter_map(|(pos, at)| {
-                    let chunk = ChunkKey::main(pos)?;
+                .filter_map(|(left, at)| {
+                    let chunk = left.key()?;
                     Some(TimedRelease { chunk, at })
                 })
                 .collect(),
             data: (data.into_iter())
-                .filter_map(|((pos, local), data)| {
-                    let chunk = ChunkKey::main(pos)?;
+                .filter_map(|((at, local), data)| {
+                    let chunk = at.key()?;
                     Some(CellWrite { chunk, local, data })
                 })
                 .collect(),
             work: (work.into_iter())
-                .filter_map(|((pos, local), work)| {
-                    let chunk = ChunkKey::main(pos)?;
+                .filter_map(|((at, local), work)| {
+                    let chunk = at.key()?;
                     Some(WorkWrite { chunk, local, work })
                 })
                 .collect(),
             fluids: (fluids.into_iter())
-                .filter_map(|((pos, local), held)| {
-                    let chunk = ChunkKey::main(pos)?;
+                .filter_map(|((at, local), held)| {
+                    let chunk = at.key()?;
                     Some(FluidWrite { chunk, local, held })
                 })
                 .collect(),
             lying: (lying.into_iter())
-                .filter_map(|(item, (pos, place))| {
-                    let chunk = ChunkKey::main(pos)?;
+                .filter_map(|(item, (at, place))| {
+                    let chunk = at.key()?;
                     Some(LyingWrite { chunk, item, place })
                 })
                 .collect(),
             owed: (owed.into_iter())
-                .filter_map(|(pos, list)| {
-                    let chunk = ChunkKey::main(pos)?;
+                .filter_map(|(at, list)| {
+                    let chunk = at.key()?;
                     Some(OwedChunk { chunk, list })
                 })
                 .collect(),

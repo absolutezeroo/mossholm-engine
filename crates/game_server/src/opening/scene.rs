@@ -317,7 +317,8 @@ pub fn lay_scene(world: &mut LoadedWorld, scene: &Scene) -> anyhow::Result<Laid>
         .map(|(&pos, cells)| {
             let message = chunk_data_at(pos, cells, ChunkRevision(1))
                 .with_context(|| format!("encoding {pos:?}"))?;
-            checkpoint_from(&message).with_context(|| format!("chunk {pos:?} cannot be saved"))
+            checkpoint_from(RealmId::MAIN, &message)
+                .with_context(|| format!("chunk {pos:?} cannot be saved"))
         })
         .collect::<anyhow::Result<Vec<Checkpoint>>>()?;
     let laid = Laid {

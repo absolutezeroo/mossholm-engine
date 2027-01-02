@@ -6,7 +6,7 @@
 //! leaves the memory, and every `creature_save_interval_ticks` while it lives: one that waits costs nothing. A
 //! row that cannot be brought back, for its kind is no pack's any more or its place is taken, stays as it is.
 
-use crate::realm::{Main, MainMut, RealmBlocks};
+use crate::realm::{Main, MainMut, RealmBlocks, RealmChunk};
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
@@ -307,7 +307,7 @@ impl Creatures {
 
     /// Records all that is to be written by the tick `until`.
     fn record(&mut self, until: u64, kinds: &Kinds, world: &VoxelWorld, saves: &mut ChunkSaves) {
-        let loaded = |chunk| world.chunk(chunk).is_some();
+        let loaded = |chunk: RealmChunk| chunk.realm.is_main() && world.chunk(chunk.pos).is_some();
         for write in self.due(until, kinds) {
             saves.record_creature(write, loaded);
         }

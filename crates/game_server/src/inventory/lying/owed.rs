@@ -226,7 +226,7 @@ impl OwedGives {
                 let list = of.list(items);
                 let some = !list.is_empty();
                 if some || of.written {
-                    saves.record_owed(chunk, list);
+                    saves.of_mut(RealmId::MAIN).record_owed(chunk, list);
                     of.written = some;
                 }
             }

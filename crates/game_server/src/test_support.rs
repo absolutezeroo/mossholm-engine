@@ -319,7 +319,7 @@ pub(crate) fn checkpoint_of(
     storage: &game_voxel::ChunkStorage,
 ) -> Checkpoint {
     let message = crate::world::chunk_data_at(pos, &storage.clone().into(), revision).unwrap();
-    crate::world::checkpoint_from(&message).unwrap()
+    crate::world::checkpoint_from(game_persistence::RealmId::MAIN, &message).unwrap()
 }
 
 /// Polls `done` every millisecond until it holds; fails the test once `timeout` has passed.

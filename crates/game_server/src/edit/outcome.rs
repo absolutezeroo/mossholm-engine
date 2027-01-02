@@ -12,6 +12,7 @@ use crate::streaming::ChunkStream;
 #[cfg(test)]
 use crate::world::refresh_cached_payload;
 use crate::world::{ChunkMessages, ChunkSaves, StaleChunks};
+use game_persistence::RealmId;
 
 impl FrameEdits {
     /// Marks each chunk the frame changed (after `settle`, before the journal and any send): its
@@ -39,7 +40,9 @@ impl FrameEdits {
     /// committed with this tick (`commit_chunk_saves`). An edit applied but not journaled
     /// halts the saves.
     pub(crate) fn journal(&mut self, saves: &mut ChunkSaves, checkpoint_edits: usize, now: Tick) {
-        saves.record(self.records.iter().copied(), checkpoint_edits, now);
+        saves
+            .of_mut(RealmId::MAIN)
+            .record(self.records.iter().copied(), checkpoint_edits, now);
         if self.unjournaled {
             saves.halt("an applied edit could not be journaled");
         }

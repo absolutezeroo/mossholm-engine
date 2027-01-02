@@ -331,12 +331,12 @@ impl Model {
                 let rows = stored.edits.len();
                 let loaded = read_back(pos, stored);
                 self.memory.insert(pos, loaded);
-                self.saves.mark_on_disk(pos, rows);
+                self.saves.of_mut(RealmId::MAIN).mark_on_disk(pos, rows);
             }
             None => {
                 self.memory
                     .insert(pos, (ChunkStorage::Uniform(GENERATED), ChunkRevision(0)));
-                self.saves.mark_explored(pos);
+                self.saves.of_mut(RealmId::MAIN).mark_explored(pos);
             }
         }
     }
@@ -359,6 +359,7 @@ impl Model {
             fluid: game_voxel::BlockId::AIR,
         };
         self.saves
+            .of_mut(RealmId::MAIN)
             .record([record], CHECKPOINT_EDITS, Tick(self.tick));
     }
 
@@ -506,7 +507,7 @@ impl Model {
         );
         self.memory.remove(&pos);
         self.modified.remove(&pos);
-        self.saves.forget(pos);
+        self.saves.of_mut(RealmId::MAIN).forget(pos);
     }
 
     fn check(&self) {
@@ -514,7 +515,7 @@ impl Model {
             let pos = chunk(x);
             if !self.memory.contains_key(&pos) {
                 assert!(
-                    !self.saves.is_unconfirmed(pos),
+                    !self.saves.of(RealmId::MAIN).is_unconfirmed(pos),
                     "{pos:?}: unloaded while unconfirmed"
                 );
             }
@@ -522,7 +523,9 @@ impl Model {
         // `is_on_disk` with nothing unconfirmed means every edit is on disk: a crash now
         // reads the chunk back exactly as it is in memory, blocks and revision.
         for (&pos, (storage, revision)) in &self.memory {
-            if self.saves.is_unconfirmed(pos) || !self.saves.is_on_disk(pos) {
+            if self.saves.of(RealmId::MAIN).is_unconfirmed(pos)
+                || !self.saves.of(RealmId::MAIN).is_on_disk(pos)
+            {
                 continue;
             }
             let stored = self

@@ -58,7 +58,8 @@ fn a_chunk_changed_many_times_is_encoded_once_when_it_is_read() {
         "nobody read it: nothing encoded"
     );
 
-    let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
+    let mut room = Encodings::default();
+    let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world, &mut room);
     let (revision, first) = payload(bytes.current(POS));
     assert_eq!(revision, ChunkRevision(5));
     let ChunkPayload::Encoded(encoded) = &first else {
@@ -70,7 +71,7 @@ fn a_chunk_changed_many_times_is_encoded_once_when_it_is_read() {
     );
     // The next readers, in this tick or a later one, share the same bytes.
     assert_eq!(payload(bytes.current(POS)).1, first);
-    assert_eq!(bytes.room, MAX_ENCODES_PER_TICK - 1, "encoded once");
+    assert_eq!(bytes.room.0, MAX_ENCODES_PER_TICK - 1, "encoded once");
     assert!(!stale.contains(POS));
 }
 
@@ -88,7 +89,8 @@ fn a_block_placed_then_broken_leaves_a_chunk_of_air_uniform() {
         messages.bump_revision(POS).unwrap();
         stale.mark(POS);
     }
-    let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
+    let mut room = Encodings::default();
+    let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world, &mut room);
     assert_eq!(
         payload(bytes.current(POS)),
         (ChunkRevision(2), ChunkPayload::Uniform(BlockId::AIR))
@@ -106,7 +108,8 @@ fn only_a_changed_chunk_waits_for_room() {
     for x in 0..=last {
         change(&mut world, &mut messages, &mut stale, at(x), 0);
     }
-    let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
+    let mut room = Encodings::default();
+    let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world, &mut room);
     for x in 0..last {
         assert!(bytes.has_room(at(x)));
         assert!(bytes.current(at(x)).is_some());
@@ -115,7 +118,10 @@ fn only_a_changed_chunk_waits_for_room() {
     assert!(bytes.has_room(at(0)) && bytes.has_room(at(last + 1)));
     let (revision, _) = payload(bytes.current(at(last)));
     assert_eq!(revision, ChunkRevision(1), "due: encoded all the same");
-    assert!(CurrentBytes::new(&mut messages, &mut stale, &world).has_room(at(last)));
+    assert!(
+        CurrentBytes::new(&mut messages, &mut stale, &world, &mut Encodings::default())
+            .has_room(at(last))
+    );
 }
 
 /// A chunk that left the memory leaves nothing behind it here.
@@ -127,7 +133,8 @@ fn an_unloaded_chunk_is_forgotten() {
     world.remove_chunk(POS);
     messages.0.remove(&POS);
     stale.unloaded(POS);
-    let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
+    let mut room = Encodings::default();
+    let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world, &mut room);
     assert!(!bytes.is_loaded(POS));
     assert!(bytes.current(POS).is_none());
     assert!(!stale.failed, "gone is not a failure");

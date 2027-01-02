@@ -1,7 +1,7 @@
 //! What the blocks that went leave on the ground: how many stacks, with which tool, and that the stacks of a
 //! container come out of it whole.
 
-use crate::realm::{MainState as _, RealmBlocks};
+use crate::realm::{MainState as _, RealmBlocks, RealmChunk};
 use game_sim::VoxelWorld;
 use std::sync::{Arc, Mutex};
 
@@ -393,7 +393,12 @@ fn what_was_cut_short_stops_the_saves() {
 
 /// The list recorded for the chunk of the tests and not sent yet.
 fn owed(app: &App) -> Option<&[OwedGive]> {
-    app.world().resource::<ChunkSaves>().pending_owed(HERE)
+    app.world()
+        .resource::<ChunkSaves>()
+        .pending_owed(RealmChunk {
+            realm: RealmId::MAIN,
+            pos: HERE,
+        })
 }
 
 fn gives(cell: BlockPos, name: &str, count: u32) -> OwedGive {

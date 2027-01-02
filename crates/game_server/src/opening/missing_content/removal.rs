@@ -147,12 +147,8 @@ fn remove(
             let next = ChunkRevision(revision.0.wrapping_add(1));
             let message = chunk_data_at(key.pos(), &cleaned, next)
                 .map_err(|e| format!("encoding chunk {:?}: {e}", key.pos()))?;
-            // The message knows the place alone: the row goes back under the key it was read from.
-            let checkpoint = Checkpoint {
-                chunk: key,
-                ..checkpoint_from(&message)
-                    .ok_or_else(|| format!("chunk {:?} makes no checkpoint", key.pos()))?
-            };
+            let checkpoint = checkpoint_from(key.realm(), &message)
+                .ok_or_else(|| format!("chunk {:?} makes no checkpoint", key.pos()))?;
             bytes = bytes
                 .saturating_add(ROW_COST)
                 .saturating_add(checkpoint.blob.bytes().len())

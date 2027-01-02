@@ -11,6 +11,7 @@ use crate::realm::{Main, MainMut, MainState as _, RealmBlocks, in_main};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_net::{Act, PlayerAction, WorldChannel};
+use game_persistence::RealmId;
 use game_profiler::Measure;
 use game_protocol::{Edit, PlayerId, WorldToClient};
 use game_sim::{
@@ -697,8 +698,10 @@ pub(crate) fn settle_edits(
     drop(told);
     let _kept = KEEP.scope();
     // Their stored rows ride this tick's batch, with the edits that changed them.
-    saves.record_sky(sky.take_rows());
-    saves.record_timed(updates.timed.take_writes());
+    saves.of_mut(RealmId::MAIN).record_sky(sky.take_rows());
+    saves
+        .of_mut(RealmId::MAIN)
+        .record_timed(updates.timed.take_writes());
     // The far view's surface (ADR 0046): the new tops of the changed columns, their tiles
     // dirty, and the rows whose stored row is known in this tick's batch too.
     if let Some(surface) = surface.as_deref_mut() {

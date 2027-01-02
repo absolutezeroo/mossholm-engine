@@ -28,7 +28,7 @@ mod tests;
 pub use blocks::RealmBlocks;
 pub(crate) use blocks::plugin;
 pub(crate) use open::Realms;
-pub use open::{InRealm, open_realm};
+pub use open::{InRealm, RealmChunk, open_realm};
 
 /// On the entity of the realm every world has. There is one, made by the first state put in it ([`MainState`]).
 #[derive(Component, Debug)]

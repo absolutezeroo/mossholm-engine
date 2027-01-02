@@ -5,12 +5,14 @@ use game_sim::VoxelWorld;
 use std::collections::BTreeSet;
 
 use game_persistence::{
-    ChunkKey, DbSettings, Request, RequestId, SendError, TimedRelease, TimedWrite, WorldDb,
+    ChunkKey, DbSettings, RealmId, Request, RequestId, SendError, TimedRelease, TimedWrite, WorldDb,
 };
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
 
 use super::scheduler::scheduler;
-use super::{DUE_ONLY, checkpointed, chunk_x, committed, messages_of, messages_with, record};
+use super::{
+    DUE_ONLY, checkpointed, chunk_x, committed, in_main, messages_of, messages_with, record,
+};
 use crate::test_support::TempDir;
 use crate::world::save::*;
 
@@ -19,7 +21,7 @@ use crate::world::save::*;
 #[test]
 fn a_mixed_cell_is_journaled_with_its_second_part() {
     let mut saves = ChunkSaves::default();
-    saves.record(
+    saves.of_mut(RealmId::MAIN).record(
         [EditRecord {
             second: BlockId(7),
             ..record(BlockPos::new(0, 0, 0), 1)
@@ -67,12 +69,13 @@ fn a_checkpoint_carries_what_the_chunk_became() {
     // Each chunk's first edit: its checkpoint is due.
     let (world, mut stale, mut messages) = changed();
     let mut saves = ChunkSaves::default();
-    saves.record(
+    saves.of_mut(RealmId::MAIN).record(
         (0..count).map(|x| record(chunk_x(x).block(LocalPos::default()), 1)),
         DEFAULT_CHECKPOINT_EDITS,
         Tick(0),
     );
-    let bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
+    let mut room = Encodings::default();
+    let bytes = CurrentBytes::new(&mut messages, &mut stale, &world, &mut room);
     let batch = saves.take_batch(bytes, DUE_ONLY).unwrap();
     assert_eq!(
         checkpointed(&batch),
@@ -84,11 +87,12 @@ fn a_checkpoint_carries_what_the_chunk_became() {
     let (world, mut stale, mut messages) = changed();
     let mut saves = ChunkSaves::default();
     for x in 0..count {
-        saves.mark_explored(chunk_x(x));
+        saves.of_mut(RealmId::MAIN).mark_explored(chunk_x(x));
     }
     let mut saved = BTreeSet::new();
     for expected in [MAX_ENCODES_PER_TICK, 4] {
-        let bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
+        let mut room = Encodings::default();
+        let bytes = CurrentBytes::new(&mut messages, &mut stale, &world, &mut room);
         let batch = saves
             .take_batch(bytes, scheduler(64, usize::MAX, 0))
             .unwrap();
@@ -105,8 +109,11 @@ fn a_checkpoint_carries_what_the_chunk_became() {
 fn rows_read_back_age_from_the_tick_they_are_loaded_at() {
     let mut saves = ChunkSaves::default();
     saves.set_now(Tick(500));
-    saves.mark_on_disk(chunk_x(0), 3);
-    assert_eq!(saves.journal.dirty_since(chunk_x(0)), Some(Tick(500)));
+    saves.of_mut(RealmId::MAIN).mark_on_disk(chunk_x(0), 3);
+    assert_eq!(
+        saves.journal.dirty_since(in_main(chunk_x(0))),
+        Some(Tick(500))
+    );
 }
 
 /// A checkpoint taken from a cached `ChunkData` with a second and a
@@ -135,7 +142,7 @@ fn a_checkpoint_carries_every_layer_to_the_database_and_back() {
         ..blocks.into()
     };
     let message = crate::world::chunk_data_at(pos, &cells, ChunkRevision(7)).unwrap();
-    let checkpoint = checkpoint_from(&message).unwrap();
+    let checkpoint = checkpoint_from(RealmId::MAIN, &message).unwrap();
     assert!(checkpoint.parts.is_some(), "the layer rides the checkpoint");
     client
         .call_blocking(game_persistence::Request::CommitTick(
@@ -214,14 +221,14 @@ fn a_sky_row_rides_the_batch_and_keeps_its_chunk_unconfirmed() {
     let pos = chunk_x(0);
     let messages = messages_with(pos, 1, 0);
     let mut saves = ChunkSaves::default();
-    saves.mark_on_disk(pos, 0);
+    saves.of_mut(RealmId::MAIN).mark_on_disk(pos, 0);
     let row = SkyRow {
         columns: ColumnMask::FULL,
         generated: ColumnMask::EMPTY,
     };
-    saves.record_sky([(pos, Some(row))]);
+    saves.of_mut(RealmId::MAIN).record_sky([(pos, Some(row))]);
     assert!(saves.has_unsent());
-    assert!(saves.is_unconfirmed(pos));
+    assert!(saves.of(RealmId::MAIN).is_unconfirmed(pos));
     saves.send_with(&messages, DUE_ONLY, |request| {
         Err(SendError::Full(Box::new(request)))
     });
@@ -242,14 +249,14 @@ fn a_sky_row_rides_the_batch_and_keeps_its_chunk_unconfirmed() {
         other => panic!("{other:?}"),
     }
     assert!(!saves.has_unsent());
-    assert!(saves.is_unconfirmed(pos));
+    assert!(saves.of(RealmId::MAIN).is_unconfirmed(pos));
     assert!(saves.on_reply(&committed(7, &[])));
-    assert!(!saves.is_unconfirmed(pos));
+    assert!(!saves.of(RealmId::MAIN).is_unconfirmed(pos));
 
     saves.halt("test");
-    saves.record_sky([(chunk_x(1), None)]);
+    saves.of_mut(RealmId::MAIN).record_sky([(chunk_x(1), None)]);
     assert!(!saves.has_unsent());
-    assert!(!saves.is_unconfirmed(chunk_x(1)));
+    assert!(!saves.of(RealmId::MAIN).is_unconfirmed(chunk_x(1)));
 }
 
 /// What time changed of a chunk before it came is journaled when it is little, and saved with
@@ -266,10 +273,12 @@ fn what_time_changed_before_a_chunk_came_is_saved_once() {
     let saved = |on_disk: Option<usize>, edits: &[EditRecord], most| {
         let mut saves = ChunkSaves::default();
         if let Some(rows) = on_disk {
-            saves.mark_on_disk(pos, rows);
+            saves.of_mut(RealmId::MAIN).mark_on_disk(pos, rows);
         }
-        saves.record_arrival(pos, edits, most, Tick(0));
-        let unconfirmed = saves.is_unconfirmed(pos);
+        saves
+            .of_mut(RealmId::MAIN)
+            .record_arrival(pos, edits, most, Tick(0));
+        let unconfirmed = saves.of(RealmId::MAIN).is_unconfirmed(pos);
         let batch = saves.take_batch(&messages_with(pos, 4, 0), DUE_ONLY);
         assert_eq!(batch.is_some(), unconfirmed, "kept until it is on disk");
         let batch = batch.unwrap_or_default();
@@ -278,7 +287,11 @@ fn what_time_changed_before_a_chunk_came_is_saved_once() {
             .iter()
             .map(|checkpoint| checkpoint.revision.0)
             .collect();
-        (batch.edits.len(), checkpoints, saves.journal_rows(pos))
+        (
+            batch.edits.len(),
+            checkpoints,
+            saves.of(RealmId::MAIN).journal_rows(pos),
+        )
     };
     assert_eq!(saved(Some(2), &edits, 7), (4, vec![], 6));
     assert_eq!(saved(Some(2), &edits, 6), (0, vec![4], 0));
@@ -288,9 +301,11 @@ fn what_time_changed_before_a_chunk_came_is_saved_once() {
 
     let mut halted = ChunkSaves::default();
     halted.halt("test");
-    halted.record_arrival(pos, &edits, 7, Tick(0));
+    halted
+        .of_mut(RealmId::MAIN)
+        .record_arrival(pos, &edits, 7, Tick(0));
     assert!(
-        !halted.is_unconfirmed(pos),
+        !halted.of(RealmId::MAIN).is_unconfirmed(pos),
         "it may leave: the disk says as much"
     );
 }
@@ -329,16 +344,18 @@ fn rows_of_timed_cells_ride_the_batch() {
         }
     };
     let mut saves = ChunkSaves::default();
-    saves.mark_on_disk(pos, 0);
-    saves.record_timed(rows(Some(row)));
-    saves.record_release(left, Some(9));
+    saves.of_mut(RealmId::MAIN).mark_on_disk(pos, 0);
+    saves.of_mut(RealmId::MAIN).record_timed(rows(Some(row)));
+    saves.of_mut(RealmId::MAIN).record_release(left, Some(9));
     assert!(saves.has_unsent());
-    assert!(saves.is_unconfirmed(pos) && saves.is_unconfirmed(left));
+    assert!(
+        saves.of(RealmId::MAIN).is_unconfirmed(pos) && saves.of(RealmId::MAIN).is_unconfirmed(left)
+    );
     saves.send_with(&messages, DUE_ONLY, |request| {
         Err(SendError::Full(Box::new(request)))
     });
     // Behind the batch that waits: only the next one says it.
-    saves.record_timed(rows(None));
+    saves.of_mut(RealmId::MAIN).record_timed(rows(None));
 
     let batch = send(&mut saves, 7);
     assert_eq!(batch.timed, [write(Some(row))]);
@@ -348,26 +365,38 @@ fn rows_of_timed_cells_ride_the_batch() {
     };
     assert_eq!(batch.released, [release]);
     assert!(saves.on_reply(&committed(7, &[])));
-    assert!(!saves.is_unconfirmed(left));
-    assert!(saves.is_unconfirmed(pos), "its last row is not on disk");
+    assert!(!saves.of(RealmId::MAIN).is_unconfirmed(left));
+    assert!(
+        saves.of(RealmId::MAIN).is_unconfirmed(pos),
+        "its last row is not on disk"
+    );
 
     assert_eq!(send(&mut saves, 8).timed, [write(None)]);
     assert!(!saves.has_unsent());
     assert!(saves.on_reply(&committed(8, &[])));
-    assert!(!saves.is_unconfirmed(pos));
+    assert!(!saves.of(RealmId::MAIN).is_unconfirmed(pos));
 
     // One that left as the saves stop is not lost for the run, its release sent or not.
     let (sent, unsent) = (chunk_x(0), chunk_x(1));
-    saves.record_release(sent, Some(20));
+    saves.of_mut(RealmId::MAIN).record_release(sent, Some(20));
     assert_eq!(send(&mut saves, 9).released.len(), 1);
-    saves.record_release(unsent, Some(21));
-    assert!(saves.is_unconfirmed(sent) && saves.is_unconfirmed(unsent));
+    saves.of_mut(RealmId::MAIN).record_release(unsent, Some(21));
+    assert!(
+        saves.of(RealmId::MAIN).is_unconfirmed(sent)
+            && saves.of(RealmId::MAIN).is_unconfirmed(unsent)
+    );
     saves.halt("test");
-    assert!(!saves.is_unconfirmed(sent) && !saves.is_unconfirmed(unsent));
-    saves.record_timed(rows(Some(row)));
-    saves.record_release(left, None);
+    assert!(
+        !saves.of(RealmId::MAIN).is_unconfirmed(sent)
+            && !saves.of(RealmId::MAIN).is_unconfirmed(unsent)
+    );
+    saves.of_mut(RealmId::MAIN).record_timed(rows(Some(row)));
+    saves.of_mut(RealmId::MAIN).record_release(left, None);
     assert!(!saves.has_unsent());
-    assert!(!saves.is_unconfirmed(pos) && !saves.is_unconfirmed(left));
+    assert!(
+        !saves.of(RealmId::MAIN).is_unconfirmed(pos)
+            && !saves.of(RealmId::MAIN).is_unconfirmed(left)
+    );
 }
 
 /// Two writes of one creature in a tick are one, which keeps unconfirmed every chunk its row was in.
@@ -403,10 +432,10 @@ fn the_last_write_of_a_creature_stands_for_those_before_it() {
     };
     let mut saves = ChunkSaves::default();
     saves.record_creature(goes(vec![0], 1), |_| true);
-    saves.record_creature(goes(vec![1], 2), |chunk| chunk.x != 2);
-    assert!((0..=2).all(|x| saves.is_unconfirmed(chunk(x))));
-    assert!(!saves.is_unconfirmed(chunk(3)));
-    assert_eq!(saves.leaving, BTreeSet::from([chunk(2)]));
+    saves.record_creature(goes(vec![1], 2), |chunk| chunk.pos.x != 2);
+    assert!((0..=2).all(|x| saves.of(RealmId::MAIN).is_unconfirmed(chunk(x))));
+    assert!(!saves.of(RealmId::MAIN).is_unconfirmed(chunk(3)));
+    assert_eq!(saves.leaving, BTreeSet::from([in_main(chunk(2))]));
     let batch = (saves.take_batch(&ChunkMessages::default(), DUE_ONLY)).unwrap();
     assert_eq!(batch.creatures, [goes(vec![0, 1], 2)]);
 }

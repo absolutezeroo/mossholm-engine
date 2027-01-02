@@ -12,7 +12,7 @@ use std::ops::RangeInclusive;
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use bevy::prelude::*;
-use game_persistence::{MAX_CELL_DATA_LEN, StoredCellData};
+use game_persistence::{MAX_CELL_DATA_LEN, RealmId, StoredCellData};
 use game_sim::VoxelWorld;
 use game_voxel::registry::BlockType;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, LocalPos};
@@ -132,7 +132,7 @@ impl BlockData {
                     let data = bytes.into();
                     cells.insert(local, Kept { kind, data });
                 }
-                None => saves.record_data(pos, local, None),
+                None => saves.of_mut(RealmId::MAIN).record_data(pos, local, None),
             }
         }
         if !cells.is_empty() {
@@ -184,7 +184,11 @@ impl BlockData {
         saves: &mut ChunkSaves,
     ) {
         let (chunk, local) = pos.split();
-        saves.record_data(chunk, local, data.as_ref().map(|data| data.to_vec()));
+        saves.of_mut(RealmId::MAIN).record_data(
+            chunk,
+            local,
+            data.as_ref().map(|data| data.to_vec()),
+        );
         self.remove(chunk, local);
         if let Some(data) = data {
             let mut chunks = self.write();
@@ -209,7 +213,7 @@ impl BlockData {
             if let Some(Kept { kind, data }) = kept
                 && registry.block_type(record.block) != Some(kind)
             {
-                saves.record_data(chunk, local, None);
+                saves.of_mut(RealmId::MAIN).record_data(chunk, local, None);
                 self.remove(chunk, local);
                 gone.push(DataGone {
                     pos: record.pos,

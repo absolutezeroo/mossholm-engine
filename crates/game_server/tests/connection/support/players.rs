@@ -10,6 +10,7 @@ use lightyear::prelude::client::Disconnect;
 use lightyear::prelude::{Controlled, MessageSender, Predicted};
 
 use super::{Net, Received};
+use game_persistence::RealmId;
 
 impl Net {
     /// Server: the player entities (those with a simulated position).
@@ -161,6 +162,7 @@ pub(crate) fn break_and_save(net: &mut Net, seq: u32, block: game_voxel::BlockPo
             !net.server
                 .world()
                 .resource::<ChunkSaves>()
+                .of(RealmId::MAIN)
                 .is_unconfirmed(chunk)
         },
         |net| {

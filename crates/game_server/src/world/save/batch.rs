@@ -4,28 +4,49 @@ use std::collections::BTreeSet;
 
 use bevy::prelude::*;
 use game_persistence::{
-    Checkpoint, ChunkBlob, ChunkKey, ColumnKey, DbClient, Outcome, Reply, Request, RequestId,
-    SendError, SurfaceWrite, TickBatch,
+    Checkpoint, ChunkBlob, ChunkKey, ColumnKey, DbClient, Outcome, RealmId, Reply, Request,
+    RequestId, SendError, SurfaceWrite, TickBatch,
 };
 use game_protocol::{ChunkPayload, PlayerId, WorldToClient};
-use game_voxel::ChunkPos;
 
 use super::ChunkSaves;
 use super::players::batch_players;
 use super::record::{creature_chunks, item_chunks};
 use super::rows::TickRows;
 use super::schedule::SaveSchedule;
+use crate::realm::RealmChunk;
 use crate::streaming::ChunkBytes;
 
+/// Where the bytes of the chunks of any realm are read.
+pub(crate) trait RealmBytes {
+    /// Those of `realm`; `None` if it is not open: none of its chunks is loaded.
+    fn of(&mut self, realm: RealmId) -> Option<impl ChunkBytes + '_>;
+}
+
+/// The chunks of a world with the main realm alone.
+#[cfg(test)]
+impl RealmBytes for &crate::world::ChunkMessages {
+    fn of(&mut self, realm: RealmId) -> Option<impl ChunkBytes + '_> {
+        realm.is_main().then_some(*self)
+    }
+}
+
+#[cfg(test)]
+impl RealmBytes for crate::world::CurrentBytes<'_> {
+    fn of(&mut self, realm: RealmId) -> Option<impl ChunkBytes + '_> {
+        realm.is_main().then_some(self)
+    }
+}
+
 impl ChunkSaves {
-    /// The bookkeeping of a checkpoint of `pos` put in the tick's batch: it deletes every
+    /// The bookkeeping of a checkpoint of `chunk` put in the tick's batch: it deletes every
     /// journal row of the chunk, and commits before any later edit (FIFO writer).
-    pub(super) fn checkpointed(&mut self, pos: ChunkPos) {
-        self.confirmations.recorded(pos);
-        self.journal.set_rows(pos, Some(0));
-        self.journal.clear_dirty(pos);
-        self.first_saves.remove(pos);
-        self.on_disk.insert(pos);
+    pub(super) fn checkpointed(&mut self, chunk: RealmChunk) {
+        self.confirmations.recorded(chunk);
+        self.journal.set_rows(chunk, Some(0));
+        self.journal.clear_dirty(chunk);
+        self.first_saves.remove(chunk);
+        self.on_disk.insert(chunk);
     }
 
     /// The batch to send: a refused one first, else the tick's rows, its due checkpoints and
@@ -34,7 +55,7 @@ impl ChunkSaves {
     /// the world's clock at the end of that same tick.
     pub(crate) fn take_batch(
         &mut self,
-        mut bytes: impl ChunkBytes,
+        mut bytes: impl RealmBytes,
         schedule: SaveSchedule,
     ) -> Option<TickBatch> {
         self.clock.set_turn(schedule.clock);
@@ -45,18 +66,22 @@ impl ChunkSaves {
         let mut batch = std::mem::take(&mut self.rows).into_batch();
         self.players.take_into(&mut batch);
         let mut in_batch = BTreeSet::new();
-        for pos in std::mem::take(&mut self.due) {
-            match bytes.current(pos).and_then(checkpoint_from) {
+        for chunk in std::mem::take(&mut self.due) {
+            let checkpoint = bytes.of(chunk.realm).and_then(|mut bytes| {
+                let message = bytes.current(chunk.pos)?;
+                checkpoint_from(chunk.realm, message)
+            });
+            match checkpoint {
                 Some(checkpoint) => {
-                    self.checkpointed(pos);
-                    in_batch.insert(pos);
+                    self.checkpointed(chunk);
+                    in_batch.insert(chunk);
                     batch.checkpoints.push(checkpoint);
                 }
                 None => {
                     // An edited chunk is loaded with its message: its bytes could not be made.
                     // Its rows without a checkpoint would be quarantined at the next load: stop
                     // saving instead.
-                    error!(?pos, "an edited chunk has no bytes to save");
+                    error!(?chunk, "an edited chunk has no bytes to save");
                     self.halt("an edited chunk has no bytes to save");
                     return None;
                 }
@@ -75,7 +100,7 @@ impl ChunkSaves {
     pub(super) fn send(
         &mut self,
         client: &mut DbClient,
-        bytes: impl ChunkBytes,
+        bytes: impl RealmBytes,
         schedule: SaveSchedule,
     ) {
         self.send_with(bytes, schedule, |request| client.try_send(request));
@@ -85,7 +110,7 @@ impl ChunkSaves {
     /// fake writer in tests).
     pub(crate) fn send_with(
         &mut self,
-        bytes: impl ChunkBytes,
+        bytes: impl RealmBytes,
         schedule: SaveSchedule,
         try_send: impl FnOnce(Request) -> Result<RequestId, SendError>,
     ) {
@@ -111,8 +136,8 @@ impl ChunkSaves {
                 self.surface_unconfirmed.sent(id, columns);
                 // A carried batch went: a chunk with a later row of its cells or stacks recorded meanwhile,
                 // still pending, is not confirmed by this request (as the columns below).
-                for pos in self.rows.chunks_behind() {
-                    self.confirmations.recorded(pos);
+                for chunk in self.rows.chunks_behind() {
+                    self.confirmations.recorded(chunk);
                 }
                 // A carried batch went: a column with a later row recorded meanwhile, still
                 // pending, is not confirmed by this request (as the players below).
@@ -182,7 +207,7 @@ impl ChunkSaves {
                 let confirmations = &self.confirmations;
                 let gone = self
                     .leaving
-                    .extract_if(.., |&pos| !confirmations.contains(pos));
+                    .extract_if(.., |&chunk| !confirmations.contains(chunk));
                 self.gone.extend(gone);
                 // A confirmation dates the loads too: one started before it may have read the
                 // rows before their commit.
@@ -216,9 +241,9 @@ impl ChunkSaves {
         }
         self.halted = true;
         self.carry = None;
-        for pos in std::mem::take(&mut self.leaving) {
-            self.confirmations.forget(pos);
-            self.gone.push(pos);
+        for chunk in std::mem::take(&mut self.leaving) {
+            self.confirmations.forget(chunk);
+            self.gone.push(chunk);
         }
         self.first_saves.clear();
     }
@@ -226,7 +251,7 @@ impl ChunkSaves {
 
 /// Every chunk `batch` holds a row or a checkpoint of, once each. Without `..`: a kind of row more
 /// says here whether a chunk waits for it.
-fn batch_chunks(batch: &TickBatch) -> Vec<ChunkPos> {
+fn batch_chunks(batch: &TickBatch) -> Vec<RealmChunk> {
     let TickBatch {
         edits,
         checkpoints,
@@ -258,28 +283,28 @@ fn batch_chunks(batch: &TickBatch) -> Vec<ChunkPos> {
         mod_data: _,
         clock: _,
     } = batch;
-    let mut chunks: Vec<ChunkPos> = (edits.iter().map(|edit| edit.chunk.pos()))
-        .chain(checkpoints.iter().map(|checkpoint| checkpoint.chunk.pos()))
-        .chain(sky.iter().map(|write| write.chunk.pos()))
-        .chain(timed.iter().map(|write| write.chunk.pos()))
-        .chain(released.iter().map(|release| release.chunk.pos()))
+    let mut chunks: Vec<RealmChunk> = (edits.iter().map(|edit| edit.chunk.into()))
+        .chain(checkpoints.iter().map(|checkpoint| checkpoint.chunk.into()))
+        .chain(sky.iter().map(|write| write.chunk.into()))
+        .chain(timed.iter().map(|write| write.chunk.into()))
+        .chain(released.iter().map(|release| release.chunk.into()))
         .chain(items.iter().flat_map(item_chunks))
-        .chain(lying.iter().map(|write| write.chunk.pos()))
+        .chain(lying.iter().map(|write| write.chunk.into()))
         .chain(creatures.iter().flat_map(creature_chunks))
-        .chain(data.iter().map(|write| write.chunk.pos()))
-        .chain(work.iter().map(|write| write.chunk.pos()))
-        .chain(fluids.iter().map(|write| write.chunk.pos()))
+        .chain(data.iter().map(|write| write.chunk.into()))
+        .chain(work.iter().map(|write| write.chunk.into()))
+        .chain(fluids.iter().map(|write| write.chunk.into()))
         .collect();
     chunks.sort_unstable();
     chunks.dedup();
     chunks
 }
 
-/// The checkpoint of a `ChunkData` message: its chunk, at its revision, with its payload's
+/// The checkpoint of a `ChunkData` message of `realm`: its chunk, at its revision, with its payload's
 /// bytes. `None` for another message, a chunk outside the saved world or bytes too large for
 /// the database. Its second layer (`parts`) and its
 /// fluid layer (`fluids`, ADR 0047) are saved with it, the same way.
-pub(crate) fn checkpoint_from(message: &WorldToClient) -> Option<Checkpoint> {
+pub(crate) fn checkpoint_from(realm: RealmId, message: &WorldToClient) -> Option<Checkpoint> {
     let WorldToClient::ChunkData {
         pos,
         revision,
@@ -297,7 +322,7 @@ pub(crate) fn checkpoint_from(message: &WorldToClient) -> Option<Checkpoint> {
         None => Some(None),
     };
     Some(Checkpoint {
-        chunk: ChunkKey::main(*pos)?,
+        chunk: ChunkKey::of(realm, *pos)?,
         revision: *revision,
         blob: ChunkBlob::from_payload(payload)?,
         parts: layer(parts)?,

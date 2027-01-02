@@ -1,7 +1,7 @@
 //! The blocks that keep a fluid, over whole ticks: what goes from one to another is what the other gets, a
 //! source is taken or made once, and nothing goes where it may not.
 
-use game_persistence::FluidRecord;
+use game_persistence::{FluidRecord, RealmId};
 use game_protocol::WorldToClient;
 use game_voxel::{ChunkPos, ChunkStorage};
 
@@ -150,7 +150,7 @@ fn what_moved_is_in_the_batch() {
             amount: amount.try_into().unwrap(),
         })
     };
-    let rows = game.saves.pending_fluids();
+    let rows = game.saves.of(RealmId::MAIN).pending_fluids();
     assert_eq!(rows.get(&START.split()), Some(&None));
     assert_eq!(rows.get(&up(1).split()), Some(&row(200)));
 }
@@ -338,7 +338,7 @@ fn what_a_block_holds_goes_with_it_and_stays_through_its_states() {
     // Broken and put back in one tick: another block, empty.
     game.tick(&[(START, "air"), (START, "tap")]);
     assert_eq!(held(&game, START), 0);
-    let rows = game.saves.pending_fluids();
+    let rows = game.saves.of(RealmId::MAIN).pending_fluids();
     assert_eq!(rows.get(&START.split()), Some(&None));
 }
 

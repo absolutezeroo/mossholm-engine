@@ -3,7 +3,7 @@
 
 use crate::realm::{Main, RealmBlocks};
 use bevy::ecs::system::RunSystemOnce;
-use game_persistence::{DbSettings, Request, TickBatch, WorldDb};
+use game_persistence::{DbSettings, RealmId, Request, TickBatch, WorldDb};
 use game_voxel::{ChunkRevision, LocalPos};
 
 use super::*;
@@ -109,9 +109,10 @@ fn explored_chunks_are_saved_and_load_back_without_the_generator() {
     tick_until(&mut first, |app| {
         let saves = app.world().resource::<ChunkSaves>();
         loaded(app).len() == wanted.len()
-            && wanted
-                .iter()
-                .all(|&pos| !saves.needs_first_save(pos) && !saves.is_unconfirmed(pos))
+            && wanted.iter().all(|&pos| {
+                !saves.of(RealmId::MAIN).needs_first_save(pos)
+                    && !saves.of(RealmId::MAIN).is_unconfirmed(pos)
+            })
     });
     assert_eq!(calls.lock().unwrap().len(), wanted.len(), "a new world");
     drop(first);
@@ -146,7 +147,9 @@ fn explored_chunks_are_saved_and_load_back_without_the_generator() {
     }
     let saves = second.world().resource::<ChunkSaves>();
     assert!(
-        wanted.iter().all(|&pos| !saves.needs_first_save(pos)),
+        wanted
+            .iter()
+            .all(|&pos| !saves.of(RealmId::MAIN).needs_first_save(pos)),
         "read back: on disk"
     );
     drop(second);

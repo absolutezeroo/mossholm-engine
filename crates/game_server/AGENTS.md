@@ -114,6 +114,8 @@ the value as an argument, or move what is needed to the lower one.
 - Every accepted edit is journaled before anything is sent. A failed commit (after the writer's
   retries, `db_commit_retry_ms`) halts the saves: edits and logins are refused for the rest of the
   run, and each player in game is told (`world/save/told.rs`).
+- `ChunkSaves` is one for all realms: a position is given to `saves.of(realm)` or `of_mut(realm)`. A bound of a tick
+  (`Encodings`) is one for all of them too, handed from realm to realm.
 - A chunk is never unloaded nor loaded back while a save of it is unconfirmed. A failed load is
   retried, **never generated over**; a corrupt chunk is quarantined, and in the spawn area stops
   the start until a person consents to its repair (`opening/spawn_repair.rs`).

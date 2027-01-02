@@ -4,7 +4,7 @@
 
 use crate::mechanisms::EditRecord;
 use crate::realm::RealmBlocks;
-use game_persistence::{ChunkKey, DbSettings, WorldDb};
+use game_persistence::{ChunkKey, DbSettings, RealmId, WorldDb};
 use game_voxel::{BlockPos, ChunkRevision, LocalPos};
 
 use super::*;
@@ -131,7 +131,8 @@ fn an_idle_chunk_waits_for_its_saves_before_it_is_unloaded() {
     assert!(
         wanted
             .iter()
-            .all(|&pos| saves.needs_first_save(pos) || saves.is_unconfirmed(pos))
+            .all(|&pos| saves.of(RealmId::MAIN).needs_first_save(pos)
+                || saves.of(RealmId::MAIN).is_unconfirmed(pos))
     );
     assert_eq!(
         app.world().main_state::<ChunkResidency>().unwrap().unloaded,
@@ -160,17 +161,20 @@ fn edit_cell(app: &mut App, cell: BlockPos, block: BlockId) -> ChunkRevision {
     let mut residency = world.main_state_mut::<ChunkResidency>().unwrap();
     residency.mark_modified_by(cell.chunk(), Some(game_protocol::PlayerId::FIRST));
     let revision = set_and_bump(world, cell, block).unwrap();
-    world.resource_mut::<ChunkSaves>().record(
-        [EditRecord {
-            pos: cell,
-            revision,
-            block,
-            second: game_voxel::BlockId::AIR,
-            fluid: game_voxel::BlockId::AIR,
-        }],
-        DEFAULT_CHECKPOINT_EDITS,
-        Tick(0),
-    );
+    world
+        .resource_mut::<ChunkSaves>()
+        .of_mut(RealmId::MAIN)
+        .record(
+            [EditRecord {
+                pos: cell,
+                revision,
+                block,
+                second: game_voxel::BlockId::AIR,
+                fluid: game_voxel::BlockId::AIR,
+            }],
+            DEFAULT_CHECKPOINT_EDITS,
+            Tick(0),
+        );
     revision
 }
 
@@ -217,9 +221,10 @@ fn an_edited_chunk_unloads_once_its_edits_are_on_disk_and_loads_back_edited() {
     tick_until(&mut app, |app| {
         let saves = app.world().resource::<ChunkSaves>();
         loaded(app).len() == wanted.len()
-            && wanted
-                .iter()
-                .all(|&pos| !saves.needs_first_save(pos) && !saves.is_unconfirmed(pos))
+            && wanted.iter().all(|&pos| {
+                !saves.of(RealmId::MAIN).needs_first_save(pos)
+                    && !saves.of(RealmId::MAIN).is_unconfirmed(pos)
+            })
     });
 
     // The writer stalls, then a block of the centre chunk is edited: a journal row only (the
@@ -228,7 +233,13 @@ fn an_edited_chunk_unloads_once_its_edits_are_on_disk_and_loads_back_edited() {
     let cell = centre.block(LocalPos::new(1, 2, 3).unwrap());
     let edited = BlockId(2);
     let revision = edit_cell(&mut app, cell, edited);
-    assert_eq!(app.world().resource::<ChunkSaves>().journal_rows(centre), 1);
+    assert_eq!(
+        app.world()
+            .resource::<ChunkSaves>()
+            .of(RealmId::MAIN)
+            .journal_rows(centre),
+        1
+    );
     let quota = |app: &App| {
         app.world()
             .main_state::<ChunkResidency>()
@@ -248,7 +259,12 @@ fn an_edited_chunk_unloads_once_its_edits_are_on_disk_and_loads_back_edited() {
         [centre],
         "its journal row is not confirmed: kept"
     );
-    assert!(app.world().resource::<ChunkSaves>().is_unconfirmed(centre));
+    assert!(
+        app.world()
+            .resource::<ChunkSaves>()
+            .of(RealmId::MAIN)
+            .is_unconfirmed(centre)
+    );
 
     // The writer commits: the edited chunk unloads and leaves the modified set.
     blocker.release();
@@ -320,7 +336,7 @@ fn a_modified_chunk_never_unloads_after_the_saves_halted() {
             .unwrap()
             .mark_modified(centre);
         let mut saves = app.world_mut().resource_mut::<ChunkSaves>();
-        saves.mark_on_disk(centre, 0);
+        saves.of_mut(RealmId::MAIN).mark_on_disk(centre, 0);
         if halted {
             saves.halt("test");
         }

@@ -96,7 +96,7 @@ pub(crate) fn checkpoint(
         ..blocks.into()
     };
     let message = chunk_data_at(pos(x), &cells, ChunkRevision(revision)).unwrap();
-    checkpoint_from(&message).unwrap()
+    checkpoint_from(RealmId::MAIN, &message).unwrap()
 }
 
 pub(crate) fn commit(world: &mut LoadedWorld, batch: TickBatch) {
@@ -238,7 +238,7 @@ fn a_lost_packs_fluids_are_counted_then_removed() {
     fluids.set(local(7), stone);
     let layer = ChunkCells::from(fluids);
     let as_blocks = chunk_data_at(pos(3), &layer, ChunkRevision(1)).unwrap();
-    wet.fluids = Some(checkpoint_from(&as_blocks).unwrap().blob);
+    wet.fluids = Some(checkpoint_from(RealmId::MAIN, &as_blocks).unwrap().blob);
     commit(
         &mut world,
         TickBatch {

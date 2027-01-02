@@ -6,6 +6,7 @@
 mod halts;
 mod kinds;
 mod layers;
+mod realms;
 mod scheduler;
 
 use crate::mechanisms::EditRecord;
@@ -14,7 +15,8 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use game_persistence::{
-    ChunkKey, DbSettings, Outcome, Reply, RequestId, SavedChunk, StoredChunk, StoredTimed, WorldDb,
+    ChunkKey, DbSettings, Outcome, RealmId, Reply, RequestId, SavedChunk, StoredChunk, StoredTimed,
+    WorldDb,
 };
 use game_protocol::{ChunkPayload, WorldToClient};
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
@@ -71,6 +73,14 @@ fn chunk_x(x: i32) -> ChunkPos {
     ChunkPos::new(x, 0, 0)
 }
 
+/// The chunk at `pos` of the main realm.
+fn in_main(pos: ChunkPos) -> RealmChunk {
+    RealmChunk {
+        realm: RealmId::MAIN,
+        pos,
+    }
+}
+
 fn record(pos: BlockPos, revision: u32) -> EditRecord {
     EditRecord {
         pos,
@@ -100,7 +110,7 @@ fn committed(id: u64, saved: &[(ChunkPos, u32)]) -> Reply {
 fn the_first_edit_of_a_chunk_carries_its_checkpoint_and_later_ones_do_not() {
     let pos = ChunkPos::new(0, 0, 0);
     let mut saves = ChunkSaves::default();
-    saves.record(
+    saves.of_mut(RealmId::MAIN).record(
         [record(BlockPos::new(1, 2, 3), 1)],
         DEFAULT_CHECKPOINT_EDITS,
         Tick(0),
@@ -112,12 +122,12 @@ fn the_first_edit_of_a_chunk_carries_its_checkpoint_and_later_ones_do_not() {
     assert_eq!(batch.checkpoints.len(), 1);
     assert_eq!(batch.checkpoints[0].revision, ChunkRevision(1));
     assert_eq!(
-        saves.confirmations.entry(pos),
+        saves.confirmations.entry(in_main(pos)),
         Some(None),
         "recorded, not sent"
     );
 
-    saves.record(
+    saves.of_mut(RealmId::MAIN).record(
         [record(BlockPos::new(1, 2, 4), 2)],
         DEFAULT_CHECKPOINT_EDITS,
         Tick(0),
@@ -143,13 +153,17 @@ fn a_loaded_chunks_journal_gets_a_checkpoint_at_the_threshold() {
     let pos = ChunkPos::new(0, 0, 0);
     let mut saves = ChunkSaves::default();
     // Loaded with 2 rows after its checkpoint; threshold 4.
-    saves.mark_on_disk(pos, 2);
-    saves.record([record(BlockPos::new(0, 0, 0), 11)], 4, Tick(0));
+    saves.of_mut(RealmId::MAIN).mark_on_disk(pos, 2);
+    saves
+        .of_mut(RealmId::MAIN)
+        .record([record(BlockPos::new(0, 0, 0), 11)], 4, Tick(0));
     let batch = saves
         .take_batch(&messages_with(pos, 11, 0), DUE_ONLY)
         .unwrap();
     assert!(batch.checkpoints.is_empty(), "3 rows: below the threshold");
-    saves.record([record(BlockPos::new(0, 0, 1), 12)], 4, Tick(0));
+    saves
+        .of_mut(RealmId::MAIN)
+        .record([record(BlockPos::new(0, 0, 1), 12)], 4, Tick(0));
     let batch = saves
         .take_batch(&messages_with(pos, 12, 0), DUE_ONLY)
         .unwrap();
@@ -162,7 +176,9 @@ fn a_loaded_chunks_journal_gets_a_checkpoint_at_the_threshold() {
     // The checkpoint deleted the rows: counting starts again.
     for (i, revision) in (13..16).enumerate() {
         let cell = BlockPos::new(0, 1, i as i32);
-        saves.record([record(cell, revision)], 4, Tick(0));
+        saves
+            .of_mut(RealmId::MAIN)
+            .record([record(cell, revision)], 4, Tick(0));
         let batch = saves
             .take_batch(&messages_with(pos, revision, 0), DUE_ONLY)
             .unwrap();
@@ -172,7 +188,9 @@ fn a_loaded_chunks_journal_gets_a_checkpoint_at_the_threshold() {
             i + 1
         );
     }
-    saves.record([record(BlockPos::new(0, 2, 0), 16)], 4, Tick(0));
+    saves
+        .of_mut(RealmId::MAIN)
+        .record([record(BlockPos::new(0, 2, 0), 16)], 4, Tick(0));
     let batch = saves
         .take_batch(&messages_with(pos, 16, 0), DUE_ONLY)
         .unwrap();
@@ -185,10 +203,12 @@ fn a_loaded_chunks_journal_gets_a_checkpoint_at_the_threshold() {
 fn a_chunks_journal_stays_bounded_whatever_the_edits() {
     let pos = ChunkPos::new(0, 0, 0);
     let mut saves = ChunkSaves::default();
-    saves.mark_on_disk(pos, 0);
+    saves.of_mut(RealmId::MAIN).mark_on_disk(pos, 0);
     let mut since = 0_usize;
     for revision in 1..=1_000_u32 {
-        saves.record([record(BlockPos::new(0, 0, 0), revision)], 8, Tick(0));
+        saves
+            .of_mut(RealmId::MAIN)
+            .record([record(BlockPos::new(0, 0, 0), revision)], 8, Tick(0));
         let batch = saves
             .take_batch(&messages_with(pos, revision, 0), DUE_ONLY)
             .unwrap();
@@ -207,10 +227,10 @@ fn a_chunks_journal_stays_bounded_whatever_the_edits() {
 fn a_forgotten_chunk_gets_a_checkpoint_with_its_next_edit() {
     let pos = ChunkPos::new(0, 0, 0);
     let mut saves = ChunkSaves::default();
-    saves.mark_on_disk(pos, 3);
-    saves.forget(pos);
+    saves.of_mut(RealmId::MAIN).mark_on_disk(pos, 3);
+    saves.of_mut(RealmId::MAIN).forget(pos);
     assert!(saves.on_disk.is_empty() && saves.journal.known_len() == 0);
-    saves.record(
+    saves.of_mut(RealmId::MAIN).record(
         [record(BlockPos::new(0, 0, 0), 4)],
         DEFAULT_CHECKPOINT_EDITS,
         Tick(0),
@@ -227,9 +247,9 @@ fn a_forgotten_chunk_gets_a_checkpoint_with_its_next_edit() {
 fn a_journal_row_alone_makes_its_chunk_unconfirmed() {
     let pos = ChunkPos::new(0, 0, 0);
     let mut saves = ChunkSaves::default();
-    saves.mark_on_disk(pos, 0);
-    assert!(!saves.is_unconfirmed(pos));
-    saves.record(
+    saves.of_mut(RealmId::MAIN).mark_on_disk(pos, 0);
+    assert!(!saves.of(RealmId::MAIN).is_unconfirmed(pos));
+    saves.of_mut(RealmId::MAIN).record(
         [record(BlockPos::new(0, 0, 0), 1)],
         DEFAULT_CHECKPOINT_EDITS,
         Tick(0),
@@ -238,7 +258,7 @@ fn a_journal_row_alone_makes_its_chunk_unconfirmed() {
         .take_batch(&messages_with(pos, 1, 0), DUE_ONLY)
         .unwrap();
     assert!(batch.checkpoints.is_empty(), "on disk: a row only");
-    assert!(saves.is_unconfirmed(pos));
+    assert!(saves.of(RealmId::MAIN).is_unconfirmed(pos));
 }
 
 /// Only the confirmation of the request carrying a chunk's latest save clears it: an older
@@ -247,16 +267,18 @@ fn a_journal_row_alone_makes_its_chunk_unconfirmed() {
 fn only_the_confirmation_of_the_last_request_clears_an_unconfirmed_chunk() {
     let (pos, other) = (chunk_x(0), chunk_x(1));
     let mut saves = ChunkSaves::default();
-    saves.confirmations.sent(RequestId(1), vec![pos, other]);
-    saves.confirmations.sent(RequestId(2), vec![pos]);
+    saves
+        .confirmations
+        .sent(RequestId(1), vec![in_main(pos), in_main(other)]);
+    saves.confirmations.sent(RequestId(2), vec![in_main(pos)]);
     assert!(saves.on_reply(&committed(1, &[])));
     assert!(
-        saves.is_unconfirmed(pos),
+        saves.of(RealmId::MAIN).is_unconfirmed(pos),
         "a later request carries its save"
     );
-    assert!(!saves.is_unconfirmed(other));
+    assert!(!saves.of(RealmId::MAIN).is_unconfirmed(other));
     assert!(saves.on_reply(&committed(2, &[])));
-    assert!(!saves.is_unconfirmed(pos));
+    assert!(!saves.of(RealmId::MAIN).is_unconfirmed(pos));
     // A reply that is not a commit of this resource is left to others.
     assert!(!saves.on_reply(&committed(3, &[])));
     assert!(saves.accepts_edits());
@@ -291,26 +313,36 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
     // Tick 1: two edits of the never-saved chunk, to revisions 1 and 2 (the cached chunk is
     // at revision 2 after them): the checkpoint must be at the last one's revision.
     app.insert_main(messages_with(pos, 2, 4));
-    app.world_mut().resource_mut::<ChunkSaves>().record(
-        [record(cell, 1), record(cell, 2)],
-        DEFAULT_CHECKPOINT_EDITS,
-        Tick(0),
-    );
+    app.world_mut()
+        .resource_mut::<ChunkSaves>()
+        .of_mut(RealmId::MAIN)
+        .record(
+            [record(cell, 1), record(cell, 2)],
+            DEFAULT_CHECKPOINT_EDITS,
+            Tick(0),
+        );
     app.update();
     wait_until(WAIT, || {
         app.update();
-        !app.world().resource::<ChunkSaves>().is_unconfirmed(pos)
+        !app.world()
+            .resource::<ChunkSaves>()
+            .of(RealmId::MAIN)
+            .is_unconfirmed(pos)
     });
     // Tick 2: an edit to revision 3, a journal row only.
     app.insert_main(messages_with(pos, 3, 4));
-    app.world_mut().resource_mut::<ChunkSaves>().record(
-        [record(other, 3)],
-        DEFAULT_CHECKPOINT_EDITS,
-        Tick(0),
-    );
+    app.world_mut()
+        .resource_mut::<ChunkSaves>()
+        .of_mut(RealmId::MAIN)
+        .record([record(other, 3)], DEFAULT_CHECKPOINT_EDITS, Tick(0));
     app.update();
     // Sent in this update's `PostUpdate`; its reply is drained in a later update's `First`.
-    assert!(app.world().resource::<ChunkSaves>().is_unconfirmed(pos));
+    assert!(
+        app.world()
+            .resource::<ChunkSaves>()
+            .of(RealmId::MAIN)
+            .is_unconfirmed(pos)
+    );
     wait_until(WAIT, || {
         app.update();
         app.world()
@@ -321,7 +353,10 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
     });
     let saves = app.world().resource::<ChunkSaves>();
     assert!(saves.accepts_edits());
-    assert!(!saves.is_unconfirmed(pos), "the journal row is confirmed");
+    assert!(
+        !saves.of(RealmId::MAIN).is_unconfirmed(pos),
+        "the journal row is confirmed"
+    );
 
     let StoredChunk {
         revision,
@@ -355,14 +390,16 @@ fn the_data_of_a_block_never_goes_without_its_chunk_on_disk() {
     let pos = ChunkPos::new(0, 0, 0);
     let local = BlockPos::new(1, 2, 3).split().1;
     let mut saves = ChunkSaves::default();
-    saves.record_data(pos, local, Some(vec![1]));
-    assert!(saves.is_unconfirmed(pos));
+    saves
+        .of_mut(RealmId::MAIN)
+        .record_data(pos, local, Some(vec![1]));
+    assert!(saves.of(RealmId::MAIN).is_unconfirmed(pos));
     let batch = saves
         .take_batch(&messages_with(pos, 0, 0), DUE_ONLY)
         .unwrap();
     assert_eq!(checkpointed(&batch), [pos]);
     assert_eq!(batch.data.len(), 1);
-    saves.record_data(pos, local, None);
+    saves.of_mut(RealmId::MAIN).record_data(pos, local, None);
     let batch = saves
         .take_batch(&messages_with(pos, 0, 0), DUE_ONLY)
         .unwrap();

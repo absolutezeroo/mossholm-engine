@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
-use game_persistence::{StoredWork, WorkRecord};
+use game_persistence::{RealmId, StoredWork, WorkRecord};
 use game_sim::VoxelWorld;
 use game_voxel::registry::BlockType;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, LocalPos};
@@ -82,7 +82,7 @@ impl BlockWork {
                     cells.insert(local, Kept { kind, work });
                     self.arrived.push(at);
                 }
-                None => saves.record_work(pos, local, None),
+                None => saves.of_mut(RealmId::MAIN).record_work(pos, local, None),
             }
         }
         if !cells.is_empty() {
@@ -123,7 +123,9 @@ impl BlockWork {
         saves: &mut ChunkSaves,
     ) {
         let (chunk, local) = pos.split();
-        saves.record_work(chunk, local, Some(work.clone()));
+        saves
+            .of_mut(RealmId::MAIN)
+            .record_work(chunk, local, Some(work.clone()));
         let cells = self.chunks.entry(chunk).or_default();
         cells.insert(local, Kept { kind, work });
     }
@@ -135,7 +137,7 @@ impl BlockWork {
             return;
         };
         if cells.remove(&local).is_some() {
-            saves.record_work(chunk, local, None);
+            saves.of_mut(RealmId::MAIN).record_work(chunk, local, None);
         }
         if cells.is_empty() {
             self.chunks.remove(&chunk);

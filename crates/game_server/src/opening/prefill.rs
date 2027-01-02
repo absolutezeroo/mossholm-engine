@@ -14,7 +14,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
-use game_persistence::{Checkpoint, ChunkKey, Request, TickBatch};
+use game_persistence::{Checkpoint, ChunkKey, RealmId, Request, TickBatch};
 use game_voxel::ChunkPos;
 use game_worldgen::WorldGenerator;
 
@@ -109,7 +109,7 @@ pub fn prefill_world(
 /// Chunk `pos` generated and encoded like the server does, as a checkpoint at revision 0.
 fn checkpoint(generator: &ChunkGenerator, pos: ChunkPos) -> anyhow::Result<Checkpoint> {
     let (_, message) = generate(generator, pos).with_context(|| format!("generating {pos:?}"))?;
-    checkpoint_from(&message).with_context(|| {
+    checkpoint_from(RealmId::MAIN, &message).with_context(|| {
         format!("chunk {pos:?} cannot be saved (outside the world, or too large for the database)")
     })
 }
