@@ -334,30 +334,9 @@ def sword(of):
     return piece.shaded_by("guard")
 
 
-def hammer(of="wooden"):
-    """A mallet: a short log, its cut end towards us, two cords that keep it from splitting."""
-    piece = Piece(of, (20.6, 12.4)).handle()
-    grain = piece.strip((0, 7), (0, -8.4), wide=(9.6, 10.2, 9.2))
-    log = piece.layer("head", piece.ramp).paint(grain.shape, np.select([grain.across < -0.35, grain.across < 0.4], (4, 3), 2))
-    lane = np.round(grain.across * grain.half)
-    log.shift(grain.shape.shrunk() & piece.where((lane % 3 == 0) & ((grain.far + 5 * lane) % 11 < 6)), -1)
-    edged(log)
-    piece.done(log)
-    for k, far in enumerate((4.2, 11.4)):
-        band = grain.shape & piece.where((grain.far >= far) & (grain.far < far + 1.6))
-        piece.layer(f"cord {k}", CORD).paint(band, np.select([grain.across < -0.35, grain.across < 0.4], (4, 3), 2)).paint(band & grain.shape.edge(0, 1) | band & grain.shape.edge(1, 0), 0)
-        piece.shaded_by(f"cord {k}", by=-1)
-    x, y = piece.to((0, 7))[0]
-    face = piece.oval(x, y, 6.6, 9.8, turn=45)
-    end = piece.layer("face", piece.ramp).paint(face, 5)
-    end.paint(piece.oval(x, y, 3.2, 5.4, turn=45).rim(), 3).paint(face.edge(1, 0) | face.edge(0, 1), 2).paint(face.edge(-1, 0) | face.edge(0, -1), 1)
-    return piece.shaded_by("head")
-
-
 THREE = (Excuse("excessive_palette", "wood, a binding and a head: three matters, each with its own tones", most=17),)
 # Those that show every tone of all three.
 FULL = {"copper_pickaxe", "iron_axe", "iron_pickaxe", "iron_hoe", "golden_pickaxe"}
 SHAPES = {"axe": axe, "pickaxe": pickaxe, "shovel": shovel, "hoe": hoe, "sword": sword}
 PICTURES = {f"{of}_{name}": of_parts(lambda make=make, of=of: make(of), f"{ITEMS}{of}_{name}.png", excused=THREE if f"{of}_{name}" in FULL else (),
-                                    beside=among(*(f"{of}_{other}" for other in SHAPES if other != name), "wooden_hammer")) for of in HEADS for name, make in SHAPES.items()} | {
-    "wooden_hammer": of_parts(hammer, ITEMS + "wooden_hammer.png", beside=among("wooden_axe", "wooden_pickaxe", "stone_axe", "stick"))}
+                                    beside=among(*(f"{of}_{other}" for other in SHAPES if other != name))) for of in HEADS for name, make in SHAPES.items()}

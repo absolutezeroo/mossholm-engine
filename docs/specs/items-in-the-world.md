@@ -351,8 +351,8 @@ Written 2026-12-27, pack files only, neither built nor tested yet:
   ones, and leaves, a stick now and then.
 - **Ores** give coal, or raw iron, copper and gold, smelted into ingots. Iron and copper ask for a pickaxe of stone or
   copper (tier 2), gold and obsidian for one of iron (tier 3).
-- **Tools** of stone, copper, iron and gold: pickaxe, axe, shovel, hoe, sword. Gold is fast and soon worn. No hammer but
-  the wooden one: it does nothing yet.
+- **Tools** of stone, copper, iron and gold: pickaxe, axe, shovel, hoe, sword. Gold is fast and soon worn. No hammer:
+  the wooden one did nothing, and went on 2027-01-02.
 - **Torches**, coal and metal blocks and back, bottles, the golden apple, the amber lamp, sandstone, and all that works
   by signals, whose wire is made of copper.
 

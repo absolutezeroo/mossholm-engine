@@ -228,7 +228,7 @@ fn a_registry_refuses_types_out_of_order_or_placing_nothing() {
 fn the_shipped_tools_wear_and_blocks_stack() {
     let loaded = shipped();
     let get = |name: &str| loaded.items.get(loaded.items.id_of(name).unwrap()).unwrap();
-    for tool in ["axe", "hammer", "hoe", "pickaxe", "shovel", "sword"] {
+    for tool in ["axe", "hoe", "pickaxe", "shovel", "sword"] {
         let item = get(&format!("mossholm_survival:wooden_{tool}"));
         assert_eq!(
             (item.max_stack, item.uses(), &item.places),
@@ -237,7 +237,7 @@ fn the_shipped_tools_wear_and_blocks_stack() {
         // Four of them mine faster, each its own class of blocks.
         let class = item.tools.first().map(|tool| tool.class.as_str());
         let expected = format!("mossholm_survival:{tool}");
-        let mines = !matches!(tool, "hammer" | "sword");
+        let mines = tool != "sword";
         assert_eq!(class, mines.then_some(expected.as_str()), "{tool}");
     }
     let block = get("mossholm_survival:stone");

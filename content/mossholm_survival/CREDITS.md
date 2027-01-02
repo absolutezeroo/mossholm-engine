@@ -41,7 +41,7 @@ models of `tools/plants/flora.py`:
 ## Items
 
 Our own, no third-party pixels, in `assets/textures/items/`, all of them: the `pickaxe`, `axe`, `shovel`, `hoe` and `sword` of `wooden_`, `stone_`, `copper_`, `iron_` and
-`golden_`, and `wooden_hammer.png` (`tools/pixel_art/art/forge.py`),
+`golden_` (`tools/pixel_art/art/forge.py`),
 `raw_copper.png`, `raw_iron.png`, `raw_gold.png`, `coal.png`, `charcoal.png` (`tools/pixel_art/art/metals.py`), `copper_ingot.png`, `iron_ingot.png`, `gold_ingot.png`
 (`tools/pixel_art/art/smelter.py`), `apple.png`, `golden_apple.png`, `bread.png`, `bowl.png`, `mushroom_stew.png` (`tools/pixel_art/art/food.py`), `egg.png`, `dried_kelp.png`, and `beef.png`,
 `pork.png`, `mutton.png`, `chicken.png`, `rabbit_meat.png`, `venison.png`, `salmon.png`, `trout.png`, `sardine.png` and their `cooked_` ones (`tools/pixel_art/art/larder.py`),

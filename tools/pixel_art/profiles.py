@@ -24,7 +24,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 APPROVED, KEPT = HERE / "approved.json", HERE / "profiles.json"
 # The first that fits the name wins. What is in a family is held the same way, and fills the slot the same way.
-FAMILIES = (("tool", r"axe|pickaxe|shovel|hoe|sword|hammer"), ("bow", r"bow"), ("vessel", r"bucket|bottle|potion|bowl|stew"), ("lump", r"raw_|coal|ingot"),
+FAMILIES = (("tool", r"axe|pickaxe|shovel|hoe|sword"), ("bow", r"bow"), ("vessel", r"bucket|bottle|potion|bowl|stew"), ("lump", r"raw_|coal|ingot"),
             ("food", r"apple|bread|egg|beef|pork|mutton|chicken|meat|venison|salmon|trout|sardine|kelp"), ("branch", r"antler|stick|arrow|feather|quill"))
 # Two shapes that share this much of their pixels are one drawing: five axes of five metals say once what an axe is.
 SAME = 0.9

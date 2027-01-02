@@ -248,7 +248,7 @@ fn a_handler_sees_what_was_given_before_it_ran() {
 /// The last use of an item is heard while its player holds it still, and it is gone after.
 #[test]
 fn a_script_reads_what_was_used_at_its_last_use() {
-    const TOOL: &str = "mossholm_survival:wooden_hammer";
+    const TOOL: &str = "mossholm_survival:wooden_pickaxe";
     let source = format!(
         r#"local broken
         blocks.on_broken(function(event)

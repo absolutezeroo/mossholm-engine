@@ -574,7 +574,7 @@ Earth: in a cut through a hill, does one count its clods? Coarse earth: two of i
 Is its side one with its top and with the earth under it?
 To go back: take the files of those names from the commit before "Draw earth, grass, sand and gravel" (coarse earth and podzol: before "Draw coarse earth and podzol").
 
-**The tools, the swords, the hammer, the arrow and both bows were drawn again by parts** (`tools/pixel_art/art/forge.py`, `archery.py`), chosen by the owner in Python
+**The tools, the swords, the arrow and both bows were drawn again by parts** (`tools/pixel_art/art/forge.py`, `archery.py`), chosen by the owner in Python
 (`target/pixel_art/drawing/tools_before_after.png` and `bows_before_after.png`, where they were made). In the game: in the hand, in both views, is each held by its handle, the sword by its grip?
 In the bar, does one tell the hoe from the axe, copper from gold, stone from iron? Draw each bow slowly: does the grip stay in the hand, do the limbs bend without a jump? Is the pale string seen
 against the sky and the snow? To go back: revert "Put the new tools and bows in the pack".

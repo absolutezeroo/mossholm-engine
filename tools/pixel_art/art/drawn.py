@@ -78,4 +78,4 @@ def axe(head="broad", bend=1.4, wood=matter.DARK_WOOD, metal=matter.STEEL, rivet
 THREE = (Excuse("excessive_palette", "wood, leather and steel: three matters, each with its own tones", most=20),)
 AXES = {"broad": {}, "bearded": dict(head="bearded", bend=2.2), "hatchet": dict(head="hatchet", bend=-1.2, rivets=1), "double": dict(head="double", bend=0, eye=0.68)}
 PICTURES = {f"study_antler_{name}": of_parts(lambda said=said: antler(**said), beside=among("antler", "feather", "leather", "stick", "egg")) for name, said in ANTLERS.items() if name != "royal"} | {
-    f"study_axe_{name}": of_parts(lambda said=said: axe(**said), beside=among("iron_axe", "stone_axe", "iron_sword", "iron_pickaxe", "wooden_hammer"), excused=THREE) for name, said in AXES.items()}
+    f"study_axe_{name}": of_parts(lambda said=said: axe(**said), beside=among("iron_axe", "stone_axe", "iron_sword", "iron_pickaxe"), excused=THREE) for name, said in AXES.items()}

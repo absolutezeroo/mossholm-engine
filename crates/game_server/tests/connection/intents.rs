@@ -10,7 +10,7 @@ use lightyear::prelude::ControlledBy;
 use crate::support::pair::request;
 use crate::support::{Guest, Net, Received, send, server_block};
 
-const TOOL: &str = "mossholm_survival:wooden_hammer";
+const TOOL: &str = "mossholm_survival:wooden_pickaxe";
 
 /// How many of `item` the host's player has, then the guest's.
 fn held(net: &mut Net, item: &str) -> [u32; 2] {
