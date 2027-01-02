@@ -94,7 +94,7 @@ TRIED = {
     # All its weight is on one side, then on the other, its head low and swung after it; slow to come down, slow to rise.
     "bear": replace(BEAR, walk=gaits.SIDES, walks=Style(bounce=0.8, sway=1.5, roll=4.5, yaw=7.0, twist=6.0, arch=0.01, nod=5.0, head=-12.0, steady=0.6, gives=0.7, waves=3),
                     run=gaits.LUMBERS, runs=Style(bounce=1.3, sway=0.25, roll=2.0, flex=12.0, arch=0.4, nod=8.0, head=-6.0, leap=0.5, sink=0.02, steady=0.6, gives=0.7, thrown=1.0, waves=2),
-                    hurried=0.78, rushed=0.78, leap=leaps.Leap(rears=12, dives=5, tucks=0.34, trails=0.32, gives=0.3, bends=5), flows=True),
+                    hurried=0.78, rushed=0.78, leap=leaps.Leap(rears=12, dives=5, tucks=0.34, trails=0.32, gives=0.3, bends=5, rolls=0.6), flows=True),
 }
 # Its feet are picked up and folded, and set down without a sound; its head, as before, stays behind and then is thrown forward.
 TRIED["hen"] = replace(BIRD, walk=replace(gaits.STRIDE, lift=0.23, throws=1.6, softly=0.5), walks=replace(_struts, bounce=0.45, sway=0.55, roll=3.6, waves=3),

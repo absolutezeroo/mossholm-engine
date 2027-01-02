@@ -61,6 +61,10 @@ mend it ("Feet held by the client" below).
 
 ## On trial, and how it enters the pack
 
+**The owner said yes on 2027-01-02** to the motions of the wolf, the stag, the bear, the hen and the trout, and that the models of the animals are being made again. So nothing is
+installed on the bodies there are: each motion goes in with the new body of its animal, by the steps below, in one commit. Tried on the three sculpted studies of `tools/model-studio`
+(the two branches merge without a conflict): they wear the walk, the run and the leaps as they are, and nothing is measured wrong.
+
 The motions are in `TRIED` (`behaviors.py`), `snap` (`blows.py`) and `spurts` (`waters.py`); `studio.py` alone asks for them (`beast.tried`), so that `gallery.py install` and the 88
 animals of the pack are as they were. Once the owner has said yes to one:
 
