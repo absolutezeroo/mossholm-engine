@@ -9,9 +9,28 @@ import numpy as np
 
 import ore
 import relief as R
-from art.rocks import BLOCKS, GLEAMS, GREEN, MINERALS, ROCKS, TONES_IN
+from art.rocks import BLOCKS, ROCKS
 from drawing.face import merged, small
 from picture import Picture
+
+# Of each mineral: its tones, the darkest first, so much of each, and its facets: how many across the block, and how much each has a light of its own.
+MINERALS = {
+    "coal": (("#141418", "#1d1e23", "#292a31", "#3a3c45", "#5a5e6b"), (22, 32, 26, 14, 6), (11, 0.9)),
+    "iron": (("#6d4a3a", "#946650", "#b98768", "#d3a583", "#ecc9aa"), (12, 24, 30, 22, 12), (9, 0.5)),
+    "copper": (("#75402d", "#a9583a", "#cf7049", "#e78f63", "#f9bd93"), (14, 26, 30, 20, 10), (10, 0.5)),
+    "gold": (("#8f5f1a", "#c8891f", "#edb932", "#fbdc55", "#fff6b8"), (12, 24, 30, 22, 12), (12, 0.7)),
+}
+# The light that goes over the three metals; coal is dull.
+GLEAMS = {
+    "iron": ore.Gleam(("#fae6d3", "#ffffff"), 2, 4300),
+    "copper": ore.Gleam(("#ffdcc0", "#fff6ea"), 2, 3700),
+    "gold": ore.Gleam(("#fff3a0", "#fffef0"), 3, 2700),
+}
+GREEN = ("#2f6351", "#468d74", "#6cba9a")
+# Black in a white rock is a hole: a little lighter there.
+PALE_COAL = ("#1d1e22", "#292b31", "#383a43", "#4c4f5a", "#6d727f")
+# In a rock of its own colour: darker where it is in the shade, paler where it shines.
+TONES_IN = {("diorite", "coal"): PALE_COAL, ("calcite", "coal"): PALE_COAL, ("granite", "iron"): ("#4a2c20", "#7d5232", "#bd8a55", "#e0b57e", "#f7dcb0"), ("granite", "copper"): ("#4a2218", "#94452a", "#dc7444", "#f79a6c", "#ffcfa8")}
 
 
 def along(paths, seed=1, uneven=0.45):
@@ -90,13 +109,15 @@ def torn(vein, heaps_, seed=1, thin=0.55):
     return pixels(out, 4)
 
 
+# Black in a pale rock is seen from block to block: its heaps are smaller there.
+LESS = {"andesite": 0.85, "diorite": 0.85, "calcite": 0.72}
 # Of several of each, the one that was kept after looking.
 SEEDS = {
     "coal": 5, "iron": 4, "copper": 2, "gold": 2,
-    ("andesite", "coal"): 7, ("andesite", "iron"): 9, ("andesite", "copper"): 12, ("andesite", "gold"): 3,
-    ("diorite", "coal"): 4, ("diorite", "iron"): 8, ("diorite", "copper"): 10, ("diorite", "gold"): 2,
+    ("andesite", "coal"): 14, ("andesite", "iron"): 9, ("andesite", "copper"): 12, ("andesite", "gold"): 3,
+    ("diorite", "coal"): 14, ("diorite", "iron"): 8, ("diorite", "copper"): 10, ("diorite", "gold"): 2,
     ("granite", "coal"): 3, ("granite", "iron"): 2, ("granite", "copper"): 6, ("granite", "gold"): 11,
-    ("calcite", "coal"): 6, ("calcite", "iron"): 2, ("calcite", "copper"): 12, ("calcite", "gold"): 7,
+    ("calcite", "coal"): 10, ("calcite", "iron"): 2, ("calcite", "copper"): 12, ("calcite", "gold"): 7,
     ("tuff", "coal"): 3, ("tuff", "iron"): 10, ("tuff", "copper"): 12, ("tuff", "gold"): 1,
 }
 
@@ -110,12 +131,12 @@ def moved(places, rock):
 
 
 def lode(mineral, rock="stone", seed=None):
-    _, tones, shares, facets = MINERALS[mineral]
+    tones, shares, facets = MINERALS[mineral]
     seed = seed or SEEDS.get((rock, mineral), SEEDS[mineral])
     green = light = None
     if mineral == "coal":
         shares = (20, 28, 26, 18, 8)
-        mask, light = heaps(moved(COAL, rock), seed)
+        mask, light = heaps(tuple((x, y, LESS.get(rock, 1) * wide, LESS.get(rock, 1) * high) for x, y, wide, high in moved(COAL, rock)), seed)
     elif mineral == "iron":
         mask = leaves(moved(IRON, rock), seed)
     elif mineral == "copper":
@@ -131,6 +152,10 @@ def _beside(*names):
     return tuple(f"{BLOCKS}{name}.png" for name in names)
 
 
-PICTURES = {f"{mineral}_ore": Picture(f"{BLOCKS}{mineral}_ore.png", lambda mineral=mineral: lode(mineral), "block", beside=_beside("stone", "dirt"),
-                                      meta=GLEAMS[mineral].meta(f"{mineral}_ore") if mineral in GLEAMS else None) for mineral in MINERALS} | {
-    f"study_{rock}_{mineral}_ore": Picture(None, lambda rock=rock, mineral=mineral: lode(mineral, rock), "block", beside=(rock, "stone")) for rock in ROCKS if rock != "stone" for mineral in MINERALS}
+def _name(rock, mineral):
+    return f"{mineral}_ore" if rock == "stone" else f"{rock}_{mineral}_ore"
+
+
+PICTURES = {_name(rock, mineral): Picture(f"{BLOCKS}{_name(rock, mineral)}.png", lambda rock=rock, mineral=mineral: lode(mineral, rock), "block", beside=_beside(rock, "dirt"),
+                                          meta=GLEAMS[mineral].meta(_name(rock, mineral)) if mineral in GLEAMS else None,
+                                          waits="no block is an ore of this rock yet" if mineral in GLEAMS and rock != "stone" else None) for rock in ROCKS for mineral in MINERALS}

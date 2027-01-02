@@ -2,7 +2,6 @@
 vein; the light on it comes from a relief, as the rock's does (`relief.py`): facets with edges, never the one shade of a ball, which is a
 thing laid on the rock. It stands out of the face a little, so the rock is in its shadow at its lower right. Where it lies is another
 matter in each rock, or five ores are one drawing."""
-import random
 from dataclasses import dataclass
 
 import numpy as np
@@ -36,18 +35,6 @@ class Gleam:
     ),
 )
 """
-
-
-def form(lumps, places, side=32):
-    """{pixel: letter} of the lumps laid at `places`: (name, x, y), the name after a `~` for its mirror: lumps that all lean one way are
-    a pattern. In a grid `#` is the mineral and `g` what the air made of it."""
-    out = {}
-    for name, x, y in places:
-        for j, row in enumerate(lumps[name.lstrip("~")].strip("\n").split("\n")):
-            for i, letter in enumerate(row.strip()[:: -1 if name.startswith("~") else 1]):
-                if letter != ".":
-                    out[(x + i) % side, (y + j) % side] = letter
-    return out
 
 
 def set_in(rock, held, tones, shares, facets, seed=1, gone=None, gleam=None, light=None):
@@ -121,19 +108,4 @@ def _struck(level, many, side):
     for pixel in sorted(level, key=lambda p: (-level[p], p[0] * 7 % 11, p)):
         if len(out) < many and all(max(min((a - b) % side, (b - a) % side) for a, b in zip(pixel, other)) > 8 for other in out):
             out.append(pixel)
-    return out
-
-
-def vein(path, side=32, seed=1):
-    """A crooked vein: {pixel: letter}. `path`: its points and, between two, how it is there: `m`, metal two or three pixels wide; `t`, a
-    thread of one or two; `g`, gone green; `n`, lost in the rock."""
-    out, rng = {}, random.Random(seed + len(path))
-    for (x0, y0, kind), (x1, y1, _) in zip(path, path[1:]):
-        steps = max(abs(x1 - x0), abs(y1 - y0))
-        flat = abs(x1 - x0) >= abs(y1 - y0)
-        for i in range(steps if kind != "n" else 0):
-            x, y = (round(a + (b - a) * i / steps) for a, b in ((x0, x1), (y0, y1)))
-            wide = {"m": 2 + (rng.random() < 0.45), "g": 2, "t": 1 + (rng.random() < 0.3)}[kind]
-            for k in range(wide):
-                out.setdefault(((x + (0 if flat else k)) % side, (y + (k if flat else 0)) % side), "g" if kind == "g" else "#")
     return out

@@ -142,8 +142,9 @@ class Boulders(unittest.TestCase):
 
 class Lodes(unittest.TestCase):
     def test_a_lode_is_met_again_in_the_next_block_and_is_not_one_drawing_in_every_rock(self):
-        inside = lodes.along(lodes.COPPER, 1, 0) > 0
-        self.assertTrue((inside[:, 0] & inside[:, -1]).any())
+        for rock in lodes.ROCKS:
+            inside = lodes.along(lodes.moved(lodes.COPPER, rock), 1, 0) > 0
+            self.assertTrue((inside[:, 0] & inside[:, -1]).any(), rock)
         for mineral in lodes.MINERALS:
             one, two = ((np.asarray(lodes.lode(mineral, rock))[:32] != np.asarray(lodes.ROCKS[rock]().image())).any(-1) for rock in ("stone", "tuff"))
             self.assertLess((one & two).sum() / (one | two).sum(), 0.7, mineral)
