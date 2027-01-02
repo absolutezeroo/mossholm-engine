@@ -24,6 +24,9 @@ use crate::worldgen::courses::{
     self, CourseFluid, CourseHead, CourseMeander, CourseMouth, CoursePool, CourseSettings,
     CourseShore, MAX_COURSE_HEADS, MAX_COURSE_MOUTHS, MAX_COURSE_POOLS,
 };
+use crate::worldgen::geology::{
+    GeologySettings, MAX_PROVINCES, MAX_ROCKS, ProvinceSettings, RockSettings,
+};
 use crate::worldgen::{SplinePoint, WorldgenSettings};
 
 /// A part of the land a pack may take away (`without`).
@@ -39,16 +42,19 @@ pub enum LandPart {
     CaveRegion,
     /// The caves are then sealed.
     CaveEntrances,
+    /// The `default_block` alone is then under the land.
+    Geology,
 }
 
 impl LandPart {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::Sea,
         Self::Floor,
         Self::Courses,
         Self::Caves,
         Self::CaveRegion,
         Self::CaveEntrances,
+        Self::Geology,
     ];
 
     /// Its path in `worldgen.ron`.
@@ -60,6 +66,7 @@ impl LandPart {
             Self::Caves => "caves",
             Self::CaveRegion => "caves.region",
             Self::CaveEntrances => "caves.entrances",
+            Self::Geology => "geology",
         }
     }
 
@@ -78,6 +85,7 @@ impl LandPart {
             Self::Caves => caves.is_some(),
             Self::CaveRegion => caves.is_some_and(|caves| caves.region.is_some()),
             Self::CaveEntrances => caves.is_some_and(|caves| caves.entrances.is_some()),
+            Self::Geology => land.geology.is_some(),
         }
     }
 
@@ -97,6 +105,7 @@ impl LandPart {
                     caves.entrances = None;
                 }
             }
+            Self::Geology => land.geology = None,
         }
     }
 }
@@ -259,6 +268,27 @@ fn empty_caves(band: CaveBand) -> CaveSettings {
     }
 }
 
+/// What a pack changes in the rocks. Its lists are added to those already there: a province with the name of one
+/// already there replaces it, whole; what a rock says of veins is added to what was said of it, one block at a time.
+#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GeologyChanges {
+    /// In the place of those already there. To change what they are worth, write their fields over.
+    pub axes: Option<(String, String)>,
+    /// The same.
+    pub fold: Option<String>,
+    /// Rocks, and the veins in them.
+    pub rocks: Vec<RockSettings>,
+    /// Provinces. One whose place is free of the others takes the land that is nearest to it from them.
+    pub provinces: Vec<ProvinceSettings>,
+    /// Provinces removed, by name.
+    pub disable: Vec<String>,
+}
+
+fn province_key(province: &ProvinceSettings) -> &str {
+    &province.name
+}
+
 fn head_key(head: &CourseHead) -> &str {
     &head.name
 }
@@ -299,6 +329,13 @@ pub(super) fn caps(parsed: &WorldgenFragment) -> Vec<(&'static str, usize, usize
             ),
         ]);
     }
+    if let Some(geology) = &parsed.geology {
+        caps.extend([
+            ("geology.rocks", geology.rocks.len(), MAX_ROCKS),
+            ("geology.provinces", geology.provinces.len(), MAX_PROVINCES),
+            ("geology.disable", geology.disable.len(), MAX_PROVINCES),
+        ]);
+    }
     if let Some(caves) = &parsed.caves {
         caps.extend([
             ("caves.terms", caves.terms.len(), MAX_CAVE_TERMS),
@@ -325,6 +362,7 @@ pub(super) struct LandChanges {
     /// With their files.
     courses: Vec<(String, CourseChanges)>,
     caves: Vec<(String, CaveChanges)>,
+    geology: Vec<(String, GeologyChanges)>,
 }
 
 impl LandChanges {
@@ -389,6 +427,10 @@ impl LandChanges {
             refused.extend(self.claim_caves(&changes, fragment, base.caves.as_ref()));
             self.caves.push((fragment.file.to_owned(), changes));
         }
+        if let Some(changes) = parsed.geology.take() {
+            refused.extend(self.claim_geology(&changes, fragment, base.geology.as_ref()));
+            self.geology.push((fragment.file.to_owned(), changes));
+        }
         refused
     }
 
@@ -441,6 +483,44 @@ impl LandChanges {
                 let path = format!("courses.{name}");
                 refused.extend(self.written.claim("value", &path, fragment).err());
             }
+        }
+        refused
+    }
+
+    /// Claims what `changes` writes for its pack; returns what is refused.
+    fn claim_geology(
+        &mut self,
+        changes: &GeologyChanges,
+        fragment: &FragmentSource<'_>,
+        base: Option<&GeologySettings>,
+    ) -> Vec<String> {
+        let mut refused = Vec::new();
+        for province in &changes.provinces {
+            let mut known = base.into_iter().flat_map(|geology| &geology.provinces);
+            if !known.any(|old| old.name == province.name) {
+                refused.extend(fragment.own("province", &province.name).err());
+            }
+        }
+        let values = [
+            ("axes", changes.axes.is_some()),
+            ("fold", changes.fold.is_some()),
+        ];
+        let values = values.into_iter().filter(|&(_, written)| written);
+        let mut written: Vec<String> = values.map(|(name, _)| name.to_owned()).collect();
+        let provinces = changes.provinces.iter().map(province_key);
+        let provinces = provinces.chain(changes.disable.iter().map(String::as_str));
+        written.extend(provinces.map(str::to_owned));
+        // What one block becomes in one rock is one pack's.
+        for rock in &changes.rocks {
+            written.extend(
+                rock.veins
+                    .keys()
+                    .map(|vein| format!("{}/{vein}", rock.block)),
+            );
+        }
+        for name in written {
+            let path = format!("geology.{name}");
+            refused.extend(self.written.claim("value", &path, fragment).err());
         }
         refused
     }
@@ -519,6 +599,7 @@ impl LandChanges {
         let mut errors = Vec::new();
         merged.courses = merge_courses(merged.courses.take(), self.courses, &mut errors);
         merged.caves = merge_caves(merged.caves.take(), self.caves, &mut errors);
+        merged.geology = merge_geology(merged.geology.take(), self.geology, &mut errors);
         for part in LandPart::ALL {
             let path = part.path();
             let Some((_, file)) = self.taken.0.get(path) else {
@@ -750,6 +831,66 @@ fn merge_caves(
     merge_list(&mut caves.biomes, biomes, biome_key);
     merge_list(&mut caves.pools, pools, pools_key);
     Some(caves)
+}
+
+fn merge_geology(
+    known: Option<GeologySettings>,
+    changes: Vec<(String, GeologyChanges)>,
+    errors: &mut Vec<ContentError>,
+) -> Option<GeologySettings> {
+    if changes.is_empty() {
+        return known;
+    }
+    let mut geology = match known {
+        Some(geology) => geology,
+        None => {
+            let axes = changes.iter().find_map(|(_, change)| change.axes.clone());
+            let laid = changes
+                .iter()
+                .any(|(_, change)| !change.provinces.is_empty());
+            let (Some(axes), true) = (axes.clone(), laid) else {
+                let missing: Vec<&str> = [("axes", axes.is_some()), ("provinces", laid)]
+                    .into_iter()
+                    .filter_map(|(name, given)| (!given).then_some(name))
+                    .collect();
+                errors.push(incomplete("geology", &changes, &missing));
+                return None;
+            };
+            GeologySettings {
+                axes,
+                fold: None,
+                rocks: Vec::new(),
+                provinces: Vec::new(),
+            }
+        }
+    };
+    let (mut provinces, mut rocks, mut disabled) = (Vec::new(), Vec::new(), Vec::new());
+    for (file, change) in changes {
+        geology.axes = change.axes.unwrap_or(geology.axes);
+        geology.fold = change.fold.or(geology.fold);
+        provinces.extend(change.provinces);
+        rocks.extend(change.rocks);
+        disabled.extend(change.disable.into_iter().map(|name| (file.clone(), name)));
+    }
+    for (file, name) in disabled {
+        if !take_out(&mut geology.provinces, &provinces, &name, province_key) {
+            errors.push(refusal(
+                &file,
+                format!("`geology.disable` names `{name}`, which no province has"),
+            ));
+        }
+    }
+    merge_list(&mut geology.provinces, provinces, province_key);
+    // Whatever the packs' order: a rock nobody had yet comes after the others, by name.
+    rocks.sort_by(|a, b| a.block.cmp(&b.block));
+    for rock in rocks {
+        let mut there = geology.rocks.iter_mut();
+        match there.find(|old| old.block == rock.block) {
+            Some(old) => old.veins.extend(rock.veins),
+            None => geology.rocks.push(rock),
+        }
+    }
+    Some(geology)
 }
 
 #[cfg(test)]

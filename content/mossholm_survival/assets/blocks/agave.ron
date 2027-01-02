@@ -1,23 +1,23 @@
 // Appearance of `mossholm_survival:agave`, written by `tools/plants/to_pack.py` from the model of
 // `tools/plants/flora.py`: change them, not this file. Its images are on sheets that plants share.
 (
-    textures: all("plants_18"),
+    textures: all("plants_16"),
     until: 6,
     body: false,
     // Not in rows: each a little aside, and turned.
     offset: (sideways: 3, rotate: true),
     model: elements([
-        (from: (9.75, -1.474, 8), to: (13.91, 7.029, 8), turn: (-52, -90, 0), about: (11.83, 2.777, 8), both_sides: true, shaded: false, faces: { back: (uv: (9.5, 0, 13.5, 12)) }),
-        (from: (7.835, -1.474, 11.317), to: (11.995, 7.029, 11.317), turn: (-52, -150, 0), about: (9.915, 2.777, 11.317), both_sides: true, shaded: false, faces: { back: (uv: (9.5, 0, 13.5, 12)) }),
-        (from: (4.005, -1.474, 11.317), to: (8.165, 7.029, 11.317), turn: (-52, 150, 0), about: (6.085, 2.777, 11.317), both_sides: true, shaded: false, faces: { back: (uv: (9.5, 0, 13.5, 12)) }),
-        (from: (2.09, -1.474, 8), to: (6.25, 7.029, 8), turn: (-52, 90, 0), about: (4.17, 2.777, 8), both_sides: true, shaded: false, faces: { back: (uv: (9.5, 0, 13.5, 12)) }),
-        (from: (4.005, -1.474, 4.683), to: (8.165, 7.029, 4.683), turn: (-52, 30, 0), about: (6.085, 2.777, 4.683), both_sides: true, shaded: false, faces: { back: (uv: (9.5, 0, 13.5, 12)) }),
-        (from: (7.835, -1.474, 4.683), to: (11.995, 7.029, 4.683), turn: (-52, -30, 0), about: (9.915, 2.777, 4.683), both_sides: true, shaded: false, faces: { back: (uv: (9.5, 0, 13.5, 12)) }),
-        (from: (7.806, -0.222, 9.254), to: (11.646, 7.321, 9.254), turn: (-26, -126, 0), about: (9.726, 3.55, 9.254), both_sides: true, shaded: false, faces: { back: (texture: "plants_19", uv: (10.5, 0, 14.5, 12)) }),
-        (from: (5.421, -0.222, 10.029), to: (9.261, 7.321, 10.029), turn: (-26, 162, 0), about: (7.341, 3.55, 10.029), both_sides: true, shaded: false, faces: { back: (texture: "plants_19", uv: (10.5, 0, 14.5, 12)) }),
-        (from: (3.947, -0.222, 8), to: (7.787, 7.321, 8), turn: (-26, 90, 0), about: (5.867, 3.55, 8), both_sides: true, shaded: false, faces: { back: (texture: "plants_19", uv: (10.5, 0, 14.5, 12)) }),
-        (from: (5.421, -0.222, 5.971), to: (9.261, 7.321, 5.971), turn: (-26, 18, 0), about: (7.341, 3.55, 5.971), both_sides: true, shaded: false, faces: { back: (texture: "plants_19", uv: (10.5, 0, 14.5, 12)) }),
-        (from: (7.806, -0.222, 6.746), to: (11.646, 7.321, 6.746), turn: (-26, -54, 0), about: (9.726, 3.55, 6.746), both_sides: true, shaded: false, faces: { back: (texture: "plants_19", uv: (10.5, 0, 14.5, 12)) }),
+        (from: (10.309, -1.746, 8), to: (14.469, 8.174, 8), turn: (-52, -90, 0), about: (12.389, 3.214, 8), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 4, 14)) }),
+        (from: (8.114, -1.746, 11.801), to: (12.274, 8.174, 11.801), turn: (-52, -150, 0), about: (10.194, 3.214, 11.801), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 4, 14)) }),
+        (from: (3.726, -1.746, 11.801), to: (7.886, 8.174, 11.801), turn: (-52, 150, 0), about: (5.806, 3.214, 11.801), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 4, 14)) }),
+        (from: (1.531, -1.746, 8), to: (5.691, 8.174, 8), turn: (-52, 90, 0), about: (3.611, 3.214, 8), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 4, 14)) }),
+        (from: (3.726, -1.746, 4.199), to: (7.886, 8.174, 4.199), turn: (-52, 30, 0), about: (5.806, 3.214, 4.199), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 4, 14)) }),
+        (from: (8.114, -1.746, 4.199), to: (12.274, 8.174, 4.199), turn: (-52, -30, 0), about: (10.194, 3.214, 4.199), both_sides: true, shaded: false, faces: { back: (uv: (0, 0, 4, 14)) }),
+        (from: (8.029, -0.285, 9.416), to: (11.869, 8.515, 9.416), turn: (-26, -126, 0), about: (9.949, 4.115, 9.416), both_sides: true, shaded: false, faces: { back: (uv: (4.5, 0, 8.5, 14)) }),
+        (from: (5.336, -0.285, 10.291), to: (9.176, 8.515, 10.291), turn: (-26, 162, 0), about: (7.256, 4.115, 10.291), both_sides: true, shaded: false, faces: { back: (uv: (4.5, 0, 8.5, 14)) }),
+        (from: (3.671, -0.285, 8), to: (7.511, 8.515, 8), turn: (-26, 90, 0), about: (5.591, 4.115, 8), both_sides: true, shaded: false, faces: { back: (uv: (4.5, 0, 8.5, 14)) }),
+        (from: (5.336, -0.285, 5.709), to: (9.176, 8.515, 5.709), turn: (-26, 18, 0), about: (7.256, 4.115, 5.709), both_sides: true, shaded: false, faces: { back: (uv: (4.5, 0, 8.5, 14)) }),
+        (from: (8.029, -0.285, 6.584), to: (11.869, 8.515, 6.584), turn: (-26, -54, 0), about: (9.949, 4.115, 6.584), both_sides: true, shaded: false, faces: { back: (uv: (4.5, 0, 8.5, 14)) }),
     ]),
     sounds: (set: "plant"),
 )

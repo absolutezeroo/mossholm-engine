@@ -1,4 +1,4 @@
-// In the dark of the caves, at any hour, from the bare stone over one's head.
+// In the dark of the caves, at any hour, from the bare rock over one's head.
 // What each field is: `docs/pack-reference/critters.md`. What it looks like: `assets/creatures/glow_worm.ron`.
 (
     look: "glow_worm",
@@ -7,7 +7,10 @@
         within: 24,
         sky: covered,
         light: (0, 5),
-        under: ["mossholm_survival:stone"],
+        under: [
+            "mossholm_survival:stone", "mossholm_survival:granite", "mossholm_survival:diorite",
+            "mossholm_survival:andesite", "mossholm_survival:calcite", "mossholm_survival:tuff",
+        ],
     )],
     most: 14,
     hangs: true,

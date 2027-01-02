@@ -14,7 +14,7 @@
 //! largest of two values are written as comparisons: `f32::min` leaves the sign of a zero open.
 
 use game_content::worldgen::{
-    CourseValue, FIELD_COORDINATE_LIMIT, FieldGraph, GraphNode, MAX_FIELD_NODES,
+    AxesBox, CourseValue, FIELD_COORDINATE_LIMIT, FieldGraph, GraphNode, MAX_FIELD_NODES,
 };
 
 use crate::noise::Noise2d;
@@ -29,6 +29,7 @@ pub(crate) use mask::{Mask, holds};
 /// column above all.
 const FEW_REGISTERS: usize = 40;
 const MORE_REGISTERS: usize = 128;
+const MANY_REGISTERS: usize = 256;
 /// Places a program is run over in one go ([`Program::over`]).
 const BATCH: usize = 32;
 
@@ -87,6 +88,7 @@ enum Operation {
     Spline(usize, Spline),
     Mix(usize, usize, usize),
     Near(Box<Near>),
+    Inside(Box<Inside>),
     /// A value of the fluid near, given to whoever runs the program.
     Given(CourseValue),
 }
@@ -97,6 +99,27 @@ struct Near {
     at: [f32; 3],
     spread: [f32; 3],
     fade: f32,
+}
+
+/// [`GraphNode::Inside`] on registers.
+struct Inside {
+    axes: [usize; 2],
+    own: AxesBox,
+    others: Box<[AxesBox]>,
+}
+
+/// The square of how far `at` is from the box of that `middle` and those half widths; 0 in it.
+pub(crate) fn outside<const AXES: usize>(
+    at: [f32; AXES],
+    middle: [f32; AXES],
+    half: [f32; AXES],
+) -> f32 {
+    let mut squared = 0.0;
+    for ((at, middle), half) in at.into_iter().zip(middle).zip(half) {
+        let past = larger((at - middle).abs() - half, 0.0);
+        squared += past * past;
+    }
+    squared
 }
 
 fn smaller(a: f32, b: f32) -> f32 {
@@ -273,6 +296,13 @@ impl<const OUT: usize> Program<OUT> {
                         spread: *spread,
                         fade: *fade,
                     })),
+                    GraphNode::Inside { axes, own, others } => {
+                        Operation::Inside(Box::new(Inside {
+                            axes: axes.map(register),
+                            own: *own,
+                            others: others.clone().into(),
+                        }))
+                    }
                     GraphNode::Course { value, .. } => Operation::Given(*value),
                 };
                 Step { operation, gate }
@@ -365,6 +395,8 @@ impl<const OUT: usize> Program<OUT> {
             self.run_on::<N, FEW_REGISTERS, T>(xs, zs, near, ask)
         } else if count <= MORE_REGISTERS {
             self.run_on::<N, MORE_REGISTERS, T>(xs, zs, near, ask)
+        } else if count <= MANY_REGISTERS {
+            self.run_on::<N, MANY_REGISTERS, T>(xs, zs, near, ask)
         } else {
             self.run_on::<N, MAX_FIELD_NODES, T>(xs, zs, near, ask)
         }
@@ -487,12 +519,17 @@ impl Operation {
                 let axes = axes.map(|axis| &known[axis]);
                 *out = std::array::from_fn(|i| {
                     // The distance to the box, as `biome::nearest` measures it.
-                    let mut squared = 0.0;
-                    for ((axis, center), half) in axes.iter().zip(at).zip(spread) {
-                        let past = larger((axis[i] - center).abs() - half, 0.0);
-                        squared += past * past;
-                    }
+                    let squared = outside(axes.map(|axis| axis[i]), *at, *spread);
                     larger(1.0 - squared.sqrt() / fade, 0.0)
+                });
+            }
+            Self::Inside(inside) => {
+                let axes = inside.axes.map(|axis| &known[axis]);
+                *out = std::array::from_fn(|i| {
+                    let at = axes.map(|axis| axis[i]);
+                    let away = |&(middle, half): &AxesBox| outside(at, middle, half).sqrt();
+                    let others = inside.others.iter().map(away);
+                    others.fold(f32::INFINITY, smaller) - away(&inside.own)
                 });
             }
         }

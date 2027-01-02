@@ -214,7 +214,8 @@ pub struct FeaturePlacement {
     pub groves: Option<Groves>,
     /// The largest height difference between the anchor's opposite neighbours, in blocks.
     pub max_slope: i32,
-    /// The blocks a feature may stand on (the column's top block), by full state key.
+    /// The blocks a feature may stand on (the column's top block), by full state key; `"rock"` for every rock of the
+    /// land.
     pub ground: Vec<String>,
     /// The heights of ground it grows on, counted from the sea level (-1024 to 64: below 0 under
     /// the sea); left out, any.
