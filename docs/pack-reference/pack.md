@@ -61,6 +61,7 @@ this pack, or whole (`other_pack:name`) for one that came from another; today's 
 | `modes` | map from text to text | allowed | Modes: the one each player is in, and the one the world was made with. |
 | `inventories` | map from text to text | allowed | Sets of slots that modes name (`inventory`): the stacks each player keeps in them. |
 | `dangers` | map from text to text | allowed | Dangers: the one chosen for the world. |
+| `realms` | map from text to text | allowed | Realms (`world/realms/`): the land each world made of them, and all that was done there. |
 
 ## OnDeath
 

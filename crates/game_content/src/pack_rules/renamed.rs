@@ -5,20 +5,25 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::blocks::LoadedPacks;
 use crate::creatures::PackCreatures;
 use crate::pack::PackManifest;
+use crate::realms::PackRealms;
 use crate::renamed::{NameKind, Renames};
 use crate::{ContentError, LoadError};
 
-/// What `loaded` and `creatures` have by name that had another one: what the packs write (`former_names`), then what
+/// What `loaded`, `creatures` and `realms` have by name that had another one: what the packs write (`former_names`), then what
 /// follows of it where nothing is written. A pack that had another id had all its names under it (`former_ids`); the item
 /// that a block makes was named as the block was (`aliases`).
 ///
 /// Refused: a name of today that is nobody's or another pack's, a former one that something still has, and one that two
 /// things had. Every error is collected.
-pub fn load_renames(loaded: &LoadedPacks, creatures: &PackCreatures) -> Result<Renames, LoadError> {
+pub fn load_renames(
+    loaded: &LoadedPacks,
+    creatures: &PackCreatures,
+    realms: &PackRealms,
+) -> Result<Renames, LoadError> {
     let mut errors = Vec::new();
     let mut renames = Vec::new();
     for kind in NameKind::ALL {
-        let there = names(kind, loaded, creatures);
+        let there = names(kind, loaded, creatures, realms);
         let mut written: BTreeMap<String, (&str, String)> = BTreeMap::new();
         for pack in &loaded.manifests {
             for (former, today) in pack.former_names.of(kind) {
@@ -73,6 +78,7 @@ fn names<'a>(
     kind: NameKind,
     loaded: &'a LoadedPacks,
     creatures: &'a PackCreatures,
+    realms: &'a PackRealms,
 ) -> BTreeSet<&'a str> {
     let rules = &loaded.rules;
     match kind {
@@ -96,6 +102,7 @@ fn names<'a>(
         NameKind::Danger => (rules.dangers.listed().into_iter())
             .map(|(name, _)| name)
             .collect(),
+        NameKind::Realm => realms.iter().map(|(name, _)| name).collect(),
     }
 }
 

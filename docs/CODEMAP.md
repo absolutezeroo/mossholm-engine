@@ -940,7 +940,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `(crate root)`, `blocks::packs`, `gauges::load`, `items::tags`, `pack`
   - used by: `test_support`
 - **`pack_rules::renamed`** `crates/game_content/src/pack_rules/renamed.rs`: What each name that packs say a thing had before is today, held against all that the packs have.
-  - uses: `(crate root)`, `blocks::packs`, `creatures`, `pack`, `renamed`
+  - uses: `(crate root)`, `blocks::packs`, `creatures`, `pack`, `realms`, `renamed`
 - **`pack_rules::statuses`** `crates/game_content/src/pack_rules/statuses.rs`: Reads the statuses of a set of packs (`rules/statuses/<name>.ron`, ADR 0086), with what packs change of those of others (`rules/status_changes/<name>.ron`), every error collected, those of the gauges, the harms, the fluids, the blocks and the consumed items that name what no pack has included.
   - uses: `(crate root)`, `blocks::components::responds`, `blocks::packs`, `changed_files`, `checks`, `gauges::load`, `harms`, `pack`, `statuses`
 - **`pack_rules::structures`** `crates/game_content/src/pack_rules/structures.rs`: Reads the structures of a set of packs (`world/structures/<name>.ron`, ADR 0094) and works out every way each may stand, every error collected, those of the blocks that name one no pack has included.
@@ -973,7 +973,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `blocks::packs`
 - **`realms`** `crates/game_content/src/realms.rs`: Realms (ADR 0109): the lands a world has beside its main one.
   - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::spatial::coords`, `(crate root)`, `dangers`, `gauges::load`, `named`, `pack`, `skies::rules`, `worldgen`
-  - used by: `pack_rules`, `game_server::world::folder`
+  - used by: `pack_rules`, `pack_rules::renamed`, `game_server::world::folder`
 - **`recipes`** `crates/game_content/src/recipes.rs`: Recipes (ADR 0092): what is made of what, and in which kind of place.
   - uses: `game_voxel::item`, `game_voxel::names`, `items`, `items::wear`, `screens`
   - used by: `content_hash`, `pack_rules`, `recipes::fits`, `recipes::grids`, `recipes::load`, `recipes::loops`, `recipes::rivals`, `report`, `report::making`, `slot_rules`, `snapshot`, `snapshot::decode` and 16 more
@@ -1358,7 +1358,7 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
   - used by: `batch`, `database::chunks`, `writer::load`, `game_server::far::build`, `game_server::far::surface`, `game_server::world::save::batch`, `game_server::world::save::record`, `game_server::world::save::rows`
 - **`chunk::timed`** `crates/game_persistence/src/chunk/timed.rs`: What a chunk's cells keep of the processes time takes them through (ADR 0053; migration `20261223120000_timed_cells`): one row a cell (`TimedRecord`), and since when a chunk with such cells has been out of the loaded world.
   - uses: `game_voxel::spatial::coords`, `chunk::key`
-  - used by: `batch`, `chunk::work`, `database`, `database::chunks`, `database::creatures`, `writer::load`, `game_server::mechanisms::timed::arrival`, `game_server::mechanisms::timed::updates`, `game_server::world::acquire`, `game_server::world::acquire::saved_blocks`, `game_server::world::save::rows`
+  - used by: `batch`, `chunk::work`, `database`, `database::chunks`, `database::creatures`, `database::realms`, `writer::load`, `game_server::mechanisms::timed::arrival`, `game_server::mechanisms::timed::updates`, `game_server::world::acquire`, `game_server::world::acquire::saved_blocks`, `game_server::world::save::rows`
 - **`chunk::work`** `crates/game_persistence/src/chunk/work.rs`: What the blocks that work alone are at (ADR 0092, migration `20261227230000_block_work`): one row a cell.
   - uses: `game_voxel::spatial::coords`, `chunk::key`, `chunk::timed`
   - used by: `batch`, `database::chunks`, `writer::load`, `game_server::inventory::works`, `game_server::world::block_work`, `game_server::world::save::record`, `game_server::world::save::rows`
@@ -1367,7 +1367,7 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
   - used by: `batch`, `database::creatures`, `writer::load::creatures`, `writer::load::realm`, `game_server::creatures`, `game_server::creatures::breeds`, `game_server::creatures::herd`, `game_server::creatures::kept`, `game_server::creatures::mind::touched`, `game_server::creatures::scripted`, `game_server::creatures::senses`, `game_server::creatures::spawns` and 4 more
 - **`database`** `crates/game_persistence/src/database.rs`: The world database itself (`<world folder>/world.sqlite`, ADR 0006 amendment of 2026-12-10): async, owned and driven by the writer thread only (`writer.rs`), never by the tick.
   - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_protocol::player`, `chunk::timed`, `database::items`, `database::mod_data`, `database::players`, `error`, `meta`, `request`, `settings`
-  - used by: `database::items`, `database::rename`, `database::rewrite`, `database::tick`, `probe`, `writer`, `writer::load`
+  - used by: `database::items`, `database::realms`, `database::rename`, `database::rewrite`, `database::tick`, `probe`, `writer`, `writer::load`
 - **`database::chunks`** `crates/game_persistence/src/database/chunks.rs`: Chunks in a tick's transaction: the batch's chunk rows checked before anything is written, then its journal rows, its checkpoints, its sky columns, its surfaces and the records of the cells time changes, written by the tick commit (`tick.rs`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `batch`, `chunk::batch`, `chunk::blob`, `chunk::data`, `chunk::fluid`, `chunk::key`, `chunk::sky`, `chunk::surface`, `chunk::timed`, `chunk::work`, `error`
   - used by: `database::rewrite`, `database::tick`
@@ -1389,6 +1389,8 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
 - **`database::players`** `crates/game_persistence/src/database/players.rs`: Players in a tick's transaction (step S4c-2 of `reports/Player persistence S4c.md`): the batch's player sections checked before anything is written, then written with the chunks by the tick commit (`tick.rs`), each statement affecting exactly one row; and the `PlayerId` floor read at open.
   - uses: `game_protocol::player`, `batch`, `error`, `player`, `player::batch`, `player::cooldown`, `player::gauge`, `player::mode`, `player::status`
   - used by: `database`, `database::tick`
+- **`database::realms`** `crates/game_persistence/src/database/realms.rs`: The realms beside the main one (ADR 0109): each has one row, made the first time it is opened and found by its file's name and its key ever after, and the land it was made from, which those made from the same one share.
+  - uses: `chunk::timed`, `database`, `error`, `realm`
 - **`database::rename`** `crates/game_persistence/src/database/rename.rs`: Names that packs gave up, written as they are today (`Renaming`), at start-up, before anything of the world is read: a tick finds its stacks by their item's name too, so a name changed in memory alone would part the server from its database at the first two stacks made one.
   - uses: `database`, `error`, `item`, `request`
 - **`database::rewrite`** `crates/game_persistence/src/database/rewrite.rs`: Chunks rewritten outside the game's history (ADR 0037's content removal and repair of unreadable chunks, at start-up): the saved chunks' keys walked page by page, and a `Rewrite` (checkpoints, chunks forgotten, sky rows, the stored surfaces of their chunk columns deleted, then `world_meta` changes) committed in one transaction, with its kill points.
@@ -1398,7 +1400,7 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
   - uses: `batch`, `chunk::batch`, `database`, `database::chunks`, `database::clock`, `database::creatures`, `database::items`, `database::mod_data`, `database::permissions`, `database::players`, `error`, `failpoints`
 - **`error`** `crates/game_persistence/src/error.rs`: Typed errors of the world database: opening (`OpenError`), a request (`DbError`), queueing one without waiting (`SendError`).
   - uses: `game_protocol::item`, `game_protocol::player`, `player`, `request`
-  - used by: `chunk::blob`, `chunk::key`, `chunk::sky`, `chunk::surface`, `creature`, `database`, `database::chunks`, `database::clock`, `database::creatures`, `database::items`, `database::mod_data`, `database::permissions` and 49 more
+  - used by: `chunk::blob`, `chunk::key`, `chunk::sky`, `chunk::surface`, `creature`, `database`, `database::chunks`, `database::clock`, `database::creatures`, `database::items`, `database::mod_data`, `database::permissions` and 50 more
 - **`failpoints`** `crates/game_persistence/src/failpoints.rs`: Kill points for the kill tests (step S4b-9b of `reports/Chunk persistence S4b.md`): named places of a commit, a backup, or a world's creation or deletion where a test process can die exactly, to check that what is left is whole whatever the moment (after a tick: a whole prefix of the ticks).
   - used by: `database::rewrite`, `database::tick`, `kill_harness`, `probe::backup`, `game_server::world::folder`, `game_server::world::label`, `game_server::world::store`, `game_server::world::store::copying`
 - **`item`** `crates/game_persistence/src/item.rs`: Items in the world database (ADR 0024): the stacks each owner holds and what a tick did to them (`ItemOp`, `item/batch.rs`).
@@ -1456,9 +1458,9 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
 - **`probe::stacks`** `crates/game_persistence/src/probe/stacks.rs`: How large the stacks of a world are and who holds them, for a check of what other packs would make of them: read only, by item, never a stack's data.
   - uses: `game_protocol::item`, `error`, `item`, `probe`
 - **`realm`** `crates/game_persistence/src/realm.rs`: `RealmId`: which of a world's realms a row is of (ADR 0109).
-  - used by: `chunk::key`, `item`, `player`, `writer::load`, `writer::load::container`, `writer::load::realm`, `game_server::commands::own`, `game_server::commands::why`, `game_server::creatures`, `game_server::creatures::harmed`, `game_server::creatures::kept`, `game_server::creatures::over` and 57 more
+  - used by: `chunk::key`, `database::realms`, `item`, `player`, `request`, `writer::load`, `writer::load::container`, `writer::load::realm`, `game_server::commands::own`, `game_server::commands::why`, `game_server::creatures`, `game_server::creatures::harmed` and 59 more
 - **`request`** `crates/game_persistence/src/request.rs`: What the server asks of its world database (`Request`) and what comes back (`Reply`).
-  - uses: `game_voxel::registry`, `game_protocol::item`, `batch`, `chunk::batch`, `chunk::key`, `chunk::sky`, `error`, `meta`, `mod_data`
+  - uses: `game_voxel::registry`, `game_protocol::item`, `batch`, `chunk::batch`, `chunk::key`, `chunk::sky`, `error`, `meta`, `mod_data`, `realm`
   - used by: `database`, `database::rename`, `database::rewrite`, `error`, `probe`, `writer`, `game_server::cheats`, `game_server::inventory::ids`, `game_server::opening::check`, `game_server::opening::database`, `game_server::opening::missing_content::removal`, `game_server::opening::prefill` and 9 more
 - **`settings`** `crates/game_persistence/src/settings.rs`: `DbSettings`: the tunables of a world database (ADR 0006 amendment of 2026-12-10).
   - used by: `database`, `probe`, `writer`, `writer::load`, `game_server::config::settings`, `game_server::config::settings::limits`, `game_server::world::database`

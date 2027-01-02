@@ -10,7 +10,7 @@ use game_voxel::registry::BlockNameRow;
 use crate::chunk::{Checkpoint, ChunkKey, SavedChunk, SkyWrite};
 use crate::meta::{MetaChange, MetaKey};
 use crate::mod_data::ModEntry;
-use crate::{DbError, TickBatch};
+use crate::{DbError, NewRealm, StoredRealm, TickBatch};
 
 /// Number of a request, unique for the life of a [`crate::DbClient`]: its [`Reply`] carries it.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
@@ -55,6 +55,8 @@ pub enum KeptName {
     Inventory,
     /// How dangerous the world is.
     Danger,
+    /// A realm beside the main one.
+    Realm,
 }
 
 /// What was named `from` is named `to`.
@@ -156,6 +158,9 @@ pub enum Request {
     /// Reserves the next `count` item ids, committed before the answer: [`Outcome::ItemIds`].
     /// A tick commit may then use them, in the order the requests were sent.
     ReserveItemIds { count: NonZeroU32 },
+    /// The living realm of that name and key, made if there is none, committed before the answer:
+    /// [`Outcome::RealmOpened`]. Refused while the journal is halted; a failure writes nothing and halts nothing.
+    OpenRealm(NewRealm),
 }
 
 /// What a request did, when it succeeded.
@@ -179,6 +184,11 @@ pub enum Outcome {
     ReleasedTimed,
     /// The first id of the block [`Request::ReserveItemIds`] reserved.
     ItemIds(ItemId),
+    RealmOpened {
+        realm: StoredRealm,
+        /// It was made by this request.
+        made: bool,
+    },
 }
 
 impl Outcome {
@@ -198,6 +208,7 @@ impl Outcome {
             Self::Renamed(_) => "Renamed",
             Self::ReleasedTimed => "ReleasedTimed",
             Self::ItemIds(_) => "ItemIds",
+            Self::RealmOpened { .. } => "RealmOpened",
         }
     }
 }

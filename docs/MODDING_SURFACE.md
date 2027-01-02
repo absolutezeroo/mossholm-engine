@@ -377,7 +377,8 @@ What is written here was read in the two references and in the code on 2026-12-3
   another, nor takes it away: people may be in it.
 - **Scripts**: none, for now: they know the main realm alone, and what happens elsewhere is not told to them.
 - **Shown**: the sky of packs. Nobody can go to one yet.
-- **Kept**: a realm keeps the land it was made with, as the world does; without its pack it is kept, and does not open.
+- **Kept**: a realm keeps the land it was made with, as the world does; without its pack it is kept, and does not open. A renamed
+  file is followed (`former_names`).
 - **Server**: none yet: the game opens the main one alone.
 - **Example**: none: no example has one
 - **Holes**: `MS-41`

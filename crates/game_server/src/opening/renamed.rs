@@ -22,6 +22,7 @@ pub(super) fn rename(client: &mut DbClient, renames: &Renames) -> Result<u64, Db
             NameKind::Mode => KeptName::Mode,
             NameKind::Inventory => KeptName::Inventory,
             NameKind::Danger => KeptName::Danger,
+            NameKind::Realm => KeptName::Realm,
             // Among what stacks carry, which the database does not read.
             NameKind::Improvement => {
                 improvements.extend(improvement_bytes(from));

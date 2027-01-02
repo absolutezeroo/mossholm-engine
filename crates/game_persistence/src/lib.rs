@@ -85,7 +85,7 @@ pub use probe::{
     AlikeStacks, BACKUP_DATABASE, Backup, BackupCounts, BackupError, LargestStack, TMP_SUFFIX,
     WorldProbe, latest_schema_version, remove_stale_backups, retry_refused, set_meta_before_open,
 };
-pub use realm::RealmId;
+pub use realm::{NewRealm, RealmId, StoredLand, StoredRealm};
 pub use request::{
     Carried, CarriedBy, ChunkKeyPage, KeptName, MAX_CHUNK_KEYS_PAGE, Outcome, Rename, Renaming,
     Reply, Request, RequestId, Rewrite,

@@ -66,6 +66,7 @@ fn renames(of_a: &str, of_b: &str) -> Result<Renames, String> {
                     does: [(name: "wait", do: stand(s: 3))])"#,
             )],
             "rules/dangers" => &[("calm.ron", "(order: 0, first: true)")],
+            "world/realms" => &[("depths.ron", "(generation: empty, arrival: (0, 64, 0))")],
             _ => &[],
         };
         let owned = files
@@ -103,6 +104,7 @@ fn a_pack_says_what_each_of_its_things_was_called() {
             modes: {"quiet": "calm"},
             inventories: {"sack": "bag"},
             dangers: {"still": "calm"},
+            realms: {"cellar": "depths"},
         )"#,
         "",
     )
@@ -118,6 +120,7 @@ fn a_pack_says_what_each_of_its_things_was_called() {
         (NameKind::Mode, "a:quiet", "a:calm"),
         (NameKind::Inventory, "a:sack", "a:bag"),
         (NameKind::Danger, "a:still", "a:calm"),
+        (NameKind::Realm, "a:cellar", "a:depths"),
     ] {
         assert_eq!(all.today(kind, was), is, "{kind:?}");
     }
@@ -180,6 +183,7 @@ fn a_renamed_pack_takes_all_its_names_with_it() {
         (NameKind::Mode, "z:calm", "a:calm"),
         (NameKind::Inventory, "z:bag", "a:bag"),
         (NameKind::Danger, "z:calm", "a:calm"),
+        (NameKind::Realm, "z:depths", "a:depths"),
     ] {
         assert_eq!(of(&all, kind), [(was, is)], "{kind:?}");
     }

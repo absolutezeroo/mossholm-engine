@@ -299,8 +299,9 @@ today is told that there is no such entry, not left to believe that it works.
 2. **Written**: the files: `game_content::realms`, read and validated with the packs, in the report and the reference of packs. They are
    the server's: not in the registry, its snapshot nor its hash.
 3. **Written**: what makes the cells of a realm: `land`, `flat`, `empty` (`game_worldgen::FlatLand`, `ChunkGenerator`).
-4. The rows: a realm made, found by its name, listed; its land kept once by its hash (`game_persistence`). What is read as
-   it opens (lying stacks, what is owed, creatures) goes through the reader lane, never in the tick.
+4. **Written**: the rows: a realm made or found by its name and its key, its land kept once by its hash (`game_persistence`,
+   `Request::OpenRealm`). What is read as it opens (lying stacks, what is owed, creatures) goes through the reader lane, never in
+   the tick (`ChunkLoads::load_realm`), and the main realm is read so too. A renamed file is followed (`former_names`).
 5. Opening and closing (`game_server::realms`): asked, its rows read, its entity made whole, ready; then empty long enough,
    its chunks unloaded and all it did confirmed, its entity gone. A realm never closes while a player, a reservation, a
    chunk or an unconfirmed row is there. The counters since the start are kept as it goes.

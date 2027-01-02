@@ -21,6 +21,7 @@ mod items;
 mod mod_data;
 mod permissions;
 mod players;
+mod realms;
 mod rename;
 pub(crate) mod rewrite;
 mod tick;
@@ -158,6 +159,8 @@ impl Database {
             Request::ReserveItemIds { count } => items::reserve(&self.writer, count)
                 .await
                 .map(Outcome::ItemIds),
+            Request::OpenRealm(asked) => (self.open_realm(asked).await)
+                .map(|(realm, made)| Outcome::RealmOpened { realm, made }),
             Request::ReleaseTimed { at } => {
                 let released = self.release_timed(at).await;
                 released.map(|()| Outcome::ReleasedTimed)

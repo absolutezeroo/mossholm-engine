@@ -31,10 +31,11 @@ pub enum NameKind {
     /// A set of slots that modes name (`inventory` of their files).
     Inventory,
     Danger,
+    Realm,
 }
 
 impl NameKind {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Block,
         Self::Item,
         Self::Improvement,
@@ -46,6 +47,7 @@ impl NameKind {
         Self::Mode,
         Self::Inventory,
         Self::Danger,
+        Self::Realm,
     ];
 
     /// The field of [`FormerNames`] that gives its names; none there is for blocks.
@@ -63,6 +65,7 @@ impl NameKind {
             Self::Mode => "modes",
             Self::Inventory => "inventories",
             Self::Danger => "dangers",
+            Self::Realm => "realms",
         }
     }
 }
@@ -103,6 +106,9 @@ pub struct FormerNames {
     /// Dangers: the one chosen for the world.
     #[serde(deserialize_with = "unique_names")]
     pub dangers: BTreeMap<String, String>,
+    /// Realms (`world/realms/`): the land each world made of them, and all that was done there.
+    #[serde(deserialize_with = "unique_names")]
+    pub realms: BTreeMap<String, String>,
 }
 
 /// What [`FormerNames`] has for blocks: the file of each says its own (`aliases`).
@@ -124,6 +130,7 @@ impl FormerNames {
             NameKind::Mode => &self.modes,
             NameKind::Inventory => &self.inventories,
             NameKind::Danger => &self.dangers,
+            NameKind::Realm => &self.realms,
         }
     }
 }

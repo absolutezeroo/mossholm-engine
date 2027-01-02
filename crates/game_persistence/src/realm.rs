@@ -1,8 +1,8 @@
 //! [`RealmId`]: which of a world's realms a row is of (ADR 0109).
 //!
-//! The main realm is all that a world made before realms has: its rows keep the keys they always had. The
-//! tables of the others (`realm`, `realm_land`, `player_way`, and `player_state.realm`) come with the migration
-//! `20270102120000_realms`; nothing writes them yet.
+//! The main realm is all that a world made before realms has: its rows keep the keys they always had, and it has no row of
+//! its own. Another is made of what the server asks ([`NewRealm`]) the first time it opens, and is what it was made of
+//! ever after ([`StoredRealm`]): the pack that describes it may change, the ground under what was built does not.
 
 /// The number of a realm in its world: 0 for the main one, and for each of the others one that is never given
 /// again.
@@ -33,6 +33,42 @@ impl RealmId {
     pub const fn is_main(self) -> bool {
         self.0 == 0
     }
+}
+
+/// What generates a realm, as the server writes it: bytes that mean something in their format alone.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct StoredLand {
+    /// 1 or more.
+    pub format: u8,
+    pub data: Vec<u8>,
+}
+
+/// A realm to be opened ([`crate::Request::OpenRealm`]): found by its name and its key, and made of all the rest where there
+/// is none.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct NewRealm {
+    /// The file that describes it, `pack:name`.
+    pub name: String,
+    /// Whose it is among those of one file; empty for the only one of a file.
+    pub key: String,
+    pub seed: u64,
+    pub land: StoredLand,
+    /// The version of the generator that makes its land.
+    pub generator: u32,
+    /// The world's clock.
+    pub made: u64,
+}
+
+/// A realm of the world, as it was made.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct StoredRealm {
+    pub id: RealmId,
+    pub name: String,
+    pub key: String,
+    pub seed: u64,
+    pub land: StoredLand,
+    pub generator: u32,
+    pub made: u64,
 }
 
 #[cfg(test)]

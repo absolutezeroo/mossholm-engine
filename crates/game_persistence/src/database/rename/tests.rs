@@ -60,6 +60,8 @@ async fn a_world(db: &Database) {
             "INSERT INTO player_mode (player, mode, holds) VALUES (1, 'm:old', 'm:old'), (2, NULL, '')",
             "INSERT INTO player_inventory (player, number, name) VALUES (2, 1, 'm:old')",
             "INSERT INTO world_meta (key, value) VALUES ('danger', 'm:old'), ('content_hash', 'm:old')",
+            "INSERT INTO realm_land (id, hash, format, data) VALUES (1, zeroblob(32), 1, X'00')",
+            "INSERT INTO realm (name, key, seed, land, generator, state, made) VALUES ('m:old', '', 0, 1, 3, 0, 0)",
         ],
     )
     .await;
@@ -75,9 +77,10 @@ const ALL_NAMES: &str = "\
     UNION ALL SELECT 'status ' || status FROM player_status \
     UNION ALL SELECT 'mode ' || mode FROM player_mode WHERE mode IS NOT NULL \
     UNION ALL SELECT 'holds ' || holds FROM player_mode UNION ALL SELECT 'aside ' || name FROM player_inventory \
+    UNION ALL SELECT 'realm ' || name FROM realm \
     UNION ALL SELECT key || ' ' || value FROM world_meta WHERE key IN ('danger', 'content_hash')";
 
-const KINDS: [KeptName; 10] = [
+const KINDS: [KeptName; 11] = [
     KeptName::Fluid,
     KeptName::Item,
     KeptName::Creature,
@@ -88,6 +91,7 @@ const KINDS: [KeptName; 10] = [
     KeptName::Mode,
     KeptName::Inventory,
     KeptName::Danger,
+    KeptName::Realm,
 ];
 
 #[test]
@@ -102,8 +106,8 @@ fn a_name_is_written_as_it_is_today_wherever_it_is() {
         else {
             panic!("another answer");
         };
-        // Two stacks, and one row of each of the fourteen other places.
-        assert_eq!(changed, 16);
+        // Two stacks, and one row of each of the fifteen other places.
+        assert_eq!(changed, 17);
         // What is no name of a pack is left as it is, as is the history.
         let expected = before.iter().map(|name| match name.as_str() {
             "content_hash m:old" => name.clone(),

@@ -32,7 +32,7 @@ struct Column {
     rename: &'static str,
 }
 
-const COLUMNS: [Column; 14] = [
+const COLUMNS: [Column; 15] = [
     Column {
         kind: KeptName::Fluid,
         names: "SELECT DISTINCT fluid FROM block_fluid WHERE length(CAST(fluid AS BLOB)) <= ?1",
@@ -147,6 +147,16 @@ const COLUMNS: [Column; 14] = [
                                  WHERE other.player = player_inventory.player AND other.name = ?2) \
                  AND NOT EXISTS (SELECT 1 FROM player_mode AS held \
                                  WHERE held.player = player_inventory.player AND held.holds = ?2)",
+    },
+    // One realm lives under a name and a key. Where both names have one, neither goes: the one that has the former name
+    // keeps it, and all that is in it.
+    Column {
+        kind: KeptName::Realm,
+        names: "SELECT DISTINCT name FROM realm WHERE length(CAST(name AS BLOB)) <= ?1",
+        beside: None,
+        rename: "UPDATE realm SET name = ?2 WHERE name = ?1 AND NOT EXISTS \
+                 (SELECT 1 FROM realm AS other \
+                  WHERE other.name = ?2 AND other.key = realm.key AND other.state = 0)",
     },
 ];
 
