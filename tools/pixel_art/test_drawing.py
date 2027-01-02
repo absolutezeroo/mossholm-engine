@@ -148,6 +148,17 @@ class Light(unittest.TestCase):
         self.assertEqual(light.banded(np.array([-1, 0.1, 0.5, 1]), (0.1, 0.6), first=2).tolist(), [2, 3, 3, 4])
 
 
+class Inflated(unittest.TestCase):
+    def test_a_body_is_light_towards_the_light_and_each_lobe_has_its_own_swell(self):
+        sheet = Sheet(32)
+        ball = light.inflated(sheet.oval(15.5, 15.5, 24))
+        self.assertGreater(ball[9, 9], ball[15, 15])
+        self.assertGreater(ball[15, 15], ball[22, 22])
+        two = light.inflated(sheet.oval(8, 16, 13) | sheet.oval(23, 16, 13))
+        self.assertGreater(two[13, 20], two[19, 11])
+        self.assertAlmostEqual(two[13, 5], two[13, 20], places=2)
+
+
 class Layers(unittest.TestCase):
     RED, BLUE = ("#200000", "#800000", "#ff0000"), ("#000020", "#000080", "#0000ff")
 
@@ -277,7 +288,8 @@ class Studies(unittest.TestCase):
         for name, picture in drawn.items():
             image = picture.draw()
             self.assertEqual(studio.digest(image), studio.digest(picture.draw()), name)
-            self.assertEqual(len(profiles.outline(image).parts()), 1, name)
+            # A handful of seeds is a handful; everything else is one thing.
+            self.assertEqual(len(profiles.outline(image).parts()), 6 if name.endswith("seeds") else 1, name)
 
     def test_kin_are_not_one_drawing(self):
         for family in ("study_antler_", "study_axe_"):

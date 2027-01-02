@@ -538,15 +538,10 @@ To go back: take the files of those names from the commit before "Draw earth, gr
 In the bar, does one tell the hoe from the axe, copper from gold, stone from iron? Draw each bow slowly: does the grip stay in the hand, do the limbs bend without a jump? Is the pale string seen
 against the sky and the snow? To go back: revert "Put the new tools and bows in the pack".
 
-**Raw ores, coals and ingots are ours** (`tools/pixel_art/art/metals.py`), chosen by the owner in Python (`target/pixel_art/metals_before_after.png`). In the game: on the ground and in the
-hand, is a raw ore known for that of its block? Is charcoal known from coal at a glance? To go back: revert "Draw raw ores, coals and ingots".
-
-**What is eaten is ours** (`tools/pixel_art/art/food.py`), chosen by the owner in Python (`target/pixel_art/food_before_after.png`). In the game: are the six meats told from one
-another in the inventory, raw from cooked? Dried kelp, food or cloth? Cooked pork, a chop or a bean? To go back: revert "Draw what is eaten".
-
-**Buckets, potions, the stick, leather, the feather, shears, hay and seeds are ours** (`tools/pixel_art/art/supplies.py`), chosen by the owner in Python
-(`target/pixel_art/supplies_before_after.png`); no item is Faithful's any more. In the game: milk from an empty bucket, leaping from poison, seeds from raw gold, each at a glance?
-To go back: revert "Draw buckets, potions and the last items".
+**Nearly every other item was drawn again by parts** (`tools/pixel_art/art/larder.py`, `stores.py`, `smelter.py`), chosen by the owner in Python (`target/pixel_art/drawing/food_before_after.png`,
+`fish_bars_before_after.png`, `stores_before_after.png`, where they were made); the apples, the bread, the bowls, the raw ores, the coals and leather stayed as they were. In the game: is each potion
+known by its flask, in the hand and in the bar? Raw meat from cooked, one fish from another? Do the items that stayed still go with the others? Is the glass of an empty flask seen against the
+sky? To go back: revert "Put the other items in the pack".
 
 **Snow, clay, mud and the three ices are ours** (`tools/pixel_art/art/cold.py`), chosen by the owner in Python (`target/pixel_art/cold_before_after.png`). In the game: a snowy plain at noon,
 calm, or rows? A bank of clay, a wall of it: do its level strokes make stripes? Ice over water: does one see through it as before? The crystals and the sensors wear the picture of snow under

@@ -2,6 +2,8 @@
 
     python tools/creature_models/gallery.py sheet NAME            one animal, whole: its sides, close, moving, its coats, before
     python tools/creature_models/gallery.py sheet NAME NAME...    several, a line each: what a change did to a group of them
+    python tools/creature_models/gallery.py trial NAME...         a coat on trial (`pelts.py`) under the one it has
+    python tools/creature_models/gallery.py seams NAME...         where its coat goes on over the edges of its boxes, and where it stops
     python tools/creature_models/gallery.py install NAME... --seen CODE --notes "what was seen, what was mended"
     python tools/creature_models/gallery.py check                 what is in the packs is what the scripts draw, and was seen
 
@@ -23,6 +25,7 @@ import creatures as C  # noqa: E402
 import creature_preview as preview  # noqa: E402
 import creature_validation as validation  # noqa: E402
 import looks  # noqa: E402
+import pelts  # noqa: E402
 import play  # noqa: E402
 import reviews as kept_reviews  # noqa: E402
 from rules import VERSION, Excuse, judge  # noqa: E402
@@ -48,9 +51,10 @@ def named():
     return {b.name: b for b in C.every_beast()}
 
 
-def drawn(name):
-    """The animal built: its models, its pictures, its faults, the digest of the pictures, and how it moves."""
+def drawn(name, grain=None):
+    """The animal built: its models, its pictures, its faults, the digest of the pictures, and how it moves. `grain`: what covers it instead of its own."""
     beast = named()[name]
+    beast.grain = grain or beast.grain
     glbs, skins, _, surface = C.build(beast)
     wrong = told(validation.faults(surface), EXCUSED.get(name, ()))
     digest = hashlib.sha256(repr(sorted(skins)).encode())
@@ -113,6 +117,58 @@ def shown(job):
             images += [shot(yaw, (494, 380), "before", before) for yaw in (40, 140)]
         images.append(preview.flat(skins[""]))
     return name, wrong, images, digest
+
+
+def tried(name):
+    """An animal as it is, then in the coat on trial: each from three sides, close, and as far as one meets it."""
+    images, wrongs, digests = [], [], []
+    with tempfile.TemporaryDirectory() as folder:
+        for text, grain in (("as it is", None), ("on trial", pelts.TRIED[name])):
+            glbs, skins, wrong, digest, _ = drawn(name, grain)
+            path = os.path.join(folder, f"{name}.glb")
+            with open(path, "wb") as file:
+                file.write(glbs[""])
+            size = far(path)
+            for yaw, near, pitch, wide in ((90, 1.5, 6, (760, 560)), (35, 1.5, 12, (560, 560)), (145, 1.6, 30, (440, 560)), (40, 5.5, 10, (200, 560))):
+                images.append(C.shot(path, None, 0, yaw, wide, size * near + 8, text, pitch, None))
+            wrongs += [f"{text}: {fault}" for fault in wrong]
+            digests.append(digest)
+    return name, wrongs, images, "".join(digests)
+
+
+def stitched(surface, skin):
+    """Marks where two faces meet: green where one colour goes on over the edge, pink where it stops there."""
+    for i, j in validation.neighbours(surface)[2]:
+        if not (surface.drawn[i] or surface.drawn[j] or surface.hidden[i] or surface.hidden[j]):
+            for one in (i, j):
+                skin.putpixel(surface.pixel[one], (120, 220, 120, 255) if surface.ramp[i] == surface.ramp[j] else (255, 60, 200, 255))
+
+
+def seams(names):
+    os.makedirs(C.SHEETS, exist_ok=True)
+    for name in names:
+        beast = named()[name]
+        glbs, skins, _, surface = C.build(beast, stitched)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, f"{name}.glb")
+            with open(path, "wb") as file:
+                file.write(glbs[""])
+            images = [C.shot(path, None, 0, yaw, (640, 480), far(path) * 1.6 + 8, text, pitch, None) for yaw, text, pitch in
+                      ((40, "before", 10), (90, "side", 6), (140, "behind", 30), (0, "facing", 6), (200, "below", -28))]
+        path = os.path.join(C.SHEETS, f"seams_{name}.png")
+        preview.sheet([(name, [f"{validation.measures(surface)['cut']:.1f} times as many colours stop at an edge as inside a face"], [*images, preview.flat(skins[""])])],
+                      "green: the coat goes on over the edge; pink: it stops there", "none").save(path)
+        print(path)
+
+
+def trial(names):
+    with ProcessPoolExecutor(WORKERS) as pool:
+        all_ = list(pool.map(tried, names))
+    os.makedirs(C.SHEETS, exist_ok=True)
+    for one in all_:
+        path = os.path.join(C.SHEETS, f"trial_{one[0]}.png")
+        preview.sheet([one[:3]], "above as it is, below on trial: which one is hair?", preview.code([one[3]])).save(path)
+        print(path, *one[1], sep="\n  ")
 
 
 def sheet(names):
@@ -200,6 +256,8 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check")
     commands.add_parser("sheet").add_argument("names", nargs="+")
+    commands.add_parser("seams").add_argument("names", nargs="+")
+    commands.add_parser("trial").add_argument("names", nargs="+", choices=sorted(pelts.TRIED))
     one = commands.add_parser("install")
     one.add_argument("names", nargs="+")
     one.add_argument("--seen", required=True)
@@ -209,7 +267,11 @@ def main():
         sys.exit(check())
     if unknown := [name for name in asked.names if name not in named()]:
         parser.error(f"no animal is named {', '.join(unknown)}; there are: {', '.join(named())}")
-    if asked.command == "sheet":
+    if asked.command == "trial":
+        trial(asked.names)
+    elif asked.command == "seams":
+        seams(asked.names)
+    elif asked.command == "sheet":
         sheet(asked.names)
     else:
         install(asked.names, asked.seen, asked.notes)

@@ -7,6 +7,7 @@ three or four facets. The edge of a thing is dark away from the light and takes 
 Places on a head are (along the handle towards its top, out to its left) from the eye, in pixels."""
 import numpy as np
 
+import materials
 from drawing import tidy
 from drawing.canvas import Canvas
 from drawing.paths import Limb, smooth, traced
@@ -19,13 +20,7 @@ RAW = ("#20140f", "#3f2a1b", "#614426", "#836133", "#a68448")
 LEATHER = ("#1f0f16", "#3f1f20", "#633329", "#8a5037", "#b47c54")
 CORD = ("#2b1d1b", "#5f4a35", "#94794e", "#c4ab74", "#e9d8a6")
 # Seven tones a matter: two for the edge, the shade, the plain, the light, the shine, the glint.
-HEADS = {
-    "wooden": ("#2d1713", "#54301f", "#7b4f2c", "#a0703a", "#c0914e", "#dbb36e", "#f0d79a"),
-    "stone": ("#1b1a23", "#35353f", "#54555e", "#75777c", "#989a98", "#babab0", "#dcdacb"),
-    "copper": ("#2c0f1a", "#5c2223", "#93402c", "#c4633c", "#e38c57", "#f6b988", "#ffe8c8"),
-    "iron": ("#1c1722", "#3b3743", "#5c5e6b", "#818d9a", "#abbcc6", "#d6e4e8", "#fbffff"),
-    "golden": ("#3a1a14", "#70401a", "#a96a1c", "#dc9a26", "#f6c744", "#fde68a", "#fffce2"),
-}
+HEADS = {of: matter.tones for of, matter in {"wooden": materials.WOOD, "stone": materials.STONE, "copper": materials.COPPER, "iron": materials.IRON, "golden": materials.GOLD}.items()}
 UP = np.array((1, -1)) / np.sqrt(2)
 OUT = np.array((-1, -1)) / np.sqrt(2)
 

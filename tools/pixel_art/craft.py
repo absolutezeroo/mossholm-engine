@@ -8,6 +8,7 @@ import colorsys
 import numpy as np
 
 from drawing.shape import Shape
+from tiling import lightness
 
 
 def _runs(line):
@@ -86,3 +87,20 @@ def turned(ramp):
     """How far the hue goes from the darkest tone to the lightest, in degrees: towards yellow above 0. Greys have none."""
     first, last = (colorsys.rgb_to_hsv(*(int(tone[k:k + 2], 16) / 255 for k in (1, 3, 5))) for tone in (ramp[1], ramp[-2]))
     return ((last[0] - first[0]) * 360 + 180) % 360 - 180
+
+
+def counted(image):
+    """How much the eye finds to count from block to block: of all the contrast of a face that goes round, the share that lies in marks of 4 to 12 pixels, large
+    enough to be known again and small enough to be one thing. 0 for an even ground."""
+    rows = np.array(lightness(image))
+    down, across = (np.fft.fftfreq(size) for size in rows.shape)
+    far = np.hypot(down[:, None], across[None, :])
+    power = np.abs(np.fft.fft2(rows - rows.mean())) ** 2
+    return float(power[(far > 1 / 33) & (far < 1 / 7)].sum() / max(power.sum(), 1e-9))
+
+
+def running(image):
+    """The longest dark or pale line that leaves by one side where it comes in by the other, as a share of the side: laid in a wall it has no end. Rows, then columns."""
+    rows = np.array(lightness(image))
+    off = rows - rows.mean()
+    return max(float(abs(off.mean(1)).max()), float(abs(off.mean(0)).max())) / max(float(off.std()), 1e-6)

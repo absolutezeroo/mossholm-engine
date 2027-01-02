@@ -69,6 +69,40 @@ class Surface(unittest.TestCase):
         self.assertFalse(surface.hidden[surface.owner[surface.owner >= 0]].any())
 
 
+class Pelt(unittest.TestCase):
+    def test_hair_turns_over_the_shoulder_and_the_rump_and_lies_along_its_face(self):
+        surface = body()
+        way = fur.combed(surface, sway=0)
+        side = (np.array(surface.face) == "east") | (np.array(surface.face) == "west")
+        z = surface.place[:, 2]
+        fall = lambda which: float((-way[which, 1] / np.linalg.norm(way[which], axis=1)).mean())
+        flank = fall(side & (abs(z) < 1.5))
+        self.assertGreater(fall(side & (z < -6)), flank + 0.2)
+        self.assertGreater(fall(side & (z > 6)), flank + 0.2)
+        self.assertLess(float(abs(np.einsum("ij,ij->i", way, surface.normal)).max()), 1e-4)
+
+    def test_it_is_the_same_twice_and_leaves_the_surface_as_it_was(self):
+        one, two = body(grain=fur.pelt()), body(grain=fur.pelt())
+        self.assertTrue((one.tone == two.tone).all() and (one.ramp == two.ramp).all())
+        self.assertTrue((one.flow == body().flow).all())
+
+    def test_what_shows_is_what_was_asked(self):
+        still, full = (body(grain=fur.pelt({"trunk": fur.Lay(show=show, strand=0, own=0)})) for show in (0.0, 1.0))
+        self.assertFalse(still.mark.any())
+        self.assertGreater((full.mark == -1).mean(), 0.05)
+
+    def test_no_crumb_of_a_colour_is_left_inside_another(self):
+        surface = body(lambda t: ("white" if t.y < 7 else "coat", 0.55), fur.pelt())
+        at = {(f, r, c): name for f, (r, c), name in zip(surface.face, surface.texel, surface.ramp)}
+        for (f, r, c), name in at.items():
+            beside = [at.get(near) for near in ((f, r - 1, c), (f, r + 1, c), (f, r, c - 1), (f, r, c + 1))]
+            self.assertFalse(None not in beside and name not in beside, (f, r, c))
+
+    def test_every_trial_is_of_an_animal_and_clean(self):
+        for name, grain in gallery.pelts.TRIED.items():
+            self.assertEqual([], gallery.drawn(name, grain)[2], name)
+
+
 class Colours(unittest.TestCase):
     def test_a_coat_goes_from_dark_to_light_in_tones_all_different(self):
         for base in ("#f2cf56", "#efeade", "#1c191b", "#7b5338", "#4f7f96"):

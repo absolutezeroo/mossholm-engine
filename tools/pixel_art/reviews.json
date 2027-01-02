@@ -166,11 +166,11 @@
       "rules": 3
     },
     "beef": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "16f026b9ee9ce051c8c67f6bfee077d4b056b2c466e676642ab7a59a1b343752",
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "da2f9a7c7b9ce1c9dfc153439c37b24b3352a88ef325b4c7f5951501894e9eab",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "birch_leaves": {
       "notes": "Seen large, 8 by 8, in a small place, and on real trees from afar and from below (trees.py). Mended: leaves turned by quarters made a tartan and none was known; a dark line parts them now; rows without leaves at the edges made a grid; spruce was a stain, then a fir of needles; the flowers of the cherry had no petals, then thick outlines; on a tree all glittered, tones closer. inconsistent_density, meant: a leaf is whole and known, larger than Faithful's crumbs. lost_at_distance, meant: needles melt into one dark green from afar, as a fir does. Left: jungle and dark oak have fewer holes than Faithful's.",
@@ -303,11 +303,11 @@
       "rules": 3
     },
     "bucket": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "c3d7b5079f7e949bf1ddc4f7fe1313c7e56f25449953b445261642a04068369c",
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "578728df9a8a88559beaf3451d9e432451e8a5015f4cd61c6dd5360fc56dd8df",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "buckler": {
       "notes": "The joints of the planks had slipped, then the planks ran out of the rim: three grids, planks cut at the rim.",
@@ -379,11 +379,11 @@
       "rules": 3
     },
     "chicken": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "ab90f1fa7cfb9ac8d09f622a646cc141c2936d1d1c81bdc068aeb60629f7525b",
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "ac80731e7e4777f28a4332984359f170cb3019d4d2a3704002174587ec0c4207",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "clay": {
       "notes": "Seen large, laid 8 by 8, in a small place, beside Faithful's. Mended: all were two or three times as contrasted as Faithful's; packed ice was a paved floor, mud coffee beans, blue ice pebbles; the crack of ice made a grid of sparks, blue ice a white comma counted on each block; ice had lost its clearness. directional_bias, meant: drifts of snow, strokes of clay and folds of mud lie level; to be looked at on a large wall in the game. Clay is less even than Faithful's once laid again, the owner prefers it.",
@@ -469,58 +469,67 @@
       "rules": 3
     },
     "cooked_beef": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "1fb5fc6e25695fc35f4946471c2495b53b8aee50dde75ef707d707f9c5c36763",
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "6c98b75f4e6279a9742c509aa956462efebd0bd5fbf8145ac367fdcf421a54b6",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "cooked_chicken": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "cd23dd1336f999b89c449643d577965386668335c037bc11087701a7461ef357",
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "18d9119485a7498b5a1f514753c6bc04087ab36e8e042709887683a90abe6e25",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "cooked_mutton": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "e70f6cb2a792606f1b25f08733e63f3b3749bc16d5ec616f723c4a2fb82f7b9c",
-      "rounds": 2,
-      "rules": 3
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "b2919a769240bd5927b6c463737f5becc5117c377ebd7aa3b99039d11fabdcad",
+      "rounds": 1,
+      "rules": 5
     },
     "cooked_pork": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "32000ff95d9697b1e88ee32c7c22e4d156817e14f4c519ae0ff6770c6646f947",
-      "rounds": 2,
-      "rules": 3
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "fa530684266446076a4db58ad80de0a1f99a13ed5a72e367da6363b271c0f358",
+      "rounds": 1,
+      "rules": 5
     },
     "cooked_rabbit_meat": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "490bfc78790bb38f8230167e55886e78b1ac2f1fd9bdfbf7d5479b4f7222ec05",
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "8f4ec8e4bb6fc9b39a4f7238848fbd74cb4ee4b412b5d4414fc4c3e4f7638fdb",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "cooked_salmon": {
-      "notes": "One mark of the grill ran out over the fins: shorter. Same drawing, browned.",
-      "picture": "523901ec3ff4450b9c81870f4a6130b20413c465ac5c473bb005eaa5114a5919"
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "b9fa475ccec77f3b8709b843ec0438bd96fe8678e9aada24d7b8e91e44f83012",
+      "rounds": 1,
+      "rules": 5
     },
     "cooked_sardine": {
-      "notes": "Marks shortened to stay in the body; told from the two others by size and a greyer brown.",
-      "picture": "39868aecc861eb459764d6fea3c7b484bdb4e101d67a4827e748b60eef69a4fa"
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "20be8ce03aa658fcb0ec182591293bce119a5341e591d27f75b11007aeb6ef45",
+      "rounds": 1,
+      "rules": 5
     },
     "cooked_trout": {
-      "notes": "Marks of the grill ran out below the belly: moved and shorter. Golden brown.",
-      "picture": "b328c14b000156c5bfc1321347c069418aca48e95382a081e0df5c7eaa44320c"
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "95a73cd3c5780ee4e84a336989a7415faab3d2cf8135ab9e511edd41e0d7545a",
+      "rounds": 1,
+      "rules": 5
     },
     "cooked_venison": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "f6c772193613fbd14f69b5ca4e28596358e158056340a085bd93dafc179437f3",
-      "rounds": 2,
-      "rules": 3
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "944075b1d68d36b7e1e35c3008f38710c99d52a27006b313137a9e3093f78629",
+      "rounds": 1,
+      "rules": 5
     },
     "copper_axe": {
       "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
@@ -544,11 +553,11 @@
       "rules": 5
     },
     "copper_ingot": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: raw ores were round balls of flat facets, then smooth lumps like potatoes: broken heaps with shade in their joints now; coal was a gem, charcoal a screw, a burnt log now; the owner found all of it short of contrast, the raw ores first: deeper shade, glints nearly white; lone pixels stood out of the outlines of the ingots.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one clearly better",
-      "picture": "66776229fcee852657937b6e34dbe2eeca910852c3248fd0da45cdd19a5673c3",
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "a38183e91830fb58cdb26bceab47a93562e648f15765295b6f7a53839066bc7c",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "copper_ore": {
       "notes": "Stone and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
@@ -671,11 +680,11 @@
       "rules": 3
     },
     "dried_kelp": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "378f9181c3946446472bc63d6e5a917aa4800065a53caa3bd6133748b03eb5f9",
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "8271f265b8b7eeb216ccc532c7b377d4f298bbfd70a003b643669e0938b499fe",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "dripstone_block": {
       "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
@@ -713,11 +722,11 @@
       "rules": 3
     },
     "egg": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "5566653e7993608f0b532a730e0583301397a983ab4af6a11d0ce7e98232a305",
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "919852807934fbe17b2e40724c56d510d964b58ef4d5d61a7fbe1f27412641a1",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "fan_front": {
       "notes": "no fault measured; the bend keeps its chevrons as thick and as aslant as on the straight; shown to the owner in a scene, straight, bent both ways and joined",
@@ -734,11 +743,11 @@
       "rules": 3
     },
     "feather": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "96fc5152588008f885f0c57dfecc9ecfee8e4d6b32c86b8e5ed98664766dc299",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "30ebfcb371556fd6ea7147fb0279ba95424ad6b03fd07b6707ea848b156b1ea3",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "fire_coral": {
       "notes": "Seen on its sheet and standing in a reef in Python: known in white, clean, and what moves comes back to where it was.",
@@ -797,11 +806,11 @@
       "rules": 3
     },
     "glass_bottle": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "f495c080c1952cc3fe8f952af89c51d017bc47cc0913b1de53a41d805b6ddc01",
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "22d5cc57c6634d51e468e18d66fb4ddef8afdcd4cd5b8416f2afb77ff4e5db9b",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "gloves": {
       "notes": "Was 16 pixels wide and cut by the edge. Fingers apart, the second glove behind and a tone darker.",
@@ -815,11 +824,11 @@
       "rules": 3
     },
     "gold_ingot": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: raw ores were round balls of flat facets, then smooth lumps like potatoes: broken heaps with shade in their joints now; coal was a gem, charcoal a screw, a burnt log now; the owner found all of it short of contrast, the raw ores first: deeper shade, glints nearly white; lone pixels stood out of the outlines of the ingots.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one clearly better",
-      "picture": "72cc779be86b5999f197ab851e71caff77b8806f43fcf22288d245cb5ed8589d",
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "94d6a9e57c09e56ab6da3dd75532489dd92b5e62df99ad2e37bbe3520636f868",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "gold_ore": {
       "notes": "Stone and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
@@ -921,18 +930,18 @@
       "rules": 3
     },
     "hay": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "48ee828f3bb4df24e1f1a8c71472025fe845209443416da4052777c9ddda38b3",
-      "rounds": 2,
-      "rules": 3
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "7558513a4a9c59b6980cc26b66f708afb14ab9b981e578e47937f9ab9b3cc8bc",
+      "rounds": 1,
+      "rules": 5
     },
     "honey_bottle": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "b526f4c744a24650bbee41763c7103f54f61fd350ee52912e6dbdf212325eaba",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "6607737e67d58151a54f0dcac9db33d19a44de288553b6d2e1f9814746e995ec",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "hopper_outside": {
       "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
@@ -998,11 +1007,11 @@
       "rules": 5
     },
     "iron_ingot": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: raw ores were round balls of flat facets, then smooth lumps like potatoes: broken heaps with shade in their joints now; coal was a gem, charcoal a screw, a burnt log now; the owner found all of it short of contrast, the raw ores first: deeper shade, glints nearly white; lone pixels stood out of the outlines of the ingots.",
-      "once": "drawn five times and shown to the owner twice beside Faithful's before its first sheet, outside of the studio; they found the last one clearly better",
-      "picture": "f0bc4b532ad5f3369e990814e0e5d6cfa794efa1bc2ff0173eb5660e58e254ed",
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "3c0d36936b0746b63e2521be914f89551a44f2fc7f0efa27a0b981acb9b30c0f",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "iron_ore": {
       "notes": "Stone and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
@@ -1089,11 +1098,11 @@
       "rules": 3
     },
     "lava_bucket": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "8450387b3338c79568b8e0f56c8346016d088494541d746785e1ab97e4c99f9d",
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "091436621e5d928b4273ffb9e2e12415ea4fd1ffbbbd0945079799138508f948",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "lava_flow": {
       "notes": "Seen on the sheet, as walls turned at random, in a reef and in motion. Mended: a parquet of fire coral, lava like a lattice then like wood, water like clouds, horn like mustard.",
@@ -1159,11 +1168,11 @@
       "rules": 3
     },
     "milk_bucket": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "1a949eaad7638a227f7b94c037462414ac5037266b0b6fcab392c68712c1bea2",
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "40445f984ef22251fd6772abbb9c2e7bf34dffe9ec6cd77dc43380f079220f11",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "moss_block": {
       "notes": "Seen large, 8 by 8, in a small place, and on real trees from afar and from below (trees.py). Mended: leaves turned by quarters made a tartan and none was known; a dark line parts them now; rows without leaves at the edges made a grid; spruce was a stain, then a fir of needles; the flowers of the cherry had no petals, then thick outlines; on a tree all glittered, tones closer. inconsistent_density, meant: a leaf is whole and known, larger than Faithful's crumbs. lost_at_distance, meant: needles melt into one dark green from afar, as a fir does. Left: jungle and dark oak have fewer holes than Faithful's.",
@@ -1194,11 +1203,11 @@
       "rules": 3
     },
     "mutton": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "159a5cad38b729d7bc6b5429ac6f8d20a3f0236145bf8a53ea8a1cef23d0e5e9",
-      "rounds": 2,
-      "rules": 3
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "e2b8b5766697063600c9d930819e0eef4d08df5a9de39b4a124fc16cce74e5d5",
+      "rounds": 1,
+      "rules": 5
     },
     "oak_door_bottom": {
       "notes": "Seen on the sheet and standing in a room: a bench with legs, a strapped chest, books that go on from block to block, soft wool. Mended: uneven squares of the bench, straps like prison bars, tools lost on the wood, wool like marble.",
@@ -1414,79 +1423,82 @@
       "rules": 3
     },
     "pork": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "ac6efb6d94a52e55eca5fde1ed6bd8e504f5ef30aff95d827564f2e22405da49",
-      "rounds": 2,
-      "rules": 3
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "c7ebb346c097c83b9fc187ef240b33bd58571339f306e78a50c5a18dd9b0c4ca",
+      "rounds": 1,
+      "rules": 5
     },
     "porter_bell": {
       "notes": "Was three flat bands: a curve, a light that follows it, a lip and a turned handle.",
       "picture": "cb85cb408e1bdc31d3dc31619777425f83649950039f7706fac0a9147c56b316"
     },
     "potion_of_feather_fall": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "62e499b60a4be304729f6b659b943558cfcd686bfc23b9391be155a0635392bf",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "a2fea4c55acac2e7c8be2c1b151da81dc41d1d0a806bc79f1d65277178dba9c1",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "potion_of_fire_resistance": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "894abd950b9c3c5a895be0fe2bf8436c129d421e284df64d37ab0d29a9c35f80",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "bc2b51c3fae7a4c4ce28b63148e92114955188b2d7363492766ad0905a3b9747",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "potion_of_leaping": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "faa56e0d0af67e0b20de5f7fe5b1a9cdb3147203fbbd868cb7168b8d28bbaac5",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "bbca81bf51676082e9eb9d4a9072e2b9c25e7b4906ae3e13951da3a343b8f764",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "potion_of_poison": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "33a9b4985f5dd09e0eee324f88fba6f85a4198228e1d70f1508d2a205c8fec27",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "344fdace198b6788235104207fffa3ce5e069b935ecfeef708008ee5a60095ad",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "potion_of_regeneration": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "aafadf2605f3174a36349c8ee560837926bf9252b60bd89557b38412b9ca704b",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "aaf210c20591cc6fce4649c00940965aea03fe95bd20e981de031d827c1dfec6",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "potion_of_slowness": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "de0f3b700b60920f6240f835fcccef605ad47237e5f05aac7e74ffd330287859",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "867155afeac802181b68f20d60a3bc12181562c5be0a435e1e313ef4e8761e79",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "potion_of_swiftness": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "43a64b44bf052d359406053bd08538edd93a7017ec65e983e48865725c9ab350",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "96716cef4629646d1d2435cece3bd18a56c8163d1081633d600ccdb4644b96de",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "quill": {
-      "notes": "Bands of pale and dark, each with its lit edge and its shade; thinner at both ends than the old one.",
-      "picture": "0d2bf89c6bf883c579e32e4f3548abf22b6a4d2ff54417b786c2ce49a2ebeaff"
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "7a70bb0d3a458bdf8a3d59351bb9ca1c8cd53a3632355ff8d0f09ad1e8780916",
+      "rounds": 1,
+      "rules": 5
     },
     "quiver": {
       "notes": "First one too thin, its mouth beside its body; then the arrows came from behind: drawn whole, arrows out of the mouth.",
       "picture": "f312e7f715cd2572d4edf4a188dc6ba0ac00b1502da182a23e091ad49234c86e"
     },
     "rabbit_meat": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "290e2bf9815b9289b39ec214200aeced3c263cc0634afc8f1e7764249f71e4ea",
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "7d05acb9d1035d8a8aa834ee16e9621a6bd83bb7132afc702c366d85ee9b51c2",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "raw_copper": {
       "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: raw ores were round balls of flat facets, then smooth lumps like potatoes: broken heaps with shade in their joints now; coal was a gem, charcoal a screw, a burnt log now; the owner found all of it short of contrast, the raw ores first: deeper shade, glints nearly white; lone pixels stood out of the outlines of the ingots.",
@@ -1617,8 +1629,11 @@
       "picture": "2bbc67139737168523f2c1f3f08e8191ea3b620294eeca7960bfdb93fa80ede2"
     },
     "salmon": {
-      "notes": "Was noise of 133 colours. Dark back, pale belly, short scales; fins were flat: an edge and rays.",
-      "picture": "e3beddeb87374cfd52bfa74b278a8d914c227ab6a2a8a48fb13c568b803b6d05"
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "a0265915568edbb19be6bf9bf2ff42455b7168952e43a8b8588a1f8cab7518da",
+      "rounds": 1,
+      "rules": 5
     },
     "sand": {
       "notes": "Seen large beside Faithful's at each round. Earth was chips, then clods too large and soft, now clods with crumbs on them. Grass had a dark band a block, then lost its blades when lone pixels were taken out: blades are strokes of two pixels now, its tones brought closer for it is seen most. Its fringe hung like icicles: blades fall thicker. Sand showed ridges one counted: grain now. Gravel was too coloured: three greys close to one another, pebbles with volume. directional_bias, meant: blades stand, and pebbles lie on their side. inconsistent_density, meant: sand is quieter than Faithful's, with fewer glints.",
@@ -1649,8 +1664,11 @@
       "rules": 3
     },
     "sardine": {
-      "notes": "Slender, a row of dots along its side; the tail got its fork and rays.",
-      "picture": "8c8c5a5a88efbddab95e534c476233eecaf8dd507ae7ea4ab338c9f183f8dafb"
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "4ef0ab72d1a9b63d99e9f90cbef8b85c7c6267fd1bde0471fcc690e512c3b721",
+      "rounds": 1,
+      "rules": 5
     },
     "satchel": {
       "notes": "Was flat: light on the upper left of the flap, a shadow under it, a strap with two sides.",
@@ -1664,18 +1682,18 @@
       "rules": 3
     },
     "seeds": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "cd8df0a8a39900f1829b68bd5e2e1c53ea455560befed740659fbc324b319cc7",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "be606d02f0ba37b27365d96226f1349cb37301768f77af1c252d62e8d9f454da",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "shears": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "29c8bc4b91921adc9663450fcb72c1274bbc2d74b105a8531eaaeef8d9bf60a2",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "c1d439e9c776b51fbf90fe5bd07712334e032bfb49fb9fed9ab596b1ba874669",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "sky_feather": {
       "notes": "Was 16 pixels wide. A white rib, a lit side and a dark one, two notches in the barbs.",
@@ -1751,11 +1769,11 @@
       "picture": "e2b652ca671d3ff9947be5509a9f8c745e99bc0ef8c836f5a742482a6a3faf1f"
     },
     "stick": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "31b48f38098d7907441c3cdbbc84ed6f48b217365c8239ed25505d2341063be5",
+      "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "ed96fa3dfb1b2b58c67baaa9edd4c2366170b13993dd3b739959592b00f17da2",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "stone": {
       "notes": "Stone and its ores. At rest the drawing is that of the round before, which the owner liked; asked for since: gold, copper and iron that shine. A light goes over the metal from the upper left to the lower right and strikes two or three sparks, then rests some seconds; seen frame by frame and, for those in stone, as a film on a wall, each block at its own time. Mended: the light began beside the metal, two frames were lost; the rests were too long to be noticed. Coal is dull. inconsistent_density, meant: lumps are whole. lost_at_distance, meant: rust and copper are as light as the rock, their colour tells them. insufficient_contrast, meant: thin veins told by colour. directional_bias, meant: beds and bands lie level. excessive_contrast, meant: coal is black and the rock pale.",
@@ -1845,8 +1863,11 @@
       "rules": 3
     },
     "trout": {
-      "notes": "The tail was a flat lump: a straight edge and rays. Spots laid by hand, one pink band.",
-      "picture": "92f418b0a796f06c4b2ecce520031c44148104799782746d93bf0295e1c0d495"
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "556836c9fbf8f8aba0f5d0cbbb7b4164e7602eba2178d4d6e632d3638ce6fcab",
+      "rounds": 1,
+      "rules": 5
     },
     "tube_coral": {
       "notes": "Seen on its sheet and standing in a reef in Python: known in white, clean, and what moves comes back to where it was.",
@@ -1900,18 +1921,18 @@
       "rules": 3
     },
     "venison": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: dried kelp was a broccoli, then worms, torn sheets now; the hare was a pair of trousers, a bent leg now; the bone of the beef was a tangle, then the laces of a ball, a rib steak with a seam of fat now; the egg was pointed, the apple square; eight had more than 16 colours, near tones of one matter are one. Left: cooked pork has a little of a bean.",
-      "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it",
-      "picture": "95bf2e68fd249fe730d9dd8e55577f5c6ead273527e4defe01ec9a12f44278b1",
-      "rounds": 2,
-      "rules": 3
+      "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "8bd2713f3edc06a546b1a69e54b5bf0a803aaaeeb902a0ae1b7d3f1446486ac8",
+      "rounds": 1,
+      "rules": 5
     },
     "water_bucket": {
-      "notes": "Seen large beside Faithful's, in white, without colour, in a slot. Mended: the bail of the bucket was broken and its hoops white stripes; hay was a purse, then a broom, a tied sheaf now, and had 28 lone pixels; grain was coffee beans, then gravel; near tones of one matter are one, for 16 colours at most. Left: milk is pale in a pale bucket, leaping and poison are both green, grain is the yellow of gold.",
-      "once": "drawn three times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they liked it very much",
-      "picture": "0f33a15ece8a9b05cc2de690850a31f8a50b7d4cf8f0a3fc093789d18bcf3bec",
+      "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",
+      "once": "the owner saw every one beside the old and chose which to keep",
+      "picture": "80a6fa959d3a2f8000a4cc4e60be78f72d067c7fbf8d08e7bd7b4029da94919a",
       "rounds": 1,
-      "rules": 3
+      "rules": 5
     },
     "water_flow": {
       "notes": "Seen on the sheet, as walls turned at random, in a reef and in motion. Mended: a parquet of fire coral, lava like a lattice then like wood, water like clouds, horn like mustard.",
