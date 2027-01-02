@@ -188,6 +188,16 @@ fn next_of(
     Some(Reverse((stream.chunks().rank(pos), chunk(pos), Some(of))))
 }
 
+/// The realms beside the main one where everybody has just come, and waits for all they see ([`ChunkStream::is_arriving`]).
+fn arriving_realms(streams: &Streams<'_, '_>) -> BTreeSet<RealmId> {
+    let mut arriving = BTreeMap::new();
+    for (_, shown, stream) in streams.iter().filter(|(_, shown, _)| !shown.0.is_main()) {
+        *arriving.entry(shown.0).or_insert(true) &= stream.is_arriving();
+    }
+    let arriving = arriving.into_iter().filter(|&(_, all)| all);
+    arriving.map(|(realm, _)| realm).collect()
+}
+
 /// The links' streams, each with the realm its player is shown.
 type Streams<'w, 's> = Query<'w, 's, (Entity, &'static InRealm, &'static mut ChunkStream)>;
 
@@ -198,7 +208,8 @@ type Wanted = (u64, RealmChunk, Option<usize>);
 /// Cancels the tasks no stream wants any more, then starts generation tasks for the chunks
 /// the clients wait for: within the per-tick cap and the in-flight cap, first in the
 /// interested players' send orders (nearest, favouring where they face), each with the rest of
-/// its chunk column.
+/// its chunk column. All that one sees who comes to a realm is near: a quarter of the places at most is for such realms while
+/// anybody else waits for a chunk.
 pub(crate) fn spawn_generation(
     mut streams: Streams<'_, '_>,
     realms: Realms<'_, '_, GeneratedLand>,
@@ -313,13 +324,43 @@ pub(crate) fn spawn_generation(
     };
     generation.rest = take(rest, &mut picked);
     for of in 0..scans.len() {
-        wanted.extend(next_of(of, &mut scans, &mut streams, |at| {
+        let next = next_of(of, &mut scans, &mut streams, |at| {
             picked.contains(&at) || handled(&generation, at)
-        }));
+        });
+        let link = scans.get(of).map(|&(link, _)| link);
+        if next.is_none()
+            && let Some((_, _, mut stream)) = link.and_then(|link| streams.get_mut(link).ok())
+            && stream.is_arriving()
+        {
+            stream.has_arrived();
+        }
+        wanted.extend(next);
     }
-    while picked.len() < free
-        && let Some(Reverse((_, chunk, of))) = wanted.pop()
-    {
+    // What arrivals may have while others wait, then what they wait for meanwhile.
+    let arriving = arriving_realms(&streams);
+    let on_their_way = generation.tasks.keys().chain(&picked);
+    let theirs = on_their_way.filter(|chunk| arriving.contains(&chunk.realm));
+    let mut share = (limits.max_tasks() / 4)
+        .max(1)
+        .saturating_sub(theirs.count());
+    let mut others_wait = true;
+    let mut held_back = Vec::new();
+    while picked.len() < free {
+        let Some(Reverse(next)) = wanted.pop() else {
+            if held_back.is_empty() {
+                break;
+            }
+            others_wait = false;
+            wanted.extend(held_back.drain(..));
+            continue;
+        };
+        let (_, chunk, of) = next;
+        let arrives = others_wait && arriving.contains(&chunk.realm);
+        if arrives && share == 0 {
+            held_back.push(Reverse(next));
+            continue;
+        }
+        let before = picked.len();
         let taken = |at: RealmChunk| picked.contains(&at) || handled(&generation, at);
         // Already picked: another client's, or in the column of a nearer chunk.
         let column = (!picked.contains(&chunk)).then(|| {
@@ -334,6 +375,9 @@ pub(crate) fn spawn_generation(
         });
         if let Some(column) = column {
             generation.rest = take(column, &mut picked);
+        }
+        if arrives {
+            share = share.saturating_sub(picked.len() - before);
         }
         if let Some(of) = of {
             wanted.extend(next_of(of, &mut scans, &mut streams, |at| {

@@ -30,6 +30,7 @@ mod settler;
 mod spread;
 #[cfg(test)]
 mod tests;
+mod traveller;
 mod walk;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -54,6 +55,7 @@ pub use self::params::{Check, Params};
 pub use self::rng::BotRng;
 pub use self::script::{ScriptParams, Step};
 pub use self::settler::SettlerParams;
+pub use self::traveller::TravellerParams;
 use crate::bot::{Answers, BotInput, BotStats, MayRun, Placeable};
 
 /// What a bot knows when it decides.
@@ -264,6 +266,7 @@ behaviours! {
     commander: Commander(commander::Commander), default 0, "walks away and runs one command";
     settler: Settler(settler::Settler), default 0, "walks away, breaks what holds it and places blocks behind it";
     script: Script(script::Script), default 0, "stands still and does the steps it is given";
+    traveller: Traveller(traveller::Traveller), default 0, "goes to a realm and back, again and again";
 }
 
 impl Mix {

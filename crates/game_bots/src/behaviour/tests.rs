@@ -470,6 +470,24 @@ fn a_commander_runs_its_command_at_its_pace_once_it_may() {
     assert_eq!(bot.wants(), None);
 }
 
+/// There, then back, each time it has stayed long enough, and nothing before it may.
+#[test]
+fn a_traveller_goes_and_comes_back() {
+    let mut params = BehaviourParams::default();
+    params.traveller.realm = "ns:deep".to_owned();
+    params.traveller.stays_ticks = 100;
+    params.traveller.needs = Vec::new();
+    let mut bot = Behaviour::new(Profile::Traveller, BotRng::for_bot(1, 1), &params);
+    assert_eq!(commands(&mut bot, 300, &["realms"]), []);
+    let sent = commands(&mut bot, 400, &["realm"]);
+    let lines: Vec<_> = sent.iter().map(|(_, line)| line.as_str()).collect();
+    assert_eq!(
+        lines,
+        ["realm ns:deep", "realm back", "realm ns:deep", "realm back"]
+    );
+    assert!(sent.windows(2).all(|pair| pair[1].0 - pair[0].0 == 100));
+}
+
 #[test]
 fn a_bot_that_needs_a_right_says_which_player_it_is() {
     let mut bot = commander("dance", &["ns.dance"]);

@@ -190,3 +190,56 @@ fn a_chunk_is_unloaded_from_the_realm_its_players_left() {
         blocks.chunk_positions().next().is_none()
     });
 }
+
+/// Everything is near for who comes to a realm: it would all go before what is far from who walks elsewhere. It has a quarter of
+/// the places, to the end of a column, while somebody else waits, and all that are left once nobody does.
+#[test]
+fn arrivals_leave_places_to_who_walks_elsewhere() {
+    let (generator, gate, _) = gated();
+    let limits = WorldLimits {
+        generation_tasks_per_tick: 12,
+        generation_max_tasks: 12,
+        ..WorldLimits::default()
+    };
+    let mut app = app(generator.clone(), limits);
+    open_other(&mut app, generator);
+    let walks = add_stream(&mut app, SMALL, HERE);
+    gate.open();
+    tick_until(&mut app, |app| {
+        loaded(app).len() == SMALL.wanted(HERE).len() && in_progress(app) == 0
+    });
+    gate.0.store(false, Ordering::SeqCst);
+
+    let arrives = |app: &mut App| {
+        let comes = add_stream_in(app, number(), HERE);
+        let mut stream = app.world_mut().get_mut::<ChunkStream>(comes).unwrap();
+        let shown = stream.of_next_land();
+        *stream = shown;
+        stream.chunks_mut().set_centre(HERE);
+        assert!(stream.is_arriving());
+        comes
+    };
+    let comes = arrives(&mut app);
+    let mut stream = app.world_mut().get_mut::<ChunkStream>(walks).unwrap();
+    stream.chunks_mut().set_centre(ChunkPos::new(2, 0, 0));
+    tick(&mut app);
+    assert_eq!(in_progress(&app), 12);
+    let theirs = making(&app, number());
+    assert!((3..6).contains(&theirs), "{theirs}");
+
+    // Once nobody walks any more, they have every place.
+    gate.open();
+    tick_until(&mut app, |app| {
+        let stream = app.world().get::<ChunkStream>(comes).unwrap();
+        !stream.is_arriving() && in_progress(app) == 0
+    });
+    app.world_mut().despawn(comes);
+    gate.0.store(false, Ordering::SeqCst);
+    let world = app.world_mut();
+    let realm = crate::realm::entity_of(world, number()).unwrap();
+    world.entity_mut(realm).insert(RealmBlocks::default());
+    arrives(&mut app);
+    tick(&mut app);
+    assert_eq!(making(&app, number()), 12);
+    gate.open();
+}

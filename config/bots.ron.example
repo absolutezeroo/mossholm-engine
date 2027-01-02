@@ -23,7 +23,8 @@
     // - commander: walks away and runs one command
     // - settler: walks away, breaks what holds it and places blocks behind it
     // - script: stands still and does the steps it is given
-    mix: (idle:10,crowd:50,spread:30,builder:10,commander:0,settler:0,script:0),
+    // - traveller: goes to a realm and back, again and again
+    mix: (idle:10,crowd:50,spread:30,builder:10,commander:0,settler:0,script:0,traveller:0),
     // Parameters of the profiles that have some, checked even for one nobody plays.
     behaviours: (
         // It digs under its feet.
@@ -60,6 +61,15 @@
             first: [],
             // What it does after that, again and again.
             then: [],
+        ),
+        // It goes to a realm and back, again and again.
+        traveller: (
+            // The realm it goes to, of a pack of the run's world.
+            realm: "examples_realms:arena",
+            // Ticks between two passages. Range: 60 to 36000.
+            stays_ticks: 900,
+            // Capabilities it is given, as a commander's.
+            needs: ["mossholm.realm"],
         ),
     ),
     // What every bot asks for when it joins, as a player's client does. By default

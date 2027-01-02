@@ -93,6 +93,8 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   `wait`). It names its blocks (`Params::blocks`, found in the snapshot by `Behaviour::learn`). A
   mechanism that an edit starts needs a scenario file, not a new behaviour:
   `config/load-test/mechanics.ron` (falls, pushes, answers, spreads; its settlers fell trees).
+- **A bot that travels** (`traveller.rs`, ADR 0109): `realm <name>`, then `realm back`, every `stays_ticks`. Its core answers
+  `EnterRealm` (`RealmEntered`, its owed acknowledgements dropped), whatever its behaviour. The run's world must have the pack of the realm.
 - **The mode of the run's world** (`mode` of `bots.ron`): in the scenario's description, for `cargo xtask load-test` to
   write in the server's settings, and in the key when it is said. No code here names a mode.
 - **What a scenario must exercise** (`requires` in `bots.ron`, step B6): a scenario made to

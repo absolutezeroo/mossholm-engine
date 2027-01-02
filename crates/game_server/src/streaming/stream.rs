@@ -202,6 +202,8 @@ pub struct ChunkStream {
     pub ground_changes: u32,
     /// Heading sector changes applied to the send order.
     pub heading_changes: u32,
+    /// Its client is shown a land its player just came to, and not all of it is asked of the generation yet.
+    arriving: bool,
 }
 
 impl ChunkStream {
@@ -243,6 +245,7 @@ impl ChunkStream {
             ground_layers: limits.ground_layers.clamp(0, MAX_BELOW),
             ground_cooldown_left: 0,
             ground_changes: 0,
+            arriving: false,
         }
     }
 
@@ -255,8 +258,20 @@ impl ChunkStream {
             leaving: VecDeque::new(),
             heading_cooldown_left: 0,
             ground_cooldown_left: 0,
+            arriving: true,
             ..self.clone()
         }
+    }
+
+    /// Whether its player came to this land and is still to be given all it sees of it for the first time: that waits behind
+    /// what the others walk to (`world::spawn_generation`).
+    pub(crate) const fn is_arriving(&self) -> bool {
+        self.arriving
+    }
+
+    /// All that its player sees from where it came was asked for.
+    pub(crate) fn has_arrived(&mut self) {
+        self.arriving = false;
     }
 
     /// One server tick of following the player at `centre` (its chunk) with `ground` under
