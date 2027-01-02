@@ -17,9 +17,13 @@
   <img class="flourish" src="/gui/mh_flourish.png" alt="">
   <h2>Navigate</h2>
   <form id="goto"><label>X<input id="x" type="number" min="-15000000" max="15000000" value="0" required></label><label>Z<input id="z" type="number" min="-15000000" max="15000000" value="0" required></label><button class="primary">Go</button></form>
+  <div id="lands" hidden>
+    <h2>Compare</h2>
+    <select id="shown" aria-label="Which land is shown"><option value="0">This land</option><option value="1"></option><option value="2">What changed</option></select>
+  </div>
   <h2><img src="/gui/mh_options.png" alt="">Map layer</h2>
   <select id="layer" aria-label="Map layer">
-    <option value="biome">Biomes</option><option value="height">Terrain height</option><option value="temp">Temperature</option><option value="rain">Humidity</option><option value="erosion">Erosion</option><option value="rock">Rock provinces</option>
+    <option value="biome">Biomes</option><option value="height">Terrain height</option><option value="temp">Temperature</option><option value="rain">Humidity</option><option value="erosion">Erosion</option><option value="rock">Rock provinces</option><option value="sheds">Watersheds</option>
   </select>
   <div id="ramp" hidden><div></div><small></small></div>
   <div class="check"><label><input id="shade" type="checkbox" checked>Hillshade</label><label><input id="grid" type="checkbox">Chunk grid</label></div>
@@ -30,13 +34,15 @@
   <h2>Cave entrances</h2>
   <button id="scan" title="Search around the centre of the map" class="wide">Scan 5 × 5 chunks</button>
   <div id="caves"></div>
-  <h2>Cost of generating</h2>
+  <h2>Regions measured</h2>
   <select id="measure" aria-label="What is measured">
-    <option value="time">Time</option><option value="filled">Chunks filled</option><option value="columns">Chunk columns sampled</option><option value="anchors">Columns read for features</option><option value="caves">Cave fields</option><option value="veins">Draws of veins</option>
+    <optgroup label="Cost of generating"><option value="time">Time</option><option value="filled">Chunks filled</option><option value="columns">Chunk columns sampled</option><option value="anchors">Columns read for features</option><option value="caves">Cave fields</option><option value="veins">Draws of veins</option></optgroup>
+    <optgroup id="ores" label="Ores"></optgroup>
   </select>
   <div class="pair"><button id="weigh" title="9 × 9 regions around the centre of the map, each made from nothing">Measure around</button><button id="unweigh" title="Take the measures off the map">Clear</button></div>
   <div id="costramp" hidden><div></div><small id="costrange"></small></div>
   <div id="costsaid"></div>
+  <div id="depths"></div>
   <div id="dearest"></div>
   <h2>Saved pins <span id="count"></span></h2>
   <div id="pins"></div>

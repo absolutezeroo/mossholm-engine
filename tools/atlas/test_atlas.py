@@ -1,16 +1,16 @@
 """Run from the root with python -m unittest discover -s tools/atlas."""
 from io import BytesIO
-import json
 import os
+from pathlib import Path
 import struct
 import subprocess
 from types import SimpleNamespace
 import unittest
 
-from atlas import (COST, CUT_CELLS, Engine, FORMAT, MOST_CUT, MOST_MOUTHS, MOUTH, ROOT,
-                   SPOT_BYTES, TILE_BYTES, parse)
+from atlas import (COST, CUT_CELLS, Engine, FORMAT, MOST_CUT, MOST_MOUTHS, MOUTH, REACH, ROOT,
+                   SPOT_BYTES, TILE_BYTES, parse, workers)
 
-HELLO = f"{FORMAT}\t3\t0\t-512\t512\tbase:forest,base:sea\tbase:chalk\n".encode()
+HELLO = f"{FORMAT}\t3\t0\t-512\t512\tbase:forest,base:sea\tbase:chalk\tbase:tin,base:lead\n".encode()
 
 
 def saying(*answers):
@@ -21,18 +21,22 @@ def saying(*answers):
 
 class Requests(unittest.TestCase):
     def test_signed_world_and_unsigned_seed(self):
-        self.assertEqual(parse("/map/tile/18446744073709551615/-128/0/2"),
-                         ("tile", 2**64 - 1, -128, 0, 2))
-        self.assertEqual(parse("/map/mouths/0/-1/19"), ("mouths", 0, -1, 19))
-        self.assertEqual(parse("/map/cut/7/-1/-512/19/1"), ("cut", 7, -1, -512, 19, 1))
+        self.assertEqual(parse("/map/0/tile/18446744073709551615/-128/0/2"),
+                         (0, ("tile", 2**64 - 1, -128, 0, 2)))
+        self.assertEqual(parse("/map/1/mouths/0/-1/19"), (1, ("mouths", 0, -1, 19)))
+        self.assertEqual(parse("/map/0/cut/7/-1/-512/19/1"), (0, ("cut", 7, -1, -512, 19, 1)))
+        self.assertEqual(parse("/map/0/sheds/7"), (0, ("sheds", 7)))
 
     def test_rejects_what_the_worker_would_stop_on(self):
         for part in ["tile/1/1/1/1", "tile/-1/0/0/1", "tile/18446744073709551616/0/0/1",
                      "tile/4/0/0/3", "tile/0/0/0/0", "tile/0/0/0/2048", "spot/1/16000001/0",
                      "spot/1/0", "spot/1/0/0/0", "spot/1/0/1_0", "spot/1/0/ 1", "spot/1/0/\u0661",
-                     "cut/1/0/0/0/2", "cost/1/0/0%0A", "other/1/0/0", "spot", ""]:
+                     "cut/1/0/0/0/2", "region/1/0/0%0A", "sheds/1/0", "other/1/0/0", "spot", ""]:
             with self.subTest(part=part), self.assertRaises(ValueError):
-                parse("/map/" + part)
+                parse("/map/0/" + part)
+        for path in ("/map/2/spot/1/0/0", "/map/-1/spot/1/0/0", "/map/spot/1/0/0"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                parse(path)
 
     def test_cached_reads_and_frame_boundaries(self):
         data = bytes(TILE_BYTES)
@@ -49,9 +53,13 @@ class Requests(unittest.TestCase):
     def test_refuses_an_answer_of_another_size(self):
         for kind, size in [("mouths", 8), ("mouths", (MOST_MOUTHS + 1) * MOUTH.size),
                            ("cut", CUT_CELLS), ("cut", MOST_CUT + 1), ("spot", SPOT_BYTES - 1),
-                           ("cost", COST.size + 4), ("tile", 0)]:
+                           ("region", COST.size), ("sheds", 4), ("sheds", 9), ("tile", 0)]:
             with self.subTest(kind=kind, size=size), self.assertRaises(RuntimeError):
                 saying(bytes(size)).fetch(kind, 42, 0, 0)
+
+    def test_a_region_says_each_ore_by_layer(self):
+        data = bytes(COST.size + 2 * 32 * 4)
+        self.assertEqual(saying(data).ask("region", 42, 0, 0), data)
 
     def test_refuses_a_truncated_frame(self):
         source = BytesIO(HELLO + struct.pack("<I", SPOT_BYTES) + b"x")
@@ -65,9 +73,33 @@ class Requests(unittest.TestCase):
                 Engine(SimpleNamespace(stdin=BytesIO(), stdout=BytesIO(line)), [])
 
     def test_a_world_without_provinces(self):
-        line = f"{FORMAT}\t3\t0\t-512\t512\tbase:forest\t\n".encode()
+        line = f"{FORMAT}\t3\t0\t-512\t512\tbase:forest\t\t\n".encode()
         engine = Engine(SimpleNamespace(stdin=BytesIO(), stdout=BytesIO(line)), [])
-        self.assertEqual(json.loads(engine.meta)["provinces"], [])
+        self.assertEqual((engine.meta["provinces"], engine.meta["ores"]), ([], []))
+
+
+class Lands(unittest.TestCase):
+    """What is run for each way to compare, nothing being built."""
+
+    def asked(self, **given):
+        args = dict(binary=Path("a"), against=None, against_binary=None, packs=["p"])
+        return workers(SimpleNamespace(**{**args, **given}), "nowhere")
+
+    def test_alone(self):
+        self.assertEqual(self.asked(), [("This land", [Path("a"), "p"], ROOT)])
+
+    def test_other_settings_run_in_the_same_worker(self):
+        _, (name, command, cwd) = self.asked(against=Path("trial.ron"))
+        self.assertEqual((name, cwd), ("trial.ron", ROOT))
+        self.assertEqual(command, [Path("a"), "--worldgen", Path("trial.ron"), "p"])
+
+    def test_another_checkout_reads_its_own_content(self):
+        _, other = self.asked(against=ROOT / "tools", against_binary=Path("b"))
+        self.assertEqual(other, ("tools", [Path("b"), "p"], ROOT / "tools"))
+
+    def test_another_worker_on_the_same_content(self):
+        _, other = self.asked(against_binary=Path("b"))
+        self.assertEqual(other, ("b", [Path("b"), "p"], ROOT))
 
 
 def cells(data):
@@ -99,7 +131,7 @@ class Worldgen(unittest.TestCase):
         exact = self.engine.fetch("spot", 42, -1, 0)
         sample = west[row + 64 * cell:][:cell]
         self.assertEqual((exact[0], exact[11]), (sample[0], sample[12]))
-        provinces = json.loads(self.engine.meta)["provinces"]
+        provinces = self.engine.meta["provinces"]
         self.assertTrue(exact[11] < len(provinces) or exact[11] == 255)
 
     def test_a_mouth_is_open(self):
@@ -116,10 +148,24 @@ class Worldgen(unittest.TestCase):
             self.assertEqual((len(along_x), len(along_z)), (1024, 1024))
             self.assertEqual(along_x[x % 32::32], along_z[z % 32::32])
 
-    def test_a_region_costs_the_same_work_twice(self):
-        first, again = (COST.unpack(self.engine.ask("cost", 42, 10, -300)) for _ in range(2))
-        self.assertEqual(first[1:], again[1:])
-        self.assertGreater(first[1], 0)
+    def test_a_region_is_the_same_twice(self):
+        first, again = (self.engine.ask("region", 42, 10, -300) for _ in range(2))
+        self.assertEqual(first[4:], again[4:])
+        self.assertGreater(COST.unpack_from(first)[1], 0)
+        self.assertGreater(sum(struct.unpack(f"<{len(first) // 4 - 6}I", first[COST.size:])), 0)
+
+    def test_the_watersheds_hold_the_watercourses(self):
+        data = self.engine.fetch("sheds", 42)
+        grid, count = struct.unpack_from("<2I", data)
+        side = 65536 // grid
+        self.assertEqual(count, side * side)
+        nodes = struct.unpack_from(f"<{count}I", data, 8)
+        self.assertGreater(len(set(nodes)), 2)
+        # The two ends of a piece drain to one place, but for the last one, which ends in the sea.
+        node = lambda x, z: nodes[(z + 32768) // grid * side + (x + 32768) // grid]
+        for x, z, to_x, to_z, width in REACH.iter_unpack(data[8 + 4 * count:]):
+            self.assertIn(node(to_x, to_z), (node(x, z), 2**32 - 1))
+            self.assertGreater(width, 0)
 
 
 class Clairiere(unittest.TestCase):

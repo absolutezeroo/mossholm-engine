@@ -4,8 +4,10 @@ import functools
 import json
 from pathlib import Path
 import re
+import shutil
 import struct
 import subprocess
+import tempfile
 import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,8 +16,8 @@ from urllib.parse import urlsplit
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 ASSETS = {"/": ("index.html", "text/html"), "/atlas.css": ("atlas.css", "text/css"),
-          "/atlas.js": ("atlas.js", "text/javascript"), "/cut.js": ("cut.js", "text/javascript"),
-          "/cost.js": ("cost.js", "text/javascript")}
+          **{f"/{name}.js": (f"{name}.js", "text/javascript")
+             for name in ("atlas", "cut", "regions", "sheds", "change")}}
 # Only expose the named menu assets. Never turn a URL into a filesystem path.
 GUI = ROOT / "content/mossholm_survival/assets/textures/gui"
 FONT = ROOT / "crates/game_client/assets/fonts/FiraMono-Medium.ttf"
@@ -34,7 +36,7 @@ def pack_assets(gui, font):
 
 ASSETS.update(pack_assets(GUI, FONT))
 # The first word of a worker that speaks as this host does. Another one is to be built again.
-FORMAT = "atlas2"
+FORMAT = "atlas3"
 LIMIT = 16_000_000
 SIDE = 64
 TILE_BYTES = (SIDE + 2) ** 2 * 13
@@ -47,18 +49,24 @@ MOST_MOUTHS = (5 * 32) ** 2 // 2
 COST = struct.Struct("<6I")
 CUT_CELLS = 32 * 32 * 2
 MOST_CUT = 1 << 20
+# A piece of watercourse: its two ends, and its width.
+REACH = struct.Struct("<4if")
+MOST_SHEDS = 1 << 27
 # What may be asked, and how many numbers each takes after the seed.
-KINDS = {"tile": 3, "spot": 2, "mouths": 2, "cut": 4, "cost": 2}
+KINDS = {"tile": 3, "spot": 2, "mouths": 2, "cut": 4, "region": 2, "sheds": 0}
 
 
 def parse(path):
-    _, api, kind, seed, *numbers = path.split("/")
-    if api != "map" or not re.fullmatch("[0-9]{1,20}", seed) or int(seed) >= 2**64:
+    """Which land, then what is asked of its worker."""
+    _, api, land, kind, seed, *numbers = path.split("/")
+    if api != "map" or land not in ("0", "1"):
+        raise ValueError
+    if not re.fullmatch("[0-9]{1,20}", seed) or int(seed) >= 2**64:
         raise ValueError
     if len(numbers) != KINDS.get(kind) or not all(re.fullmatch("-?[0-9]{1,8}", n) for n in numbers):
         raise ValueError
     numbers = [int(n) for n in numbers]
-    if max(map(abs, numbers)) > LIMIT:
+    if any(abs(n) > LIMIT for n in numbers):
         raise ValueError
     if kind == "cut" and numbers[3] not in (0, 1):
         raise ValueError
@@ -66,34 +74,36 @@ def parse(path):
         x, z, step = numbers
         if not 1 <= step <= 1024 or step & (step - 1) or x % (SIDE * step) or z % (SIDE * step):
             raise ValueError
-    return kind, int(seed), *numbers
-
-
-def is_whole(kind, size):
-    if kind == "mouths":
-        return size <= MOST_MOUTHS * MOUTH.size and size % MOUTH.size == 0
-    if kind == "cut":
-        return CUT_CELLS < size <= MOST_CUT
-    return size == {"tile": TILE_BYTES, "spot": SPOT_BYTES, "cost": COST.size}[kind]
+    return int(land), (kind, int(seed), *numbers)
 
 
 class Engine:
-    def __init__(self, process, packs):
+    def __init__(self, process, packs, name=""):
         self.process = process
         self.lock = threading.Lock()
         line = process.stdout.readline(65536).decode().rstrip("\r\n").split("\t")
         if line == [""]:
             raise RuntimeError("Nothing from the Atlas worker. See its error above.")
-        if line[0] != FORMAT or len(line) != 7:
+        if line[0] != FORMAT or len(line) != 8:
             raise RuntimeError("This Atlas worker is of another version. Build it again.")
         version, sea, low, high = map(int, line[1:5])
-        biomes, provinces = ([name for name in names.split(",") if name] for names in line[5:])
-        self.meta = json.dumps(dict(version=version, sea=sea, low=low, high=high, biomes=biomes,
-                                    provinces=provinces, packs=packs)).encode()
+        biomes, provinces, ores = ([name for name in names.split(",") if name] for names in line[5:])
+        self.region_bytes = COST.size + len(ores) * (high - low) // 32 * 4
+        self.meta = dict(version=version, sea=sea, low=low, high=high, biomes=biomes,
+                         provinces=provinces, ores=ores, packs=packs, name=name)
 
     @functools.lru_cache(maxsize=768)
     def fetch(self, *request):
         return self.ask(*request)
+
+    def is_whole(self, kind, size):
+        if kind == "mouths":
+            return size <= MOST_MOUTHS * MOUTH.size and size % MOUTH.size == 0
+        if kind == "cut":
+            return CUT_CELLS < size <= MOST_CUT
+        if kind == "sheds":
+            return 8 <= size <= MOST_SHEDS and size % 4 == 0
+        return size == {"tile": TILE_BYTES, "spot": SPOT_BYTES, "region": self.region_bytes}[kind]
 
     def ask(self, kind, *numbers):
         with self.lock:
@@ -101,7 +111,7 @@ class Engine:
             self.process.stdin.flush()
             stream = self.process.stdout
             size, = struct.unpack("<I", stream.read(4))
-            if not is_whole(kind, size):
+            if not self.is_whole(kind, size):
                 raise RuntimeError("Atlas worker protocol mismatch")
             data = stream.read(size)
             if len(data) != size:
@@ -119,17 +129,19 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
             return self.send_error(403)
         path = urlsplit(self.path).path
-        engine = self.server.engine
+        engines = self.server.engines
         try:
             if path in ASSETS:
                 name, mime = ASSETS[path]
                 data = (HERE / name).read_bytes()
             elif path == "/meta":
-                mime, data = "application/json", engine.meta
+                mime, data = "application/json", json.dumps([of.meta for of in engines]).encode()
             elif path.startswith("/map/"):
-                request = parse(path)
-                # A cost is measured anew each time it is asked.
-                answer = engine.ask if request[0] == "cost" else engine.fetch
+                land, request = parse(path)
+                if land >= len(engines):
+                    return self.send_error(404)
+                # A region is measured anew each time it is asked.
+                answer = engines[land].ask if request[0] == "region" else engines[land].fetch
                 mime, data = "application/octet-stream", answer(*request)
             else:
                 return self.send_error(404)
@@ -152,44 +164,75 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
 
-def build():
+def build(root):
+    """The Atlas worker of a checkout of the repository."""
+    # Checkouts may share the folder of what is built: without this, Cargo takes another one's for its own.
+    (root / "crates/game_worldgen/examples/atlas.rs").touch()
     result = subprocess.run(
         ["cargo", "build", "--release", "--locked", "-p", "game_worldgen",
          "--example", "atlas", "--message-format=json-render-diagnostics"],
-        cwd=ROOT, stdout=subprocess.PIPE, check=True)
+        cwd=root, stdout=subprocess.PIPE, check=True)
     for line in result.stdout.splitlines():
         item = json.loads(line)
         if item.get("target", {}).get("name") == "atlas" and item.get("executable"):
-            return item["executable"]
+            return Path(item["executable"])
     raise RuntimeError("Cargo did not report the atlas executable")
+
+
+def workers(args, folder):
+    """Of each land, its name, its worker's command and the folder it runs in."""
+    lands = []
+    if args.against and args.against.is_dir():
+        # Built first and put aside: the build of this tree may write over it.
+        binary = args.against_binary or shutil.copy2(build(args.against), folder)
+        lands = [(args.against.name, [binary, *args.packs], args.against)]
+    binary = args.binary or build(ROOT)
+    if args.against and not lands:
+        other = [args.against_binary or binary, "--worldgen", args.against, *args.packs]
+        lands = [(args.against.name, other, ROOT)]
+    elif args.against_binary and not lands:
+        lands = [(args.against_binary.name, [args.against_binary, *args.packs], ROOT)]
+    return [("This land", [binary, *args.packs], ROOT), *lands]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    path = lambda text: Path(text).resolve()
     parser.add_argument("--with", dest="packs", action="append", default=[])
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
-    parser.add_argument("--binary", type=Path, help="Reuse a previously built atlas example")
+    parser.add_argument("--binary", type=path, help="Reuse a previously built atlas example")
+    parser.add_argument("--against", type=path,
+                        help="Compare with this: another worldgen.ron, or another checkout of the repository")
+    parser.add_argument("--against-binary", type=path, help="The other land's worker, already built")
     args = parser.parse_args()
     missing = [str(file) for file, _ in pack_assets(GUI, FONT).values() if not file.is_file()]
     if missing:
         parser.error("Missing Mossholm pack files. Check the repository root and branch.\n"
                      + "\n".join(missing))
-    binary = args.binary.resolve() if args.binary else build()
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
-        with subprocess.Popen([binary, *args.packs], cwd=ROOT, stdin=subprocess.PIPE,
-                              stdout=subprocess.PIPE) as worker:
-            try:
-                server.engine = Engine(worker, args.packs)
-                url = f"http://127.0.0.1:{server.server_port}/"
-                print(url, "  Ctrl+C to stop", flush=True)
-                if not args.no_browser:
-                    webbrowser.open(url)
-                server.serve_forever()
-            except KeyboardInterrupt:
-                pass
-            finally:
+    if args.against and not args.against.exists():
+        parser.error(f"No such file or folder: {args.against}")
+    with tempfile.TemporaryDirectory() as folder, \
+            ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+        running = []
+        try:
+            lands = workers(args, folder)
+            for _, command, cwd in lands:
+                running.append(subprocess.Popen(command, cwd=cwd, stdin=subprocess.PIPE,
+                                                stdout=subprocess.PIPE))
+            server.engines = [Engine(worker, args.packs, name)
+                              for worker, (name, _, _) in zip(running, lands)]
+            url = f"http://127.0.0.1:{server.server_port}/"
+            print(url, "  Ctrl+C to stop", flush=True)
+            if not args.no_browser:
+                webbrowser.open(url)
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            for worker in running:
                 worker.terminate()
+                worker.wait()
 
 
 if __name__ == "__main__":

@@ -1683,7 +1683,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - used by: `(crate root)`, `build`, `caves`, `caves::biomes`, `caves::entrances`, `caves::field`, `caves::pools`, `chunk`, `far`, `features`, `features::anchors`, `features::crowns` and 7 more
 - **`courses`** `crates/game_worldgen/src/courses.rs`: Watercourses and hollows (`docs/specs/worldgen.md` steps R1 and R3, ADR 0016 amended): one pass over the whole world, on a grid of nodes, that finds where fluid runs down to the sea (`Courses`), and what block columns make of it (`CourseLand`: `channel`, then `settle`).
   - uses: `game_voxel::spatial::coords`, `game_content::worldgen`, `game_content::worldgen::courses`, `game_content::worldgen::fields::graph`, `courses::basins`, `courses::channel`, `courses::flood`, `courses::heads`, `courses::mouths`, `courses::near`, `courses::strewn`, `fields`, `fields::mask`, `hash`, `noise`, `spline`
-  - used by: `column`, `courses::basins`, `courses::channel`, `courses::heads`, `courses::mouths`, `courses::near`, `courses::strewn`, `courses::taken`, `field_sampler`, `sea`
+  - used by: `column`, `courses::basins`, `courses::channel`, `courses::heads`, `courses::mouths`, `courses::near`, `courses::strewn`, `courses::taken`, `courses::watersheds`, `field_sampler`, `sea`
 - **`courses::basins`** `crates/game_worldgen/src/courses/basins.rs`: Fluid over the hollows that the pass leaves to fill (`docs/specs/worldgen.md` step R4): a still body whose shore is where the land comes up to its level.
   - uses: `game_voxel::spatial::coords`, `game_content::worldgen::courses`, `courses`
   - used by: `courses`, `courses::channel`, `courses::heads`
@@ -1712,6 +1712,8 @@ Procedural world generation: a pure function of (seed, settings, block registry,
 - **`courses::taken`** `crates/game_worldgen/src/courses/taken.rs`: What fluid is where, for what is laid after it: whether a place is far enough from all of it.
   - uses: `game_voxel::spatial::coords`, `courses`, `courses::heads`, `courses::segment`
   - used by: `courses::mouths`, `courses::strewn`
+- **`courses::watersheds`** `crates/game_worldgen/src/courses/watersheds.rs`: Which land drains where: the flood of the pass followed down to its end, for a map to draw.
+  - uses: `courses`
 - **`density`** `crates/game_worldgen/src/density.rs`: 3D density in a band around the surface (Minecraft 1.18 reduced): overhangs and small cliffs on top of the W2 heightmap.
   - uses: `game_voxel::spatial::coords`, `game_content::worldgen`, `noise`
   - used by: `caves`, `caves::field`, `caves::places`, `chunk`, `column`, `rocks`

@@ -44,7 +44,7 @@ use std::sync::Arc;
 pub use biome::Biome;
 pub use climate::Climate;
 pub use column::{Column, ColumnEstimate, DEFAULT_COLUMN_CACHE};
-pub use courses::{Arm, Courses, Fan, Hollow, LEVEL_PARTS, Pool, Reach, Stop};
+pub use courses::{Arm, Courses, Fan, Hollow, LEVEL_PARTS, Pool, Reach, Stop, Watersheds};
 pub use far::TilePath;
 pub use field_sampler::FieldSampler;
 pub use hash::splitmix64;
@@ -262,6 +262,12 @@ impl WorldGenerator {
     #[must_use]
     pub fn courses(&self) -> Option<Courses> {
         self.sampler.courses().map(|land| land.plan().run())
+    }
+
+    /// Which land drains where, `None` without courses in the settings: for a map, computed anew at each call.
+    #[must_use]
+    pub fn watersheds(&self) -> Option<Watersheds> {
+        self.sampler.courses().map(|land| land.plan().watersheds())
     }
 
     /// The same generator reading the courses `other` found, or will find: that pass over the

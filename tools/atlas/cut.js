@@ -2,7 +2,7 @@
 const SIDE = 32;
 const $ = id => document.getElementById(id);
 
-// sample(kind, ...numbers) gives a DataView. changed() is called when the line on the map moves,
+// sample(kind, ...numbers) gives a DataView, and meta() the heights, of the land looked at. changed() is called when the line on the map moves,
 // go(x, z) when a place of the cut is clicked.
 export function makeCut({sample, meta, pretty, changed, go, toast}) {
  const canvas=$('slice'), ctx=canvas.getContext('2d');
@@ -45,7 +45,7 @@ export function makeCut({sample, meta, pretty, changed, go, toast}) {
   const [left,top]=block(0,0), [right,bottom]=block(w,h);
   const px=u=>Math.round((u-along())*scale+w/2), py=y=>Math.round((at.y-y)*scale+h/2);
   const missing=[];
-  for(let cy=Math.max(Math.floor(bottom/SIDE),meta.low/SIDE);cy<=Math.min(Math.floor(top/SIDE),meta.high/SIDE-1);cy++)
+  for(let cy=Math.max(Math.floor(bottom/SIDE),meta().low/SIDE);cy<=Math.min(Math.floor(top/SIDE),meta().high/SIDE-1);cy++)
   for(let cu=Math.floor(left/SIDE);cu<=Math.floor(right/SIDE);cu++) {
    const key=[world,plane,across(),cu,cy].join(':'), tile=cache.get(key);
    if(tile) {
@@ -60,13 +60,13 @@ export function makeCut({sample, meta, pretty, changed, go, toast}) {
   }
   ctx.font='12px "Fira Mono", monospace';
   for(let y=Math.ceil(bottom/32)*32;y<=top;y+=32) {
-   if(y<meta.low||y>meta.high) continue;
+   if(y<meta().low||y>meta().high) continue;
    ctx.fillStyle='#fff1cf2e';ctx.fillRect(0,py(y),w,1);
    ctx.lineWidth=3;ctx.strokeStyle='#07141b';ctx.fillStyle='#fff1cf';
    ctx.strokeText('Y '+y,6,py(y)-3);ctx.fillText('Y '+y,6,py(y)-3);
   }
   // The top of the sea, and the column the cut was asked at.
-  ctx.fillStyle='#a5e3d5';ctx.fillRect(0,py(meta.sea+1),w,1);
+  ctx.fillStyle='#a5e3d5';ctx.fillRect(0,py(meta().sea+1),w,1);
   ctx.fillStyle='#ffdd9c88';ctx.fillRect(Math.round(w/2),0,1,h);
   $('cuttitle').textContent=plane?'North – South at X '+at.x:'West – East at Z '+at.z;
   $('cutdrawn').textContent=missing.some(t=>failures.has(t.key))?'Failed · close the cut to retry':missing.length?'Cutting…':'';
@@ -94,7 +94,7 @@ export function makeCut({sample, meta, pretty, changed, go, toast}) {
   if(drag) {
    const u=Math.round(drag.u+(drag.px-e.offsetX)/scale);
    if(plane) at.z=u;else at.x=u;
-   at.y=Math.min(meta.high,Math.max(meta.low,Math.round(drag.y+(e.offsetY-drag.py)/scale)));
+   at.y=Math.min(meta().high,Math.max(meta().low,Math.round(drag.y+(e.offsetY-drag.py)/scale)));
    moved();
   }
   const [u,y]=block(e.offsetX,e.offsetY), cu=Math.floor(u/SIDE), cy=Math.floor(y/SIDE);
@@ -116,12 +116,14 @@ export function makeCut({sample, meta, pretty, changed, go, toast}) {
   if(!key) return;
   e.preventDefault();
   if(plane) at.z+=key[0];else at.x+=key[0];
-  at.y=Math.min(meta.high,Math.max(meta.low,at.y+key[1]));
+  at.y=Math.min(meta().high,Math.max(meta().low,at.y+key[1]));
   moved();
  };
  return {
-  open(seed,x,y,z,way) {world=seed;at={x,y,z};plane=way;failures.clear();$('cut').hidden=false;moved()},
+  open(land,x,y,z,way) {world=land;at={x,y,z};plane=way;failures.clear();$('cut').hidden=false;moved()},
   close,schedule,
+  // The same plane through another land.
+  see(other) {if(at) {world=other;failures.clear();moved()}},
   // What the panel shows of the plane, from above: two places of the map.
   line() {
    if(!at) return null;

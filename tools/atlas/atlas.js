@@ -1,5 +1,7 @@
 import {makeCut} from './cut.js';
-import {makeCost} from './cost.js';
+import {makeRegions} from './regions.js';
+import {noSheds, readSheds} from './sheds.js';
+import {between, tell} from './change.js';
 const $ = id => document.getElementById(id);
 const canvas = $('map'), ctx = canvas.getContext('2d');
 // Cells of a tile and of its halo, and the bytes of each.
@@ -10,7 +12,8 @@ const args = new URLSearchParams(location.hash.slice(1));
 let seed = cleanSeed(args.get('seed')) ? String(BigInt(args.get('seed'))) : '42';
 let x = +args.get('x') || 0, z = +args.get('z') || 0;
 let zoom = clamp(args.has('zoom') && Number.isInteger(+args.get('zoom')) ? +args.get('zoom') : 4, -4, 10);
-let meta, biomes, rocks, listed, cut, cost, step, unit, w, h, frame, toastTimer, selected;
+// One land, or two to compare. What is shown: 0 this one, 1 the other, 2 what is not the same.
+let lands, shown = 0, listed, cut, regions, step, unit, w, h, frame, toastTimer, legendTimer, selected;
 let pins = [], mouths = [], scanId = 0, visible = [], inflight = 0;
 const cache = new Map(), pending = new Set(), failures = new Map();
 const biomeColors = {
@@ -32,7 +35,8 @@ const ramps = {
  rain:['bd8844','ebd894','8fbd84','408e86','174668'],
  erosion:['695475','a78893','eddbbb','8abdba','357484'],
  height:['102f56','3a88a1','aec874','8e795e','ffffff'],
- cost:['2f6f4f','a9c565','f0d77a','dd8445','a02c3a']
+ cost:['2f6f4f','a9c565','f0d77a','dd8445','a02c3a'],
+ change:['2f5fae','86b0d8','eeeadf','e39a7c','b0323a']
 };
 const rampColors = Object.fromEntries(Object.entries(ramps).map(([k,a])=>[k,a.map(rgb)]));
 function ramp(key, value) {
@@ -49,32 +53,37 @@ async function request(path) {
  if(!r.ok) throw Error('Map unavailable · check the host terminal');
  return r;
 }
-async function sample(kind,...numbers) {
- return new DataView(await (await request('/map/'+[kind,seed,...numbers].join('/'))).arrayBuffer());
+const now = () => lands[shown===1?1:0];
+const wanted = () => shown===2 ? lands : [now()];
+async function sampleOf(land,kind,...numbers) {
+ return new DataView(await (await request('/map/'+[land.index,kind,seed,...numbers].join('/'))).arrayBuffer());
 }
+const sample = (...asked) => sampleOf(now(),...asked);
 const offset = (i,j) => ((j+1)*row+i+1)*record;
-// What the layer tells apart, by the byte of a cell that says which.
-const kinds = () => $('layer').value==='rock' ? rocks : biomes;
+// What the layer tells apart in a land.
+const kinds = (land=now()) => ({rock:land.rocks,sheds:land.sheds||noSheds})[$('layer').value] || land.biomes;
 const screen = (a,b) => [(a-x)/unit+w/2,(b-z)/unit+h/2];
 const world = (u,v) => [Math.floor(x+(u-w/2)*unit),Math.floor(z+(v-h/2)*unit)];
-function paint(tile) {
+function paint({tile,other,a,b}) {
  const layer=$('layer').value, kind=kinds(), filter=$('filter').value, shade=$('shade').checked;
- const style=[layer,filter,shade].join('/');
+ const style=[layer,filter,shade,shown,...wanted().map(land=>kinds(land).names.length)].join('/');
  if(tile.style===style) return tile.image;
  const d=tile.data, image=document.createElement('canvas');
  image.width=image.height=side;
  const c=image.getContext('2d'), pixels=c.createImageData(side,side);
- const height=p=>d.getInt32(p+2,true);
+ const height=p=>d.getInt32(p+2,true), sea=now().meta.sea;
+ const compare=shown===2&&between(layer,kind,kinds(lands[1]),ramp);
  for(let j=0;j<side;j++) for(let i=0;i<side;i++) {
-   const p=offset(i,j), id=d.getUint8(p+kind.at), y=height(p)-meta.sea;
-   let color=kind.colors[id]||[70,70,70];
-   if(layer==='height') color=ramp(layer,y < 0 ? .49+y/250:.5+y/360);
+   const p=offset(i,j), id=kind.of(d,p,a+i*step,b+j*step), y=height(p)-sea;
+   let color=kind.colors[id]||kind.none;
+   if(compare) color=compare(d,other.data,p,a+i*step,b+j*step).color;
+   else if(layer==='height') color=ramp(layer,y < 0 ? .49+y/250:.5+y/360);
    else if(layer==='rock') color=y>0?color:color.map((v,c)=>v*.45+[8,24,80][c]*.55);
-   else if(layer!=='biome') color=ramp(layer,.5+d.getInt16(p+({temp:6,rain:8,erosion:10})[layer],true)/17000);
-   if(d.getUint8(p+1) && ['height','biome'].includes(layer)) color=[59,146,176];
+   else if(!['biome','sheds'].includes(layer)) color=ramp(layer,.5+d.getInt16(p+({temp:6,rain:8,erosion:10})[layer],true)/17000);
+   if(!compare && d.getUint8(p+1) && ['height','biome'].includes(layer)) color=[59,146,176];
    const slope=(height(p+record)-height(p-record)+height(p+row*record)-height(p-row*record))/step;
    let k=shade?1+clamp(slope*.105,-.30,.22):1;
-   if(filter!=='' && +filter!==id) k*=.34;
+   if(!compare && filter!=='' && +filter!==id) k*=.34;
    const dest=(j*side+i)*4;
    for(let ch=0;ch<3;ch++) pixels.data[dest+ch]=color[ch]*k;
    pixels.data[dest+3]=255;
@@ -89,7 +98,7 @@ function schedule(){
 async function load(t) {
  pending.add(t.key); inflight++;
  try {
-   const data=await sample('tile',t.a,t.b,t.s);
+   const data=await sampleOf(t.land,'tile',t.a,t.b,t.s);
    if(data.byteLength!==row*row*record) throw Error('Incompatible atlas worker');
    cache.set(t.key,{data});
    if(cache.size>512) cache.delete(cache.keys().next().value);
@@ -122,34 +131,41 @@ function draw() {
  const span=side*step;
  ctx.imageSmoothingEnabled=false;
  visible=[];
+ const missing=[];
  for(let b=Math.floor((z-h*unit/2)/span)*span;b<z+h*unit/2;b+=span)
  for(let a=Math.floor((x-w*unit/2)/span)*span;a<x+w*unit/2;a+=span) {
-   const key=[seed,a,b,step].join(':'), tile=cache.get(key);
-   const [u,v]=screen(a,b).map(Math.round);
-   const t={a,b,key,s:step,tile,u,v};
+   const [u,v]=screen(a,b).map(Math.round), t={a,b,s:step,u,v};
+   const parts=wanted().map(land=>{
+     const key=[land.index,seed,a,b,step].join(':'), tile=cache.get(key);
+     if(tile) {cache.delete(key);cache.set(key,tile)}
+     else missing.push({a,b,s:step,land,key});
+     return tile;
+   });
    visible.push(t);
-   if(tile) {
-     cache.delete(key);cache.set(key,tile);
-     ctx.drawImage(paint(tile),u,v,span/unit,span/unit);
+   if(parts.every(Boolean)) {
+     [t.tile,t.other]=parts;
+     ctx.drawImage(paint(t),u,v,span/unit,span/unit);
    }
  }
- const missing=visible.filter(t=>!t.tile);
+ const seeking=$('layer').value==='sheds'&&!findSheds();
  const dist=t=>Math.hypot(t.a+span/2-x,t.b+span/2-z);
  for(const t of missing.sort((a,b)=>dist(a)-dist(b))){
    if(inflight>=3) break;
    if(!pending.has(t.key)&&!failures.has(t.key)) load(t);
  }
  $('badge').textContent=missing.some(t=>failures.has(t.key))?'Tile failed · reload to retry':
-    missing.length?'Mapping · '+(visible.length-missing.length)+' / '+visible.length:
+    missing.length?'Mapping · '+visible.filter(t=>t.tile).length+' / '+visible.length:
+    seeking?'Finding where the whole world drains…':
     'Seed '+seed+'   ·   '+step+' block'+(step===1?'':'s')+' / sample';
- $('find').disabled=!!missing.length || !$('filter').value;
+ $('find').disabled=!!missing.length || shown===2 || !$('filter').value;
  $('save').disabled=!!missing.length;
  if($('grid').checked && unit<=2) {
    ctx.fillStyle='#13292763';
    for(let a=Math.floor((x-w*unit/2)/32)*32;a<x+w*unit/2;a+=32)ctx.fillRect(Math.round(screen(a,0)[0]),0,1,h);
    for(let b=Math.floor((z-h*unit/2)/32)*32;b<z+h*unit/2;b+=32)ctx.fillRect(0,Math.round(screen(0,b)[1]),w,1);
  }
- cost.draw(ctx,screen,unit);
+ if($('layer').value==='sheds') now().sheds?.rivers(ctx,screen,unit,w,h);
+ regions.draw(ctx,screen,unit);
  const line=cut.line();
  if(line) {
    const [a,b]=screen(line[0],line[1]), [c,d]=screen(line[2],line[3]);
@@ -163,31 +179,49 @@ function draw() {
  ctx.fillRect(w/2-7,h/2,15,1);ctx.fillRect(w/2,h/2-7,1,15);ctx.shadowBlur=0;
  const len=2**Math.floor(Math.log2(Math.min(110,w/5)*unit));
  $('scale').textContent=len+' blocks';$('scale').style.width=len/unit+'px';
- if(!missing.length)legend();else $('legend').replaceChildren();
+ // Two lands are long to hold against each other: once the map rests.
+ clearTimeout(legendTimer);
+ if(missing.length)$('legend').replaceChildren();
+ else if(shown===2)legendTimer=setTimeout(legend,150);
+ else legend();
 }
 function eachSample(fn) {
- const size=step/unit, {at}=kinds();
- for(const {a,b,tile,u,v} of visible) {
+ const size=step/unit, kind=kinds();
+ for(const {a,b,tile,other,u,v} of visible) {
    if(!tile)continue;
    for(let j=0;j<side;j++)for(let i=0;i<side;i++){
      if(u+i*size<0||u+i*size>=w||v+j*size<0||v+j*size>=h)continue;
-     fn(tile.data.getUint8(offset(i,j)+at),a+i*step,b+j*step);
+     const p=offset(i,j), c=a+i*step, d=b+j*step;
+     fn(kind.of(tile.data,p,c,d),c,d,tile,other,p);
    }
  }
 }
+function entry(name,share,color,title){
+ const btn=document.createElement('button'), dot=document.createElement('i'), pct=document.createElement('b');
+ if(color)dot.style.background='rgb('+color+')';else dot.style.visibility='hidden';
+ pct.textContent=share;btn.className='entry';btn.title=title;
+ btn.append(dot,name,pct);$('legend').append(btn);
+ return btn;
+}
 function legend(){
+ if(shown===2){
+   const layer=$('layer').value, kind=kinds(), old=kinds(lands[1]), compare=between(layer,kind,old,ramp), cells=[];
+   eachSample((_,a,b,tile,other,p)=>cells.push(compare(tile.data,other.data,p,a,b)));
+   $('legend').replaceChildren();
+   for(const [name,share,color] of tell(layer,kind,old,cells))entry(name,share,color,name+' · of the visible samples');
+   return;
+ }
  const counts=new Map(), {names,colors,ids}=kinds();let total=0;
  eachSample(id=>{if(names[id])counts.set(id,(counts.get(id)||0)+1);total++});
  $('legend').replaceChildren();
- for(const [id,n] of [...counts].sort((a,b)=>b[1]-a[1])){
-   const btn=document.createElement('button'), dot=document.createElement('i'), pct=document.createElement('b');
-   dot.style.background='rgb('+colors[id]+')';
-   pct.textContent=(100*n/total).toFixed(1)+'%';
-   btn.className='entry'+($('filter').value===String(id)?' active':'');
-   btn.append(dot,names[id],pct);
-   btn.title=ids[id]+' · share of visible samples';
-   btn.onclick=()=>{$('filter').value=$('filter').value===String(id)?'':id;schedule()};
-   $('legend').append(btn);
+ for(const [id,n] of [...counts].sort((a,b)=>b[1]-a[1]).slice(0,40)){
+   const btn=entry(names[id],(100*n/total).toFixed(1)+'%',colors[id],ids[id]+' · share of visible samples');
+   btn.classList.toggle('active',$('filter').value===String(id));
+   btn.onclick=()=>{
+     const filter=$('filter'), now=filter.value===String(id);
+     if(!now&&![...filter.options].some(o=>o.value===String(id)))filter.add(new Option(names[id],id));
+     filter.value=now?'':id;schedule();
+   };
  }
 }
 function move(a,b,next=zoom) {
@@ -212,17 +246,25 @@ async function inspect(a,b){
  try {
    const d=await sample('spot',a,b);
    if(selected!==ticket)return;
+   const {biomes,rocks,sheds}=now();
    ticket.name=biomes.names[d.getUint8(0)];ticket.y=d.getInt32(2,true);
    $('name').textContent=ticket.name;
    $('position').textContent+=' · Ground Y '+d.getInt32(2,true);
    const rock=rocks.names[d.getUint8(11)];
-   $('details').textContent=(rock?'Rock: '+rock+' · ':'')+'Chunk '+Math.floor(a/32)+', '+Math.floor(b/32)+
+   const shed=sheds?.names[sheds.of(null,0,a,b)];
+   $('details').textContent=(rock?'Rock: '+rock+' · ':'')+(shed?'Watershed '+shed.toLowerCase()+' · ':'')+'Chunk '+Math.floor(a/32)+', '+Math.floor(b/32)+
      (d.getUint8(1)?' · Course level '+d.getInt32(6,true):'')+
      (d.getUint8(10)?' · Cave entrance':'');
+   if(shown===2){
+     const e=await sampleOf(lands[1],'spot',a,b);
+     if(selected!==ticket)return;
+     const was=lands[1].rocks.names[e.getUint8(11)];
+     $('details').textContent+=' · In the other land: '+lands[1].biomes.names[e.getUint8(0)]+', Ground Y '+e.getInt32(2,true)+(was?', '+was:'');
+   }
    $('pin').style.display=$('cuts').style.display='flex';
  } catch(e){if(selected===ticket)$('name').textContent=e.message}
 }
-const pinKey=()=>JSON.stringify(['mossholm-atlas',meta.version,meta.packs,seed]);
+const pinKey=()=>JSON.stringify(['mossholm-atlas',lands[0].meta.version,lands[0].meta.packs,seed]);
 function list(target,items,remove) {
  $(target).replaceChildren();
  for(const p of items) {
@@ -247,7 +289,8 @@ function savePins(items){
 }
 function changeSeed(){
  $('seed').value=seed;
- closeCard();cut.close();cost.clear();mouths=[];scanId++;$('scan').disabled=false;$('caves').replaceChildren();
+ for(const land of lands){land.sheds=null;land.sought=''}
+ closeCard();cut.close();regions.clear();noScan();
  try{pins=JSON.parse(localStorage.getItem(pinKey())||'[]')}catch{pins=[]}
  showPins();move(x,z);
 }
@@ -277,8 +320,8 @@ function controls(){
    fillFilter();
    $('ramp').hidden=!ramps[key];
    if(ramps[key]){
-     $('ramp').firstElementChild.style.background='linear-gradient(90deg,#'+ramps[key].join(',#')+')';
-     $('ramp').lastElementChild.textContent=key==='height'?'Below sea · Sea · Peaks':'Low                 →                 High';
+     $('ramp').firstElementChild.style.background='linear-gradient(90deg,#'+ramps[shown===2?'change':key].join(',#')+')';
+     $('ramp').lastElementChild.textContent=shown===2?'Lower here · Higher here':key==='height'?'Below sea · Sea · Peaks':'Low                 →                 High';
    }
    schedule();
  };
@@ -291,7 +334,7 @@ function controls(){
    });
    if(point)locate(...point);else toast('No visible sample · zoom out or move the map');
  };
- const cutHere=plane=>()=>{const {x,y,z}=selected;closeCard();cut.open(seed,x,y-24,z,plane);over(x,z)};
+ const cutHere=plane=>()=>{const {x,y,z}=selected;closeCard();cut.open(landKey(),x,y-24,z,plane);over(x,z)};
  $('cutx').onclick=cutHere(0);$('cutz').onclick=cutHere(1);
  $('scan').onclick=async()=>{
    const id=++scanId,a=Math.floor(x),b=Math.floor(z);
@@ -312,7 +355,7 @@ function controls(){
    finally{if(scanId===id)$('scan').disabled=false}
  };
  $('link').onclick=async()=>{
-   const url=location.href.split('#')[0]+'#'+new URLSearchParams({seed,x,z,zoom,layer:$('layer').value,filter:$('filter').value});
+   const url=location.href.split('#')[0]+'#'+new URLSearchParams({seed,x,z,zoom,shown,layer:$('layer').value,filter:$('filter').value});
    try{await navigator.clipboard.writeText(url);toast('Local view link copied')}
    catch{prompt('Local view link',url)}
  };
@@ -332,10 +375,14 @@ function controls(){
    let text='X '+a+'   Z '+b;
    if(t?.tile){
      const p=offset(Math.floor((a-t.a)/t.s),Math.floor((b-t.b)/t.s)),d=t.tile.data;
-     const rock=kinds()===rocks&&rocks.names[d.getUint8(p+rocks.at)];
-     text+=' · '+(rock||biomes.names[d.getUint8(p)])+' · Y ≈ '+d.getInt32(p+2,true);
+     const said=(land,tile)=>{
+       const of=what=>what?.names[what.of(tile,p,a,b)], kind=kinds(land);
+       return (of(kind)||of(land.biomes))+' · Y ≈ '+tile.getInt32(p+2,true);
+     };
+     text+=' · '+said(now(),d);
+     if(shown===2)text+=' | Other: '+said(lands[1],t.other.data);
    }
-   $('cursor').textContent=text+cost.at(a,b);
+   $('cursor').textContent=text+regions.at(a,b);
  };
  canvas.onpointerup=e=>{
    if(drag&&Math.hypot(drag.u-e.offsetX,drag.v-e.offsetY)<4)inspect(...world(e.offsetX,e.offsetY));
@@ -364,27 +411,62 @@ const over=(a,b)=>move(a,b+$('cut').clientHeight/2*unit);
 // The list of the finder is that of what the layer tells apart.
 function fillFilter(){
  const {names,all,title}=kinds();
+ $('filter').disabled=shown===2;
  if(listed===kinds())return;
  listed=kinds();
  $('finder').textContent=title;
- $('filter').replaceChildren(new Option(all,''),...names.map((n,i)=>new Option(n,i)));
+ $('filter').replaceChildren(new Option(all,''),...names.slice(0,60).map((n,i)=>new Option(n,i)));
 }
 const pretty=id=>id.split(':').pop().replaceAll('_',' ').replace(/^./,s=>s.toUpperCase());
 function told(ids,at,palette,title,all){
+ const of=(d,p)=>d.getUint8(p+at);
  const colors=ids.map((id,i)=>{
    const known=palette[id.split(':').pop()];
    return known?rgb(known):[80+i*67%150,75+i*31%150,60+i*107%170];
  });
- return {ids,at,title,all,colors,names:ids.map(pretty)};
+ return {ids,of,title,all,colors,none:[70,70,70],names:ids.map(pretty)};
+}
+const landKey=()=>now().index+'/'+seed;
+function noScan(){mouths=[];scanId++;$('scan').disabled=false;$('caves').replaceChildren()}
+// The watersheds of what is shown: asked once for a seed, and whether they are all there.
+function findSheds(){
+ for(const land of wanted()){
+   if(land.sheds||land.sought===seed)continue;
+   const own=land.sought=seed;
+   sampleOf(land,'sheds').then(data=>{
+     if(seed!==own)return;
+     land.sheds=readSheds(data);
+     if(!land.sheds.ids.length)toast('No watercourse in this land');
+     fillFilter();schedule();
+   }).catch(e=>toast(e.message));
+ }
+ return wanted().every(land=>land.sheds);
+}
+function show(which){
+ shown=which;
+ closeCard();noScan();regions.clear();regions.ores();fillFilter();
+ cut.see(landKey());
+ $('layer').onchange();
 }
 async function start(){
- meta=await (await request('/meta')).json();
- biomes=told(meta.biomes,0,biomeColors,'Biome finder','All biomes');
- rocks=told(meta.provinces,12,rockColors,'Province finder','All provinces');
- if(!rocks.ids.length)$('layer').querySelector('[value=rock]').remove();
- cut=makeCut({sample,meta,pretty,toast,changed:schedule,go:over});
- cost=makeCost({sample,toast,ramp,list,changed:schedule,view:()=>({x,z,unit})});
- $('costramp').firstElementChild.style.background='linear-gradient(90deg,#'+ramps.cost.join(',#')+')';
+ const metas=await (await request('/meta')).json();
+ lands=metas.map((meta,index)=>({
+   index,meta,sheds:null,sought:'',
+   biomes:told(meta.biomes,0,biomeColors,'Biome finder','All biomes'),
+   rocks:told(meta.provinces,12,rockColors,'Province finder','All provinces')
+ }));
+ const {meta,biomes}=lands[0];
+ if(!lands.some(land=>land.rocks.ids.length))$('layer').querySelector('[value=rock]').remove();
+ $('lands').hidden=lands.length<2;
+ if(lands.length>1){
+   $('shown').options[1].textContent='The other: '+lands[1].meta.name;
+   if(['1','2'].includes(args.get('shown')))shown=+args.get('shown');
+   $('shown').value=shown;
+   $('shown').onchange=()=>show(+$('shown').value);
+ }
+ cut=makeCut({sample,meta:()=>now().meta,pretty,toast,changed:schedule,go:over});
+ regions=makeRegions({sample:sampleOf,lands:wanted,pretty,toast,ramp,ramps,list,changed:schedule,view:()=>({x,z,unit})});
+ regions.ores();
  $('version').textContent='Worldgen '+meta.version+' · '+biomes.names.length+' biomes · '+(meta.packs.join(', ')||'Base world')+' · Surface estimates. Click for exact ground.';
  controls();
  if([...$('layer').options].some(o=>o.value===args.get('layer')))$('layer').value=args.get('layer');

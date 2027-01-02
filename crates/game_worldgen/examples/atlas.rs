@@ -1,30 +1,38 @@
 //! Atlas worker. The local Python host owns HTTP, caching and process lifetime.
-//! It shares with worldmap the content loader, the pack merge order included, the mouths of caves and the
-//! look of a cut. What each request answers is in `tools/atlas/README.md`.
+//! It shares with worldmap the content loader, the pack merge order included, the mouths of caves, the list of
+//! the ores and the look of a cut. What each request answers is in `tools/atlas/README.md`.
+//!
+//! Its arguments are packs, and `--worldgen FILE`, which takes the place of the game pack's own.
 #[path = "support/cells.rs"]
 mod cells;
 #[path = "worldmap/content.rs"]
 mod content;
-#[path = "atlas/cost.rs"]
-mod cost;
 #[path = "atlas/cut.rs"]
 mod cut;
 #[path = "support/mouths.rs"]
 mod mouths;
+#[path = "support/ores.rs"]
+mod ores;
+#[path = "atlas/region.rs"]
+mod region;
+#[path = "atlas/sheds.rs"]
+mod sheds;
 
 use std::error::Error;
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 
 use content::{Content, load_content, merged};
-use cost::cost;
 use cut::{Plane, cut};
-use game_content::worldgen::ProvinceSettings;
+use game_content::worldgen::{ProvinceSettings, load_worldgen};
 use game_voxel::{BlockPos, WORLD_MAX_Y, WORLD_MIN_Y};
 use game_worldgen::{GENERATOR_VERSION, WorldGenerator};
+use ores::ores;
+use region::region;
+use sheds::sheds;
 
 /// The first word said: another one when a request or an answer changes, and the host refuses this worker.
-const FORMAT: &str = "atlas2";
+const FORMAT: &str = "atlas3";
 const SIDE: i32 = 64;
 const LIMIT: i32 = 16_000_000;
 /// The province of a place that has none.
@@ -93,27 +101,42 @@ fn caves(world: &WorldGenerator, x: i32, z: i32, out: &mut Vec<u8>) -> Result<()
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let packs: Vec<String> = std::env::args().skip(1).collect();
+    let (mut packs, mut other) = (Vec::new(), None);
+    let mut words = std::env::args().skip(1);
+    while let Some(word) = words.next() {
+        if word == "--worldgen" {
+            other = Some(words.next().ok_or("--worldgen needs a file")?);
+        } else {
+            packs.push(word);
+        }
+    }
     let Content {
         registry,
         fluids,
-        settings: base,
+        settings: mut base,
         fragments,
     } = load_content(Path::new("content"), &packs)?;
+    if let Some(path) = other {
+        let text = std::fs::read_to_string(&path).map_err(|e| format!("reading {path}: {e}"))?;
+        base = load_worldgen(&text, &registry).map_err(|e| format!("{path}: {e}"))?;
+    }
     let settings = merged(&base, &fragments, &registry)?;
     let provinces = settings.geology.as_ref();
     let provinces = provinces
         .map(|geology| geology.provinces.as_slice())
         .unwrap_or_default();
     let biomes: Vec<&str> = settings.biomes.iter().map(|b| b.name.as_str()).collect();
+    let ores = ores(&settings, &registry);
+    let laid: Vec<&str> = ores.iter().map(|(name, _)| name.as_str()).collect();
     let countries: Vec<&str> = provinces.iter().map(|p| p.name.as_str()).collect();
     let mut pipe = io::stdout().lock();
     writeln!(
         pipe,
-        "{FORMAT}\t{GENERATOR_VERSION}\t{}\t{WORLD_MIN_Y}\t{WORLD_MAX_Y}\t{}\t{}",
+        "{FORMAT}\t{GENERATOR_VERSION}\t{}\t{WORLD_MIN_Y}\t{WORLD_MAX_Y}\t{}\t{}\t{}",
         settings.sea_level,
         biomes.join(","),
-        countries.join(",")
+        countries.join(","),
+        laid.join(",")
     )?;
     pipe.flush()?;
 
@@ -147,7 +170,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let at = (BlockPos::new(x, y, z), plane);
                 cut(world, &registry, settings.sea_level, at, &mut out)?;
             }
-            ("cost", &[x, z]) => cost(world, made(seed)?, (x, z), &mut out),
+            ("region", &[x, z]) => region(world, made(seed)?, &ores, (x, z), &mut out),
+            ("sheds", &[]) => sheds(world, &mut out)?,
             _ => return Err(format!("no such request: {line}").into()),
         }
         pipe.write_all(&u32::try_from(out.len())?.to_le_bytes())?;

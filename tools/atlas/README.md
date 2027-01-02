@@ -23,7 +23,20 @@ http://127.0.0.1:8765/ in the default browser. Stop it with Ctrl+C.
     python tools/atlas/atlas.py --with my_pack --with my_other_pack
     python tools/atlas/atlas.py --binary target/release/examples/atlas
 
-Use the same pack IDs as the world. The last command skips Cargo for an existing
+To see what a change does to the land, hold it against another one:
+
+    python tools/atlas/atlas.py --against old-worldgen.ron
+    python tools/atlas/atlas.py --against ../another-checkout
+    python tools/atlas/atlas.py --against-binary old-atlas
+
+The first runs the same generator with that file in the place of the game pack's. The
+second builds the other checkout and reads its own content: its code and its packs. It
+needs an Atlas of the same format. The third takes a worker kept from before, on this
+checkout's content. With both options, the binary runs in that folder and nothing is
+built there. Every start builds the worker anew, a few seconds: checkouts may share
+Cargo's target folder, and would take each other's.
+
+Use the same pack IDs as the world. `--binary` skips Cargo for an existing
 binary (add .exe on Windows). Restart after content changes. Rebuild after a change
 of the engine or of Atlas itself.
 
@@ -41,6 +54,14 @@ of the engine or of Atlas itself.
   The 32-block chunk grid appears at 2 blocks per screen pixel or closer.
 - Rock provinces shows which country of rock lies under each place, darker under the
   sea. The finder and the shares are then those of the provinces.
+- Watersheds colours the land by the place in the sea it drains to, and draws the
+  watercourses; the small ones show as one comes near. It is where the generator's own
+  pass sends each of its nodes, one every `grid` blocks: a border is right within that.
+  The whole world is found at once, a few seconds the first time. Areas are of land, and not weighed by the rain.
+- Compare, when there is another land, shows this one, the other, or what changed: what
+  is not the same has this land's colour, or blue where it is lower here and red where
+  it is higher. The list says which became which. Measures are then of both, and say how much
+  more this land has. Cuts, scans and pins are of the land shown, this one under What changed.
 - Choose a biome, or a province, to dim other cells. The list shows the share of visible samples,
   not the whole world. Nearest visible sample searches from the crosshair. Zoom to
   one block per sample for a fine search. Narrow regions can be missed when zoomed out.
@@ -53,6 +74,9 @@ of the engine or of Atlas itself.
   the real blocks, fluids and caves of the generated chunks. Drag it, scroll to zoom,
   turn it, move it by 8 blocks, or click in it to bring the map there. The line on the
   map is what it shows. Hover says the block.
+- Regions measured shows, of the same regions, what they cost or how much of an ore they
+  hold: blocks a chunk column, every look of the ore in every rock, with the heights it
+  lies at under the map's scale. It counts what is there, in a cave's wall or not.
 - Measure around makes 81 regions of 4 x 4 chunk columns, from the lowest chunk to the
   highest, each by a generator that made nothing before. A region so also pays for the
   columns beside it, which the game often has already: compare regions, and do not read
@@ -63,7 +87,7 @@ of the engine or of Atlas itself.
   and packs running. Pins are private to the browser. PNG exports the map canvas,
   including its marks. The sidebar is excluded.
 - Navigation centres are limited to ±15 million blocks per axis. This viewer does
-  not map structures, ore deposits, creature spawns or saved modifications.
+  not map structures, creature spawns or saved modifications.
 
 ## Engineering notes
 
@@ -73,9 +97,9 @@ One locked pipe serializes generation. The browser requests at most three tiles 
 once, nearest first. Both caches are bounded and memory-only. Restart to invalidate.
 No simulation or voxel crate source is changed.
 
-The worker first says one line, tab-separated: the format (`atlas2`), the generator
-version, the sea level, the lowest and the highest Y, the biome IDs and the province
-IDs, both comma-separated. The host refuses another format: a change of what follows
+The worker first says one line, tab-separated: the format (`atlas3`), the generator
+version, the sea level, the lowest and the highest Y, then the biome, the province and
+the ore IDs, each comma-separated. The host refuses another format: a change of what follows
 takes a new one, in atlas.rs and atlas.py. Each stdin line is a request, its seed and
 its numbers. Replies have a little-endian u32 byte length.
 
@@ -85,9 +109,11 @@ its numbers. Replies have a little-endian u32 byte length.
 | `spot seed x z` | biome u8, course u8, height i32, level i32, breach u8, province u8 |
 | `mouths seed x z` | 13 bytes an opening: x i32, z i32, open columns u32, and a u8 that is 1 when the scan's edge cuts it |
 | `cut seed x y z plane` | the 32 by 32 cells of the chunk of that block, on the plane of one z (0) or of one x (1): a u16 count of things, each its colour (3 bytes) and its name (u16 length, UTF-8), then a u16 a cell, from the top row down |
-| `cost seed x z` | six u32 for the 4 by 4 chunk columns around: microseconds, chunks filled, chunk columns sampled, columns read for features, cave fields, draws of veins |
+| `region seed x z` | of the 4 by 4 chunk columns around, in u32: microseconds, chunks filled, chunk columns sampled, columns read for features, cave fields, draws of veins; then for each ore its blocks in each layer of chunks, from the lowest |
+| `sheds seed` | the blocks between two nodes of the courses' grid (u32, 0 without courses) and how many there are (u32); of each, row by row from the north-west, the node it drains to (u32, all ones in the sea); then 20 bytes a piece of watercourse: its two ends, four i32, and its width f32 |
 
-The openings and the look of a cut come from `examples/support/`, shared with worldmap.
+The host asks the first land or the second by the first number of its `/map/` URLs. The
+openings, the ores and the look of a cut come from `examples/support/`, shared with worldmap.
 The renderer shades neighbouring heights across tile boundaries. The halo never
 contributes to the shares.
 
@@ -103,7 +129,7 @@ of the atlas example and repeat that command. For example in PowerShell
 
 The integration tests compare neighbouring tile halos across x = 0, a negative
 coordinate with the exact column, the returned cave markers, the two planes of a cut
-where they meet, and the work of a region counted twice. Also compare
+where they meet, a region measured twice, and the watercourses with their watersheds. Also compare
 a seed in the game with the same packs, and check the map after switching seeds.
 
 ## Clairière skin

@@ -169,6 +169,11 @@ footer { margin: 18px 0 0; padding-top: 12px; border-top: 1px solid #46605b; fon
 .pair { display: flex; gap: 6px; margin-top: 8px }
 .pair button { flex: 1 }
 .pair #unweigh { flex: none }
+#depths { margin-top: 6px; font-size: 12px; color: var(--faint) }
+#depths div { display: flex; align-items: center; gap: 6px; line-height: 1.45 }
+#depths span { width: 50px }
+#depths i { height: 9px; background: var(--leaf) }
+#depths b { font-weight: 500; color: var(--aqua) }
 #costsaid, #dearest { color: var(--faint); font-size: 14px }
 #ramp div, #costramp div { height: 8px; margin: 12px 0 5px }
 .viewport { flex: 1; min-width: 0 }

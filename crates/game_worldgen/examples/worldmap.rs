@@ -43,6 +43,8 @@ mod cells;
 mod journeys;
 #[path = "support/mouths.rs"]
 mod mouths;
+#[path = "support/ores.rs"]
+mod ores;
 #[path = "support/provinces.rs"]
 mod provinces;
 #[path = "support/world_report.rs"]
@@ -250,12 +252,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         if !(0..=256).contains(&radius) {
             return Err("--entrances takes 0 to 256".into());
         }
-        // What a vein is in its own rock, and in each other.
-        let rocks = settings.geology.iter().flat_map(|all| &all.rocks);
-        let looks = rocks.flat_map(|rock| rock.veins.values());
-        let veins = settings.veins.iter().map(|vein| &vein.block);
-        let sought = veins.chain(looks).filter_map(|name| registry.id_of(name));
-        let sought: Vec<_> = sought.collect();
+        let ores = ores::ores(&settings, &registry);
+        let sought: Vec<_> = ores.into_iter().flat_map(|(_, blocks)| blocks).collect();
         let found = mouths::around(|x, z| generator.breached(x, z), view.center, radius);
         let mut text = entrances(&generator, &found, radius);
         text += &walked(&generator, &registry, &sought, &found);
