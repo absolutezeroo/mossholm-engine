@@ -58,6 +58,13 @@ pub(crate) struct Pile<'a> {
     lowest: i32,
 }
 
+impl RockColumn {
+    /// The province of block column `i` (`x + 32 z`).
+    pub(crate) fn province(&self, i: usize) -> Option<u8> {
+        self.columns.get(i).map(|&(province, _)| province)
+    }
+}
+
 impl Pile<'_> {
     /// `block` alone, however deep.
     pub(crate) fn of_one(block: BlockId) -> Self {

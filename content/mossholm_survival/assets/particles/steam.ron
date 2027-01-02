@@ -1,0 +1,36 @@
+// The steam of a hot spring: it rises slowly from the water and from the ground around it, and thins out.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    matters: decor,
+    seen_from: 48,
+    emitters: [(
+        look: picture(texture: "smoke", frames: 8),
+        color: ["#f4f6f6", "#dfe5e6"],
+        drawn: soft,
+        toward: (0, 1, 0),
+        spread_degrees: 20,
+        speed: (0.4, 0.9),
+        sway: (blocks: 0.35, every_s: 4),
+        life_s: (3, 6),
+        size: (0.35, 0.7),
+        size_over_life: [(0, 0.5), (1, 2)],
+        opacity_over_life: [(0, 0), (0.2, 0.45), (0.6, 0.3), (1, 0)],
+        at_blocks: through,
+    )],
+    appears: [
+        (
+            per_s: 60,
+            within: 28,
+            biomes: ["mossholm_survival:hot_springs"],
+            sky: open,
+            over: ["mossholm_survival:water"],
+        ),
+        (
+            per_s: 20,
+            within: 24,
+            biomes: ["mossholm_survival:hot_springs"],
+            sky: open,
+            over: ["mossholm_survival:tuff", "mossholm_survival:calcite", "mossholm_survival:magma_block"],
+        ),
+    ],
+)

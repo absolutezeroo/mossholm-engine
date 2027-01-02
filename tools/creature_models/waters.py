@@ -475,6 +475,15 @@ def fish_ways(a, wave):
     flop = lambda length, k: bends(length, 12 * k, 20 * k, 26 * k, roll=84, turns=2, lift=down, steps=24)
     clips = [("idle", 4.0, bends(4.0, 2, 6, 10, turns=2, steps=32)), ("walk", 0.9, flop(0.9, 1.0)), ("run", 0.7, flop(0.7, 1.2)),
              ("swim", beat, bends(beat, -6, 13, 24)), ("tread", 2.0, bends(2.0, 2.5, 7, 12, steps=20))]
+    if a.name == "trout":
+        # A few strokes, then it goes on by what they gave it, straight, its fins held out.
+        long, strokes = 4 * beat, lambda u: 0.14 + 1.06 * (0.5 - 0.5 * math.cos(u - 0.2)) ** 1.5
+        way = lambda most, late, u: most * strokes(u - late / 4) * math.sin(4 * u - late)
+        spurts = {"body": {"rotation": wave(long, lambda u: (0, way(-6, 0.0, u), 1.5 * math.sin(u)), 64), "position": wave(long, lambda u: (0, 0.14 * math.sin(u), 0), 64)},
+                  "rear": {"rotation": wave(long, lambda u: (0, way(13, 1.0, u), 0), 64)}, "tail": {"rotation": wave(long, lambda u: (0, way(25, 2.1, u), 0), 64)}}
+        for s, sign in (("r", 1), ("l", -1)):
+            spurts[f"fin_{s}"] = {"rotation": wave(long, lambda u, k=sign: (0, -k * 14 * (strokes(u) - 0.14), k * (20 - 18 * strokes(u) + 4 * math.sin(4 * u + (k < 0)))), 64)}
+        clips[3] = ("swim", long, spurts)
     eats = bends(1.2, 3, 8, 14)
     eats["body"]["rotation"] = wave(1.2, lambda u: (-18 + 10 * math.sin(u), 3 * math.sin(u), 0))
     acts = [("graze", 1.2, True, eats), ("lie", 4.0, True, flop(4.0, 0.25)), ("sleep", 4.0, True, bends(4.0, 0.8, 4, 9))]

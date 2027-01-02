@@ -689,13 +689,13 @@ fn the_rollers_of_the_examples_open_to_what_comes_in() {
         dir: ENGINE_DIR,
         id: ENGINE_PACK_ID,
         appearance_files: &[
-            ("mover.ron", "(textures: all(\"painted_plate\"))"),
+            ("mover.ron", "(textures: all(\"rollers_side\"))"),
             (
                 "rollers.ron",
                 include_str!("../../../../content/examples/assets/blocks/rollers.ron"),
             ),
         ],
-        texture_files: &["painted_plate.png"],
+        texture_files: &["rollers_side.png", "rollers_top.png"],
         texture_meta_files: &[],
         tags: &BTreeMap::new(),
     };

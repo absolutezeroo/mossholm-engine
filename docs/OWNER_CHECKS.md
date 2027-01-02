@@ -606,12 +606,21 @@ the bend appear as the belt beside is laid, and go when it is broken? Do the sea
 the box)? Held and in a slot, it is straight. Carried through a bend, one is still pushed straight along the new way: does it bother? The fan and the lamp of resin (`tools/pixel_art/art/movers.py`): does the
 fan turn, do the lamps breathe each in its own time? To go back: revert "Draw belts that turn, the fan and the lamp of resin".
 
+**The blocks of the packs `examples` and `examples_bank` each have a drawing** (`tools/pixel_art/art/stalls.py`), chosen by the owner in Python (`target/examples/avant-apres.png`), where the door was not shown.
+In the game, in a world with the pack `examples_bank`: put a stall, a market, a booth, a gallery, a kiosk, a mark kiosk and a post side by side: is each known from ten blocks? A row of cables with a meter in it: does
+the copper go on from block to block? Rollers in a line, in a bend, and fed by a belt: do they lie across the way they carry, and do the rails look right? The iron door, shut and open: two bands across each
+half, the lock on the lower one; its edge, three sixteenths thick? The charm, the coin and the ticket, in a slot and in the hand. To go back: revert "Draw the blocks of the example packs".
+
 **How the animals move** (`tools/animation/`, `tools/creature_models/stage.py`), their gaits made again and `fidgets` in the client; neither built nor seen in
 the game yet. Films are made by `python tools/creature_models/stage.py film wolf` (`target/creature_models/film_*.gif`, at their speed and at a quarter of it). In the game:
 walk beside a cow, a wolf, a horse, a hen: do their feet stay where they are put, large ones and small ones? Strike a stag, a rabbit, a boar: do they
 bound, hop, charge? Too much rocking, too stiff (`Style` in `tools/animation/body_motion.py` and `behaviors.py`)? Stand before `/creature cow 8` for a minute: do they blink, turn an ear, lift a
 foot, each at its own time, too often or too seldom (`fidgets` of `assets/creatures/*.ron`)? One that sleeps keeps its eyes shut. `/creature frog 4`: it leaps now. F3+P with many: the cost. At night, a cow, a doe, a donkey and a wolf that
 lie down and get up: no leg jumps to the other side half way. A crow, a gull, a heron that rest: on their feet, which hung in the air before.
+
+**From one movement to the next** (`Fades::stride`, `leads` in `character/creatures.rs`), neither built nor seen in the game by who wrote it. Follow a stag, an ibex or a doe as it breaks
+into a run, then slows: do its feet slide less? So do a player's, seen from behind, from a walk to a sprint. An animal that turns: does its head go first, without a jerk as it gets there, and not
+as it stands? To go back: revert "Share the step between the gaits that show, and have a head go first in a turn".
 
 11zzt. **Tools, placements and stacks that say more** (`docs/specs/item-components.md`, C2), neither built nor tested yet: a world with the pack
     `examples_hands` and cheats, in survival. `/give examples_hands:auger`: it digs stone fast, then dirt fast too, though not as much.
@@ -661,6 +670,9 @@ lie down and get up: no leg jumps to the other side half way. A crow, a gull, a 
     low, please? Two antlers make a bow: look at it in the hand, drawn, and shoot far.
     Its bar is the first script of the game itself: every world now prepares the scripts as it opens, a second or two. Is that seen, in single player?
     With the pack `examples_creatures`, strike a wolf: one or two others come.
+11zzzzzzzzzz. **Bodies for every animal** (`docs/specs/model-studio.md`), seen in Python alone: `/creature wolf`, `cow`, `horse`, `stag`, `sheep`, `hen`, `salmon`, `bee`, then their young. Is the paint
+    the one you had? Walk round each: does light show between a leg and the belly, does a part hang in the air? Watch one run, lie down, sleep: does a thigh fold well? From thirty blocks, does one
+    know them? The tint of a coat (a black sheep, a blue butterfly) is right on them too. Then the cost, which nobody measured: `/creature cow 500` in a flat place, F3+P, beside the commit before.
 
 12. **Character.** Its look from every side, its face and hair, in the hand and in third person.
     Its back, arms and legs bend in one piece: waist, chest, elbows, wrists, knees, ankles.

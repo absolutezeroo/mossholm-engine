@@ -203,3 +203,31 @@ fn the_gaits_share_their_steps() {
     fades.start(BodySlot::Walk, FADE, &clips.slots);
     assert_eq!(fades.step, 0.0);
 }
+
+/// From a walk to a run, the cycle goes on by the stride of each as much as it shows: by that of the walk as the run starts, by
+/// that of the run once it is in, and never by more nor less than the two.
+#[test]
+fn the_step_goes_on_by_the_gaits_that_show() {
+    let clips = shipped_clips();
+    let of = |slot| clips.of(slot).stride.unwrap();
+    let (walk, run) = (of(BodySlot::Walk), of(BodySlot::Run));
+    assert!(run > walk);
+    let mut fades = Fades::new(BodySlot::Walk);
+    let goes = |fades: &Fades| fades.stride(&clips.slots).unwrap();
+    assert!((goes(&fades) - walk).abs() < 1e-4);
+    fades.start(BodySlot::Run, FADE, &clips.slots);
+    assert!((goes(&fades) - walk).abs() < 1e-4);
+    let mut last = walk;
+    for _ in 0..20 {
+        fades.advance(0.01, 0.0, &clips.slots);
+        let now = goes(&fades);
+        assert!(now > last - 1e-4 && now < run + 1e-4, "{now} after {last}");
+        last = now;
+    }
+    fades.advance(0.01, 0.0, &clips.slots);
+    assert!((goes(&fades) - run).abs() < 1e-4);
+    // What stands has no stride of its own: the gait that leaves goes on by its own.
+    fades.start(BodySlot::Idle, FADE, &clips.slots);
+    fades.advance(0.1, 0.0, &clips.slots);
+    assert!((goes(&fades) - run).abs() < 1e-4);
+}
