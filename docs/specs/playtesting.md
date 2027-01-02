@@ -11,7 +11,7 @@ what is built of it, in order, accepted by the owner on 2026-12-29.
 | P3 | What two cases share, in `support/pair.rs`; the check of the stored stacks as a balance of several items | written 2026-12-29 |
 | P4 | CRAFT-01: a full inventory, a hopper at work, a tool's last use, a grid closed or cut off (`tests/connection/craft.rs`) | written 2026-12-29 |
 | P5 | BREAK-01, which the guide does not have: two players, one block, a tool at its last use (`tests/connection/breaking.rs`) | written 2026-12-29 |
-| P6 | The pack lab: cases made from any pack, and what none covers (QA-06, QA-11; "The pack lab" below) | approved by the owner 2027-01-02; its first slice in [`pack-lab-1-items.md`](pack-lab-1-items.md): the ledger, the bench and the stacks pass their tests (2027-01-02); tools, wear and what is consumed are written, neither compiled nor tested |
+| P6 | The pack lab: cases made from any pack, and what none covers (QA-06, QA-11; "The pack lab" below) | approved by the owner 2027-01-02; its first slice in [`pack-lab-1-items.md`](pack-lab-1-items.md): the ledger, the bench, stacks, tools, wear and what is consumed pass their tests (2027-01-02); the command `cargo xtask qa content` is written, neither compiled nor tested |
 
 Not in it: exploration, reduction, campaigns, what a player sees and hears (QA-08 to QA-10, QA-12, QA-13), a server killed
 rather than closed (`game_persistence`'s kill tests), and a scenario format, which comes with A9 of `ai-control-and-bots.md`

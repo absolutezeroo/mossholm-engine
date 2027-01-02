@@ -1,0 +1,11 @@
+// What `cargo xtask qa content examples_hands` is told of this pack. It plays by itself what the files of the items
+// promise, as the two classes of `items/auger.ron` and its wear; it runs no script. What a script makes of an item is a
+// scenario of `tests/`, named here so that it does not count as something nobody checked.
+//
+// `excludes: [(thing: "mymod:thing", check: "stack", why: "..")]` leaves out what there is nothing to play of.
+(
+    scenarios: [
+        // Released, it sends a snare: `tests/snare.ron`.
+        (thing: "examples_hands:snare_wand", check: "drawn", is: "snare"),
+    ],
+)

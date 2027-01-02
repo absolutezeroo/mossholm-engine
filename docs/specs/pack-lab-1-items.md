@@ -14,7 +14,7 @@ ledger. An example and `xtask` are its command line, as for `creature-lab` and `
 
 **Spec:** [`playtesting.md`](playtesting.md), "The pack lab".
 
-**Status:** approved by the owner on 2027-01-02. Tasks 1 to 3 are done: the owner ran their own tests, which pass (the whole of `game_content` is still to run). Tasks 4 and 5 are written, neither compiled nor tested.
+**Status:** approved by the owner on 2027-01-02. Tasks 1 to 3 are done: the owner ran their own tests, which pass (the whole of `game_content` is still to run). Tasks 4 and 5 too: 18 tests pass. Task 6 is written, neither compiled nor tested; its review is under way.
 
 ## Global constraints
 
@@ -230,7 +230,7 @@ it applied the first; says whether the block went, and puts it back. An edit's c
 - [x] **Step 5: The other causes of wear** (`use`, `work`, `strike`, `throw`, `guard`, `harmed`) are each a check `durability.<cause>` when
   they cost something and the item can do them (`strike` with `strikes`, `throw` and `guard` with `throws` or `drawn`), `Missing` for now. `work` is a check only when its file
   says it: its cost is 1 for every item.
-- [ ] **Step 6: Owner runs** the tests of `pack_lab`, with those of task 5.
+- [x] **Step 6: Owner runs** the tests of `pack_lab`, with those of task 5.
 - [x] **Step 7: Commit**, with task 5: the two share the bench.
 
 ### Task 5: what is consumed
@@ -258,31 +258,32 @@ it applied the first; says whether the block went, and puts it back. An edit's c
   Two more things came while writing it: a gauge of `while_under` put a little over its value must keep it from beginning, and a status given that
   moves the same gauge at once makes the check blocked, since the two cannot be told apart.
 - [x] **Step 3: Implement `durability.consumed`**, for what wears and is consumed: a wear of 1 after one, at its end after the last.
-- [ ] **Step 4: Owner runs** the tests of `pack_lab`: 18 passed.
+- [x] **Step 4: Owner runs** the tests of `pack_lab`: 18 passed.
 - [x] **Step 5: Commit**: "Check what tools do to blocks, and items to who consumes them".
 
 ### Task 6: the command, the shipped packs, the example
 
-**Files:** create `crates/game_server/examples/pack_lab.rs`, `crates/xtask/src/qa/content.rs`, `content/examples_hands/tests/lab/auger.ron`; modify
+**Files:** create `crates/game_server/examples/pack_lab.rs`, `crates/xtask/src/qa/content.rs`, `content/examples_hands/tests/lab/wand.ron`; modify
 `crates/xtask/src/qa.rs`, `pack_lab/tests.rs`, `docs/COMMANDS.md` (the row of `qa`), `docs/MODDING_SURFACE.md` ("Items" and "A pack and its scripts"),
 `docs/GLOSSARY.md` (pack lab, check), `crates/game_server/DESIGN.md`, `crates/game_server/AGENTS.md` (one row of "Where to look"), `docs/specs/playtesting.md` and `docs/ROADMAP.md` (P6).
 
 **Interfaces:** `cargo xtask qa content [pack] [--content DIR]`, forwarded to the example as `loot` is. It fails when a check failed or
 the packs do not load, and says which of the two. Writes `target/qa/content/<pack>.json`.
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   - xtask, `the_pack_and_the_folder_are_handed_on`: `content mymod --content c` gives `["mymod", "--content", "<cwd>/c"]`; two packs, an
     unknown option and `--content` alone are refused.
   - `the_shipped_items_keep_what_their_files_say`: `run_pack_lab` on the repository's content, for the game pack, then for `examples_hands`: `failed()` is
     false, shown with `to_text()`; and the check `tool.*` of the auger is there twice.
-- [ ] **Step 2: Implement** the example (loads with `load_content`, the pack asked among the add-ons unless it is the game's) and `qa/content.rs`. `qa.rs` keeps its two other commands as they are.
-- [ ] **Step 3: The example's file** excludes nothing that can be played. It names the scenario of `examples_hands:snare_wand`'s `durability.throw`
-  (`is: "snare"`), whose end is a script's, and says in a comment what the folder is for.
-- [ ] **Step 4: The pages**, and `cargo xtask codemap`, `modding-surface`, `engine-names`, `deps-check`, `quality diff`, which an agent may run.
+- [x] **Step 2: Implement** the example (loads with `load_content`, the pack asked among the add-ons unless it is the game's) and `qa/content.rs`. `qa.rs` keeps its two other commands as they are.
+- [x] **Step 3: The example's file** excludes nothing that can be played. It names the scenario of `examples_hands:snare_wand`'s `drawn`
+  (`is: "snare"`), whose end is a script's, and says in a comment what the folder is for. Not of its `durability.throw`, as first
+  planned: the scenario never looks at the wear, so that check stays missing.
+- [x] **Step 4: The pages**, and `cargo xtask codemap`, `modding-surface`, `engine-names`, `deps-check`, `quality diff`, which an agent may run.
 - [ ] **Step 5: Owner runs** `cargo nextest run -p game_server -p xtask -E 'test(pack_lab) + test(qa)'`, then `cargo xtask qa content`.
   A failure on a shipped item is a finding, not a test to relax: it is told to the owner before anything is changed.
 - [ ] **Step 6: Review**: the `reviewer` agent on the whole branch, then `maintainer` if `quality diff` holds a REVIEW signal.
-- [ ] **Step 7: Commit**: "Check the items of any pack by one command".
+- [x] **Step 7: Commit**: "Check the items of any pack by one command".
 
 ## Done when
 

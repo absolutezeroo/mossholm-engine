@@ -1267,6 +1267,25 @@ what happens in it. The tick's events are read with the chunks the client knew b
 taken away and the new ones told: `tell/tests.rs` holds a client to it that refuses any event of a stack it
 does not know. A type the content lost is told to nobody.
 
+## The pack lab
+
+`src/pack_lab.rs` and `src/pack_lab/` (exported as `pack_checks`, run by the `pack_lab` example, `cargo xtask qa content`) play what
+the files of a pack promise. `checks_of` makes the checks of an item out of the sections its file says
+(`ServerRules::item_sections`); a section it does not know is a check that nobody plays, told as missing.
+
+A `Bench` is the whole `ServerPlugin` on one chunk of land around, without transport, database nor scripts, and one player on a
+walled floor. Its link is an entity made by hand: what its client would have asked is put in `HeldEdits` and in `Consuming`, where the
+server keeps what it read, and goes through every rule from there. Time is given tick by tick, and `mining_tolerance_ticks` is 0, so that
+a case can say "not a tick before". Each case has a new player; a panic fails its check alone and the bench is made again.
+
+A case (`items/`) works out what to expect from the file, by arithmetic of its own, and reads what came in the inventory, the gauges, the
+statuses and the blocks. Never ask `mining_outcome`, `actions::used` or `ConsumedKind` what to expect: the lab would share their
+mistakes. What an item does to a gauge is the difference with a player who consumes nothing for as long, since gauges move by
+themselves. What cannot be told apart or set up is `Blocked`, with why.
+
+To play one more section: a function in `items/`, its line in `case_of`, and two tests, one that passes and one where the expectation is wrong
+and must be found.
+
 ## Commands and rights
 
 ### Capabilities and roles

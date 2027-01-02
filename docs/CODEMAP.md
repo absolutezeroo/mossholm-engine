@@ -278,7 +278,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 - **`(crate root)`** `crates/xtask/src/main.rs`
   - uses: `all`, `bench_world`, `ci`, `codemap`, `config_template`, `content_report`, `creature_lab`, `deps_check`, `dist`, `engine_names`, `env_check`, `families`, `fly_bench`, `grow`, `load_test`, `long_tests`, `loot`, `menu_check`, `mod_new`, `mod_test`, `modding_surface`, `mossmeta`, `pack_reference`, `perf`, `profile`, `protocol_check`, `qa`, `quality`, `script_api`, `script_guest`, `sync_skills`, `target_gc`, `world_check`, `world_report`
-  - used by: `all`, `bench_world`, `ci`, `codemap`, `codemap::model`, `config_template`, `content_report`, `creature_lab`, `deps_check`, `deps_check::domains`, `deps_check::order`, `dist` and 45 more
+  - used by: `all`, `bench_world`, `ci`, `codemap`, `codemap::model`, `config_template`, `content_report`, `creature_lab`, `deps_check`, `deps_check::domains`, `deps_check::order`, `dist` and 46 more
 - **`all`** `crates/xtask/src/all.rs`: `cargo xtask all`: what follows a change, in one command: the lint, every generated file written again, the checks that read text, the tests and the content report.
   - uses: `(crate root)`, `ci`, `codemap`, `config_template`, `deps_check`, `engine_names`, `env_check`, `modding_surface`, `pack_reference`, `perf`, `protocol_check`, `protocol_check::pins`, `quality`, `sync_skills`
   - used by: `(crate root)`
@@ -307,7 +307,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `(crate root)`, `all`, `ci`
 - **`content_report`** `crates/xtask/src/content_report.rs`: `cargo xtask content-report`: the content report of a content folder, off-game (D11 and D12's O01): ids, preimage bytes, longest keys and texture layers against their caps, per block type and per state, with each type's file, what changed since a report written earlier, the server's start-up checks (appearances, `worldgen.ron`, the registry snapshot; a failed one exits non-zero) and warnings (components that do nothing on their block).
   - uses: `(crate root)`
-  - used by: `(crate root)`, `bench_world`, `creature_lab`, `families`, `loot`, `mod_new`, `mod_test`, `world_check`, `world_report`
+  - used by: `(crate root)`, `bench_world`, `creature_lab`, `families`, `loot`, `mod_new`, `mod_test`, `qa::content`, `world_check`, `world_report`
 - **`creature_lab`** `crates/xtask/src/creature_lab.rs`: `cargo xtask creature-lab <kind>=count ...` (ADR 0097): creatures of the content's packs lived in on a flat field, without the game, and what they did of their days.
   - uses: `(crate root)`, `content_report`
   - used by: `(crate root)`
@@ -444,8 +444,11 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - uses: `(crate root)`, `env_check`, `perf::machine`, `protocol_check`
   - used by: `all`, `ci`, `protocol_check`
 - **`qa`** `crates/xtask/src/qa.rs`: `cargo xtask qa`: what the playtest cases left in `target/qa` (`docs/specs/playtesting.md`).
-  - uses: `(crate root)`, `qa::issues`, `qa::replay`
-  - used by: `(crate root)`, `qa::issues`, `qa::replay`
+  - uses: `(crate root)`, `qa::content`, `qa::issues`, `qa::replay`
+  - used by: `(crate root)`, `qa::content`, `qa::issues`, `qa::replay`
+- **`qa::content`** `crates/xtask/src/qa/content.rs`: `cargo xtask qa content pack`: what the item files of a pack promise, played, and what nobody checked.
+  - uses: `(crate root)`, `content_report`, `qa`
+  - used by: `qa`
 - **`qa::issues`** `crates/xtask/src/qa/issues.rs`: `cargo xtask qa issues`: the runs kept, grouped by the name of what went wrong.
   - uses: `(crate root)`, `perf::history`, `qa`, `qa::kept`
   - used by: `qa`

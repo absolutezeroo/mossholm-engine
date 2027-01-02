@@ -642,3 +642,41 @@ fn a_wrong_effect_is_found() {
         assert!(matches!(found, Outcome::Failed { .. }), "{what}: {found:?}");
     }
 }
+
+/// What the packs of this repository promise, they keep. A failure here is a mistake of a file, of the server or of the lab:
+/// it is looked into, never left out.
+#[test]
+fn the_shipped_items_keep_what_their_files_say() {
+    let content_dir = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+    let ledger = |pack: Option<&str>| {
+        let pack = pack.map(str::to_owned);
+        let choice = PackChoice {
+            add_ons: pack.iter().cloned().collect(),
+            ..PackChoice::default()
+        };
+        let (blocks, content) = crate::load_content(&content_dir, &choice).unwrap();
+        let content_dir = content_dir.clone();
+        run_pack_lab(&blocks, &content, &PackLab { pack, content_dir }).unwrap()
+    };
+    let game = ledger(None);
+    let hands = ledger(Some("examples_hands"));
+    assert!(!game.failed(), "{}", game.to_text());
+    assert!(!hands.failed(), "{}", hands.to_text());
+    // Not all of them holes.
+    assert!(
+        game.count(Some("consumed")).passed > 0,
+        "{}",
+        game.to_text()
+    );
+
+    let of = |thing: &str, check: &str| {
+        let found = (hands.entries().iter())
+            .filter(|entry| entry.thing == thing && entry.check.starts_with(check));
+        found.map(|entry| entry.outcome.clone()).collect::<Vec<_>>()
+    };
+    // A tool of two classes is two promises.
+    let both = [Outcome::Passed, Outcome::Passed];
+    assert_eq!(of("examples_hands:auger", "tool."), both);
+    let told = [Outcome::Elsewhere("snare".to_owned())];
+    assert_eq!(of("examples_hands:snare_wand", "drawn"), told);
+}

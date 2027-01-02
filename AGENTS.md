@@ -41,7 +41,7 @@ Options, results and details of every command: `docs/COMMANDS.md`. Read its row 
 | Pictures, coats, motion: look at the sheet before `install` (skills `pixel-art`, `creature-animation`) | `python tools/pixel_art/studio.py`, `tools/creature_models/gallery.py`, `stage.py`; `cargo xtask mossmeta` |
 | A new animal out of a description: body, coat and motion at once (`docs/specs/model-studio.md`) | `python tools/creature_models/atelier.py sheet <name>` |
 | A world before it opens; the land drawn, before committing a change of it; creatures without the game | `cargo xtask world-check <dir>`; `world-report`; `creature-lab <kind>` |
-| A playtest that failed | `cargo xtask qa issues`, `qa replay <run>` |
+| A playtest that failed; what the items of a pack promise, played, and what nobody checked | `cargo xtask qa issues`, `qa replay <run>`; `qa content [pack]` |
 | Performance gate, by hand after touching `game_voxel`, `game_worldgen`, light, meshing or streaming, machine idle | `cargo xtask perf gate` (`perf budgets --check`, `accept`, `report`) |
 | Frames, ticks, where the time goes; worlds made for it | `cargo xtask fly-bench`, `profile`; `bench-world` |
 | On the real game or most of the CPU: **ask first** | `cargo xtask menu-check`; `load-test` |
