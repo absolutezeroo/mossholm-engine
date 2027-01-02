@@ -134,4 +134,4 @@ def blows(beast, nod):
     """[(name, seconds, loops, tracks)] of those this animal has."""
     names = {b for b, *_ in beast.bones}
     made = {"bite": snap if beast.name == "wolf" else bite, "ram": ram, "maul": maul, "stomp": stomp, "volley": volley, "hide": hide, "bellow": bellow}
-    return [(way, LONG[way], True, made[way](beast, nod, names)) for way in WAYS.get(beast.name, ())]
+    return [(way, LONG[way], True, made[way](beast, nod, names)) for way in getattr(beast, "strikes", None) or WAYS.get(beast.name, ())]

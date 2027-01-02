@@ -314,7 +314,7 @@ def lively(beast, down, before):
         # What goes otherwise blinks all the same.
         small = behaviors.fidgets(rig, None, down)
         return [*before, *[(name, one.length, False, one.tracks) for name, one in small.items()]], {}, small, {}
-    walk, run = gaits.speeds(beast.name)
+    walk, run = getattr(beast, "speeds", None) or gaits.speeds(beast.name)
     made, strides, used = [], {}, {}
     length, tracks = behaviors.idle(rig, how)
     made.append(("idle", length, True, finished(tracks)))

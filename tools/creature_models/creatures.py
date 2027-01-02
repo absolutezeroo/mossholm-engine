@@ -676,7 +676,7 @@ def build(beast, drawn_on=None):
     beast.moves = moves(beast, joint)
     surface = spread_out(beast, boxes, place, joint)
     skins = {coat: covering.colours(surface, {**beast.ramps, **ramps}, Image.new("RGBA", size, (0, 0, 0, 0)))
-             for coat, ramps in {"": {}, **COATS.get(beast.name, {})}.items()}
+             for coat, ramps in {"": {}, **(getattr(beast, "coats", None) or COATS.get(beast.name, {}))}.items()}
     lidded(beast, place, skins)
     for skin in skins.values() if drawn_on else ():
         drawn_on(surface, skin)

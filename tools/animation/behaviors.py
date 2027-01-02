@@ -128,7 +128,7 @@ for _name in ("wolf_pup", "bear_cub"):
 
 def of(beast):
     """How this animal goes: as its kind does, or, when it is `tried`, as is on trial for it."""
-    return TRIED[beast.name] if getattr(beast, "tried", False) and beast.name in TRIED else manner(beast.name)
+    return TRIED[beast.name] if getattr(beast, "tried", False) and beast.name in TRIED else manner(getattr(beast, "goes", None) or beast.name)
 
 
 # ------------------------------------------------------------------ standing

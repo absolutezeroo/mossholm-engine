@@ -65,7 +65,9 @@ class Line:
     """The line of a trunk, from its front to its rear: its boxes as one body, without a step between them. `says`: [(where, 0 to 1, how much higher its top is and how much higher its
     bottom, in shares of its height, how wide, how wide at its top and at its bottom)]."""
 
-    def __init__(self, boxes, says):
+    def __init__(self, boxes, says, rests=False):
+        """`rests`: its lowest place is as low as that of its boxes, for the clips lay it down by them."""
+        self.sag = 0.0
         self.boxes = sorted(boxes, key=lambda b: b.b[4])
         self.front, self.rear = self.boxes[0].b[4], max(b.b[5] for b in self.boxes)
         of = lambda b: (b.b[2], b.b[3], (b.b[1] - b.b[0]) / 2)
@@ -79,6 +81,7 @@ class Line:
             if not cuts or z - cuts[-1] > 0.04 * (self.rear - self.front) or any(abs(z - e) < 1e-6 for b in self.boxes for e in b.b[4:6]):
                 cuts.append(float(z))
         self.cuts = cuts
+        self.sag = min(self.section(z)[0] for z in cuts) - min(b.b[2] for b in self.boxes) if rests else 0.0
 
     def box_at(self, z):
         return next((b for b in self.boxes if b.b[4] - 1e-6 <= z <= b.b[5] + 1e-6), self.boxes[0] if z < self.front else self.boxes[-1])
@@ -88,7 +91,7 @@ class Line:
         low, top, wide = (np.interp(z, self.z, self.even[:, k]) for k in range(3))
         up, down, fat, ridge, keel = (np.interp((z - self.front) / (self.rear - self.front), self.at, self.says[:, k]) for k in range(5))
         high = top - low
-        return low + down * high, top + up * high, wide * fat, ridge, keel
+        return low + down * high - self.sag, top + up * high, wide * fat, ridge, keel
 
     def half(self, y, z):
         """Half its width at a height."""
@@ -149,6 +152,12 @@ NECKS = {"dog": ("y", [(0, 0.8, 0.9), (0.4, 1.02, 1.02), (1, 0.82, 0.92)]), "cat
          "cow": ("y", [(0, 0.76, 0.92), (0.5, 1.06, 1.06), (1, 0.92, 1.0)]), "fleece": ("y", [(0, 0.8, 0.94), (0.45, 1.04, 1.04), (1, 0.84, 0.92)]),
          "bear": ("y", [(0, 0.8, 0.94), (0.5, 1.06, 1.06), (1, 0.88, 0.96)]), "bird": ("y", [(0, 1.2, 1.2), (0.5, 1.0, 1.0), (1, 0.84, 0.84)])}
 POINT, LEAF, ROUND = [(0, 0.95, 1.0), (0.3, 1.1, 1.0), (1, 0.16, 0.5)], [(0, 0.66, 1.0), (0.45, 1.12, 1.0), (1, 0.28, 0.6)], [(0, 0.86, 1.0), (0.5, 1.08, 1.0), (1, 0.7, 0.75)]
+EARS = {"point": POINT, "leaf": LEAF, "round": ROUND}
+# What the modeller says by its shape and not by its name: a hump that stands by itself, one that goes down into the back, a line of bristles, a mane all round a neck.
+SHAPES = {"round": (("y", [(0, 1.12, 1.16), (0.45, 1.0, 1.0), (0.78, 0.78, 0.72), (1, 0.42, 0.34)]),),
+          "withers": (("z", [(0, 0.8, 0.8, 0, -0.1), (0.16, 0.94, 0.98, 0, -0.01), (0.4, 0.94, 0.96, 0, -0.02), (0.7, 0.8, 0.66, 0, -0.17), (1, 0.6, 0.3, 0, -0.35)]),),
+          "ridge": (("z", [(0, 1.0, 0.5, 0, -0.25), (0.25, 1.0, 1.0), (0.7, 1.0, 0.9, 0, -0.05), (1, 1.0, 0.4, 0, -0.3)]),),
+          "ruff": (("y", [(0, 0.5, 0.7), (0.3, 0.96, 1.0), (0.72, 1.0, 1.0), (1, 0.62, 0.74)]), ("z", [(0, 0.86, 0.9), (0.4, 1.04, 1.0), (1, 0.74, 0.7, 0, -0.1)]))}
 TIP, THIN, LIMB, BRANCH = [(0, 1.15, 1.15), (0.55, 0.85, 0.85), (1, 0.22, 0.22)], [(0, 1.1, 1.1), (1, 0.6, 0.6)], [(0, 1.1, 1.1), (1, 0.82, 0.82)], [(0, 1.25, 1.25), (0.5, 1.0, 1.0), (1, 0.45, 0.45)]
 BARREL = [(0, 0.78, 0.8), (0.3, 1.02, 1.02), (0.65, 1.04, 1.02), (1, 0.74, 0.78)]
 BRUSH, BRUSH_END, WHOLE_BRUSH = [(0, 0.62, 0.68), (0.55, 1.1, 1.1), (1, 1.02, 1.02)], [(0, 1.02, 1.02), (0.4, 1.06, 1.06), (1, 0.34, 0.4)], [(0, 0.7, 0.74), (0.5, 1.14, 1.12), (1, 0.4, 0.45)]
@@ -172,9 +181,20 @@ def upside(rings):
     return [(1 - r[0], *r[1:]) for r in reversed(rings)]
 
 
+def family_of(beast):
+    """How it is carved: as its name says, or as the modeller said of it (`modeller.py`)."""
+    return getattr(beast, "family", None) or FAMILY[beast.name]
+
+
+def built(beast):
+    """The shapes of its parts: those of its family, but for what the modeller said otherwise."""
+    said = getattr(beast, "shaped", {})
+    return {**BUILDS[family_of(beast)], **({"ear": EARS[said["ear"]]} if said.get("ear") else {})}
+
+
 def part(box, family, beast):
     """The rings of a part, by its name: (axis, rings), or `None` for what stays a box."""
-    name, build = box.name, BUILDS[family]
+    name, build = box.name, built(beast)
     starts = lambda *names: name.startswith(names)
     if family == "bug" and starts("cap", "crown"):
         return "y", [(0, 1.1, 1.0), (1, 0.7, 0.7)] if starts("crown") else [(0, 1.04, 1.04), (0.6, 0.98, 0.98), (1, 0.8, 0.8)]
@@ -199,13 +219,15 @@ def part(box, family, beast):
     if starts("throat", "nape", "neck", "ruff", "collar", "scruff") and box.bone.startswith(("neck", "head")):
         return NECKS.get(build["neck"], NECKS["dog"]) if box.h >= 4 and build["neck"] else ("y", [(0, 0.9, 0.95), (0.5, 1.05, 1.04), (1, 0.86, 0.9)])
     # What the head carries.
-    if starts("tine", "branch", "crown0", "crown1", "tusk", "fang", "horn_tip", "shred", "bud", "nape0", "nape1", "nape2", "nape3", "switch", "thorn", "quill", "spine", "flank0", "flank1", "flank2") or name.startswith("crown_") and box.h > box.w:
+    if starts("tine", "branch", "crown0", "crown1", "tusk_", "fang", "horn_tip", "shred", "bud", "nape0", "nape1", "nape2", "nape3", "switch", "thorn", "quill", "spine", "flank0", "flank1", "flank2") or name.startswith("crown_") and box.h > box.w:
         return (grown(box), TIP) if not starts("spinner") else None
     if starts("crown_") and box.w >= 5:     # the palm of a moose
         axis, rings = away(box, [(0, 1.0, 0.42), (0.35, 1.0, 0.92), (0.75, 1.0, 1.06), (1, 0.8, 0.9)], "x")
         return axis, rings
-    if starts("horn"):
-        last = max((int(b.name[4]) for b in beast.boxes if b.name.startswith("horn") and b.name[4:5].isdigit()), default=None)
+    if starts("proboscis"):
+        return "y", [(0, 0.86, 0.86), (1, 1.06, 1.06)]
+    if starts("horn", "tusk0", "tusk1", "tusk2", "tusk3"):
+        last = max((int(b.name[4]) for b in beast.boxes if b.name[:4] == name[:4] and b.name[4:5].isdigit()), default=None)
         return (grown(box), TIP) if name[4:5].isdigit() and int(name[4]) == last else away(box, LIMB)
     if starts("beam"):
         alone = not any(b.name.startswith(("beam1", "crown")) for b in beast.boxes)
@@ -319,6 +341,8 @@ BUILDS = {
     "dog": _build("dog", ear=POINT), "cat": _build("cat", ear=POINT), "deer": _build("deer", legs="hoof"), "horse": _build("horse", ear=LEAF, legs="hoof"), "cow": _build("cow", legs="stout"),
     "goat": _build("deer", legs="hoof"), "pig": _build("pig", neck="dog", ear=LEAF, legs="stout", haunch=(False, False)), "boar": _build("boar", "pig", "pig", "dog", LEAF, "stout"),
     "bear": _build("bear", ear=ROUND, legs="pillar"), "fleece": _build("fleece", muzzle="deer", legs="stout", haunch=(False, False)), "shorn": _build("pig", "fleece", "deer", "deer", LEAF, "stout", (False, False)),
+    # None of ours is one yet: for what the modeller makes.
+    "elephant": _build("bear", "pig", "cow", "bear", LEAF, "pillar", (False, False)),
     "small": _build("small", neck="dog", ear=ROUND, legs="short", haunch=(False, False)), "hare": _build("small", neck="dog", ear=LEAF, legs="short", haunch=(False, False)),
     "fowl": _build(None, "bird", "small", "bird", POINT, "stalk", (False, False)), "fish": _build("fish", "small", "small", "dog", LEAF, "short", (False, False)),
     "seal": _build("seal", "small", "small", "dog", LEAF, "short", (False, False)), "low": _build("low", "low", "small", "dog", LEAF, "short", (False, False)),
@@ -342,29 +366,33 @@ CARRIED = ("body", "pelvis", "rear")
 
 def carved(beast):
     """The animal with the shape of a body. Every box keeps its name, its place, its bone, its painter and its texels."""
-    family = FAMILY[beast.name]
-    build = BUILDS[family]
+    family = family_of(beast)
+    build = built(beast)
     mains = [b for b in beast.boxes if b.bone in CARRIED and b.name in MAINS.get(family, MAIN)]
     line = None
     if build["trunk"] and mains and (len(mains) > 1 or mains[0].tilt == (0, 0, 0)) and all(max(map(abs, b.tilt)) <= LEANS for b in mains) and (family != "fish" or len(mains) > 2):
-        line = Line(mains, TRUNKS[build["trunk"]])
+        line = Line(mains, TRUNKS[build["trunk"]], rests=hasattr(beast, "family"))
     beast.line = line
     lids = {id(lid) for lid, *_ in beast.lids}
     for box in beast.boxes:
         if id(box) in lids:
             continue
         on_line = line is not None and box.bone in CARRIED
-        own = None if on_line and box in mains else part(box, family, beast)
+        said = SHAPES.get(getattr(beast, "shaped", {}).get(box.name))
+        own = None if said or on_line and box in mains else part(box, family, beast)
         if own and line and box.name.startswith(("neck", "throat")):
             # A neck goes into the chest, it does not come out at its sides.
             widest = max(0.84 * line.half((box.b[2] + box.b[3]) / 2, line.front + 0.1 * (line.rear - line.front)) / ((box.b[1] - box.b[0]) / 2), 0.7)
             own = own[0], [(r[0], min(r[1], widest), *r[2:]) for r in own[1]]
-        local = [Rings(box, *own)] if own else []
+        local = [Rings(box, *one) for one in said] if said else [Rings(box, *own)] if own else []
         if on_line:
             z0, z1 = box.b[4] - box.grow, box.b[5] + box.grow
             at = [(z - z0) / (z1 - z0) for z in line.cuts if z0 + 1e-6 < z < z1 - 1e-6]
             if box not in mains and (max(box.tilt, key=abs) != 0 or z1 - z0 < 3):
                 at = []     # what stands on a back leans as it did, and goes up and down with it
+            if box.name in getattr(beast, "mounds", {}):
+                box.carve = Carve(local, _mounts(line, beast.mounds[box.name]), at)
+                continue
             box.carve = Carve(local, _rides(line, box) if box not in mains and not at and box.d < 3 else line.onto(box if box in mains else None), at, level=box in mains)
         elif local:
             box.carve = Carve(local, _bowed(beast, box) or _sunk(box))
@@ -420,6 +448,11 @@ def _rides(line, box):
     foot = np.array(box.about if box.about is not None else ((box.b[0] + box.b[1]) / 2, box.b[2], (box.b[4] + box.b[5]) / 2), float)
     gone = line.onto()(foot) - foot
     return lambda p: np.asarray(p, float) + gone
+
+
+def _mounts(line, ground):
+    """What rises out of a back as broad as it is follows its line, each place as high over it as it was over `ground`."""
+    return lambda p: np.array((p[0], line.section(p[2])[1] + p[1] - ground, p[2]))
 
 
 # ------------------------------------------------------------------ the small ones of `insects.py`
