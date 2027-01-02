@@ -1,6 +1,7 @@
 //! The containers as scripts ask for them, read them and change them. Their stacks are read
 //! from the world when first needed: a script asks, and is told once they are there.
 
+use crate::realm::MainMut;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -31,7 +32,7 @@ pub(super) struct Waiting {
 
 #[derive(SystemParam)]
 pub(super) struct ScriptContainers<'w, 's> {
-    containers: ResMut<'w, Containers>,
+    containers: MainMut<'w, 's, Containers>,
     blocks: Res<'w, ContainerBlocks>,
     screens: Res<'w, PackScreens>,
     works: Option<Res<'w, BlockWorks>>,

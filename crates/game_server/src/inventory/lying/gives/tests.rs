@@ -36,9 +36,9 @@ fn giving() -> App {
             blocks: [id(CHEST)].into(),
             ..EditHolds::default()
         })
-        .init_resource::<Containers>()
+        .init_main::<Containers>()
         .init_main::<FrameEdits>()
-        .init_resource::<OwedGives>()
+        .init_main::<OwedGives>()
         .init_resource::<Tick>()
         .add_systems(Update, give_blocks.before(lie));
     app
@@ -232,7 +232,7 @@ fn holding(app: &mut App, cell: BlockPos) {
         inside: Vec::new(),
     });
     let inventory = Inventory::from_stored(stored.to_vec());
-    let mut containers = app.world_mut().resource_mut::<Containers>();
+    let mut containers = app.world_mut().main_state_mut::<Containers>().unwrap();
     containers.hold(cell, inventory);
 }
 
@@ -260,7 +260,7 @@ fn a_container_that_goes_leaves_its_stacks_there() {
         })
         .collect();
     assert_eq!(moved, [501, 504]);
-    let containers = app.world().resource::<Containers>();
+    let containers = app.world().main_state::<Containers>().unwrap();
     assert_eq!(containers.get(AT).unwrap().iter().count(), 0);
 }
 
@@ -278,11 +278,11 @@ fn what_a_container_held_keeps_what_is_inside() {
         inside,
     };
     let holder = stack(500, vec![stack(501, Vec::new())]);
-    let mut containers = app.world_mut().resource_mut::<Containers>();
+    let mut containers = app.world_mut().main_state_mut::<Containers>().unwrap();
     containers.hold(AT, Inventory::from_stored(vec![holder]));
     goes(&mut app, AT, CHEST, Way::Changed, None);
     ticks(&mut app, 1);
-    let stacks = app.world().resource::<LyingStacks>();
+    let stacks = app.world().main_state::<LyingStacks>().unwrap();
     assert_eq!(stacks.0[&HERE].inside_total(), 1);
 }
 
@@ -308,7 +308,7 @@ fn a_container_put_back_keeps_its_stacks() {
     goes(&mut app, AT, CHEST, Way::Broken, None);
     ticks(&mut app, 2);
     assert_eq!(lying(&app), [here(CHEST, 1)]);
-    let containers = app.world().resource::<Containers>();
+    let containers = app.world().main_state::<Containers>().unwrap();
     assert_eq!(containers.get(AT).unwrap().iter().count(), 2);
 }
 
@@ -335,7 +335,10 @@ fn it_waits_for_the_stacks_of_its_chunk_to_be_read() {
     goes(&mut app, AT, BLOCK, Way::Unsupported, None);
     ticks(&mut app, 1);
     // It leaves with a stack, and is back before that one is.
-    app.world_mut().resource_mut::<Lying>().unload(HERE);
+    app.world_mut()
+        .main_state_mut::<Lying>()
+        .unwrap()
+        .unload(HERE);
     goes(&mut app, AT, STONE, Way::Unsupported, None);
     ticks(&mut app, 3);
     assert_eq!(lying(&app), []);
@@ -344,7 +347,10 @@ fn it_waits_for_the_stacks_of_its_chunk_to_be_read() {
     // However long that takes: nothing is given up.
     app.insert_resource(Tick(1_000_000));
     ticks(&mut app, 1);
-    app.world_mut().resource_mut::<Lying>().arrived(HERE);
+    app.world_mut()
+        .main_state_mut::<Lying>()
+        .unwrap()
+        .arrived(HERE);
     ticks(&mut app, 2);
     assert_eq!(lying(&app), [here(COBBLE, 1)]);
     // And owed no more in the batch that makes it.
@@ -375,8 +381,11 @@ fn what_was_cut_short_stops_the_saves() {
         let mut app = giving();
         goes(&mut app, AT, STONE, Way::Unsupported, None);
         ticks(&mut app, 1);
-        assert!(!app.world().resource::<OwedGives>().settling);
-        app.world_mut().resource_mut::<OwedGives>().settling = cut;
+        assert!(!app.world().main_state::<OwedGives>().unwrap().settling);
+        app.world_mut()
+            .main_state_mut::<OwedGives>()
+            .unwrap()
+            .settling = cut;
         app.world_mut().run_system_once(stop_if_cut_short).unwrap();
         assert_eq!(app.world().resource::<ChunkSaves>().halted(), cut);
     }
@@ -409,7 +418,7 @@ fn container(cell: BlockPos) -> OwedGive {
 fn opened_with(app: &mut App, list: Vec<OwedGive>) {
     let chunk = ChunkKey::main(HERE).unwrap();
     let stored = vec![OwedChunk { chunk, list }];
-    app.insert_resource(OwedGives::stored_in(stored, &ITEMS));
+    app.insert_main(OwedGives::stored_in(stored, &ITEMS));
 }
 
 /// What a player had no room for lies there, whatever the packs say the block gives.
@@ -434,7 +443,7 @@ fn a_block_and_a_creature_share_no_pile() {
     let mut app = giving();
     opened_with(&mut app, vec![gives(AT, OTHER, 3)]);
     let other = ITEMS.id_of(OTHER).unwrap();
-    let mut owed = app.world_mut().resource_mut::<OwedGives>();
+    let mut owed = app.world_mut().main_state_mut::<OwedGives>().unwrap();
     for source in [LyingSource::Creature, LyingSource::Block] {
         owed.leaves((AT, source), Drawn::from([(other, 1)]), Vec::new());
         owed.leaves((AT, source), Drawn::from([(other, 1)]), Vec::new());
@@ -587,7 +596,7 @@ fn what_lies_past_the_limit_makes_no_room() {
     goes(&mut app, AT, CHEST, Way::Changed, None);
     ticks(&mut app, 1);
     let left = |app: &App| {
-        let lying = app.world().resource::<Lying>();
+        let lying = app.world().main_state::<Lying>().unwrap();
         let mut items = lying.in_chunk(HERE).filter_map(|(_, id)| lying.get(id));
         items.any(|lies| lies.item.get() == 504)
     };
@@ -625,7 +634,7 @@ fn what_a_turned_block_kept_goes_with_what_it_gives() {
     frame.turned(AT, id(COBBLE), Gives::Own);
     frame.lose_data(AT, kind, &[7]);
     ticks(&mut app, 1);
-    let carried: Vec<_> = (app.world().resource::<LyingStacks>().0.values())
+    let carried: Vec<_> = (app.world().main_state::<LyingStacks>().unwrap().0.values())
         .flat_map(Inventory::iter)
         .map(|(_, held)| held.data.as_ref().map(|data| data.bytes().to_vec()))
         .collect();
@@ -649,7 +658,7 @@ fn what_a_block_kept_goes_with_its_own_item() {
         frame.lose_data(AT, kind, &[7]);
         ticks(&mut app, 1);
         assert_eq!(lying(&app), [here(COBBLE, 1)], "{name}");
-        let carried: Vec<_> = (app.world().resource::<LyingStacks>().0.values())
+        let carried: Vec<_> = (app.world().main_state::<LyingStacks>().unwrap().0.values())
             .flat_map(Inventory::iter)
             .map(|(_, held)| held.data.as_ref().map(|data| data.bytes().to_vec()))
             .collect();
@@ -830,7 +839,7 @@ fn what_a_block_gives_may_be_changed_before_it_is_made() {
     let mut expected = [here(OTHER, 3), here(BLOCK, 99), here(BLOCK, 1)];
     expected.sort();
     assert_eq!(all, expected);
-    let held = app.world().resource::<LyingStacks>().0.values();
+    let held = app.world().main_state::<LyingStacks>().unwrap().0.values();
     for (_, held) in held.flat_map(Inventory::iter) {
         let data = held.data.as_ref().map(StackData::bytes);
         let carries = (held.name == BLOCK).then_some(&[9][..]);

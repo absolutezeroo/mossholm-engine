@@ -69,10 +69,10 @@ pub(crate) fn give_blocks(
         Option<ResMut<'_, GivesJudge>>,
     ),
     modes: PlayModes<'_>,
-    (mut containers, holds): (ResMut<'_, Containers>, Main<'_, '_, EditHolds>),
+    (mut containers, holds): (MainMut<'_, '_, Containers>, Main<'_, '_, EditHolds>),
     breakers: Query<'_, '_, (Option<&SelectedSlot>, Option<&PlayerMode>)>,
     mut system: ItemSystem<'_, '_>,
-    mut owed: ResMut<'_, OwedGives>,
+    mut owed: MainMut<'_, '_, OwedGives>,
     chances: Local<'_, RandomState>,
 ) {
     let gone = frame.take_gone();
@@ -239,7 +239,7 @@ pub(crate) fn give_blocks(
 
 /// A panic in [`give_blocks`] is caught and this runs all the same: stacks may be recorded and the lists they
 /// were made of not. Both in the tick's batch, the next run would make them again: the saves stop instead.
-pub(crate) fn stop_if_cut_short(owed: Res<'_, OwedGives>, mut saves: ResMut<'_, ChunkSaves>) {
+pub(crate) fn stop_if_cut_short(owed: Main<'_, '_, OwedGives>, mut saves: ResMut<'_, ChunkSaves>) {
     if owed.settling {
         saves.halt("what blocks leave was cut short");
     }

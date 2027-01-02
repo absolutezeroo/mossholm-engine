@@ -313,12 +313,12 @@ fn what_one_gives_lies_where_it_died() {
             .insert_resource(rules_with_table("mossholm_survival:carcass", STICK, SWORD))
             .insert_resource(creatures)
             .init_resource::<ChunkSaves>()
-            .init_resource::<OwedGives>()
+            .init_main::<OwedGives>()
             .add_systems(Update, die);
         app.update();
         app.update();
         assert!(app.world().resource::<Creatures>().get(id).is_none());
-        let owed = app.world().resource::<OwedGives>();
+        let owed = app.world().main_state::<OwedGives>().unwrap();
         let owed = owed.owed_in(ChunkPos::new(0, 0, 0));
         assert_eq!(owed.get(&stick).copied().unwrap_or(0), gives, "{with:?}");
         assert_eq!(owed.len(), usize::from(gives > 0));
@@ -340,7 +340,7 @@ fn nobody_dies_while_nothing_is_saved() {
         .insert_resource(shipped.kinds)
         .insert_resource(creatures)
         .insert_resource(saves)
-        .init_resource::<OwedGives>()
+        .init_main::<OwedGives>()
         .add_systems(Update, die);
     app.update();
     assert!(app.world().resource::<Creatures>().get(id).is_some());
@@ -432,7 +432,7 @@ fn what_one_leaves_may_be_changed_before_it_is_made() {
         .insert_resource(creatures)
         .insert_main(RealmBlocks(world))
         .init_resource::<ChunkSaves>()
-        .init_resource::<OwedGives>()
+        .init_main::<OwedGives>()
         .add_systems(Update, die);
     let session = SessionPlayer {
         player: by.player,
@@ -457,7 +457,7 @@ fn what_one_leaves_may_be_changed_before_it_is_made() {
     ];
     assert_eq!(*asked.lock().unwrap(), expected, "each once");
     // Two plain ones and one that carries something, twice: not one pile.
-    let owed = app.world().resource::<OwedGives>();
+    let owed = app.world().main_state::<OwedGives>().unwrap();
     assert_eq!(owed.piles_in(ChunkPos::new(0, 0, 0)), [1, 1, 2, 2]);
     let sources = owed.sources_in(ChunkPos::new(0, 0, 0));
     assert_eq!(sources, [Some(LyingSource::Creature); 4]);

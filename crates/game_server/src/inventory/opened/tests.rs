@@ -1,6 +1,7 @@
 //! A stack that holds stacks, opened on its screen: what goes in and out of it by slot actions, what is refused,
 //! and when it closes.
 
+use crate::realm::MainState as _;
 use game_content::blocks::{PackSource, load_packs};
 use game_content::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST};
 use game_content::{items::ItemTags, pack_rules::load_holders};
@@ -123,7 +124,7 @@ impl Game {
             })
             .init_resource::<ChunkSaves>()
             .init_resource::<Tick>()
-            .init_resource::<Containers>()
+            .init_main::<Containers>()
             .init_resource::<crate::screens::Lists>()
             .add_systems(Update, (apply_ui_requests, give_grids_back).chain());
         let who = SessionPlayer {

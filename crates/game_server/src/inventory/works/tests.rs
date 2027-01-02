@@ -214,7 +214,7 @@ impl Shop {
         .insert_resource(Items(content.items.clone()))
         .insert_resource(Recipes(CONTENT.recipes.clone()))
         .insert_main(RealmBlocks(world))
-        .insert_resource(containers)
+        .insert_main(containers)
         .init_resource::<ItemIds>()
         .init_resource::<InventoryLimits>()
         .init_resource::<ChunkSaves>()
@@ -222,7 +222,7 @@ impl Shop {
         .init_main::<EditHolds>()
         .init_resource::<WorksLimits>()
         .init_resource::<WorkingBlocks>()
-        .init_resource::<Works>()
+        .init_main::<Works>()
         .init_resource::<WorldClock>()
         .add_systems(Update, (follow_content, run_works).chain());
         let mut shop = Self { app, now: 0 };
@@ -251,7 +251,7 @@ impl Shop {
                 data: None,
                 inside: None,
             });
-            let mut containers = self.app.world_mut().resource_mut::<Containers>();
+            let mut containers = self.app.world_mut().main_state_mut::<Containers>().unwrap();
             let inventory = containers.get_mut(cell).unwrap();
             match held {
                 Some(held) => inventory.stacks.insert(slot, held),
@@ -262,7 +262,7 @@ impl Shop {
     }
 
     fn holds(&self, cell: BlockPos) -> Vec<(u16, String, u16)> {
-        let containers = self.app.world().resource::<Containers>();
+        let containers = self.app.world().main_state::<Containers>().unwrap();
         let stacks = containers.get(cell).unwrap().iter();
         stacks
             .map(|(slot, held)| {
@@ -596,7 +596,7 @@ fn what_changes_nothing_costs_no_time() {
     shop.goes(10 * BURNS);
     shop.is_back(oven, "m:oven", work);
     for _ in 0..40 {
-        let mut containers = shop.app.world_mut().resource_mut::<Containers>();
+        let mut containers = shop.app.world_mut().main_state_mut::<Containers>().unwrap();
         assert!(containers.get_mut(oven).is_some());
         shop.goes(1);
     }
@@ -694,7 +694,7 @@ fn what_is_improved_no_more_is_made_into_something_else() {
         shop.goes(1 + MAKES);
         shop.check(press, &[(OUT, "blade", 1)]);
         // Back where it came from.
-        let mut containers = shop.app.world_mut().resource_mut::<Containers>();
+        let mut containers = shop.app.world_mut().main_state_mut::<Containers>().unwrap();
         let inventory = containers.get_mut(press).unwrap();
         let blade = inventory.stacks.remove(&OUT).unwrap();
         let carried = crate::inventory::kept(blade.data.as_ref());
@@ -721,7 +721,7 @@ fn a_block_that_goes_stops() {
     world.set_block(oven, BlockId::AIR);
     shop.goes(BURNS);
     shop.check(oven, &[(IN, "ore", 2)]);
-    let works = shop.app.world().resource::<Works>();
+    let works = shop.app.world().main_state::<Works>().unwrap();
     assert!(works.courses.is_empty() && works.dates.is_empty() && works.turning.is_empty());
 }
 
@@ -747,7 +747,12 @@ fn what_is_told_is_a_line_between_two_dates() {
         let world = shop.app.world();
         let kinds = world.resource::<WorkingBlocks>();
         let (_, working) = kinds.of(block("m:oven"), &CONTENT.loaded.registry).unwrap();
-        let course = world.resource::<Works>().courses.get(&oven).copied();
+        let course = world
+            .main_state::<Works>()
+            .unwrap()
+            .courses
+            .get(&oven)
+            .copied();
         let work = shop.work(oven);
         lines(working, work.as_ref().zip(course))
             .map(|line| line.map(|(_, line)| line.at(shop.now)))

@@ -321,7 +321,7 @@ pub(crate) struct ItemSystem<'w, 's> {
     pub(super) holders: Option<Res<'w, Holders>>,
     pub(super) saves: ResMut<'w, ChunkSaves>,
     /// What lies in the world.
-    pub(super) ground: Ground<'w>,
+    pub(super) ground: Ground<'w, 's>,
     /// The items whose last use is taken.
     broken: Option<ResMut<'w, ItemsBroken>>,
     /// The stacks improved and mended; none where no script runs.

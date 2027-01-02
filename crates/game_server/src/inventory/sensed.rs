@@ -29,7 +29,7 @@ pub(super) fn count_held(
     (kept, screens): (Res<'_, ContainerBlocks>, Res<'_, PackScreens>),
     items: Option<Res<'_, Items>>,
     updates: Option<MainMut<'_, '_, BlockUpdates>>,
-    mut containers: ResMut<'_, Containers>,
+    mut containers: MainMut<'_, '_, Containers>,
 ) {
     let (Some(world), Some(items), Some(mut updates)) = (world, items, updates) else {
         return;

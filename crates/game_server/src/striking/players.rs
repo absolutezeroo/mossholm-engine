@@ -16,7 +16,7 @@ use crate::between_players::PlayersHarmPlayers;
 use crate::gauges::{
     BodyRules, Dead, Fights, GaugeRules, Lasting, Moment, PlayerGauges, Source, push_player,
 };
-use crate::inventory::{ItemSystem, PlayerNow, SelectedSlot};
+use crate::inventory::{Inventory, PlayerNow, SelectedSlot};
 use crate::player_interest::PlayerInterest;
 use crate::session::{Placing, SessionPlayer};
 use crate::trail::PlayerTrail;
@@ -99,11 +99,12 @@ impl Struck<'_, '_> {
         Some(feet.0)
     }
 
-    /// `player` as it is now, for who is asked about it to read: none for one that died, or is being placed.
+    /// `player` as it is now, which holds `inventory`, for who is asked about it to read: none for one that died, or
+    /// is being placed.
     pub fn now<'a>(
         &'a self,
         player: Entity,
-        items: &'a ItemSystem<'_, '_>,
+        inventory: Option<&'a Inventory>,
     ) -> Option<PlayerNow<'a>> {
         let (entity, session, (at, ..), mode, (gauges, statuses), _) =
             self.bodies.get(player).ok()?;
@@ -118,7 +119,7 @@ impl Struck<'_, '_> {
             Some(statuses),
             mode,
         );
-        Some(PlayerNow::of(parts, items.inventory_of(player)?))
+        Some(PlayerNow::of(parts, inventory?))
     }
 
     /// The box of each player that harm may find, with who it is: those whose mode spares them are not there. Whoever

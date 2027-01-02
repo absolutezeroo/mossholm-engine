@@ -62,14 +62,14 @@ fn game(kind: &str, stacks: &[(&str, u16)], tool: &str) -> Game {
     let mut game = Game::of(kinds(), kind, stacks);
     (game.app)
         .insert_resource(rules_with_table(TABLE, STICK, tool))
-        .init_resource::<OwedGives>()
+        .init_main::<OwedGives>()
         .add_systems(Update, leave_yields.after(crate::creatures::answer_touches));
     game
 }
 
 /// How many of `item` lie where the creature stood, or are to.
 fn lies(game: &Game, item: &str) -> u32 {
-    let owed = game.app.world().resource::<OwedGives>();
+    let owed = game.app.world().main_state::<OwedGives>().unwrap();
     let owed = owed.owed_in(ChunkPos::new(0, 0, 0));
     owed.get(&game.item(item).unwrap()).copied().unwrap_or(0)
 }
@@ -352,10 +352,10 @@ fn a_deed_leaves_what_a_table_gives() {
     let mut app = App::new();
     app.insert_resource(creatures)
         .insert_resource(saves)
-        .init_resource::<OwedGives>()
+        .init_main::<OwedGives>()
         .add_systems(Update, leave_yields);
     let owed = |app: &App| {
-        let owed = app.world().resource::<OwedGives>();
+        let owed = app.world().main_state::<OwedGives>().unwrap();
         owed.owed_in(ChunkPos::new(0, 0, 0)).values().sum::<u32>()
     };
     app.update();

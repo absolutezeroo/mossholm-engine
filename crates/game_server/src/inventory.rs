@@ -317,17 +317,17 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<PackScreens>()
         .init_resource::<crate::screens::Lists>()
         .init_resource::<crate::screens::ListLimits>()
-        .init_resource::<Containers>()
+        .init_main::<Containers>()
         .init_resource::<ContainerBlocks>()
         .init_main::<EditHolds>()
-        .init_resource::<lying::LyingStacks>()
-        .init_resource::<OwedGives>()
+        .init_main::<lying::LyingStacks>()
+        .init_main::<OwedGives>()
         .init_resource::<broken::ItemsBroken>()
         .init_resource::<crate::effects::BreaksAsked>()
         .init_resource::<WorksLimits>()
         .init_resource::<MoversLimits>()
         .init_resource::<works::WorkingBlocks>()
-        .init_resource::<works::Works>()
+        .init_main::<works::Works>()
         .add_systems(
             Update,
             // Once everything the tick does to the containers is done: the players in `Intents`, the

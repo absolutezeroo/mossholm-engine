@@ -24,7 +24,7 @@ use super::{Flies, FlightLimits, FlightMetSomething, FlightRules, Flights, Hits,
 use crate::creatures::{CreatureJudge, Creatures, Kinds};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::gauges::{BodyRules, Source};
-use crate::inventory::{Answer, ItemSystem, PlayerNow};
+use crate::inventory::{Answer, Inventory, ItemSystem, PlayerNow};
 use crate::lying::Stuck;
 use crate::protected::{Areas, SafePlaces};
 use crate::session::Sessions;
@@ -76,8 +76,8 @@ struct Reach<'a, 'w, 's, 'p, 'q> {
     judge: Option<&'a mut CreatureJudge>,
     /// Who is asked before one strikes, if something of it is decided.
     strikes: Option<&'a mut FlightJudge>,
-    /// What the players hold, and which they are: read for who is asked.
-    items: &'a ItemSystem<'a, 'a>,
+    /// What a player holds: read for who is asked.
+    holds: &'a dyn Fn(Entity) -> Option<&'a Inventory>,
     sessions: Option<&'a Sessions>,
     players: &'a mut Struck<'w, 's>,
     particles: &'a mut ParticlesAsked,
@@ -135,7 +135,7 @@ pub(super) fn fly(
                 .as_ref()
                 .is_some_and(|judge| judge.decides_strikes())
         }),
-        items: &items,
+        holds: &|player| items.inventory_of(player),
         sessions: sessions.as_deref(),
         players: &mut players,
         particles: &mut particles,
@@ -416,7 +416,7 @@ impl Reach<'_, '_, '_, '_, '_> {
         let thrower = by.and_then(|by| self.sessions?.entity_of(by));
         let read = [thrower, struck.filter(|_| struck != thrower)];
         let players: Vec<PlayerNow<'_>> = (read.into_iter().flatten())
-            .filter_map(|player| self.players.now(player, self.items))
+            .filter_map(|player| self.players.now(player, (self.holds)(player)))
             .collect();
         let meeting = Meeting {
             projectile: flies.launch.projectile,
@@ -511,7 +511,7 @@ impl Reach<'_, '_, '_, '_, '_> {
                     Some(by) => {
                         // Long after any request: whose blow it is alone is read, as they are now.
                         let thrower = (self.sessions).and_then(|all| all.entity_of(by.player));
-                        let read = thrower.and_then(|one| self.players.now(one, self.items));
+                        let read = thrower.and_then(|one| self.players.now(one, (self.holds)(one)));
                         strikes_creature(
                             self.world,
                             (self.creatures, self.kinds, self.judge.as_deref_mut()),

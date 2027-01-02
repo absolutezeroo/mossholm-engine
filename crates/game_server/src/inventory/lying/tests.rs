@@ -68,9 +68,9 @@ pub(super) fn game() -> App {
         .insert_resource(WorldClock::at(1000))
         .init_resource::<Bodies>()
         .init_resource::<ChunkSaves>()
-        .init_resource::<Lying>()
+        .init_main::<Lying>()
         .init_resource::<LyingLimits>()
-        .init_resource::<LyingStacks>()
+        .init_main::<LyingStacks>()
         .add_systems(Update, lie);
     app
 }
@@ -157,9 +157,9 @@ pub(super) fn held(app: &App, player: Entity) -> Vec<(u16, String, u16)> {
 
 /// `(chunk, type, quantity)` of all that lies somewhere, once the two that hold it agree.
 pub(super) fn lying(app: &App) -> Vec<(ChunkPos, String, u16)> {
-    let places = app.world().resource::<Lying>();
+    let places = app.world().main_state::<Lying>().unwrap();
     let mut all = Vec::new();
-    for (&chunk, here) in &app.world().resource::<LyingStacks>().0 {
+    for (&chunk, here) in &app.world().main_state::<LyingStacks>().unwrap().0 {
         assert_eq!(places.len_in(chunk), here.iter().count());
         for (slot, id) in places.in_chunk(chunk) {
             let (lies, held) = (places.get(id).unwrap(), here.get(slot).unwrap());
@@ -172,7 +172,7 @@ pub(super) fn lying(app: &App) -> Vec<(ChunkPos, String, u16)> {
 
 /// What each stack that lies in the chunk of the tests came from, in the order of their slots.
 pub(super) fn sources(app: &App) -> Vec<Option<LyingSource>> {
-    let lying = app.world().resource::<Lying>();
+    let lying = app.world().main_state::<Lying>().unwrap();
     let there = lying.in_chunk(HERE);
     there.map(|(_, id)| lying.get(id).unwrap().source).collect()
 }
@@ -243,7 +243,12 @@ fn what_is_thrown_is_the_stack_that_lies_there() {
         panic!("it is thrown");
     };
     assert_eq!((what.item.as_str(), what.count), (BLOCK, 4));
-    let lies = app.world().resource::<Lying>().get(what.id).copied();
+    let lies = app
+        .world()
+        .main_state::<Lying>()
+        .unwrap()
+        .get(what.id)
+        .copied();
     assert_eq!(lies.map(|lies| lies.count.get()), Some(4));
 }
 
@@ -365,7 +370,7 @@ fn two_of_different_sources_that_become_one_have_none() {
     let thrower = join(&mut app, 2, 25 * U, &[(0, BLOCK, 9)]);
     throw(&mut app, thrower, (0, 4), still(5 * U)).unwrap();
     ticks(&mut app, 40);
-    let mut lying_there = app.world_mut().resource_mut::<Lying>();
+    let mut lying_there = app.world_mut().main_state_mut::<Lying>().unwrap();
     let (_, first) = lying_there.in_chunk(HERE).next().unwrap();
     lying_there.forget_source(first);
     throw(&mut app, thrower, (0, 5), still(5 * U + U / 4)).unwrap();
@@ -381,7 +386,13 @@ fn two_of_which_a_script_said_otherwise_stay_apart() {
     let thrower = join(&mut app, 2, 25 * U, &[(0, BLOCK, 9)]);
     throw(&mut app, thrower, (0, 4), still(5 * U)).unwrap();
     ticks(&mut app, 40);
-    let (_, first) = (app.world().resource::<Lying>().in_chunk(HERE).next()).unwrap();
+    let (_, first) = (app
+        .world()
+        .main_state::<Lying>()
+        .unwrap()
+        .in_chunk(HERE)
+        .next())
+    .unwrap();
     let says = move |mut system: ItemSystem<'_, '_>| {
         let mut changes = Changes::default();
         assert!(system.say_gathered(&mut changes, 999, false).is_err());
@@ -396,7 +407,7 @@ fn two_of_which_a_script_said_otherwise_stay_apart() {
     let of = |count| (HERE, BLOCK.to_owned(), count);
     assert_eq!(all, [of(4), of(5)]);
     // What is written of each.
-    let lying = app.world().resource::<Lying>();
+    let lying = app.world().main_state::<Lying>().unwrap();
     let said = |id| lying.get(id).unwrap().place(0).gathered;
     let all = lying.in_chunk(HERE).map(|(_, id)| said(id));
     assert_eq!(all.collect::<Vec<_>>(), [Some(false), None]);
@@ -428,12 +439,12 @@ fn one_read_again_keeps_what_a_script_said_of_it() {
         stored(1, Some(true)),
         stored(2, Some(false)),
     ];
-    let reads = move |mut ground: Ground<'_>| {
+    let reads = move |mut ground: Ground<'_, '_>| {
         let mut floor = ground.open().unwrap();
         floor.found(HERE, stored.clone(), &ITEMS);
     };
     app.world_mut().run_system_once(reads).unwrap();
-    let lying = app.world().resource::<Lying>();
+    let lying = app.world().main_state::<Lying>().unwrap();
     let is = |(_, id)| lying.get(id).unwrap().gathered.is_so();
     let all: Vec<bool> = lying.in_chunk(HERE).map(is).collect();
     assert_eq!(all, [false, true, false]);
@@ -453,7 +464,7 @@ fn one_read_again_has_no_source() {
         inside: Vec::new(),
     };
     let stored = StoredLying { stack, place: None };
-    let reads = move |mut ground: Ground<'_>| {
+    let reads = move |mut ground: Ground<'_, '_>| {
         let mut floor = ground.open().unwrap();
         floor.found(HERE, vec![stored.clone()], &ITEMS);
     };
@@ -506,7 +517,7 @@ fn one_that_goes_over_the_edge_is_the_other_chunks() {
     ticks(&mut app, 60);
     let beside = ChunkPos::new(1, 0, 0);
     assert_eq!(lying(&app), [(beside, BLOCK.to_owned(), 9)]);
-    let places = app.world().resource::<Lying>();
+    let places = app.world().main_state::<Lying>().unwrap();
     let (_, id) = places.in_chunk(beside).next().unwrap();
     let source = places.get(id).unwrap().source;
     assert_eq!(source, Some(LyingSource::Player), "it is the same one");
@@ -630,14 +641,27 @@ fn a_chunk_that_left_is_read_again_before_anything_lies_there() {
     let mut app = game();
     let thrower = join(&mut app, 2, 25 * U, &[(0, BLOCK, 9)]);
     throw(&mut app, thrower, (0, 4), still(5 * U)).unwrap();
-    let left = app.world_mut().resource_mut::<Lying>().unload(HERE);
+    let left = app
+        .world_mut()
+        .main_state_mut::<Lying>()
+        .unwrap()
+        .unload(HERE);
     assert_eq!(left.len(), 1);
     let refused = throw(&mut app, thrower, (0, 5), still(5 * U));
     assert_eq!(refused, Err(Rejected::NoRoom));
     ticks(&mut app, 1);
-    assert!(app.world().resource::<LyingStacks>().0.is_empty());
+    assert!(
+        app.world()
+            .main_state::<LyingStacks>()
+            .unwrap()
+            .0
+            .is_empty()
+    );
     // Back, in a server without a database: known to be empty.
-    app.world_mut().resource_mut::<Lying>().arrived(HERE);
+    app.world_mut()
+        .main_state_mut::<Lying>()
+        .unwrap()
+        .arrived(HERE);
     ticks(&mut app, 1);
     throw(&mut app, thrower, (0, 5), still(5 * U)).unwrap();
 }
@@ -1013,7 +1037,7 @@ fn who_dies_leaves_all_they_held_where_they_died() {
     let ops = recorded(&app).len();
     ticks(&mut app, 60);
     assert_eq!(recorded(&app).len(), ops, "once");
-    let places = app.world().resource::<Lying>();
+    let places = app.world().main_state::<Lying>().unwrap();
     for (_, id) in places.in_chunk(HERE) {
         let lies = places.get(id).unwrap();
         assert!(places.is_still(id));
@@ -1041,7 +1065,7 @@ fn who_dies_in_what_destroys_leaves_all_where_they_stood() {
     }
     ticks(&mut app, 30);
     assert_eq!(lying(&app), [(HERE, BLOCK.to_owned(), 9)]);
-    let places = app.world().resource::<Lying>();
+    let places = app.world().main_state::<Lying>().unwrap();
     let (_, id) = places.in_chunk(HERE).next().unwrap();
     assert_eq!(places.get(id).unwrap().body.at.x, 9 * U);
     assert_eq!(held(&app, fell), [(0, BLOCK.to_owned(), 5)]);
@@ -1086,7 +1110,7 @@ proptest! {
             }
             prop_assert_eq!(sums.get(BLOCK), Some(&150));
             prop_assert_eq!(sums.get(OTHER), Some(&9));
-            let mut ids: Vec<ItemId> = (app.world().resource::<LyingStacks>().0.values())
+            let mut ids: Vec<ItemId> = (app.world().main_state::<LyingStacks>().unwrap().0.values())
                 .chain(players.map(|player| app.world().get::<Inventory>(player).unwrap()))
                 .flat_map(|inventory| inventory.iter().map(|(_, held)| held.item))
                 .collect();

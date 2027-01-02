@@ -1455,7 +1455,7 @@ fn step_creatures(
     (clock, saves, lying): (
         Option<Res<'_, WorldClock>>,
         Option<Res<'_, ChunkSaves>>,
-        Option<Res<'_, Lying>>,
+        Option<Main<'_, '_, Lying>>,
     ),
     (mut above, danger): (Above<'_, '_>, Option<Res<'_, WorldDanger>>),
     (players, modes, items): (Query<'_, '_, Sensed>, PlayModes<'_>, Option<Res<'_, Items>>),

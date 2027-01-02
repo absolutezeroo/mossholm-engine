@@ -677,6 +677,7 @@ impl ItemSystem<'_, '_> {
 
 #[cfg(test)]
 mod tests {
+    use crate::realm::MainState as _;
     use std::num::NonZeroU16;
     use std::sync::LazyLock;
 
@@ -714,7 +715,7 @@ mod tests {
             .init_resource::<Tick>()
             .init_resource::<PackScreens>()
             .init_resource::<Lists>()
-            .init_resource::<Containers>()
+            .init_main::<Containers>()
             .add_systems(Update, apply_ui_requests);
         let session = SessionPlayer {
             player: PlayerId::new(1).unwrap(),
@@ -1181,9 +1182,9 @@ mod tests {
         let (mut app, player) = with_a_grid(&stacks);
         app.insert_resource(ItemIds::of(1000..u64::MAX))
             .insert_resource(crate::world::WorldClock::at(1000))
-            .init_resource::<Lying>()
+            .init_main::<Lying>()
             .init_resource::<crate::lying::LyingLimits>()
-            .init_resource::<LyingStacks>();
+            .init_main::<LyingStacks>();
         let body = LyingBody::still(SubBlockPos::from_block(BlockPos::new(5, 0, 5)));
         let closes = move |mut items: ItemSystem<'_, '_>| {
             items.take_all_back(player, vec![FIRST_GRID_SLOT], Some(body));
@@ -1193,7 +1194,7 @@ mod tests {
             app.world_mut().run_system_once(closes).unwrap(),
             Vec::<u16>::new()
         );
-        let lying = app.world().resource::<Lying>();
+        let lying = app.world().main_state::<Lying>().unwrap();
         let sources: Vec<_> = (lying.in_chunk(BlockPos::new(5, 0, 5).chunk()))
             .map(|(_, id)| lying.get(id).unwrap().source)
             .collect();

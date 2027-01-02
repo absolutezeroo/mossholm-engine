@@ -4,7 +4,7 @@
 //! What one that lives gives is noted as it happens and drawn once in the frame, after what the players used on creatures:
 //! the batch that has it has the gauges it was paid with too. While the saves refuse what is new it waits, up to a number.
 
-use crate::realm::Main;
+use crate::realm::{Main, MainMut};
 use std::cell::OnceCell;
 use std::hash::{BuildHasher as _, RandomState};
 
@@ -120,7 +120,7 @@ pub(crate) fn leave_yields(
     mut tables: Tables<'_, '_>,
     saves: Option<Res<'_, ChunkSaves>>,
     creatures: Option<ResMut<'_, Creatures>>,
-    mut owed: ResMut<'_, OwedGives>,
+    mut owed: MainMut<'_, '_, OwedGives>,
 ) {
     // Read first: a write would mark it changed at every tick.
     let Some(mut creatures) = creatures.filter(|creatures| !creatures.yields.is_empty()) else {

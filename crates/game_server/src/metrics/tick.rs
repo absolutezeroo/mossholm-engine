@@ -202,7 +202,7 @@ pub(super) struct WorldCounts<'w, 's> {
     generation: Option<Res<'w, ChunkGeneration>>,
     updates: Option<Main<'w, 's, BlockUpdates>>,
     collapses: Option<Res<'w, CollapseRules>>,
-    lying: Option<Res<'w, Lying>>,
+    lying: Option<Main<'w, 's, Lying>>,
     creatures: Option<Res<'w, Creatures>>,
     surface: Option<Res<'w, ServerSurface>>,
     database: Option<Res<'w, WorldDatabase>>,

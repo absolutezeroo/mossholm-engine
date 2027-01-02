@@ -70,7 +70,7 @@ const LOOKED_AGAIN: u64 = TICK_HZ as u64 / 3;
 const WAY: i32 = 16 * SUB_BLOCK_UNITS;
 
 /// What the stacks of [`Lying`] are, by chunk and slot: only the item system changes it.
-#[derive(Resource, Default, Debug)]
+#[derive(Component, Default, Debug)]
 pub(crate) struct LyingStacks(BTreeMap<ChunkPos, Inventory>);
 
 #[cfg(test)]
@@ -81,7 +81,7 @@ impl LyingStacks {
 }
 
 /// The stacks that came to rest and that no script was told of yet.
-#[derive(Resource, Default, Debug)]
+#[derive(Component, Default, Debug)]
 pub(crate) struct RestedStacks {
     ids: Vec<LyingId>,
     /// Whether the operator was told that some were not.
@@ -111,16 +111,16 @@ impl RestedStacks {
 
 /// What the item system needs of the stacks that lie somewhere; none of it where no stack can (tests).
 #[derive(SystemParam)]
-pub(super) struct Ground<'w> {
-    lying: Option<ResMut<'w, Lying>>,
-    stacks: Option<ResMut<'w, LyingStacks>>,
+pub(super) struct Ground<'w, 's> {
+    lying: Option<MainMut<'w, 's, Lying>>,
+    stacks: Option<MainMut<'w, 's, LyingStacks>>,
     limits: Option<Res<'w, LyingLimits>>,
     rules: Option<Res<'w, LyingRules>>,
     clock: Option<Res<'w, WorldClock>>,
-    rested: Option<ResMut<'w, RestedStacks>>,
+    rested: Option<MainMut<'w, 's, RestedStacks>>,
 }
 
-impl Ground<'_> {
+impl Ground<'_, '_> {
     pub(super) fn open(&mut self) -> Option<Floor<'_>> {
         Some(Floor {
             lying: self.lying.as_deref_mut()?,
@@ -1127,7 +1127,7 @@ fn distance(one: SubBlockPos, other: SubBlockPos) -> i64 {
 pub(crate) fn wake(
     frame: Main<'_, '_, FrameEdits>,
     world: Option<Main<'_, '_, RealmBlocks>>,
-    lying: Option<ResMut<'_, Lying>>,
+    lying: Option<MainMut<'_, '_, Lying>>,
 ) {
     if let Some(mut lying) = lying {
         lying.wake_around(frame.changed_cells());

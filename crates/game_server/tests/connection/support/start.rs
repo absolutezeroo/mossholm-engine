@@ -1,5 +1,6 @@
 //! The two apps of [`Net`], built and linked in memory.
 
+use game_server::MainState as _;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
@@ -158,7 +159,7 @@ impl Net {
             Some((mut client, loads, (player_loads, player_ids))) => {
                 let clock = game_server::WorldClock::saved(&mut client).unwrap();
                 let item_ids = game_server::ItemIds::reserve(&mut client).unwrap();
-                server.insert_resource(game_server::Lying::saved(&mut client).unwrap());
+                server.insert_main(game_server::Lying::saved(&mut client).unwrap());
                 // Those that are kept, before the spawn area says which chunks came. None comes by
                 // itself: a test makes its own.
                 let creatures = game_content::test_support::shipped_creatures();

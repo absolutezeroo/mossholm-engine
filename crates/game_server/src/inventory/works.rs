@@ -218,7 +218,7 @@ struct Course {
 }
 
 /// What the blocks that work are doing: worked out again after a start, never stored.
-#[derive(Resource, Default, Debug)]
+#[derive(Component, Default, Debug)]
 pub(super) struct Works {
     courses: BTreeMap<BlockPos, Course>,
     /// The `next` of the courses, the first first.
@@ -451,9 +451,9 @@ pub(super) fn run_works(
         Res<'_, WorkingBlocks>,
     ),
     (world, blocks): (Option<Main<'_, '_, RealmBlocks>>, Option<Res<'_, Blocks>>),
-    mut containers: ResMut<'_, Containers>,
+    mut containers: MainMut<'_, '_, Containers>,
     stored: Option<MainMut<'_, '_, BlockWork>>,
-    mut works: ResMut<'_, Works>,
+    mut works: MainMut<'_, '_, Works>,
     mut holds: MainMut<'_, '_, EditHolds>,
     mut system: ItemSystem<'_, '_>,
 ) {
@@ -754,7 +754,11 @@ pub(super) fn tell_courses(
         ),
     >,
     mut links: Query<'_, '_, (&mut MessageSender<UiToClient>, Option<&ChunkStream>)>,
-    (clock, kinds, works): (Res<'_, WorldClock>, Res<'_, WorkingBlocks>, Res<'_, Works>),
+    (clock, kinds, works): (
+        Res<'_, WorldClock>,
+        Res<'_, WorkingBlocks>,
+        Main<'_, '_, Works>,
+    ),
     (world, blocks, stored): (
         Option<Main<'_, '_, RealmBlocks>>,
         Option<Res<'_, Blocks>>,

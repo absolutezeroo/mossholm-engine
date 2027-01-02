@@ -214,7 +214,7 @@ pub(super) fn run_movers(
     kept: Res<'_, ContainerBlocks>,
     (works, areas): (Option<Res<'_, BlockWorks>>, Option<Res<'_, Areas>>),
     updates: Option<MainMut<'_, '_, BlockUpdates>>,
-    mut containers: ResMut<'_, Containers>,
+    mut containers: MainMut<'_, '_, Containers>,
     mut system: ItemSystem<'_, '_>,
 ) {
     // Taken whether anything follows it or not, so that it never grows.

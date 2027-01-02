@@ -482,7 +482,7 @@ fn the_stacks_that_lie_are_counted() {
         gathered: Gathered::default(),
     };
     lying.put(lies, false).expect("a free slot");
-    app.insert_resource(lying);
+    app.insert_main(lying);
     app.update();
     // Until a tick finds it at rest, it may fall.
     assert_eq!(counted(&app), (1, 1));

@@ -16,6 +16,7 @@ mod tell;
 #[cfg(test)]
 mod tests;
 
+use crate::realm::MainState as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU16;
 use std::ops::RangeInclusive;
@@ -238,7 +239,7 @@ enum Happened {
 }
 
 /// Every stack that lies in a loaded chunk, and the lists it is found by.
-#[derive(Resource, Default, Debug)]
+#[derive(Component, Default, Debug)]
 pub struct Lying {
     stacks: BTreeMap<LyingId, Lies>,
     chunks: BTreeMap<ChunkPos, BTreeMap<u16, LyingId>>,
@@ -809,7 +810,7 @@ pub(crate) struct LyingTurn;
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<LyingLimits>()
         .init_resource::<LyingRules>()
-        .init_resource::<Lying>();
+        .init_main::<Lying>();
     app.register_required_components::<ChunkStream, tell::KnownLying>();
     app.add_systems(
         Update,

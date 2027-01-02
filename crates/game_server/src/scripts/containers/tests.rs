@@ -111,7 +111,7 @@ impl Server {
             .init_resource::<ChunkSaves>()
             .init_resource::<Tick>()
             .init_main::<EditHolds>()
-            .init_resource::<Containers>()
+            .init_main::<Containers>()
             .init_resource::<ContainerBlocks>()
             .add_systems(Update, (follow_content, serve_containers).chain());
         let session = SessionPlayer {
@@ -157,7 +157,7 @@ impl Server {
     fn held(&self) -> (u32, u32) {
         let count = |inventory: &Inventory| inventory::plain(inventory, u16::MAX, BLOCK);
         let player = self.app.world().get::<Inventory>(self.player);
-        let containers = self.app.world().resource::<Containers>();
+        let containers = self.app.world().main_state::<Containers>().unwrap();
         (
             count(player.expect("a player")),
             count(containers.get(chest()).expect("read")),

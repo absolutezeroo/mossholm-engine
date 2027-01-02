@@ -28,7 +28,7 @@ use crate::screens::{PackScreens, ScreenSession};
 #[derive(SystemParam)]
 pub(in crate::inventory) struct SlotActions<'w, 's> {
     items: ItemSystem<'w, 's>,
-    containers: ResMut<'w, Containers>,
+    containers: MainMut<'w, 's, Containers>,
     /// Who else is asked before a container changes...
     edits: Option<ResMut<'w, EditJudge>>,
     /// ...and before something is worn or taken off.

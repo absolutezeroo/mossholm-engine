@@ -352,7 +352,7 @@ pub(crate) fn collect_generated(
     tick: Res<'_, Tick>,
     mut sky: SkyInputs<'_, '_>,
     (mut lying, mut creatures): (
-        Option<ResMut<'_, crate::lying::Lying>>,
+        Option<MainMut<'_, '_, crate::lying::Lying>>,
         Option<ResMut<'_, crate::creatures::Creatures>>,
     ),
     mut kept: BlockDataInputs<'_, '_>,

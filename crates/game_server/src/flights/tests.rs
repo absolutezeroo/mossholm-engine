@@ -176,9 +176,9 @@ impl Game {
             .init_resource::<FlightLimits>()
             .init_resource::<Flights>()
             .init_resource::<Releases>()
-            .init_resource::<Lying>()
+            .init_main::<Lying>()
             .init_resource::<LyingLimits>()
-            .init_resource::<LyingStacks>()
+            .init_main::<LyingStacks>()
             .init_resource::<ParticlesAsked>()
             .init_resource::<SoundsAsked>()
             .add_systems(
@@ -261,7 +261,7 @@ impl Game {
 
     /// What lies in the world: how many of each, where, and whether it is stuck.
     fn lying(&self) -> Vec<(u16, BlockPos, bool)> {
-        let lying = self.app.world().resource::<Lying>();
+        let lying = self.app.world().main_state::<Lying>().unwrap();
         let far = BlockPos::new(60, 30, 60);
         let near = BlockPos::new(-60, -30, -60);
         let found = lying.within(near, far).into_iter();
@@ -569,7 +569,7 @@ fn one_thrown_itself_sticks_where_it_ends_and_is_one_stack_all_along() {
         panic!("{:?}", game.lying());
     };
     assert_eq!((at.x, at.z), (0, -7));
-    let lying = game.app.world().resource::<Lying>();
+    let lying = game.app.world().main_state::<Lying>().unwrap();
     let id = lying.within(at, at)[0];
     assert_eq!(lying.get(id).unwrap().item, into);
 }
@@ -600,7 +600,7 @@ fn one_whose_chunk_goes_lies_there_for_the_next_who_comes() {
     game.holds(1);
     game.begin(STICK);
     let from = feet(0, 0, 0).block().chunk();
-    let mut lying = game.app.world_mut().resource_mut::<Lying>();
+    let mut lying = game.app.world_mut().main_state_mut::<Lying>().unwrap();
     lying.unload(from);
     assert!(!lying.ready(from), "it is to be read again");
     game.ticks(25);
@@ -691,7 +691,7 @@ fn one_that_is_improved_is_told_so_while_it_flies_and_lies() {
         let (&id, flies) = flights.flying.iter().next().unwrap();
         assert_eq!(flies.seen(id, flies.body).improved, improves);
         game.ticks(6);
-        let lying = game.app.world().resource::<Lying>();
+        let lying = game.app.world().main_state::<Lying>().unwrap();
         let found = lying.within(BlockPos::new(-9, -9, -9), BlockPos::new(9, 9, 9));
         let lies = lying.get(found[0]).unwrap();
         assert_eq!((found.len(), lies.improved), (1, improves));
@@ -965,7 +965,7 @@ fn what_it_met_is_told_with_the_stack_that_lies_there() {
         let [(true, id)] = told[..] else {
             panic!("{told:?}");
         };
-        let lying = game.app.world().resource::<Lying>();
+        let lying = game.app.world().main_state::<Lying>().unwrap();
         let found = id.and_then(|id| lying.get(id));
         assert_eq!((id.is_some(), found.is_some()), (lies, lies), "{rules}");
     }

@@ -60,7 +60,7 @@ fn app() -> (App, Entity, BlockId, BlockPos) {
         .init_resource::<ChunkSaves>()
         .init_resource::<Tick>()
         .init_main::<EditHolds>()
-        .init_resource::<Containers>()
+        .init_main::<Containers>()
         .init_resource::<ContainerBlocks>()
         .init_resource::<crate::screens::Lists>()
         .add_systems(
@@ -105,7 +105,8 @@ fn moved(app: &mut App, player: Entity, from: SlotRef, to: SlotRef) {
         Container::Screen { .. } => {
             let (_, cell) = open(app, player).expect("open");
             app.world()
-                .resource::<Containers>()
+                .main_state::<Containers>()
+                .unwrap()
                 .get(cell)
                 .expect("read")
         }
@@ -155,7 +156,12 @@ fn a_chest_used_opens_and_takes_stacks_and_is_held_until_it_is_read() {
         slot: 3,
     };
     moved(&mut app, player, mine, theirs);
-    let held = app.world().resource::<Containers>().get(cell).unwrap();
+    let held = app
+        .world()
+        .main_state::<Containers>()
+        .unwrap()
+        .get(cell)
+        .unwrap();
     let slots: Vec<u16> = held.iter().map(|(slot, _)| slot).collect();
     assert_eq!(slots, [3]);
     assert_eq!(
@@ -203,7 +209,8 @@ fn an_open_chest_is_checked_while_another_is_read() {
         .set_block(other, chest);
     // Held and not pending: its read never answers.
     app.world_mut()
-        .resource_mut::<Containers>()
+        .main_state_mut::<Containers>()
+        .unwrap()
         .held
         .insert(other, Stored::Ask);
     used(&mut app, player, other);
@@ -276,7 +283,7 @@ fn what_a_mod_refuses_stays_where_it_was() {
     };
     moved(&mut app, player, own, theirs);
     let held = |app: &App| {
-        let containers = app.world().resource::<Containers>();
+        let containers = app.world().main_state::<Containers>().unwrap();
         let stacks = containers.get(cell).expect("read").iter();
         stacks
             .map(|(slot, stack)| (slot, stack.quantity.get()))
@@ -292,7 +299,7 @@ fn what_a_mod_refuses_stays_where_it_was() {
 /// How many of [`BLOCK`] the chest of `cell` holds, then each of `players`.
 fn shared_out(app: &App, cell: BlockPos, players: &[Entity]) -> Vec<u16> {
     let count = |held: &Inventory| held.iter().map(|(_, stack)| stack.quantity.get()).sum();
-    let chest = app.world().resource::<Containers>().get(cell);
+    let chest = app.world().main_state::<Containers>().unwrap().get(cell);
     let of = |player: &Entity| app.world().get::<Inventory>(*player).map_or(0, count);
     std::iter::once(chest.map_or(0, count))
         .chain(players.iter().map(of))
@@ -331,7 +338,12 @@ fn one_stack_asked_twice_goes_to_one_and_none_to_the_dead() {
     assert_eq!(shared_out(&app, cell, &players), [10, 0, 0]);
 
     let take = |app: &mut App, player: Entity| {
-        let held = app.world().resource::<Containers>().get(cell).unwrap();
+        let held = app
+            .world()
+            .main_state::<Containers>()
+            .unwrap()
+            .get(cell)
+            .unwrap();
         let (_, stack) = held.iter().next().expect("the stack");
         let action = SlotAction::Move {
             from: Seen {
@@ -411,7 +423,13 @@ fn a_block_that_opens_a_screen_opens_it_at_once_and_shows_no_stacks() {
         app.world().resource::<PackScreens>().inventory
     );
     assert_eq!(open(&app, player), None);
-    assert!(app.world().resource::<Containers>().get(cell).is_none());
+    assert!(
+        app.world()
+            .main_state::<Containers>()
+            .unwrap()
+            .get(cell)
+            .is_none()
+    );
 }
 
 #[test]

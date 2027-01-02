@@ -608,7 +608,7 @@ fn playing(stacks: &[(u16, &str, u16)]) -> (Game, Asked) {
             inventory: screen,
         })
         .init_resource::<SlotActionLimits>()
-        .init_resource::<Containers>()
+        .init_main::<Containers>()
         .init_main::<RealmBlocks>()
         .init_resource::<Tick>()
         .init_resource::<Heard>()

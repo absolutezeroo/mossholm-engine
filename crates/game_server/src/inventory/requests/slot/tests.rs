@@ -124,10 +124,10 @@ fn game() -> Game {
         .init_resource::<ChunkSaves>()
         .init_resource::<Tick>()
         .init_resource::<Lists>()
-        .init_resource::<Containers>()
-        .init_resource::<Lying>()
+        .init_main::<Containers>()
+        .init_main::<Lying>()
         .init_resource::<LyingLimits>()
-        .init_resource::<LyingStacks>()
+        .init_main::<LyingStacks>()
         .add_systems(Update, apply_ui_requests);
     let session = SessionPlayer {
         player: PlayerId::new(1).unwrap(),
@@ -256,13 +256,26 @@ fn what_is_thrown_is_asked_about_and_stays_when_it_is_refused() {
     game.throw(0, 3);
     assert_eq!(game.keeper.taken(), [format!("throw {LOG} 3 Some(0)")]);
     assert_eq!((game.stacks(), game.recorded()), before);
-    assert!(game.app.world().resource::<LyingStacks>().is_empty());
+    assert!(
+        game.app
+            .world()
+            .main_state::<LyingStacks>()
+            .unwrap()
+            .is_empty()
+    );
 
     game.keeper.refuses.lock().unwrap().clear();
     game.throw(0, 3);
     assert_eq!(game.keeper.taken().len(), 1);
     assert_eq!(game.stacks(), [(0, LOG.to_owned(), 5)]);
-    assert!(!game.app.world().resource::<LyingStacks>().is_empty());
+    assert!(
+        !game
+            .app
+            .world()
+            .main_state::<LyingStacks>()
+            .unwrap()
+            .is_empty()
+    );
 }
 
 /// [`game`] with its screen closed, its one slot full, and 3 of [`LOG`] in the grid that closed.
@@ -305,7 +318,12 @@ impl Game {
     }
 
     fn lies(&self) -> bool {
-        !self.app.world().resource::<LyingStacks>().is_empty()
+        !self
+            .app
+            .world()
+            .main_state::<LyingStacks>()
+            .unwrap()
+            .is_empty()
     }
 }
 

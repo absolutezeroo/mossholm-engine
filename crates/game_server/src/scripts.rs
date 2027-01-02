@@ -282,7 +282,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
                 .run_if(crate::schedule::running),
         );
     // Only where scripts run is it noted which stacks come to rest.
-    app.init_resource::<RestedStacks>();
+    app.init_main::<RestedStacks>();
     // And which are improved or mended.
     app.init_resource::<ItemsBettered>();
     // As what is worn otherwise than before.

@@ -488,7 +488,7 @@ pub(crate) struct Followers<'w, 's> {
 /// for the blocks that move a fluid by themselves and for what creatures do to blocks.
 #[derive(SystemParam)]
 pub(crate) struct LiesAround<'w, 's> {
-    lying: Option<ResMut<'w, Lying>>,
+    lying: Option<MainMut<'w, 's, Lying>>,
     items: Option<Res<'w, Items>>,
     areas: Option<Res<'w, Areas>>,
     spawn: NearSpawn<'w, 's>,

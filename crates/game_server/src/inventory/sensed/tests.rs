@@ -99,7 +99,7 @@ impl Room {
             .insert_main(RealmBlocks(world))
             .insert_main(updates)
             .init_main::<EditHolds>()
-            .init_resource::<Containers>()
+            .init_main::<Containers>()
             .init_resource::<ContainerBlocks>()
             .init_resource::<MoversLimits>()
             .add_systems(Update, (follow_content, tell, count_held).chain());
@@ -116,14 +116,14 @@ impl Room {
             data: None,
             inside: None,
         };
-        let mut containers = self.app.world_mut().resource_mut::<Containers>();
+        let mut containers = self.app.world_mut().main_state_mut::<Containers>().unwrap();
         containers.get_mut(cell).unwrap().stacks.insert(slot, held);
     }
 
     /// Both containers are read, and hold nothing.
     fn read(&mut self) {
         for cell in [WEST, EAST] {
-            let mut containers = self.app.world_mut().resource_mut::<Containers>();
+            let mut containers = self.app.world_mut().main_state_mut::<Containers>().unwrap();
             containers.hold(cell, Inventory::default());
             // As a read does.
             containers.get_mut(cell).unwrap();
@@ -142,7 +142,7 @@ impl Room {
 }
 
 /// What the blocks that move stacks do of it for those that count.
-fn tell(mut containers: ResMut<'_, Containers>, mut updates: MainMut<'_, '_, BlockUpdates>) {
+fn tell(mut containers: MainMut<'_, '_, Containers>, mut updates: MainMut<'_, '_, BlockUpdates>) {
     updates.senses.contents(containers.take_stirred());
 }
 
@@ -151,7 +151,7 @@ fn what_the_containers_around_hold_is_counted_together() {
     for (sensor, steps) in [("all", [0, 3, 5, 5]), ("gems", [0, 0, 2, 2])] {
         let mut room = Room::new(sensor);
         assert_eq!(room.shows(), (0, false), "not read: asked for");
-        let containers = room.app.world().resource::<Containers>();
+        let containers = room.app.world().main_state::<Containers>().unwrap();
         assert_eq!(containers.reading(WEST), Some(true));
         room.read();
         assert_eq!(room.shows(), (steps[0], true));

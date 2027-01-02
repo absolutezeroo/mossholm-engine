@@ -365,7 +365,7 @@ impl ServerWorld {
         }
         insert_block_data(app, &self.voxels, self.data);
         // Those with stacks lying in them have them read in the first ticks.
-        if let Some(mut lying) = app.world_mut().get_resource_mut::<crate::lying::Lying>() {
+        if let Some(mut lying) = app.world_mut().main_state_mut::<crate::lying::Lying>() {
             for &(pos, _) in &self.owes {
                 lying.arrived(pos);
             }

@@ -284,7 +284,7 @@ pub(crate) fn unload_idle_chunks(
     mut sky: Option<MainMut<'_, '_, super::ServerSky>>,
     generation: Res<'_, ChunkGeneration>,
     clock: Option<Res<'_, super::WorldClock>>,
-    mut lying: Option<ResMut<'_, crate::lying::Lying>>,
+    mut lying: Option<MainMut<'_, '_, crate::lying::Lying>>,
     (mut creatures, kinds): (
         Option<ResMut<'_, crate::creatures::Creatures>>,
         Option<Res<'_, crate::creatures::Kinds>>,

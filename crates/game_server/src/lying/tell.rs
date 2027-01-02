@@ -1,6 +1,7 @@
 //! What each client is told of the stacks that lie near its player (ADR 0091): all those of a chunk once it
 //! holds the chunk and is near it, then what happens to each, until it is far from it.
 
+use crate::realm::MainMut;
 use std::collections::BTreeSet;
 
 use bevy::prelude::*;
@@ -123,7 +124,7 @@ impl Lying {
 /// Tells every client what happened near its player since the last tick.
 pub(crate) fn tell_lying(
     limits: Res<'_, LyingLimits>,
-    mut lying: ResMut<'_, Lying>,
+    mut lying: MainMut<'_, '_, Lying>,
     mut links: Query<
         '_,
         '_,

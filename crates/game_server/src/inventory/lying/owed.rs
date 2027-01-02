@@ -72,7 +72,7 @@ pub(super) struct Told {
 }
 
 /// By chunk, all that is owed.
-#[derive(Resource, Default, Debug)]
+#[derive(Component, Default, Debug)]
 pub struct OwedGives {
     pub(super) chunks: BTreeMap<ChunkPos, OfChunk>,
     pub(super) told: Told,

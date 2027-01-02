@@ -116,9 +116,9 @@ impl Meadow {
             .init_resource::<Creatures>()
             .init_resource::<InventoryLimits>()
             .init_resource::<ChunkSaves>()
-            .init_resource::<Lying>()
+            .init_main::<Lying>()
             .init_resource::<LyingLimits>()
-            .init_resource::<LyingStacks>()
+            .init_main::<LyingStacks>()
             .add_systems(Update, eat_lying);
         Self { app, shipped }
     }
@@ -156,7 +156,7 @@ impl Meadow {
             app.world_mut()
                 .resource_scope(|world, mut creatures: Mut<'_, Creatures>| {
                     let over = Over {
-                        lying: Some(world.resource::<Lying>()),
+                        lying: Some(world.main_state::<Lying>().unwrap()),
                         ..MORNING
                     };
                     let land = shipped.land(world.main_state::<RealmBlocks>().unwrap());
@@ -169,7 +169,7 @@ impl Meadow {
 
     /// How many lie at `x`.
     fn lies(&self, x: i32) -> u32 {
-        let lying = self.app.world().resource::<Lying>();
+        let lying = self.app.world().main_state::<Lying>().unwrap();
         let cell = BlockPos::new(x, 0, 0);
         let there = lying.within(cell, cell).into_iter();
         there
@@ -279,7 +279,7 @@ fn who_is_gone_eats_nothing() {
     let mut meadow = Meadow::new();
     let ewe = meadow.put("ewe", 0);
     meadow.lay(3, 1);
-    let lying = meadow.app.world().resource::<Lying>();
+    let lying = meadow.app.world().main_state::<Lying>().unwrap();
     let cell = BlockPos::new(3, 0, 0);
     let stack = lying.within(cell, cell)[0];
     let mut creatures = meadow.app.world_mut().resource_mut::<Creatures>();

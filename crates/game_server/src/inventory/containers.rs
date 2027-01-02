@@ -65,7 +65,7 @@ enum Stored {
 }
 
 /// The containers held, by cell.
-#[derive(Resource, Default)]
+#[derive(Component, Default)]
 pub(crate) struct Containers {
     held: BTreeMap<BlockPos, Stored>,
     /// Those still to be asked for or read.
@@ -277,7 +277,7 @@ pub(crate) fn follow_content(
 /// Takes what the frame's edits asked and used, moves each read on, forgets some cells whose
 /// chunk left, then opens the screens that waited and closes those that may not stay.
 pub(crate) fn serve_containers(
-    mut containers: ResMut<'_, Containers>,
+    mut containers: MainMut<'_, '_, Containers>,
     mut holds: MainMut<'_, '_, EditHolds>,
     mut players: Query<
         '_,
@@ -392,7 +392,7 @@ pub(super) fn send_containers(
         ),
     >,
     mut links: Query<'_, '_, (&mut MessageSender<UiToClient>, Option<&ChunkStream>)>,
-    containers: Res<'_, Containers>,
+    containers: Main<'_, '_, Containers>,
     screens: Res<'_, PackScreens>,
     items: Option<Res<'_, Items>>,
     mut commands: Commands<'_, '_>,

@@ -1,7 +1,7 @@
 //! What blocks move by themselves, over whole ticks: what goes where, that no item appears or goes, and that
 //! nothing moves faster than it says.
 
-use crate::realm::{MainState as _, RealmBlocks};
+use crate::realm::{MainMut, MainState as _, RealmBlocks};
 use std::sync::LazyLock;
 
 use bevy::ecs::system::RunSystemOnce as _;
@@ -162,7 +162,7 @@ impl Shop {
         .insert_resource(ChunkHolders::of([chunk]))
         .insert_resource(ItemIds::of(10_000..u64::MAX))
         .insert_main(RealmBlocks(world))
-        .insert_resource(containers)
+        .insert_main(containers)
         .insert_main(updates)
         .init_resource::<game_sim::Bodies>()
         .init_resource::<InventoryLimits>()
@@ -170,9 +170,9 @@ impl Shop {
         .init_main::<EditHolds>()
         .init_resource::<ContainerBlocks>()
         .init_resource::<MoversLimits>()
-        .init_resource::<Lying>()
+        .init_main::<Lying>()
         .init_resource::<LyingLimits>()
-        .init_resource::<LyingStacks>()
+        .init_main::<LyingStacks>()
         .init_resource::<WorldClock>()
         .add_systems(
             Update,
@@ -208,7 +208,7 @@ impl Shop {
     }
 
     fn puts(&mut self, cell: BlockPos, slot: u16, held: HeldStack) {
-        let mut containers = self.app.world_mut().resource_mut::<Containers>();
+        let mut containers = self.app.world_mut().main_state_mut::<Containers>().unwrap();
         let inventory = containers.get_mut(cell).unwrap();
         inventory.stacks.insert(slot, held);
         inventory.revision += 1;
@@ -220,7 +220,7 @@ impl Shop {
     }
 
     fn holds(&self, y: i32) -> Vec<(u16, &str, u16)> {
-        let containers = self.app.world().resource::<Containers>();
+        let containers = self.app.world().main_state::<Containers>().unwrap();
         let stacks = containers.get(cell(y)).unwrap().iter();
         stacks
             .map(|(slot, held)| {
@@ -232,7 +232,7 @@ impl Shop {
 
     /// How many items there are in the column and in the world.
     fn total(&self) -> u32 {
-        let containers = self.app.world().resource::<Containers>();
+        let containers = self.app.world().main_state::<Containers>().unwrap();
         let held = (0..=10).filter_map(|y| containers.get(cell(y)));
         let held = held.flat_map(|inventory| inventory.iter().map(|(_, held)| held.quantity));
         let all: u32 = held.map(|count| u32::from(count.get())).sum();
@@ -241,7 +241,7 @@ impl Shop {
 
     /// What lies in the world: its cell, whether it moves, how many.
     fn lies(&self) -> Vec<(BlockPos, bool, u32)> {
-        let lying = self.app.world().resource::<Lying>();
+        let lying = self.app.world().main_state::<Lying>().unwrap();
         [cell(0).chunk(), ChunkPos::new(0, -1, 0)]
             .into_iter()
             .flat_map(|chunk| lying.in_chunk(chunk))
@@ -272,7 +272,8 @@ impl Shop {
         let half = SUB_BLOCK_UNITS / 2;
         let corner = SubBlockPos::from_block(cell(y + 1));
         let body = LyingBody::still(SubBlockPos::new(corner.x + half, corner.y, corner.z + half));
-        let cast = move |mut system: ItemSystem<'_, '_>, mut containers: ResMut<'_, Containers>| {
+        let cast = move |mut system: ItemSystem<'_, '_>,
+                         mut containers: MainMut<'_, '_, Containers>| {
             let inventory = containers.get_mut(from.0).unwrap();
             system.cast(from, inventory, body).is_ok()
         };
@@ -374,7 +375,7 @@ fn what_a_script_keeps_from_blocks_is_left_there() {
     let mut shop = Shop::new(&["belt"]);
     shop.lay(10, "ore", 3);
     let says = |shop: &mut Shop, gathered: bool| {
-        let lying = shop.app.world().resource::<Lying>();
+        let lying = shop.app.world().main_state::<Lying>().unwrap();
         let (_, id) = lying.in_chunk(cell(0).chunk()).next().unwrap();
         let says = move |mut system: ItemSystem<'_, '_>| {
             let mut changes = Changes::default();
@@ -426,7 +427,7 @@ fn it_throws_into_the_world_where_nothing_is_in_the_way() {
         (true, 2),
         "by the free side"
     );
-    let lying = shop.app.world().resource::<Lying>();
+    let lying = shop.app.world().main_state::<Lying>().unwrap();
     let (_, id) = lying.in_chunk(cell(0).chunk()).next().unwrap();
     assert_eq!(lying.get(id).unwrap().source, None, "nobody threw it");
     shop.goes(EVERY * 3);
@@ -455,7 +456,7 @@ fn one_that_holds_stacks_goes_whole() {
     bag.inside = Some(Arc::new(BTreeMap::from([(0, gem)])));
     shop.puts(cell(10), 0, bag.clone());
     shop.goes(EVERY * 4);
-    let containers = shop.app.world().resource::<Containers>();
+    let containers = shop.app.world().main_state::<Containers>().unwrap();
     assert_eq!(containers.get(cell(8)).unwrap().get(0), Some(&bag));
 
     // Not where the stacks inside it have no room.
@@ -531,12 +532,12 @@ fn nothing_moves_without_an_id_to_split_with() {
 fn a_container_being_read_is_waited_for() {
     let mut shop = Shop::new(&["chest", "belt"]);
     let world = shop.app.world_mut();
-    *world.resource_mut::<Containers>() = Containers::default();
+    *world.main_state_mut::<Containers>().unwrap() = Containers::default();
     let mut updates = world.main_state_mut::<BlockUpdates>().unwrap();
     updates.movers.changed(cell(9));
     shop.goes(EVERY * 4);
     assert_eq!(shop.waiting(), 0);
-    let containers = shop.app.world().resource::<Containers>();
+    let containers = shop.app.world().main_state::<Containers>().unwrap();
     assert_eq!(containers.reading(cell(9)), Some(true), "asked for");
 }
 

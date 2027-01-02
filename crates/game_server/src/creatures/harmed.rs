@@ -327,7 +327,7 @@ pub(super) fn die(
         Option<Main<'_, '_, ChunkGenerator>>,
     ),
     mut creatures: ResMut<'_, Creatures>,
-    mut owed: ResMut<'_, OwedGives>,
+    mut owed: MainMut<'_, '_, OwedGives>,
     mut commands: Commands<'_, '_>,
 ) {
     // Read first: a write would mark it changed at every tick. Without saves to tell, they wait.
