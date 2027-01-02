@@ -68,8 +68,8 @@ worldmap -- --help`.
   intended generation change updates the copy and the goldens together. The sea, the courses, the
   entrances and the pools have theirs in `tests/generate/water.rs`, blocks and fluids, and what the
   courses make of the land in `rivers.rs` beside it: a new kind of water gets its settings in
-  `worldgen_water.ron` or `worldgen_rivers.ron` and its place in the test. Only update goldens for an
-  **intended** change in generation or format, and flag it for human review. A mismatch on a
+  `worldgen_water.ron` or `worldgen_rivers.ron` and its place in the test; what lies in the rock has
+  `worldgen_rocks.ron` and `rocks.rs`. Only update goldens for an **intended** change in generation or format, and flag it for human review. A mismatch on a
   single OS is float drift: investigate it, never copy it over.
 - Work counts (`src/work.rs`, `WORK_GOLDEN`) are pinned like a golden: a change is either
   intended, with its reason in the commit, or a regression. A new expensive step gets its counter
@@ -93,7 +93,7 @@ worldmap -- --help`.
 | Area | Code | `DESIGN.md` section |
 |---|---|---|
 | Generator, settings, version | `src/lib.rs`, `src/build.rs`, `src/chunk.rs`, `src/tops.rs` | Scope and settings |
-| Caches, position hash, noise facade | `src/column.rs`, `src/hash.rs`, `src/noise.rs` | Determinism |
+| Caches, position hash, draws for a piece of land, noise facade | `src/column.rs`, `src/hash.rs`, `src/pieces.rs`, `src/noise.rs` | Determinism |
 | Goldens and work counts | `tests/generate.rs`, `tests/generate/`, `tests/data/`, `src/work.rs` | Determinism; Tools and performance |
 | The sea and its seals, watercourses, surface rules | `src/sea.rs`, `src/courses.rs`, `src/courses/`, `src/surface.rs` | Terrain |
 | Fields, climate, splines, density, biomes, early exits | `src/fields.rs`, `src/climate.rs`, `src/spline.rs`, `src/density.rs`, `src/biome.rs`, `src/places.rs` | Terrain |

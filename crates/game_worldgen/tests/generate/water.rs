@@ -21,10 +21,10 @@ use game_worldgen::{
     Column, ColumnEstimate, Courses, Generated, LEVEL_PARTS, Pool, Reach, WorldGenerator,
 };
 
-use super::{SEED, fingerprint, fnv::fnv1a_64, rivers};
+use super::{SEED, fingerprint, fnv::fnv1a_64, rivers, rocks};
 
 pub(super) const WATER: &str = "mossholm_survival:water";
-const LAVA: &str = "mossholm_survival:lava";
+pub(super) const LAVA: &str = "mossholm_survival:lava";
 /// Chunks pinned for each kind of place.
 const EACH: usize = 2;
 /// Chunks generated at most while looking for them.
@@ -112,21 +112,12 @@ pub(super) const GOLDEN: &[Pinned] = &[
     ),
 ];
 
-/// Fixed ids, as for the other goldens: air 0, seven blocks, then the sixteen states of each fluid.
+/// Fixed ids, as for the other goldens: air 0, seven blocks, then the sixteen states of each fluid, then `more` blocks.
 #[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
-fn registry() -> BlockRegistry {
+fn registry(more: &[&str]) -> BlockRegistry {
     let mut defs = Vec::new();
     let mut types = Vec::new();
-    for name in [
-        "mossholm:air",
-        "mossholm_survival:stone",
-        "mossholm_survival:dirt",
-        "mossholm_survival:grass_block",
-        "mossholm_survival:sand",
-        "mossholm_survival:bedrock",
-        "mossholm_survival:gravel",
-        "mossholm_survival:clay",
-    ] {
+    let cube = |name: &str, defs: &mut Vec<BlockDef>, types: &mut Vec<BlockTypeDef>| {
         defs.push(BlockDef {
             name: name.to_owned(),
             flags: if defs.is_empty() {
@@ -140,6 +131,18 @@ fn registry() -> BlockRegistry {
             name: name.to_owned(),
             ..BlockTypeDef::default()
         });
+    };
+    for name in [
+        "mossholm:air",
+        "mossholm_survival:stone",
+        "mossholm_survival:dirt",
+        "mossholm_survival:grass_block",
+        "mossholm_survival:sand",
+        "mossholm_survival:bedrock",
+        "mossholm_survival:gravel",
+        "mossholm_survival:clay",
+    ] {
+        cube(name, &mut defs, &mut types);
     }
     for fluid in [WATER, LAVA] {
         for falling in [false, true] {
@@ -171,6 +174,9 @@ fn registry() -> BlockRegistry {
             }),
             ..BlockTypeDef::default()
         });
+    }
+    for name in more {
+        cube(name, &mut defs, &mut types);
     }
     BlockRegistry::with_types(defs, types).unwrap()
 }
@@ -212,6 +218,12 @@ pub(super) struct Place {
     chunk: Generated,
 }
 
+impl Place {
+    pub(super) fn block(&self, local: LocalPos) -> BlockPos {
+        self.at.block(local)
+    }
+}
+
 pub(super) struct Water {
     registry: BlockRegistry,
     pub(super) generator: WorldGenerator,
@@ -237,13 +249,18 @@ fn along(reach: &Reach) -> impl Iterator<Item = (i32, i32)> {
 }
 
 impl Water {
+    pub(super) fn of(settings: &WorldgenSettings) -> Self {
+        Self::with(settings, &[])
+    }
+
+    /// Over a land that names the blocks `more` too.
     #[expect(
         clippy::unwrap_used,
         clippy::expect_used,
         reason = "test fixture: a panic fails the test"
     )]
-    pub(super) fn of(settings: &WorldgenSettings) -> Self {
-        let registry = registry();
+    pub(super) fn with(settings: &WorldgenSettings, more: &[&str]) -> Self {
+        let registry = registry(more);
         let generator = WorldGenerator::with_fluids(SEED, settings, &registry, &fluids()).unwrap();
         let courses = generator.courses().expect("the frozen file has courses");
         Self {
@@ -279,13 +296,18 @@ impl Water {
             .is_some_and(|(name, state)| name == fluid && state.is_source())
     }
 
-    fn any_source(&self, place: &Place, fluid: &str) -> bool {
+    pub(super) fn any_source(&self, place: &Place, fluid: &str) -> bool {
         LocalPos::all().any(|local| self.source(place, local, fluid))
     }
 
     pub(super) fn holds(&self, place: &Place, block: &str) -> bool {
         let id = self.registry.id_of(block);
         LocalPos::all().any(|local| Some(place.chunk.blocks.get(local)) == id)
+    }
+
+    /// Whether the cell `local` holds `block`.
+    pub(super) fn is(&self, place: &Place, local: LocalPos, block: &str) -> bool {
+        self.registry.id_of(block) == Some(place.chunk.blocks.get(local))
     }
 
     pub(super) fn column(&self, place: &Place, local: LocalPos) -> Column {
@@ -573,6 +595,10 @@ pub(super) fn pools(pools: &[Pool]) -> Vec<u8> {
     bytes
 }
 
+pub(super) fn hashes_of(golden: &[Pinned]) -> impl Iterator<Item = u64> {
+    golden.iter().map(|&(.., hash)| hash)
+}
+
 /// The lines of a golden: the whole pass, then each place.
 pub(super) fn pinned(pass: u64, places: &[(&'static str, Place)]) -> Vec<Pinned> {
     let places = places
@@ -590,7 +616,7 @@ pub(super) fn moved(actual: &[Pinned], golden: &[Pinned], file: &str, fingerprin
         .map(|(what, at, hash)| format!("    ({what:?}, {at:?}, {hash:#018X}),\n"))
         .collect();
     format!(
-        "the generated water is not the recorded one ({} lines recorded). If that is intended, \
+        "the generated land is not the recorded one ({} lines recorded). If that is intended, \
          after a human looked at it, write these lines in `GOLDEN` of tests/generate/{file}:\n\
          {lines}and {fingerprint:#018X} in `moved_goldens_ask_for_a_new_generator_version` \
          (tests/generate.rs), with a new GENERATOR_VERSION unless nothing was recorded before",
@@ -626,7 +652,7 @@ fn water_golden_chunk_hashes() {
     let water = Water::new();
     let actual = pinned(water.pass(), &water.places());
     let hashes = actual.iter().map(|&(.., hash)| hash);
-    let fingerprint = fingerprint(hashes, rivers::GOLDEN.iter().map(|&(.., hash)| hash));
+    let fingerprint = fingerprint(hashes, hashes_of(rivers::GOLDEN), hashes_of(rocks::GOLDEN));
     assert!(
         actual == GOLDEN,
         "{}",

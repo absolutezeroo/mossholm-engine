@@ -69,8 +69,8 @@ pub use surface::{MAX_SURFACE_RULES, SurfaceRule, surface_order};
 pub use validate::validate_worldgen;
 use validate::{check_block, check_layers};
 pub use veins::{
-    MAX_VEIN_HEIGHTS, MAX_VEIN_REACH, MAX_VEIN_WORK, MAX_VEINS, VEIN_CELLS, VeinHeights,
-    VeinRadius, VeinRegion, VeinSettings, VeinShare,
+    MAX_VEIN_HEIGHTS, MAX_VEIN_REACH, MAX_VEIN_SHELLS, MAX_VEIN_WORK, MAX_VEINS, VEIN_CELLS,
+    VeinFloor, VeinHeights, VeinHollow, VeinRadius, VeinRegion, VeinSettings, VeinShare, VeinShell,
 };
 
 /// At most this many biomes: the generator stores a biome as a `u8` index.

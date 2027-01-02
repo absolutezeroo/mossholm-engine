@@ -1,5 +1,4 @@
-// Appearance of `examples:gallery`: a plate painted in the colour it has on maps.
+// Appearance of `examples:gallery`: pictures in frames, the same from its four sides.
 (
-    textures: all("painted_plate"),
-    tint: (faces: [up, down, north, south, east, west], color: "#8c64a0"),
+    textures: top_bottom_side(top: "gallery_top", bottom: "stall_bottom", side: "gallery_side"),
 )

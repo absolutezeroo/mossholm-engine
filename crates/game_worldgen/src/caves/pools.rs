@@ -16,15 +16,17 @@
 //! ceilings and decorations grow on it as on any other. An entrance that would cross a bowl is
 //! not sited: a pool never plugs one.
 
-use game_content::worldgen::{CavePools, NoiseSettings};
-use game_voxel::{BlockRegistry, CHUNK_SIZE};
+use game_content::worldgen::{CavePools, FieldGraph, NoiseSettings};
+use game_voxel::{BlockPos, BlockRegistry, CHUNK_SIZE};
 
 use crate::WorldGenError;
 use crate::column::COLUMNS;
+use crate::fields::Mask;
 use crate::noise::Noise2d;
 use crate::sea::{Beside, Fluid};
 
 use super::Tube;
+use super::places::held;
 
 /// Block columns read along x or z: a chunk column's and one more on each side.
 const SIDE: usize = CHUNK_SIZE as usize + 2;
@@ -32,6 +34,8 @@ const SIDE: usize = CHUNK_SIZE as usize + 2;
 /// The pools of a generator, resolved.
 pub(crate) struct Pools {
     fluids: Box<[Fluid]>,
+    /// Where each family is.
+    masks: Box<[Mask]>,
     /// In the settings' order: the first holding a cell wins it.
     levels: Box<[Level]>,
     bed: i32,
@@ -41,6 +45,8 @@ pub(crate) struct Pools {
 struct Level {
     /// Index in `Pools::fluids`.
     fluid: usize,
+    /// Index in `Pools::masks`.
+    mask: usize,
     /// Its highest cell of fluid.
     surface: i32,
     depth: i32,
@@ -73,11 +79,12 @@ impl Pools {
     pub(crate) fn new(
         seed: u64,
         settings: &[CavePools],
+        graph: &FieldGraph,
         registry: &BlockRegistry,
     ) -> Result<Option<Self>, WorldGenError> {
         let mut levels = Vec::new();
         let mut fluids: Vec<Fluid> = Vec::new();
-        for pools in settings {
+        for (mask, pools) in settings.iter().enumerate() {
             let fluid = Fluid::new(&pools.fluid, registry)?;
             // Two families of one fluid are one body where they meet.
             let fluid = fluids
@@ -99,6 +106,7 @@ impl Pools {
                 };
                 levels.push(Level {
                     fluid,
+                    mask,
                     surface,
                     depth: pools.depth,
                     bed: pools.bed,
@@ -111,6 +119,9 @@ impl Pools {
         Ok((!levels.is_empty()).then(|| Self {
             bed: levels.iter().map(|level| level.bed).max().unwrap_or(0),
             fluids: fluids.into_boxed_slice(),
+            masks: (settings.iter())
+                .map(|pools| Mask::new(seed, graph, pools.mask.as_deref()))
+                .collect(),
             levels: levels.into_boxed_slice(),
         }))
     }
@@ -125,19 +136,37 @@ impl Pools {
             .iter()
             .filter(|level| level.surface >= lo && level.surface - level.depth < hi)
             .filter_map(|level| {
-                let mut any = false;
-                let bottoms = (0..SIDE * SIDE)
-                    .map(|i| {
-                        let (x, z) = ((i % SIDE) as i32 - 1, (i / SIDE) as i32 - 1);
-                        let bottom = level.bottom(x0 + x, z0 + z);
-                        any |= bottom <= level.surface;
-                        bottom
-                    })
-                    .collect();
-                any.then_some(Bowl { level, bottoms })
+                let (from, to) = ((x0 - 1, z0 - 1), (x0 + CHUNK_SIZE, z0 + CHUNK_SIZE));
+                let bottoms = self.bottoms(level, from, to)?;
+                Some(Bowl { level, bottoms })
             })
             .collect();
         (!bowls.is_empty()).then_some(Bowls(bowls))
+    }
+
+    /// [`Level::bottom`] over the block columns from `from` to `to`, both in it, row by row, where its family is told to
+    /// be; `None` without a bowl in any of them.
+    ///
+    /// Told of no place there, the bowl is not: whoever asks reads the field alike, so a cell at the edge of the place
+    /// has a side that is in no bowl, and stays rock.
+    fn bottoms(&self, level: &Level, from: (i32, i32), to: (i32, i32)) -> Option<Vec<i32>> {
+        let mut bottoms: Vec<i32> = (from.1..=to.1)
+            .flat_map(|z| (from.0..=to.0).map(move |x| (x, z)))
+            .map(|(x, z)| level.bottom(x, z))
+            .collect();
+        let is_any = |bottoms: &[i32]| bottoms.iter().any(|&bottom| bottom <= level.surface);
+        // The field after the noise, which leaves most families out of most places.
+        if !is_any(&bottoms) {
+            return None;
+        }
+        let mask = self.masks.get(level.mask)?;
+        if let Some(there) = held(mask, from, to) {
+            let of = bottoms.iter_mut().zip(there);
+            for (bottom, _) in of.filter(|(_, is_there)| !is_there) {
+                *bottom = level.surface + 1;
+            }
+        }
+        is_any(&bottoms).then_some(bottoms)
     }
 
     /// Takes the rock the pools keep out of `field` (a chunk's caves, bit 0 of each entry at
@@ -200,6 +229,20 @@ impl Pools {
         }
         wet.retain(|(_, columns)| columns.iter().any(|&bits| bits != 0));
         (!wet.is_empty()).then_some(Pooled(wet))
+    }
+
+    /// Whether a bowl or the rock under it is in the cells from `from` to `to`, where its family is told to be.
+    pub(crate) fn may_be_in(&self, from: BlockPos, to: BlockPos) -> bool {
+        let mut levels = self.levels.iter().filter(|level| {
+            level.surface >= from.y && level.surface - level.depth - level.bed < to.y
+        });
+        levels.any(|level| {
+            let bottoms = self.bottoms(level, (from.x, from.z), (to.x, to.z));
+            bottoms.is_some_and(|bottoms| {
+                (bottoms.iter())
+                    .any(|&bottom| bottom <= level.surface && bottom - level.bed <= to.y)
+            })
+        })
     }
 
     /// Whether `tube`, in the chunk column whose corner is `(x0, z0)`, carves a cell of a bowl.
