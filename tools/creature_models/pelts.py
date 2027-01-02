@@ -17,8 +17,11 @@ PELTS = {
     # Long guard hairs over the shoulders and the back.
     "wolf": pelt({"trunk": Lay(4.4, 0.78, 0.65, 0.3, 0.5, 0.1), "neck": Lay(4.2, 0.9, 0.85, 0.35, 0.35, 0.15), "tail": Lay(4.0, 0.85, 0.75, 0.3, 0.35, 0.12),
                   "head": Lay(1.8, 0.6, 0.1, 0.2, 0, 0.05)}, 20),
-}
-# Not the cow, whose patches it tears, nor the horse and the donkey, smooth enough as they are, nor the rabbit, the raccoon, the lynx and the goat, which gain nothing: looked at on 2027-01-02.
-TRIED = {name: pelt(lay, sway) for lay, sway, names in (
+} | {name: pelt(lay, sway) for lay, sway, names in (
     (CLOSE, 14, "roebuck doe ibex"), (THICK, 16, "arctic_fox marmot badger"), (SHAGGY, 20, "bear polar_bear boar moose reindeer"))
     for name in names.split()}
+# Left as they were: the cow, whose patches it tears; the horse and the donkey, smooth enough as they are; the rabbit, the raccoon, the lynx and the goat, which gain nothing.
+# The female of the moose is built on the male, and takes its hair from it. Of the other females and the young, those whose body is large enough to show it; on the fawns,
+# the boarlet, the calves of the moose and the reindeer, the ibex kid and the cubs of the foxes, the badger and the marmot it gains nothing, or loses a white tail or a clean cheek.
+YOUNG = {**FACE, "trunk": Lay(2.3, 0.7, 0.4, 0.25, 0.25, 0.08), "neck": Lay(2.3, 0.7, 0.55, 0.3, 0.2, 0.1), "tail": Lay(2.4, 0.75, 0.6, 0.3, 0.2, 0.1)}
+TRIED = {name: pelt(lay, sway) for lay, sway, names in ((CLOSE, 14, "roe ibex_doe"), (YOUNG, 16, "wolf_pup bear_cub polar_cub")) for name in names.split()}
