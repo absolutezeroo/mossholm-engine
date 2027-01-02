@@ -27,7 +27,9 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{Task, TaskPool, TaskPoolBuilder};
-use game_persistence::{ChunkLoads, ColumnKey, DbError, SurfaceAnswer, SurfaceEntry, SurfaceWrite};
+use game_persistence::{
+    ChunkLoads, ColumnKey, DbError, RealmId, SurfaceAnswer, SurfaceEntry, SurfaceWrite,
+};
 use game_profiler::Pool;
 use game_sim::{Tick, VoxelWorld};
 use game_voxel::{
@@ -431,11 +433,9 @@ impl ServerSurface {
                     loading += 1;
                     let loads = loads.clone();
                     let (x, z) = column;
-                    Row::Loading(
-                        far_pool(pool, threads)
-                            .tasks
-                            .spawn(async move { loads.load_surface((x, z), (x, z)).await }),
-                    )
+                    Row::Loading(far_pool(pool, threads).tasks.spawn(async move {
+                        loads.load_surface(RealmId::MAIN, (x, z), (x, z)).await
+                    }))
                 }),
                 Row::Loading(task) => check_ready(task).map(|answer| match answer {
                     Ok(rows) => {

@@ -11,7 +11,7 @@ use crate::chunk::{Checkpoint, ChunkKey, SavedChunk, SkyWrite};
 use crate::creature::CreatureIndex;
 use crate::meta::{MetaChange, MetaKey};
 use crate::mod_data::ModEntry;
-use crate::{DbError, OwedChunk, TickBatch};
+use crate::{DbError, OwedChunk, RealmId, TickBatch};
 
 /// Number of a request, unique for the life of a [`crate::DbClient`]: its [`Reply`] carries it.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
@@ -154,13 +154,13 @@ pub enum Request {
     ReleaseTimed { at: u64 },
     /// Reads all that mods keep (start-up): [`Outcome::ModData`].
     ModData,
-    /// Reads which chunks have stacks lying in them (start-up): [`Outcome::LyingChunks`].
-    LyingChunks,
-    /// Reads what blocks are to leave still (start-up): [`Outcome::Owed`].
-    Owed,
-    /// Reads where the creatures are, the highest number given to one and the land that was given its own
-    /// (start-up): [`Outcome::Creatures`].
-    Creatures,
+    /// Reads which chunks of a realm have stacks lying in them (as it opens): [`Outcome::LyingChunks`].
+    LyingChunks(RealmId),
+    /// Reads what the blocks of a realm are to leave still (as it opens): [`Outcome::Owed`].
+    Owed(RealmId),
+    /// Reads where the creatures of a realm are and the land there that was given its own, with the highest
+    /// number given to one in any realm (as it opens): [`Outcome::Creatures`].
+    Creatures(RealmId),
     /// Reserves the next `count` item ids, committed before the answer: [`Outcome::ItemIds`].
     /// A tick commit may then use them, in the order the requests were sent.
     ReserveItemIds { count: NonZeroU32 },

@@ -15,7 +15,7 @@ use crate::item::{
     ItemOp, ItemOwner, ItemSlot, LYING, LyingWrite, OwedChunk, OwedGive, OwedRow, OwedWhat, Stack,
     item_id_from_db, place_to_db,
 };
-use crate::{ChunkKey, DbError, MAX_ITEM_NAME_LEN, MAX_STACK_DATA_LEN, TickBatch};
+use crate::{ChunkKey, DbError, MAX_ITEM_NAME_LEN, MAX_STACK_DATA_LEN, RealmId, TickBatch};
 
 #[cfg(test)]
 mod tests;
@@ -121,7 +121,8 @@ pub(super) async fn write_owed(
 
 /// What blocks are to leave still, by chunk. A row that no server writes is left out and said: never a reason
 /// to refuse the world.
-pub(super) async fn owed(writer: &SqlitePool) -> Result<Vec<OwedChunk>, DbError> {
+pub(super) async fn owed(writer: &SqlitePool, realm: RealmId) -> Result<Vec<OwedChunk>, DbError> {
+    let (first, last) = ChunkKey::range(realm);
     // The name and the data each after whether there is one: none longer than a server writes is read.
     type Row = (i64, i64, bool, Option<String>, i64, bool, Option<Vec<u8>>);
     let most = |len: usize| i64::try_from(len).unwrap_or(i64::MAX);
@@ -129,10 +130,12 @@ pub(super) async fn owed(writer: &SqlitePool) -> Result<Vec<OwedChunk>, DbError>
         "SELECT chunk, local, type_name IS NOT NULL, \
          CASE WHEN length(CAST(type_name AS BLOB)) <= ?1 THEN type_name END, quantity, \
          data IS NOT NULL, CASE WHEN length(data) <= ?2 THEN data END \
-         FROM owed ORDER BY chunk, place",
+         FROM owed WHERE chunk BETWEEN ?3 AND ?4 ORDER BY chunk, place",
     )
     .bind(most(MAX_ITEM_NAME_LEN))
     .bind(most(MAX_STACK_DATA_LEN))
+    .bind(first)
+    .bind(last)
     .fetch_all(writer)
     .await?;
     let mut chunks: Vec<OwedChunk> = Vec::new();
@@ -141,7 +144,7 @@ pub(super) async fn owed(writer: &SqlitePool) -> Result<Vec<OwedChunk>, DbError>
         let whole = named == name.is_some() && carries == data.is_some();
         let row: OwedRow = (local, name, quantity, data);
         let give = OwedGive::from_row(row).filter(|_| whole);
-        let (Some(chunk), Some(give)) = (ChunkKey::main_from_raw(chunk), give) else {
+        let (Some(chunk), Some(give)) = (ChunkKey::from_raw(chunk), give) else {
             unreadable += 1;
             continue;
         };
@@ -162,17 +165,21 @@ pub(super) async fn owed(writer: &SqlitePool) -> Result<Vec<OwedChunk>, DbError>
     Ok(chunks)
 }
 
-/// The chunks where stacks lie. A key that is no chunk of the world is left out: nobody ever goes there.
-pub(super) async fn lying_chunks(writer: &SqlitePool) -> Result<Vec<ChunkKey>, DbError> {
-    let keys: Vec<i64> =
-        sqlx::query_scalar("SELECT DISTINCT owner_id FROM item WHERE owner_kind = ?1")
-            .bind(LYING)
-            .fetch_all(writer)
-            .await?;
-    Ok(keys
-        .into_iter()
-        .filter_map(ChunkKey::main_from_raw)
-        .collect())
+/// The chunks of `realm` where stacks lie. A key that is no chunk of the world is left out: nobody ever goes there.
+pub(super) async fn lying_chunks(
+    writer: &SqlitePool,
+    realm: RealmId,
+) -> Result<Vec<ChunkKey>, DbError> {
+    let (first, last) = ChunkKey::range(realm);
+    let keys: Vec<i64> = sqlx::query_scalar(
+        "SELECT DISTINCT owner_id FROM item WHERE owner_kind = ?1 AND owner_id BETWEEN ?2 AND ?3",
+    )
+    .bind(LYING)
+    .bind(first)
+    .bind(last)
+    .fetch_all(writer)
+    .await?;
+    Ok(keys.into_iter().filter_map(ChunkKey::from_raw).collect())
 }
 
 async fn apply(

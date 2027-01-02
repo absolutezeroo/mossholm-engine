@@ -161,11 +161,11 @@ Found by the review of R1. Each is harmless while every row is the main realm's,
 | Where | What would happen | Before |
 |---|---|---|
 | The first change that writes such a row | An older build would read it as damage: it ships a migration, even an empty one, so that the older build refuses the world | R5, the first in which the game writes one |
-| `ChunkKey::from_db` and `main_from_raw`, `ColumnKey::from_db` | They refuse other realms on purpose: each reader says which realm it asks for, or hands the key on whole, then they go | R3 |
+| What a realm reads as it opens (lying stacks, what is owed, creatures and their land), the far surface | **Done**: each asks for one realm, a range of keys; nothing lists those of all | R3 |
 | `ItemOwner::Block` and `Lying`, the load of a container | **Done**: they say their realm | R3 |
 | `PlayerSnapshot`, its save, its insert and its load | **Done**: the realm goes with the place. A player of a realm that is not open comes back at the main spawn, where they were refused as damaged | R3 |
-| `opening/missing_content/removal.rs`, `world/save/batch.rs` (`chunk_data_at(key.pos())`, `checkpoint_from`) | The taking out of a pack would write the cleaned chunk of a realm **over the one of the main realm** | R3 |
-| `opening/check.rs` | `world-check` names a place without its realm | R3 |
+| `opening/missing_content/removal.rs`: **done**, the cleaned chunk goes back under the key it was read from. `world/save/batch.rs` (`checkpoint_from`) | A checkpoint names the place alone, which is the main realm's | R3, with the keys of `ChunkSaves` |
+| `opening/check.rs` | **Done**: `world-check` names the realm of a place | R3 |
 | `probe/stacks.rs` | **Done**: it lists the stacks of every realm, and `world-check` says which | R3 |
 | `database/rename.rs` | `realm.name` holds a name of a pack: it needs its line, and a rule for two living realms that a rename makes one (`realm_living`) | R4 |
 | `ServerSurface` (`far/surface.rs`) | It has a pool of threads: one for each realm. The pool goes to the server, and its bounds are shared | R4 |

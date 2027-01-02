@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use game_persistence::{
     ChunkBlob, ChunkLoads, CreatureIndex, CreatureKey, CreatureRecord, DbSettings, IdentityKey,
-    IdentityProvider, MetaKey, ModEntry, PlayerLookup, SkyRow, StoredPlayer, StoredTimed,
+    IdentityProvider, MetaKey, ModEntry, PlayerLookup, RealmId, SkyRow, StoredPlayer, StoredTimed,
     SurfaceEntry, WorldDb,
 };
 use game_voxel::{BlockId, ChunkRevision, ChunkStorage};
@@ -107,7 +107,7 @@ pub(super) fn read(seed: u64, path: &Path) -> Found {
         .mod_data_blocking()
         .unwrap_or_else(|e| panic!("seed {seed}: what the mods keep does not load: {e}"));
     let creature_index = client
-        .creatures_blocking()
+        .creatures_blocking(RealmId::MAIN)
         .unwrap_or_else(|e| panic!("seed {seed}: the creatures do not load: {e}"));
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
@@ -221,7 +221,7 @@ pub(super) fn read(seed: u64, path: &Path) -> Found {
     // (x, 0), x in 0..CHUNKS, one rectangle.
     let mut surface = vec![None; CHUNKS as usize];
     let stored = loads
-        .load_surface_blocking((0, 0), (CHUNKS - 1, 0))
+        .load_surface_blocking(RealmId::MAIN, (0, 0), (CHUNKS - 1, 0))
         .unwrap_or_else(|e| panic!("seed {seed}: the surface rows do not load: {e}"));
     for (column, entries) in stored {
         assert_eq!(column.z(), 0, "seed {seed}");

@@ -605,7 +605,9 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
         surface.push((column, vec![SurfaceEntry { index: 5, top }]));
     }
     assert_eq!(
-        loads.load_surface_blocking((1, -1), (1, -1)).unwrap(),
+        loads
+            .load_surface_blocking(RealmId::MAIN, (1, -1), (1, -1))
+            .unwrap(),
         surface,
         "{what}"
     );
@@ -641,7 +643,11 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
         });
     }
     let chunks: Vec<_> = lying.iter().map(|_| key(1)).collect();
-    assert_eq!(client.lying_chunks_blocking().unwrap(), chunks, "{what}");
+    assert_eq!(
+        client.lying_chunks_blocking(RealmId::MAIN).unwrap(),
+        chunks,
+        "{what}"
+    );
     let mut pending = loads.try_load_lying(key(1)).unwrap();
     let stored = loop {
         match pending.try_answer() {
@@ -666,7 +672,7 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
             }],
         });
     }
-    assert_eq!(client.owed_blocking().unwrap(), owed, "{what}");
+    assert_eq!(client.owed_blocking(RealmId::MAIN).unwrap(), owed, "{what}");
     let mut index = CreatureIndex::default();
     let mut creatures = StoredCreatures::default();
     if has(CREATURES) {
@@ -731,7 +737,11 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
         };
         creatures.creatures = vec![(CreatureKey::new(7).unwrap(), record)];
     }
-    assert_eq!(client.creatures_blocking().unwrap(), index, "{what}");
+    assert_eq!(
+        client.creatures_blocking(RealmId::MAIN).unwrap(),
+        index,
+        "{what}"
+    );
     let mut pending = loads.try_load_creatures(key(1)).unwrap();
     let stored = loop {
         match pending.try_answer() {

@@ -171,16 +171,17 @@ const WORLD_COLUMNS: i32 = WORLD_HALF_EXTENT / CHUNK_SIZE;
 /// clamped to the world (a column outside it has no row).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct SurfaceRect {
+    realm: RealmId,
     /// The inclusive `[first, last]` columns along `x` and along `z` inside the world; `None`
     /// when no column of the rectangle is.
     sides: Option<([i32; 2], [i32; 2])>,
 }
 
 impl SurfaceRect {
-    /// The chunk columns from `min` to `max` (`(x, z)`, both inclusive). An empty rectangle or
+    /// The chunk columns of `realm` from `min` to `max` (`(x, z)`, both inclusive). An empty rectangle or
     /// one more than [`MAX_SURFACE_RECT_SIDE`] columns wide along either axis is
     /// [`DbError::InvalidRead`].
-    pub(crate) fn new(min: (i32, i32), max: (i32, i32)) -> Result<Self, DbError> {
+    pub(crate) fn new(realm: RealmId, min: (i32, i32), max: (i32, i32)) -> Result<Self, DbError> {
         let side = |axis: &str, low: i32, high: i32| -> Result<Option<[i32; 2]>, DbError> {
             let width = i64::from(high) - i64::from(low) + 1;
             if !(1..=i64::from(MAX_SURFACE_RECT_SIDE)).contains(&width) {
@@ -194,7 +195,10 @@ impl SurfaceRect {
         };
         let x = side("x", min.0, max.0)?;
         let z = side("z", min.1, max.1)?;
-        Ok(Self { sides: x.zip(z) })
+        Ok(Self {
+            realm,
+            sides: x.zip(z),
+        })
     }
 }
 
@@ -237,12 +241,17 @@ impl ChunkLoads {
         answer.recv_blocking().map_err(|_| DbError::Closed)?
     }
 
-    /// The stored surface rows (ADR 0046) of the chunk columns from `min` to `max`
+    /// The stored surface rows (ADR 0046) of the chunk columns of `realm` from `min` to `max`
     /// (`(x, z)` in chunks, both inclusive, at most [`MAX_SURFACE_RECT_SIDE`] along each
     /// axis), read like [`ChunkLoads::load`]: for a task on a pool, never in a system. A
     /// rectangle past the bound is [`DbError::InvalidRead`], refused before it is queued.
-    pub async fn load_surface(&self, min: (i32, i32), max: (i32, i32)) -> SurfaceAnswer {
-        let rect = SurfaceRect::new(min, max)?;
+    pub async fn load_surface(
+        &self,
+        realm: RealmId,
+        min: (i32, i32),
+        max: (i32, i32),
+    ) -> SurfaceAnswer {
+        let rect = SurfaceRect::new(realm, min, max)?;
         if rect.sides.is_none() {
             return Ok(Vec::new());
         }
@@ -255,8 +264,13 @@ impl ChunkLoads {
     }
 
     /// [`ChunkLoads::load_surface`], blocking the calling thread: start-up only, and tests.
-    pub fn load_surface_blocking(&self, min: (i32, i32), max: (i32, i32)) -> SurfaceAnswer {
-        let rect = SurfaceRect::new(min, max)?;
+    pub fn load_surface_blocking(
+        &self,
+        realm: RealmId,
+        min: (i32, i32),
+        max: (i32, i32),
+    ) -> SurfaceAnswer {
+        let rect = SurfaceRect::new(realm, min, max)?;
         if rect.sides.is_none() {
             return Ok(Vec::new());
         }
@@ -428,6 +442,7 @@ async fn serve_loads(mut connection: SqliteConnection, requests: Receiver<LoadRe
                 let result = load_surface_with(&mut connection, rect).await;
                 if let Err(e) = &result {
                     tracing::warn!(
+                        realm = ?rect.realm,
                         rect = ?rect.sides,
                         error = %e,
                         "world database: surface load failed"
@@ -502,8 +517,10 @@ async fn load_surface_with(connection: &mut SqliteConnection, rect: SurfaceRect)
     let mut rows: Vec<(i64, Option<Vec<u8>>)> = Vec::new();
     for x in x_first..=x_last {
         // Inside the world: `SurfaceRect` clamped the sides.
-        let (Some(first), Some(last)) = (ColumnKey::main(x, z_first), ColumnKey::main(x, z_last))
-        else {
+        let (Some(first), Some(last)) = (
+            ColumnKey::of(rect.realm, x, z_first),
+            ColumnKey::of(rect.realm, x, z_last),
+        ) else {
             continue;
         };
         let part: Vec<(i64, Option<Vec<u8>>)> = sqlx::query_as(

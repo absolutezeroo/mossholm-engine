@@ -24,7 +24,8 @@ use game_content::{
     missing::{ConsentToken, MissingContent},
 };
 use game_persistence::{
-    DbError, MAX_CHUNK_KEYS_PAGE, MetaKey, TMP_SUFFIX, WorldProbe, latest_schema_version,
+    ChunkKey, DbError, MAX_CHUNK_KEYS_PAGE, MetaKey, RealmId, TMP_SUFFIX, WorldProbe,
+    latest_schema_version,
 };
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, LocalPos,
@@ -51,6 +52,7 @@ const NAMED_CELLS: usize = 50;
 /// A mixed cell the report names: where it is and its two stored keys.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct MixedCell {
+    pub realm: RealmId,
     pub pos: BlockPos,
     pub first: String,
     pub second: String,
@@ -256,8 +258,13 @@ fn cell_list(text: &mut String, title: &str, cells: &[MixedCell], total: u64) {
     for cell in cells {
         let _ = writeln!(
             text,
-            "  ({}, {}, {}): {} + {}",
-            cell.pos.x, cell.pos.y, cell.pos.z, cell.first, cell.second
+            "  ({}, {}, {}){}: {} + {}",
+            cell.pos.x,
+            cell.pos.y,
+            cell.pos.z,
+            in_realm(cell.realm),
+            cell.first,
+            cell.second
         );
     }
     if total > cells.len() as u64 {
@@ -398,7 +405,7 @@ pub fn check_world(dir: &Path, content: &BlockRegistry) -> Result<WorldCheck, Wo
         }
         for key in page.keys {
             check.chunks += 1;
-            let name = chunk_name(key.pos());
+            let name = chunk_name(key);
             let stored = match probe.chunk(key) {
                 Ok(Some(stored)) => stored,
                 Ok(None) => continue,
@@ -418,7 +425,7 @@ pub fn check_world(dir: &Path, content: &BlockRegistry) -> Result<WorldCheck, Wo
                         true,
                     );
                     check.falls += owed.unsupported.len() as u64;
-                    scan(&mut check, registry, key.pos(), &replayed);
+                    scan(&mut check, registry, key, &replayed);
                     if let Some(broken) = broken_fluids(&check.missing, registry, &replayed) {
                         check.unreadable.push((name, broken.to_string()));
                     }
@@ -455,7 +462,7 @@ fn broken_fluids(
 }
 
 /// Counts one chunk's cells into `check`.
-fn scan(check: &mut WorldCheck, registry: &BlockRegistry, pos: ChunkPos, replayed: &Replayed) {
+fn scan(check: &mut WorldCheck, registry: &BlockRegistry, chunk: ChunkKey, replayed: &Replayed) {
     let cells = &replayed.cells;
     let missing = &check.missing;
     let holds_missing = cells.blocks.may_hold(|id| missing.contains(id))
@@ -494,7 +501,8 @@ fn scan(check: &mut WorldCheck, registry: &BlockRegistry, pos: ChunkPos, replaye
             continue;
         }
         let named = MixedCell {
-            pos: pos.block(local),
+            realm: chunk.realm(),
+            pos: chunk.pos().block(local),
             first: key_of(registry, cell.first),
             second: key_of(registry, cell.second),
         };
@@ -523,8 +531,18 @@ fn key_of(registry: &BlockRegistry, id: BlockId) -> String {
         .map_or_else(|| format!("id {}", id.0), str::to_owned)
 }
 
-fn chunk_name(pos: ChunkPos) -> String {
-    format!("chunk ({}, {}, {})", pos.x, pos.y, pos.z)
+fn chunk_name(key: ChunkKey) -> String {
+    let ChunkPos { x, y, z } = key.pos();
+    format!("chunk ({x}, {y}, {z}){}", in_realm(key.realm()))
+}
+
+/// What follows a place, for a person to find it: nothing in the main realm.
+fn in_realm(realm: RealmId) -> String {
+    if realm.is_main() {
+        String::new()
+    } else {
+        format!(" of realm {}", realm.get())
+    }
 }
 
 /// The world's lock, taken read-only and kept (never created: a world without one was never

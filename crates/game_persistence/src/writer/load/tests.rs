@@ -691,7 +691,7 @@ fn the_creatures_of_a_chunk_are_read_as_they_were_left() {
     // A gauge that was not named keeps what it had.
     let gone_over = record(8, 5, &[("ns:fear", 0), ("ns:hunger", 4)]);
     assert_eq!(load(beside), [(key(1), gone_over)]);
-    let mut index = client.creatures_blocking().unwrap();
+    let mut index = client.creatures_blocking(RealmId::MAIN).unwrap();
     index.chunks.sort_unstable();
     assert_eq!(index.chunks, [here, beside]);
     assert_eq!((index.last, index.given), (3, vec![given]));
@@ -713,7 +713,10 @@ fn the_creatures_of_a_chunk_are_read_as_they_were_left() {
             .then(|| lacks(lack, gone, since))
             .into_iter()
             .collect();
-        assert_eq!(client.creatures_blocking().unwrap().lacks, kept);
+        assert_eq!(
+            client.creatures_blocking(RealmId::MAIN).unwrap().lacks,
+            kept
+        );
     }
     // What no server means halts nothing before it is written.
     let mut refused = record(1, 2, &[]);
@@ -943,7 +946,7 @@ fn what_lies_in_a_chunk_is_read_with_its_place() {
     commit(&mut client, batch);
     assert_eq!(found(here), []);
     assert_eq!(found(beside), [(ids[0], 0, Some(at(9, Some(60))))]);
-    let chunks = client.lying_chunks_blocking().unwrap();
+    let chunks = client.lying_chunks_blocking(RealmId::MAIN).unwrap();
     assert_eq!(chunks, [ChunkKey::main(beside).unwrap()]);
     drop(client);
     writer.shutdown().unwrap();

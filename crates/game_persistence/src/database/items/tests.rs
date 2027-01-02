@@ -786,7 +786,7 @@ fn owes(chunk: i32, list: Vec<OwedGive>) -> OwedChunk {
 }
 
 async fn owed(db: &Database) -> Vec<OwedChunk> {
-    match db.handle(Request::Owed).await {
+    match db.handle(Request::Owed(RealmId::MAIN)).await {
         Ok(Outcome::Owed(chunks)) => chunks,
         other => panic!("what is owed cannot be read: {other:?}"),
     }

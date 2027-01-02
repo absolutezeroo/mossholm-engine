@@ -61,22 +61,25 @@ impl ChunkKey {
         Self::of(RealmId::MAIN, pos)
     }
 
-    /// A key read from the database, which is untrusted: [`Self::main_from_raw`], else
-    /// [`DbError::Corrupt`].
+    /// A key read from the database, which is untrusted: [`Self::from_raw`], else [`DbError::Corrupt`].
     pub(crate) fn from_db(table: &'static str, raw: i64) -> Result<Self, DbError> {
-        Self::main_from_raw(raw).ok_or_else(|| {
+        Self::from_raw(raw).ok_or_else(|| {
             DbError::corrupt(
                 table,
-                format!("chunk key {raw} is not a chunk of the main realm"),
+                format!("chunk key {raw} is not a chunk of the world"),
             )
         })
     }
 
-    /// [`Self::from_raw`], of the main realm only. No row of another is written yet, and whoever reads one
-    /// back keeps its position alone: a damaged key that names another realm would be taken for the chunk at the
-    /// same place of the main one.
-    pub(crate) fn main_from_raw(raw: i64) -> Option<Self> {
-        Self::from_raw(raw).filter(|key| key.realm().is_main())
+    /// The first and the last value that the key of a chunk of `realm` may have: what is asked of the database
+    /// to read the rows of one realm and of no other. Not every value between them is a key ([`Self::from_raw`]).
+    pub(crate) const fn range(realm: RealmId) -> (i64, i64) {
+        if realm.is_main() {
+            (MAIN_FROM, i64::MAX)
+        } else {
+            let first = (realm.get() as i64) << PACKED_BITS;
+            (first, first | ((1 << PACKED_BITS) - 1))
+        }
     }
 
     /// The key whose stored value ([`ChunkKey::get`]) is `raw`, if it is exactly the key of a
@@ -192,15 +195,28 @@ impl ColumnKey {
         })
     }
 
-    /// A key read from the database, which is untrusted: exactly the key of a column of the main realm, for the
-    /// reason of [`ChunkKey::main_from_raw`], else [`DbError::Corrupt`].
+    /// A key read from the database, which is untrusted: [`Self::from_raw`], else [`DbError::Corrupt`].
     pub(crate) fn from_db(table: &'static str, raw: i64) -> Result<Self, DbError> {
-        (Self::from_raw(raw).filter(|key| key.realm().is_main())).ok_or_else(|| {
+        Self::from_raw(raw).ok_or_else(|| {
             DbError::corrupt(
                 table,
-                format!("column key {raw} is not a chunk column of the main realm"),
+                format!("column key {raw} is not a chunk column of the world"),
             )
         })
+    }
+
+    /// What [`ChunkKey::range`] is to chunks. Those of the main realm begin under any value one holds, so that a
+    /// damaged one is found with them.
+    pub(crate) const fn range(realm: RealmId) -> (i64, i64) {
+        if realm.is_main() {
+            (i64::MIN, OTHER_COLUMN - 1)
+        } else {
+            let (first, last) = ChunkKey::range(realm);
+            (
+                OTHER_COLUMN | (first >> HEIGHT_BITS),
+                OTHER_COLUMN | (last >> HEIGHT_BITS),
+            )
+        }
     }
 
     /// The key whose stored value ([`ColumnKey::get`]) is `raw`, if it is exactly the key of a

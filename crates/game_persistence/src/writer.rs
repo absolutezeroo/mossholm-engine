@@ -31,7 +31,7 @@ use crate::database::{Database, OpenInfo, clock};
 use crate::mod_data::ModEntry;
 use crate::request::{Carried, Envelope, Renaming};
 use crate::{
-    ChunkKey, DbError, DbSettings, MetaKey, OpenError, Outcome, OwedChunk, Reply, Request,
+    ChunkKey, DbError, DbSettings, MetaKey, OpenError, Outcome, OwedChunk, RealmId, Reply, Request,
     RequestId, SendError,
 };
 pub(crate) use load::load_chunk;
@@ -278,26 +278,26 @@ impl DbClient {
         }
     }
 
-    /// The chunks where stacks lie, each once (start-up).
-    pub fn lying_chunks_blocking(&mut self) -> Result<Vec<ChunkKey>, DbError> {
-        match self.call_blocking(Request::LyingChunks)? {
+    /// The chunks of `realm` where stacks lie, each once (start-up).
+    pub fn lying_chunks_blocking(&mut self, realm: RealmId) -> Result<Vec<ChunkKey>, DbError> {
+        match self.call_blocking(Request::LyingChunks(realm))? {
             Outcome::LyingChunks(chunks) => Ok(chunks),
             other => Err(unexpected("LyingChunks", &other)),
         }
     }
 
-    /// What the blocks that went are to leave still, each chunk once (start-up).
-    pub fn owed_blocking(&mut self) -> Result<Vec<OwedChunk>, DbError> {
-        match self.call_blocking(Request::Owed)? {
+    /// What the blocks of `realm` that went are to leave still, each chunk once (start-up).
+    pub fn owed_blocking(&mut self, realm: RealmId) -> Result<Vec<OwedChunk>, DbError> {
+        match self.call_blocking(Request::Owed(realm))? {
             Outcome::Owed(chunks) => Ok(chunks),
             other => Err(unexpected("Owed", &other)),
         }
     }
 
-    /// Where the creatures are, the highest number given to one and the land that was given its own
-    /// (start-up).
-    pub fn creatures_blocking(&mut self) -> Result<CreatureIndex, DbError> {
-        match self.call_blocking(Request::Creatures)? {
+    /// Where the creatures of `realm` are and the land there that was given its own, with the highest number given
+    /// to one in any realm (start-up).
+    pub fn creatures_blocking(&mut self, realm: RealmId) -> Result<CreatureIndex, DbError> {
+        match self.call_blocking(Request::Creatures(realm))? {
             Outcome::Creatures(index) => Ok(index),
             other => Err(unexpected("Creatures", &other)),
         }

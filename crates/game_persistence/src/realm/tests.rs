@@ -10,7 +10,7 @@ use crate::test_support::Value::{Blob, Int, Text};
 use crate::test_support::{
     TempDir, Value, block_on, commit, execute, ints, key, open, uniform_checkpoint,
 };
-use crate::{ChunkKey, ColumnKey, CreatureIndex, DbError, ItemOwner, Outcome, Request, TickBatch};
+use crate::{ChunkKey, ColumnKey, ItemOwner, Outcome, Request, TickBatch};
 
 const H: i32 = WORLD_HALF_EXTENT / 32;
 const Y_MIN: i32 = WORLD_MIN_Y / 32;
@@ -167,6 +167,21 @@ fn the_keys_of_a_column_follow_one_another_in_every_realm() {
     }
 }
 
+proptest! {
+    /// The keys of a realm are in its ranges, and in those of no other.
+    #[test]
+    fn a_range_holds_the_keys_of_one_realm(one in realms(), other in realms(), pos in chunks()) {
+        let chunk = ChunkKey::of(one, pos).unwrap().get();
+        let column = ColumnKey::of(one, pos.x, pos.z).unwrap().get();
+        for realm in [one, other] {
+            let (first, last) = ChunkKey::range(realm);
+            prop_assert_eq!((first..=last).contains(&chunk), realm == one);
+            let (first, last) = ColumnKey::range(realm);
+            prop_assert_eq!((first..=last).contains(&column), realm == one);
+        }
+    }
+}
+
 #[test]
 fn a_realm_past_the_last_has_no_number_nor_a_key() {
     assert_eq!(RealmId::new(RealmId::MOST + 1), None);
@@ -207,11 +222,10 @@ fn the_owner_of_a_stack_says_its_realm() {
     }
 }
 
-/// What is read when a world opens: a row whose damaged key names another realm is left out, or refused, as one
-/// that is no key. Taken for the main realm's chunk at the same place, what blocks owe would be given again at
-/// every start.
+/// What a realm reads as it opens is its own, and nothing of the others at the same place: taken for the main
+/// realm's, what blocks owe would be given again at every start.
 #[test]
-fn no_row_of_another_realm_is_read_for_one_of_the_main() {
+fn a_realm_reads_its_own_rows_and_no_others() {
     let temp = TempDir::new("realm-rows");
     block_on(async {
         let db = open(&temp).await;
@@ -220,49 +234,68 @@ fn no_row_of_another_realm_is_read_for_one_of_the_main() {
             ..TickBatch::default()
         };
         commit(&db, batch).await;
-        let other = ChunkKey::of(realm(1), key(1).pos()).unwrap().get();
-        for sql in [
-            "INSERT INTO chunk (key, format, codec, dict_id, revision, data, parts_codec, parts) \
-             SELECT ?1, format, codec, dict_id, revision, data, parts_codec, parts FROM chunk",
-            "INSERT INTO owed (chunk, place, local, type_name, quantity, data) \
-             VALUES (?1, 0, 2, 'ns:stone', 70, NULL)",
-            "INSERT INTO item (item_id, type_name, quantity, owner_kind, owner_id, slot) \
-             VALUES (3, 'ns:stone', 2, 3, ?1, 6)",
-            "INSERT INTO creature (creature_id, chunk, kind, x, y, z, yaw, born, saved) \
-             VALUES (7, ?1, 'ns:walker', 0, 0, 0, 0, 20, 40)",
-        ] {
-            execute(&db, sql, ints(&[other])).await.unwrap();
-        }
-        let page = db.chunk_keys(None, 10).await.unwrap();
-        assert_eq!((page.keys, page.invalid), (vec![key(1)], vec![other]));
-        let owed = db.handle(Request::Owed).await.unwrap();
-        assert_eq!(owed, Outcome::Owed(Vec::new()));
-        let lying = db.handle(Request::LyingChunks).await.unwrap();
-        assert_eq!(lying, Outcome::LyingChunks(Vec::new()));
-        let index = CreatureIndex {
-            last: 7,
-            ..CreatureIndex::default()
-        };
-        let creatures = db.handle(Request::Creatures).await.unwrap();
-        assert_eq!(creatures, Outcome::Creatures(index));
-
-        // The land is refused whole, as for any other key that is none.
-        let column = ColumnKey::of(realm(1), 1, -1).unwrap().get();
-        for (add, take) in [
-            (
+        let pos = key(1).pos();
+        let column = |realm| ColumnKey::of(realm, pos.x, pos.z).unwrap();
+        // The same rows in the second realm and in the last, and none of them in the main one.
+        let others = [realm(2), realm(RealmId::MOST)];
+        for (number, realm) in (1_i64..).zip(others) {
+            let chunk = ChunkKey::of(realm, pos).unwrap().get();
+            let copy = "INSERT INTO chunk \
+                 (key, format, codec, dict_id, revision, data, parts_codec, parts) \
+                 SELECT ?1, format, codec, dict_id, revision, data, parts_codec, parts \
+                 FROM chunk WHERE key = ?2";
+            let row = ints(&[chunk, key(1).get()]);
+            execute(&db, copy, row).await.unwrap();
+            for sql in [
+                "INSERT INTO owed (chunk, place, local, type_name, quantity) \
+                 VALUES (?1, ?2, 0, 'ns:stone', 3)",
+                "INSERT INTO item (item_id, type_name, quantity, owner_kind, owner_id, slot) \
+                 VALUES (?2, 'ns:stone', 1, 3, ?1, 0)",
+                "INSERT INTO creature (creature_id, kind, chunk, x, y, z, yaw, born, saved) \
+                 VALUES (?2, 'ns:walker', ?1, 0, 0, 0, 0, 0, 0)",
+            ] {
+                execute(&db, sql, ints(&[chunk, number])).await.unwrap();
+            }
+            for sql in [
                 "INSERT INTO creature_land (spawn, piece) VALUES ('ns:walkers', ?1)",
-                "DELETE FROM creature_land",
-            ),
-            (
                 "INSERT INTO creature_lack (spawn, region, lack, gone, since) \
                  VALUES ('ns:walkers', ?1, 2500, 4, 35)",
-                "DELETE FROM creature_lack",
-            ),
-        ] {
-            execute(&db, add, ints(&[column])).await.unwrap();
-            let read = db.handle(Request::Creatures).await;
-            assert!(matches!(read, Err(DbError::Corrupt { .. })), "{read:?}");
-            execute(&db, take, Vec::new()).await.unwrap();
+            ] {
+                let row = ints(&[column(realm).get()]);
+                execute(&db, sql, row).await.unwrap();
+            }
+        }
+
+        // The walk over every saved chunk goes through all of them, each under its own key.
+        let page = db.chunk_keys(None, 10).await.unwrap();
+        let mut saved: Vec<ChunkKey> = (others.into_iter())
+            .map(|realm| ChunkKey::of(realm, pos).unwrap())
+            .collect();
+        saved.push(key(1));
+        assert_eq!((page.keys, page.invalid), (saved, vec![]));
+
+        for realm in [RealmId::MAIN, realm(1), others[0], others[1]] {
+            let chunk = ChunkKey::of(realm, pos).unwrap();
+            let has = others.contains(&realm);
+            let own = |chunk: ChunkKey| has.then_some(chunk).into_iter().collect::<Vec<_>>();
+            let Outcome::Owed(owed) = db.handle(Request::Owed(realm)).await.unwrap() else {
+                panic!("what is owed");
+            };
+            let owed: Vec<ChunkKey> = owed.into_iter().map(|owed| owed.chunk).collect();
+            assert_eq!(owed, own(chunk), "{realm:?}");
+            let lying = db.handle(Request::LyingChunks(realm)).await.unwrap();
+            assert_eq!(lying, Outcome::LyingChunks(own(chunk)), "{realm:?}");
+            let read = db.handle(Request::Creatures(realm)).await.unwrap();
+            let Outcome::Creatures(index) = read else {
+                panic!("the creatures");
+            };
+            assert_eq!(index.chunks, own(chunk), "{realm:?}");
+            // A number given in one realm is given in none.
+            assert_eq!(index.last, 2, "{realm:?}");
+            let pieces: Vec<ColumnKey> = index.given.iter().map(|given| given.piece).collect();
+            let regions: Vec<ColumnKey> = index.lacks.iter().map(|lack| lack.region).collect();
+            let columns: Vec<ColumnKey> = has.then(|| column(realm)).into_iter().collect();
+            assert_eq!((&pieces, &regions), (&columns, &columns), "{realm:?}");
         }
         db.close().await.unwrap();
     });

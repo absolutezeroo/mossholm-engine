@@ -158,11 +158,13 @@ impl Database {
             Request::ReserveItemIds { count } => items::reserve(&self.writer, count)
                 .await
                 .map(Outcome::ItemIds),
-            Request::LyingChunks => items::lying_chunks(&self.writer)
+            Request::LyingChunks(realm) => items::lying_chunks(&self.writer, realm)
                 .await
                 .map(Outcome::LyingChunks),
-            Request::Owed => items::owed(&self.writer).await.map(Outcome::Owed),
-            Request::Creatures => creatures::index(&self.writer).await.map(Outcome::Creatures),
+            Request::Owed(realm) => items::owed(&self.writer, realm).await.map(Outcome::Owed),
+            Request::Creatures(realm) => creatures::index(&self.writer, realm)
+                .await
+                .map(Outcome::Creatures),
             Request::ReleaseTimed { at } => {
                 let released = self.release_timed(at).await;
                 released.map(|()| Outcome::ReleasedTimed)

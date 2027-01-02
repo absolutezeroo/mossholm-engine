@@ -11,7 +11,7 @@ use game_content::items::ItemRegistry;
 use game_content::renamed::{NameKind, Renames};
 use game_persistence::{DbError, ItemOwner, RealmId, WorldProbe, latest_schema_version};
 
-use super::{WorldCheckError, hold_lock};
+use super::{WorldCheckError, hold_lock, in_realm};
 use crate::inventory::most_inside;
 use crate::world::DATABASE_FILE;
 
@@ -259,15 +259,6 @@ fn place_name(owner: ItemOwner) -> String {
             let (x, y, z) = (chunk.x, chunk.y, chunk.z);
             format!("what lies in chunk ({x}, {y}, {z}){}", in_realm(realm))
         }
-    }
-}
-
-/// What follows a place, for a person to find it: nothing in the main realm.
-fn in_realm(realm: RealmId) -> String {
-    if realm.is_main() {
-        String::new()
-    } else {
-        format!(" of realm {}", realm.get())
     }
 }
 

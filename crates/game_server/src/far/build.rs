@@ -22,7 +22,7 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use bevy::tasks::futures_lite::future::yield_now;
-use game_persistence::{ChunkLoads, ColumnKey, DbError, SurfaceEntry};
+use game_persistence::{ChunkLoads, ColumnKey, DbError, RealmId, SurfaceEntry};
 use game_profiler::Measure;
 use game_protocol::TilePayload;
 use game_voxel::{
@@ -146,7 +146,7 @@ pub(crate) async fn build_tile(
     let (min, max) = tile_columns(key);
     let (stored, unreadable) = match loads {
         None => (Vec::new(), None),
-        Some(loads) => match loads.load_surface(min, max).await {
+        Some(loads) => match loads.load_surface(RealmId::MAIN, min, max).await {
             Ok(rows) => (stored_entries(rows), None),
             Err(error @ DbError::Corrupt { .. }) => (Vec::new(), Some(error.to_string())),
             Err(error @ DbError::InvalidRead(_)) => {

@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bevy::prelude::*;
 use game_persistence::{
     ChunkKey, CreatureIndex, CreatureKey, CreatureRecord, CreatureWrite, DbClient, DbError,
-    LandGiven, PendingCreatureLoad, StoredCreatures, StoredGauge,
+    LandGiven, PendingCreatureLoad, RealmId, StoredCreatures, StoredGauge,
 };
 use game_protocol::{CreatureId, MoveInput};
 use game_sim::{
@@ -113,7 +113,10 @@ impl Creatures {
     /// Those of the world `client` serves, none of them read yet, at its clock's time. Start-up only: it
     /// blocks.
     pub fn saved(client: &mut DbClient, clock: WorldClock) -> Result<Self, DbError> {
-        Ok(Self::stored_as(client.creatures_blocking()?, clock))
+        Ok(Self::stored_as(
+            client.creatures_blocking(RealmId::MAIN)?,
+            clock,
+        ))
     }
 
     pub(super) fn stored_as(index: CreatureIndex, clock: WorldClock) -> Self {

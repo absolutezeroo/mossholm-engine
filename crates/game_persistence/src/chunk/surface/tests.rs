@@ -61,7 +61,7 @@ fn load_surface(loads: &ChunkLoads, min: (i32, i32), max: (i32, i32)) -> Surface
     let loads = loads.clone();
     let (answer_tx, answer) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = answer_tx.send(loads.load_surface_blocking(min, max));
+        let _ = answer_tx.send(loads.load_surface_blocking(RealmId::MAIN, min, max));
     });
     answer
         .recv_timeout(Duration::from_secs(10))

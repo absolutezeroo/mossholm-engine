@@ -22,7 +22,7 @@ use std::num::NonZeroU16;
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
-use game_persistence::{DbClient, DbError, LyingPlace};
+use game_persistence::{DbClient, DbError, LyingPlace, RealmId};
 use game_protocol::{ItemId, LyingEnd, LyingEvent, LyingId, LyingStack, PlayerId, Points};
 use game_sim::{LyingBody, TICK_HZ};
 use game_voxel::{BlockPos, ChunkPos, ItemTypeId, SubBlockPos, motion::Field};
@@ -313,7 +313,7 @@ impl Lying {
     /// Of the world `client` serves: the chunks that have some, none of them read yet. Start-up only: it
     /// blocks.
     pub fn saved(client: &mut DbClient) -> Result<Self, DbError> {
-        let chunks = client.lying_chunks_blocking()?;
+        let chunks = client.lying_chunks_blocking(RealmId::MAIN)?;
         Ok(Self::stored_in(chunks.into_iter().map(|key| key.pos())))
     }
 

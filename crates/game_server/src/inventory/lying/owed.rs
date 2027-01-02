@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_content::items::ItemRegistry;
-use game_persistence::{DbClient, DbError, OwedChunk, OwedGive, OwedWhat};
+use game_persistence::{DbClient, DbError, OwedChunk, OwedGive, OwedWhat, RealmId};
 use game_sim::VoxelWorld;
 use game_voxel::{BlockPos, ChunkPos, ItemTypeId};
 
@@ -95,7 +95,7 @@ impl OwedGives {
     /// What the last run of the world `client` serves left owed, none of it settled yet. Start-up only: it
     /// blocks.
     pub fn saved(client: &mut DbClient, items: &ItemRegistry) -> Result<Self, DbError> {
-        Ok(Self::stored_in(client.owed_blocking()?, items))
+        Ok(Self::stored_in(client.owed_blocking(RealmId::MAIN)?, items))
     }
 
     pub(super) fn stored_in(stored: Vec<OwedChunk>, items: &ItemRegistry) -> Self {

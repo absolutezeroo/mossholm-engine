@@ -10,7 +10,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use game_persistence::{
-    Checkpoint, ChunkKey, JournalEdit, Outcome, Request, SkyRow, SkyWrite, TickBatch, WorldProbe,
+    Checkpoint, ChunkKey, JournalEdit, Outcome, RealmId, Request, SkyRow, SkyWrite, TickBatch,
+    WorldProbe,
 };
 use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos, chunk::ColumnMask};
 
@@ -390,6 +391,61 @@ fn with_its_token_the_blocks_become_air_after_a_verified_backup() {
     drop(world);
     closer.close().unwrap();
     assert_eq!(backups(&worlds).len(), 1);
+}
+
+/// A removal goes through every realm (ADR 0109), and a cleaned chunk goes back where it was: never over the one
+/// at the same place of the main realm.
+#[test]
+fn a_chunk_of_another_realm_is_cleaned_where_it_is() {
+    let worlds = TempDir::new("missing", "realms");
+    world_with_extras(&worlds);
+    let elsewhere = ChunkKey::of(RealmId::new(1).unwrap(), pos(0)).unwrap();
+    let with = content(&EXTRAS);
+    let OpenedStore { mut world, closer } = store(&worlds, &with, None).unwrap();
+    let id = |name: &str| world.registry.id_of(name).unwrap();
+    let (zzz, stone) = (id("mossholm_survival:zzz"), id("mossholm_survival:stone"));
+    let mut chunk = ChunkStorage::default();
+    chunk.set(local(1), zzz);
+    chunk.set(local(3), stone);
+    let there = Checkpoint {
+        chunk: elsewhere,
+        ..checkpoint(0, &chunk, None, 7)
+    };
+    commit(
+        &mut world,
+        TickBatch {
+            checkpoints: vec![there],
+            ..TickBatch::default()
+        },
+    );
+    drop(world);
+    closer.close().unwrap();
+
+    let core = content(&[]);
+    let token = store(&worlds, &core, None)
+        .unwrap_err()
+        .needs_consent_for()
+        .unwrap()
+        .1
+        .clone();
+    let OpenedStore { world, closer } = store(&worlds, &core, Some(&token)).unwrap();
+    let cells = |blocks: &ChunkStorage| [1, 2, 3].map(|cell| blocks.get(local(cell)));
+    let (main, _, revision, _) = read(&world, 0);
+    assert_eq!(
+        (cells(&main), revision),
+        ([BlockId::AIR, stone, BlockId::AIR], 2)
+    );
+    let stored = world.loads.0.load_blocking(elsewhere).unwrap().unwrap();
+    let Replayed {
+        cells: other,
+        revision,
+    } = replay(&stored).unwrap();
+    assert_eq!(
+        (cells(&other.blocks), revision.0),
+        ([BlockId::AIR, BlockId::AIR, stone], 8)
+    );
+    drop(world);
+    closer.close().unwrap();
 }
 
 /// A mixed cell keeps the half that remains, in its one form: a missing first half lets the
