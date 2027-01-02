@@ -40,6 +40,9 @@ mod land;
 
 pub use land::{CaveChanges, CourseChanges, LandPart};
 
+/// What names the land every world has, where a file names realms: no file of `world/realms/` is called so.
+pub const MAIN_REALM: &str = "main";
+
 /// At most this many changes to the shape in one fragment.
 const MAX_SHAPE_CHANGES: usize = 64;
 
@@ -47,6 +50,11 @@ const MAX_SHAPE_CHANGES: usize = 64;
 #[derive(Clone, PartialEq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorldgenFragment {
+    /// The realms whose land it changes, 64 at most: `name` of this pack or `pack:name`, files of `world/realms/` whose
+    /// `generation` is a `land`, and `main` for the land every world has. Without it, `main` alone. A realm keeps the land it
+    /// was made with, as a world does: what changes it since is for the worlds where it was never opened.
+    #[serde(default)]
+    pub realms: Vec<String>,
     /// Biomes added (names in the pack's namespace); a `spread` box keeps them from moving
     /// the others' borders inside it. One with the name of a biome already there replaces it,
     /// whole.
@@ -136,6 +144,31 @@ pub struct FragmentSource<'a> {
 }
 
 impl FragmentSource<'_> {
+    /// The realms whose land it changes, by their whole names. One that cannot be read is taken to be the main one's, whose
+    /// merge says what is wrong with it.
+    #[must_use]
+    pub fn realms(&self) -> Vec<String> {
+        let read = parse_ron::<WorldgenFragment>(self.text);
+        let named = read.map(|read| read.realms).unwrap_or_default();
+        if named.is_empty() {
+            return vec![MAIN_REALM.to_owned()];
+        }
+        let whole = |name: String| {
+            if name == MAIN_REALM || name.contains(':') {
+                name
+            } else {
+                format!("{}:{name}", self.pack)
+            }
+        };
+        named.into_iter().map(whole).collect()
+    }
+
+    /// Whether it changes the land of `realm`, a whole name or [`MAIN_REALM`].
+    #[must_use]
+    pub fn changes(&self, realm: &str) -> bool {
+        self.realms().iter().any(|name| name == realm)
+    }
+
     /// Refuses a name outside the pack's namespace.
     fn own(&self, what: &str, name: &str) -> Result<(), String> {
         if name.split_once(':').is_some_and(|(ns, _)| ns == self.pack) {
@@ -254,7 +287,7 @@ pub fn fragment_file(pack: &str, name: &str) -> Result<String, String> {
 }
 
 /// `base` with `fragments` merged in order (the packs' load order), validated whole against
-/// `registry`; every error of every fragment at once.
+/// `registry`; every error of every fragment at once. Those of its realm alone are to be given ([`FragmentSource::changes`]).
 pub fn merge_worldgen(
     base: &WorldgenSettings,
     fragments: &[FragmentSource<'_>],

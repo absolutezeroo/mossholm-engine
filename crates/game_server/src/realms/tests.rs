@@ -39,6 +39,7 @@ fn described(files: &[(&str, &str)]) -> PackRealms {
         manifest: &manifest,
         files,
         lands: &[],
+        changes: &[],
     };
     load_realms(&[source], names).unwrap()
 }
@@ -422,6 +423,7 @@ fn the_biomes_of_a_realm_go_by_the_numbers_of_all_lands() {
     };
     let kept = Generation::Land(FileLand {
         text: text.into(),
+        changes: Arc::default(),
         settings: Arc::new(land.clone()),
     });
     let stored = StoredRealm {

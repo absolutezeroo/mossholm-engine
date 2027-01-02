@@ -1351,6 +1351,8 @@ fn check_fragments(
     let sources: Vec<game_content::worldgen::FragmentSource<'_>> = files
         .iter()
         .map(|(pack, file, text)| game_content::worldgen::FragmentSource { pack, file, text })
+        // Those of the realms are merged with the realms.
+        .filter(|source| source.changes(game_content::realms::MAIN_REALM))
         .collect();
     let merged = game_content::worldgen::merge_worldgen(base, &sources, &loaded.registry)
         .map_err(|e| e.to_string())?;

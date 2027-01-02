@@ -108,6 +108,7 @@ pub(super) fn merged(
             file: &f.file,
             text: &f.text,
         })
+        .filter(|source| source.changes(game_content::realms::MAIN_REALM))
         .collect();
     game_content::worldgen::merge_worldgen(base, &sources, registry)
 }

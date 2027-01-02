@@ -49,8 +49,8 @@ pub use fields::{
     ShapeSettings, ShapeSlot, Slots, Warp,
 };
 pub use fragments::{
-    CaveChanges, CourseChanges, FragmentSource, LandPart, WorldgenFragment, fragment_file,
-    merge_worldgen,
+    CaveChanges, CourseChanges, FragmentSource, LandPart, MAIN_REALM, WorldgenFragment,
+    fragment_file, merge_worldgen,
 };
 pub use known_biomes::{BiomeNumbers, WorldBiomes};
 pub use programs::grow::{GrowthKit, RootKit, grow_program};

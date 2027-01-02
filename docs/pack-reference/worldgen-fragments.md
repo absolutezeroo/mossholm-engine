@@ -10,6 +10,7 @@ One `world/worldgen/<name>.ron` file of a pack. Every list may be left out.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
+| `realms` | list of text | allowed | The realms whose land it changes, 64 at most: `name` of this pack or `pack:name`, files of `world/realms/` whose `generation` is a `land`, and `main` for the land every world has. Without it, `main` alone. A realm keeps the land it was made with, as a world does: what changes it since is for the worlds where it was never opened. |
 | `biomes` | list of [BiomeSettings](worldgen.md#biomesettings) | allowed | Biomes added (names in the pack's namespace); a `spread` box keeps them from moving the others' borders inside it. One with the name of a biome already there replaces it, whole. |
 | `programs` | map from text to list of list of text | allowed | Program libraries added, as `worldgen.ron`'s (`cargo xtask grow` can write them between its markers in a fragment too). |
 | `kinds` | list of [FeatureKind](worldgen.md#featurekind) | allowed | Feature kinds added; one with the name of a kind already there replaces it, whole, in every placement that names it. |

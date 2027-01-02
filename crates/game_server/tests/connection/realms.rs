@@ -317,6 +317,7 @@ fn describe_arena(net: &mut Net, ground: i32) {
         manifest: &manifest,
         files: &[("arena.ron", file.as_str())],
         lands: &[],
+        changes: &[],
     };
     let names = RealmNames {
         registry: &registry,

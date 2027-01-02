@@ -8,6 +8,15 @@ const LAND: &str = include_str!("../../../../content/mossholm_survival/world/wor
 
 /// The realms of one pack, `mymod`, among the shipped ones: `files` of `world/realms/`, `lands` of `world/realm_lands/`.
 fn load(files: &[(&str, &str)], lands: &[(&str, &str)]) -> Result<PackRealms, Vec<String>> {
+    load_with(files, lands, &[])
+}
+
+/// The same, with these `changes` of `world/worldgen/`.
+fn load_with(
+    files: &[(&str, &str)],
+    lands: &[(&str, &str)],
+    changes: &[(&str, &str)],
+) -> Result<PackRealms, Vec<String>> {
     let manifest = parse_manifest(
         r#"(id: "mymod", version: "1.0.0", api_version: 1,
             depends: [(id: "mossholm_survival", version: "*")])"#,
@@ -30,6 +39,7 @@ fn load(files: &[(&str, &str)], lands: &[(&str, &str)]) -> Result<PackRealms, Ve
         manifest: &manifest,
         files,
         lands,
+        changes,
     };
     load_realms(&[source], names).map_err(|error| match error {
         LoadError::Invalid(errors) => errors.iter().map(ToString::to_string).collect(),
@@ -224,11 +234,61 @@ fn a_land_is_kept_and_read_back() {
             "no block `mymod:gone`",
         ),
         ("flat(top:10,layers:[])", "`layers`: expected 1 to 32"),
-        (r#"land("()")"#, "the land the world keeps"),
+        (r#"land(text:"()",changes:[])"#, "the land the world keeps"),
         ("plan", "the land the world keeps"),
     ] {
         let error = Generation::of_kept(text, registry).unwrap_err().to_string();
         assert!(error.contains(why), "{error}\nexpected: {why}");
+    }
+}
+
+/// A file of `world/worldgen/` changes the realms it names and no other, and a world keeps it with the land.
+#[test]
+fn a_realm_has_what_packs_change_of_its_land() {
+    let files = [
+        ("deep.ron", r#"(generation: land("deep"))"#),
+        ("other.ron", r#"(generation: land("deep"))"#),
+        ("void.ron", "(generation: empty, arrival: (0, 64, 0))"),
+    ];
+    let lands = [("deep.ron", LAND)];
+    let low = r#"(realms: ["main", "deep"], surface_depth: Some(3))"#;
+    let of_the_main_one = "(surface_depth: Some(7))";
+    let changes = [("low.ron", low), ("more.ron", of_the_main_one)];
+    let all = load_with(&files, &lands, &changes).unwrap();
+    let land = |name: &str| match &all.get(name).unwrap().generation {
+        Generation::Land(land) => land.clone(),
+        other => panic!("{other:?}"),
+    };
+    let (deep, other) = (land("mymod:deep"), land("mymod:other"));
+    assert_eq!(deep.settings.surface_depth, 3);
+    assert_eq!(deep.changes.len(), 1);
+    assert_eq!(&*deep.text, LAND);
+    assert_ne!(other.settings.surface_depth, 3);
+    assert!(other.changes.is_empty());
+    let kept = Generation::Land(deep.clone()).to_kept().unwrap();
+    let read = Generation::of_kept(&kept, &shipped().registry).unwrap();
+    assert_eq!(read, Generation::Land(deep));
+
+    for (text, why) in [
+        (
+            r#"(realms: ["gone"])"#,
+            "`realms`: no pack has the realm `mymod:gone`",
+        ),
+        (
+            r#"(realms: ["void"])"#,
+            "`realms`: nothing makes the land of `mymod:void`",
+        ),
+        (
+            r#"(realms: ["other:deep"])"#,
+            "pack `mymod` does not depend on `other`",
+        ),
+        (
+            r#"(realms: ["deep"], default_block: Some("mossholm_survival:none"))"#,
+            "mossholm_survival:none",
+        ),
+    ] {
+        let errors = load_with(&files, &lands, &[("x.ron", text)]).unwrap_err();
+        assert!(errors.iter().any(|error| error.contains(why)), "{errors:?}");
     }
 }
 

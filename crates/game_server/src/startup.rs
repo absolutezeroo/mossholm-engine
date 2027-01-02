@@ -24,6 +24,7 @@ use game_content::{
     modes::{ModeRules, modes_of},
     pack::PackManifest,
     pack_rules::PackRules,
+    realms::MAIN_REALM,
     skins::WardrobePack,
     worldgen::WorldBiomes,
 };
@@ -381,11 +382,19 @@ pub fn load_content(
         for (name, text) in read_block_files(&folder)? {
             let file = game_content::worldgen::fragment_file(&manifest.id, &name)
                 .map_err(anyhow::Error::msg)?;
-            fragments.push(crate::world::WorldgenFragmentText {
-                pack: manifest.id.clone(),
-                file,
-                text,
-            });
+            let source = game_content::worldgen::FragmentSource {
+                pack: &manifest.id,
+                file: &file,
+                text: &text,
+            };
+            // Those of the realms are in their lands by now (`game_content::realms`).
+            if source.changes(MAIN_REALM) {
+                fragments.push(crate::world::WorldgenFragmentText {
+                    pack: manifest.id.clone(),
+                    file,
+                    text,
+                });
+            }
         }
     }
     let merged = if fragments.is_empty() {

@@ -374,7 +374,8 @@ What is written here was read in the two references and in the code on 2026-12-3
   danger, whether players harm one another, what death takes. What a file does not say is the world's. In the code: how many there
   may be, and how long one stays open with nobody in it.
 - **Other packs**: each may add realms, with the blocks, skies and dangers of the packs it depends on, and have creatures come in those
-  of another (`realms` of `world/spawns/`; without it, in the main land alone). None takes one away: people may be in it.
+  of another (`realms` of `world/spawns/`; without it, in the main land alone), or change what its land is made of (`realms` of
+  `world/worldgen/`, for the worlds where it was never opened). None takes one away: people may be in it.
 - **Scripts**: none, for now: they know the main realm alone, and what happens elsewhere is not told to them.
 - **Shown**: the sky of packs. Nobody can go to one yet.
 - **Kept**: a realm keeps the land it was made with, as the world does; without its pack it is kept, and does not open. A renamed

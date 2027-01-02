@@ -19,11 +19,13 @@ use crate::gauges::may_name;
 use crate::named::one_named;
 use crate::pack::{OnDeath, PackManifest};
 use crate::skies::PackSkies;
-use crate::worldgen::{WorldgenSettings, load_worldgen};
+use crate::worldgen::{
+    FragmentSource, WorldgenSettings, fragment_file, load_worldgen, merge_worldgen,
+};
 use crate::{ContentError, LoadError, file_stem, parse_ron_with};
 
-/// What names the land every world has, where a file names realms: no file of `world/realms/` is called so.
-pub const MAIN_REALM: &str = "main";
+pub use crate::worldgen::MAIN_REALM;
+
 /// The most realms of a set of packs.
 pub const MAX_REALMS: usize = 64;
 /// The most bytes of one file of `world/realms/`.
@@ -117,8 +119,12 @@ pub const KEPT_GENERATION_FORMAT: u8 = 1;
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 enum KeptGeneration<'a> {
-    /// The text of a file of `world/realm_lands/`.
-    Land(Cow<'a, str>),
+    Land {
+        /// The text of a file of `world/realm_lands/`.
+        text: Cow<'a, str>,
+        /// Of files of `world/worldgen/`.
+        changes: Cow<'a, [LandChange]>,
+    },
     Flat {
         top: i32,
         layers: Cow<'a, [FlatLayer]>,
@@ -130,7 +136,10 @@ impl Generation {
     /// What a world keeps of it: [`Self::of_kept`] reads it back.
     pub fn to_kept(&self) -> Result<String, ContentError> {
         let kept = match self {
-            Self::Land(land) => KeptGeneration::Land(Cow::Borrowed(&*land.text)),
+            Self::Land(land) => KeptGeneration::Land {
+                text: Cow::Borrowed(&*land.text),
+                changes: Cow::Borrowed(&*land.changes),
+            },
             Self::Flat { top, layers } => KeptGeneration::Flat {
                 top: *top,
                 layers: Cow::Borrowed(layers),
@@ -149,7 +158,10 @@ impl Generation {
         let kept = parse_ron_with(&ron::Options::default(), text)
             .map_err(|error| wrong(vec![error.to_string()]))?;
         match kept {
-            KeptGeneration::Land(text) => read_land(&text, registry).map(Self::Land).map_err(wrong),
+            KeptGeneration::Land { text, changes } => {
+                let land = read_land(&text, registry).map_err(wrong)?;
+                land.changed(changes.into_owned(), registry).map(Self::Land)
+            }
             KeptGeneration::Flat { top, layers } => {
                 let layers = layers.into_owned();
                 let why = wrong_layers(top, &layers, registry);
@@ -182,12 +194,56 @@ pub fn realm_seed(world: u64, name: &str, key: &str) -> u64 {
     u64::from_le_bytes(seed)
 }
 
-/// A file of `world/realm_lands/`. Cheap to clone: several realms may have the same.
+/// A file of `world/realm_lands/`, with what packs change of it for a realm. Cheap to clone: several realms may have the same.
 #[derive(Clone, PartialEq, Debug)]
 pub struct RealmLand {
-    /// Its text as the pack has it: what a world keeps.
+    /// Its text as the pack has it: what a world keeps, with the changes.
     pub text: Arc<str>,
+    /// In the order they are made.
+    pub changes: Arc<[LandChange]>,
+    /// The land, changed.
     pub settings: Arc<WorldgenSettings>,
+}
+
+/// A file of `world/worldgen/` that changes the land of a realm.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LandChange {
+    /// Its pack, the namespace of what it adds.
+    pub pack: String,
+    /// As messages show it.
+    pub file: String,
+    pub text: String,
+}
+
+impl RealmLand {
+    /// This land, that nothing changes yet, with `changes`; or all that is wrong with them.
+    fn changed(
+        self,
+        changes: Vec<LandChange>,
+        registry: &BlockRegistry,
+    ) -> Result<Self, LoadError> {
+        if changes.is_empty() {
+            return Ok(self);
+        }
+        let whole = changes
+            .iter()
+            .map(|change| change.text.len())
+            .sum::<usize>();
+        if whole.saturating_add(self.text.len()) > MAX_REALM_LAND_BYTES {
+            let message = format!("more than {MAX_REALM_LAND_BYTES} bytes with what changes it");
+            return Err(LoadError::Invalid(vec![problem(KEPT, message)]));
+        }
+        let sources: Vec<_> = (changes.iter())
+            .map(|LandChange { pack, file, text }| FragmentSource { pack, file, text })
+            .collect();
+        let settings = merge_worldgen(&self.settings, &sources, registry)?;
+        Ok(Self {
+            changes: changes.into(),
+            settings: Arc::new(settings),
+            ..self
+        })
+    }
 }
 
 /// A realm a pack describes, all it names found.
@@ -245,6 +301,8 @@ pub struct RealmSource<'a, S> {
     pub files: &'a [(S, S)],
     /// Those of `world/realm_lands/`.
     pub lands: &'a [(S, S)],
+    /// Those of `world/worldgen/`, which may be of the main land alone.
+    pub changes: &'a [(S, S)],
 }
 
 /// What realms may name, of all the packs.
@@ -293,6 +351,10 @@ pub fn load_realms<S: AsRef<str>>(
         }
         errors.extend(lands.unnamed());
     }
+    // One that is refused is told once.
+    if errors.is_empty() {
+        change_lands(packs, &mut all, names.registry, &mut errors);
+    }
     if all.len() > MAX_REALMS {
         let message = format!("{} files, at most {MAX_REALMS}", all.len());
         errors.push(problem("world/realms", message));
@@ -301,6 +363,70 @@ pub fn load_realms<S: AsRef<str>>(
         Ok(PackRealms(all))
     } else {
         Err(LoadError::Invalid(errors))
+    }
+}
+
+/// Makes of the lands of `all` what the files of `world/worldgen/` that name their realms say, in the order of `packs`.
+fn change_lands<S: AsRef<str>>(
+    packs: &[RealmSource<'_, S>],
+    all: &mut BTreeMap<String, RealmDef>,
+    registry: &BlockRegistry,
+    errors: &mut Vec<ContentError>,
+) {
+    let mut of_realms: BTreeMap<String, Vec<LandChange>> = BTreeMap::new();
+    for pack in packs {
+        let id = &pack.manifest.id;
+        for (name, text) in pack.changes {
+            // One of another name is told where the main land is read.
+            let Ok(file) = fragment_file(id, name.as_ref()) else {
+                continue;
+            };
+            let text = text.as_ref();
+            let source = FragmentSource {
+                pack: id,
+                file: &file,
+                text,
+            };
+            let named = source.realms();
+            if named.len() > MAX_REALMS {
+                errors.push(problem(&file, format!("`realms`: at most {MAX_REALMS}")));
+                continue;
+            }
+            for realm in named.into_iter().filter(|name| name != MAIN_REALM) {
+                let there = || match all.get(&realm).map(|def| &def.generation) {
+                    None => Err(format!("no pack has the realm `{realm}`")),
+                    Some(Generation::Land(_)) => Ok(()),
+                    Some(Generation::Flat { .. } | Generation::Empty) => Err(format!(
+                        "nothing makes the land of `{realm}`: it is flat or empty"
+                    )),
+                };
+                let named = may_name(pack.manifest, "realm", &realm);
+                if let Err(wrong) = named.and_then(|()| there()) {
+                    errors.push(problem(&file, format!("`realms`: {wrong}")));
+                    continue;
+                }
+                let changes = of_realms.entry(realm).or_default();
+                // Named twice, it changes it once.
+                if changes.last().is_none_or(|last| last.file != file) {
+                    changes.push(LandChange {
+                        pack: id.clone(),
+                        file: file.clone(),
+                        text: text.to_owned(),
+                    });
+                }
+            }
+        }
+    }
+    for (realm, changes) in of_realms {
+        let Some(Generation::Land(land)) = all.get_mut(&realm).map(|def| &mut def.generation)
+        else {
+            continue;
+        };
+        match land.clone().changed(changes, registry) {
+            Ok(changed) => *land = changed,
+            Err(LoadError::Invalid(wrong)) => errors.extend(wrong),
+            Err(error) => errors.push(problem(&realm, error.to_string())),
+        }
     }
 }
 
@@ -362,6 +488,7 @@ pub(crate) fn read_land(text: &str, registry: &BlockRegistry) -> Result<RealmLan
     match load_worldgen(text, registry) {
         Ok(settings) => Ok(RealmLand {
             text: text.into(),
+            changes: Arc::default(),
             settings: Arc::new(settings),
         }),
         Err(LoadError::Invalid(errors)) => Err(errors.iter().map(ToString::to_string).collect()),

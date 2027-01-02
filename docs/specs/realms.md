@@ -311,7 +311,9 @@ today is told that there is no such entry, not left to believe that it works.
    world's secret and the realm's seed. An hour a file says stands still; else it is the world's, counted by the day of the world's sky
    whatever the realm's own sky says of its own.
    Moved to R5, where somebody can first do it: what a command changes of one realm alone, kept with it.
-7. `realms` in `world/spawns/`, and in the fragments of `world/worldgen/`; without it, the main realm alone.
+7. **Written**: `realms` in `world/spawns/`, and in the fragments of `world/worldgen/`; without it, the main realm alone, which files name
+   `main`. What packs name of biomes goes by one number in every land (`game_content::worldgen::WorldBiomes`): each land numbers
+   its own by their place in its file. A realm keeps the changes of its land with it.
 8. `server.ron`: `realms_open_most`, `realms_opening_at_once`, `realm_memory_mib`, `realm_idle_secs`. The command `/realms`,
    the counts by realm in the metrics file.
 9. An example pack with two realms, its test; `docs/MODDING_SURFACE.md`, the crates' `DESIGN.md`.

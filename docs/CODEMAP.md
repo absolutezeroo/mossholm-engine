@@ -800,10 +800,10 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `(crate root)`, `changes`, `checks`, `creatures`, `creatures::load`, `creatures::load::based`
   - used by: `creatures::load`, `creatures::load::based`
 - **`creatures::load::spawns`** `crates/game_content/src/creatures/load/spawns.rs`: What the `world/spawns/` files say, checked: the names they have come out whole, and one that another pack takes away, or the place of, is not there.
-  - uses: `(crate root)`, `checks`, `creatures`, `creatures::load`, `creatures::spawns`, `realms`
+  - uses: `(crate root)`, `checks`, `creatures`, `creatures::load`, `creatures::spawns`, `realms`, `worldgen::fragments`
   - used by: `creatures::load`
 - **`creatures::spawns`** `crates/game_content/src/creatures/spawns.rs`: Where the creatures of a pack come from (`world/spawns/<name>.ron`, ADR 0096): with the land, over time, or both.
-  - uses: `(crate root)`, `between`, `creatures`, `realms`, `worldgen`
+  - uses: `(crate root)`, `between`, `creatures`, `realms`, `worldgen`, `worldgen::fragments`
   - used by: `creatures::load`, `creatures::load::spawns`, `pack_rules`, `game_server::commands::creature`, `game_server::creatures::spawns`, `game_server::creatures::stocks`
 - **`critters`** `crates/game_content/src/critters.rs`: The small life that only makes a place alive (ADR 0103): `assets/critters/<name>.ron` says where critters of a kind appear around the player, how they go about, and which look of `assets/creatures/` they have.
   - uses: `(crate root)`, `blocks::tags`, `checks`, `pack`, `particles`, `particles::file`
@@ -972,8 +972,8 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `(crate root)`, `block_names`, `pack`, `projectiles`
   - used by: `blocks::packs`
 - **`realms`** `crates/game_content/src/realms.rs`: Realms (ADR 0109): the lands a world has beside its main one.
-  - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::spatial::coords`, `(crate root)`, `dangers`, `gauges::load`, `named`, `pack`, `skies::rules`, `worldgen`
-  - used by: `creatures::load::spawns`, `creatures::spawns`, `pack_rules`, `pack_rules::renamed`, `game_server::creatures::spawns`, `game_server::realms`, `game_server::realms::land`, `game_server::realms::rules`, `game_server::world::folder`
+  - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::spatial::coords`, `(crate root)`, `dangers`, `gauges::load`, `named`, `pack`, `skies::rules`, `worldgen`, `worldgen::fragments`
+  - used by: `creatures::load::spawns`, `creatures::spawns`, `pack_rules`, `pack_rules::renamed`, `game_server::realms`, `game_server::realms::land`, `game_server::realms::rules`, `game_server::world::folder`
 - **`recipes`** `crates/game_content/src/recipes.rs`: Recipes (ADR 0092): what is made of what, and in which kind of place.
   - uses: `game_voxel::item`, `game_voxel::names`, `items`, `items::wear`, `screens`
   - used by: `content_hash`, `pack_rules`, `recipes::fits`, `recipes::grids`, `recipes::load`, `recipes::loops`, `recipes::rivals`, `report`, `report::making`, `slot_rules`, `snapshot`, `snapshot::decode` and 16 more
@@ -1229,7 +1229,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `worldgen::fields::graph`, `worldgen::fields::graph::builder`, `worldgen::fragments`
 - **`worldgen::fragments`** `crates/game_content/src/worldgen/fragments.rs`: Worldgen fragments (`docs/specs/forests.md`): how a pack other than the game pack adds biomes, feature programs, kinds and placements, and changes the land, its courses and its caves, without editing the game pack's `worldgen.ron`.
   - uses: `game_voxel::registry`, `(crate root)`, `worldgen`, `worldgen::features`, `worldgen::features::scatter`, `worldgen::fields`, `worldgen::fields::shape`, `worldgen::fragments::land`, `worldgen::surface`, `worldgen::validate`, `worldgen::veins`
-  - used by: `worldgen::fragments::land`, `game_server::startup`, `game_server::world::folder::meta`
+  - used by: `creatures::load::spawns`, `creatures::spawns`, `realms`, `worldgen::fragments::land`, `game_server::creatures::spawns`, `game_server::startup`, `game_server::world::folder::meta`
 - **`worldgen::fragments::land`** `crates/game_content/src/worldgen/fragments/land.rs`: What a fragment writes over in the land, its courses and its caves (step M4 of `docs/specs/worldgen.md`): the values `worldgen.ron` has once (`sea_level`, `sea`, `default_block`...), the parts a pack takes away (`without`), and the lists of the courses and the caves, added to, replaced or disabled by name.
   - uses: `(crate root)`, `worldgen`, `worldgen::caves`, `worldgen::caves::biomes`, `worldgen::caves::entrances`, `worldgen::caves::pools`, `worldgen::courses`, `worldgen::fragments`
   - used by: `worldgen::fragments`
@@ -3334,7 +3334,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::item`, `game_voxel::raycast`, `game_voxel::registry`, `game_voxel::spatial::fixed`, `game_content::bodies`, `game_content::creatures`, `game_protocol::creatures`, `game_protocol::input`, `game_protocol::player`, `game_persistence::creature`, `game_sim`, `game_sim::gauges`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `creatures`, `creatures::herd`, `creatures::kinds`, `creatures::mind`, `creatures::rules`, `creatures::traits`, `creatures::way`
   - used by: `creatures`, `creatures::blows`, `creatures::breeds`, `creatures::brings`, `creatures::calls`, `creatures::harmed`, `creatures::herd`, `creatures::kinds`, `creatures::lab`, `creatures::lab::load`, `creatures::mind`, `creatures::mind::attack` and 10 more
 - **`creatures::spawns`** `crates/game_server/src/creatures/spawns.rs`: Where creatures come from (`world/spawns/` of the packs, ADR 0096).
-  - uses: `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::creatures`, `game_content::creatures::spawns`, `game_content::dangers`, `game_content::realms`, `game_content::skies::load`, `game_content::worldgen::known_biomes`, `game_protocol::creatures`, `game_protocol::player`, `game_persistence::chunk::key`, `game_persistence::creature`, `game_persistence::realm`, `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `game_worldgen::hash`, `creatures`, `creatures::kinds`, `creatures::light`, `creatures::mind`, `creatures::rules`, `creatures::scripted`, `creatures::senses`, `creatures::stocks`, `creatures::way`, `danger`, `loot`, `realm::blocks`, `realm::open`, `session::sessions`, `skies::day`, `world::clock`, `world::generation::generator`, `world::sky`
+  - uses: `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::creatures`, `game_content::creatures::spawns`, `game_content::dangers`, `game_content::skies::load`, `game_content::worldgen::fragments`, `game_content::worldgen::known_biomes`, `game_protocol::creatures`, `game_protocol::player`, `game_persistence::chunk::key`, `game_persistence::creature`, `game_persistence::realm`, `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `game_worldgen::hash`, `creatures`, `creatures::kinds`, `creatures::light`, `creatures::mind`, `creatures::rules`, `creatures::scripted`, `creatures::senses`, `creatures::stocks`, `creatures::way`, `danger`, `loot`, `realm::blocks`, `realm::open`, `session::sessions`, `skies::day`, `world::clock`, `world::generation::generator`, `world::sky`
   - used by: `commands::creature`, `creatures`, `creatures::harmed`, `creatures::stocks`, `startup`
 - **`creatures::statuses`** `crates/game_server/src/creatures/statuses.rs`: What lasts on a creature (ADR 0086, ADR 0102): the players' statuses, given by mods' scripts.
   - uses: `game_content::statuses`, `game_protocol::creatures`, `game_protocol::names`, `game_persistence::player::status`, `game_sim`, `game_sim::gauges`, `game_sim::physics::statuses`, `creatures`, `creatures::harmed`, `creatures::kinds`, `creatures::rules`, `gauges::harm`, `gauges::status`, `realm::open`
