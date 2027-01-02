@@ -274,6 +274,47 @@ its own on what it keeps (`max_modified_chunks`, `max_waiting_fluid_borders`), w
 **Measured at the end**, before R4: the tick of a server with 1, 10 and 100 open realms without players, and the time
 to open one.
 
+## R4 in detail
+
+A pack describes a realm, and a server opens and closes one. Nobody enters one yet: the passage is R5, and until then the
+tests alone open any.
+
+**One rule for the file**: it accepts an entry from the step that applies it, never before. An author who writes `on_end`
+today is told that there is no such entry, not left to believe that it works.
+
+| Entry of `world/realms/<name>.ron` | Step | Without it |
+|---|---|---|
+| `generation: land("x")` (`world/realm_lands/x.ron`, written as `world/worldgen.ron`), `flat([...])`, `empty` | R4 | required |
+| `extent` (blocks from the origin, horizontally) | R4 | the world's |
+| `arrival` (a cell) | R4 | the surface near the origin; required by `empty` |
+| `sky` (a file of `world/skies/`), `hour` (fixed) | R4 | the world's sky and hour |
+| `danger`, `players_harm`, `on_death` | R4 | the world's, as it is now |
+| `comes_back`, `mode`, `inventory`, `statuses` | R5: they apply to who passes | `main`; the player's own |
+| `guards` | R6 | none |
+| `kept: false`, `on_end`, `unclaimed` | R7 | kept: one for the world |
+
+**Order**, each line one commit or more:
+
+1. The column caches of the generators become one for the server (`game_worldgen`), shared as written above.
+2. The files: `game_content::realms`, read and validated with the packs, in the report and the reference of packs. They are
+   the server's: not in the registry, its snapshot nor its hash.
+3. What makes the cells of a realm: `land`, `flat`, `empty`, and `extent` around each (`game_worldgen`, `ChunkGenerator`).
+4. The rows: a realm made, found by its name, listed; its land kept once by its hash (`game_persistence`). What is read as
+   it opens (lying stacks, what is owed, creatures) goes through the reader lane, never in the tick.
+5. Opening and closing (`game_server::realms`): asked, its rows read, its entity made whole, ready; then empty long enough,
+   its chunks unloaded and all it did confirmed, its entity gone. A realm never closes while a player, a reservation, a
+   chunk or an unconfirmed row is there. The counters since the start are kept as it goes.
+6. Its sky, hour and weather, its danger and `players_harm`: each answered by the realm, else by the world as it is now. What
+   a command changes of one is kept with the realm.
+7. `realms` in `world/spawns/`, and in the fragments of `world/worldgen/`; without it, the main realm alone.
+8. `server.ron`: `realms_open_most`, `realms_opening_at_once`, `realm_memory_mib`, `realm_idle_secs`. The command `/realms`,
+   the counts by realm in the metrics file.
+9. An example pack with two realms, its test; `docs/MODDING_SURFACE.md`, the crates' `DESIGN.md`.
+
+**Failure modes to test**: a land that no longer validates against the packs of today; two opens of one realm at once; a close
+asked while a chunk is on its way or a row unconfirmed; the writer behind; a realm whose pack is gone; a file that changes after
+its realm was made (it keeps its land, as the world does); the server stopped while one opens.
+
 ## Load tests
 
 With the bots (ADR 0030) and a new behaviour, `delver`, that asks for a realm, walks, digs, fills a chest and leaves. The shipped game stays at 16 players: these need the `load_test` build.
