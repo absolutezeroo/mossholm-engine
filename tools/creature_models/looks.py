@@ -1,10 +1,11 @@
-"""What the look of an animal (`assets/creatures/<name>.ron`) must say of its model: how far it goes in a turn of its legs, and what it does
-by itself now and then. Written there with the model, by `gallery.py install`; the rest of the file is written by hand."""
+"""What the look of an animal (`assets/creatures/<name>.ron`) must say of its model: how far it goes in a turn of its legs, the clips of its leap, and
+what it does by itself now and then. Written there with the model, by `gallery.py install`; the rest of the file is written by hand."""
 import os
 import re
 
 NOTE = "    // What it does by itself now and then, written with its model by `tools/creature_models/gallery.py`.\n"
 BLOCK = re.compile(re.escape(NOTE) + r"    fidgets: \{\n(?:        .*\n)*    \},\n")
+LEAP = "        // Up each step of the land, and where it stops there.\n" + "".join(f'        {clip}: (clip: "{clip}"),\n' for clip in ("jump_start", "fall", "land"))
 LEFT = re.compile(r'"fidgets\.\w+"(?:, )?')
 
 
@@ -34,6 +35,9 @@ def written(beast, text, elder):
     for clip, stride in moves.strides.items():
         if clip in moves.gaits:
             text = re.sub(rf'({clip}: \(clip: "{clip}", stride: )[\d.]+', lambda m: m[1] + _number(stride), text)
+    if moves.leaps and not (elder is not None and elder.moves.leaps) and "jump_start: " not in text:
+        # Else it does so as it stands, its legs straight under it.
+        text = re.sub(r'(        run: \(.*\n)', lambda m: m[1] + LEAP, text, count=1)
     own = {name: line(name, one) for name, one in moves.fidgets.items()}
     gone = []
     if elder is not None:

@@ -24,8 +24,8 @@ use game_persistence::{ColumnKey, LandGiven, RealmId};
 use game_protocol::{CreatureId, PlayerId};
 use game_sim::{Blocks, Bodies, BodyState, PlayerInput, SimPos, TICK_HZ};
 use game_voxel::registry::BlockType;
-use game_voxel::{BlockPos, BlockRegistry, CHUNK_SIZE, SUB_BLOCK_UNITS, SubBlockPos};
-use game_worldgen::splitmix64;
+use game_voxel::{BlockPos, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
+use game_worldgen::{PIECE, PIECE_MARGIN, PIECE_TRIES, piece_seed, splitmix64};
 
 use super::light::{WorldDaylight, level, of_the_sky};
 use super::mind::{Draws, is_between};
@@ -44,14 +44,12 @@ use crate::session::SessionPlayer;
 use crate::skies::WorldDay;
 use crate::world::{BlockBiomes, ChunkGenerator, ServerSky, WorldClock};
 
-/// How many chunks a side a piece of land has.
-const PIECE: i32 = 2;
 /// The pieces of land looked at in a tick at most, all realms together.
 const PIECES_PER_TICK: usize = 4;
-/// How many places are tried before none is found.
+/// How many places around a player are tried before none is found.
 const TRIES: u32 = 4;
-/// How far from the first the others of its group come, in blocks.
-const GROUP_WITHIN: i32 = 4;
+/// How far from the first the others of its group come, in blocks: in the same chunk column, loaded with it.
+const GROUP_WITHIN: i32 = PIECE_MARGIN;
 /// How far under the top of a column a floor of the blocks asked for is looked for: what grows over it is
 /// passed.
 const UNDER_TOP: i32 = 32;
@@ -384,14 +382,10 @@ impl Creatures {
             let (Some(says), Some(kind)) = (rule.with_land, kinds.get(rule.kind)) else {
                 continue;
             };
-            let place = (u64::from(x.cast_unsigned()) << 32) | u64::from(z.cast_unsigned());
-            let name = (rule.name.bytes())
-                .fold(spawns.seed, |hash, byte| splitmix64(hash ^ u64::from(byte)));
-            let own = name ^ splitmix64(place);
-            let mut draws = Draws::new(own);
-            if draws.below(says.one_in) != 0 {
+            let own = piece_seed(spawns.seed, &rule.name, (x, z));
+            let Some(mut draws) = Draws::of_one_in(own, says.one_in) else {
                 continue;
-            }
+            };
             let given = LandGiven {
                 spawn: rule.name.clone(),
                 piece: key,
@@ -664,22 +658,17 @@ impl Creatures {
     }
 }
 
-/// The first place that fits among those drawn in the piece `(x, z)`, unless one before it is not loaded.
+/// The first place that fits among those drawn in the `piece`, unless one before it is not loaded.
 fn first_place(
-    (x, z): (i32, i32),
+    piece: (i32, i32),
     kind: &Kind,
     place: &Place,
     site: Site<'_>,
     draws: &mut Draws,
 ) -> Ground {
-    let side = CHUNK_SIZE;
-    for _ in 0..TRIES {
-        // Its group is in the same column of chunks: loaded with it.
-        let mut along = |chunk: i32| {
-            let chunk = (chunk * PIECE + draws.within(0, PIECE - 1)) * side;
-            chunk + draws.within(GROUP_WITHIN, side - 1 - GROUP_WITHIN)
-        };
-        let at = (along(x), along(z));
+    // Atlas takes these places one after the other: for those of the land, nothing else is drawn between two.
+    for _ in 0..PIECE_TRIES {
+        let at = draws.place_in(piece);
         match site.ground(kind, place, at, draws) {
             Ground::At(feet) if site.fits(kind, place, feet) => return Ground::At(feet),
             Ground::At(_) | Ground::No => {}

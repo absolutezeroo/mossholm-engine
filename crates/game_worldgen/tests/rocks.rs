@@ -3,8 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_content::worldgen::WorldgenSettings;
-use game_voxel::{BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, LocalPos};
+use game_content::worldgen::{FragmentSource, WorldgenSettings, merge_worldgen};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, LocalPos};
 use game_worldgen::WorldGenerator;
 
 /// What breaks into what a tool is made of (`#mossholm_survival:tool_rock`).
@@ -166,4 +166,202 @@ fn each_province_has_what_it_needs_and_what_is_its_own() {
             MINERALS[best]
         );
     }
+}
+
+/// The limestone is the country of the caves: twice as much air under it as under any other, some of it flooded, and
+/// pale.
+#[test]
+fn the_limestone_is_hollow_and_flooded() {
+    let (registry, settings) = shipped();
+    let generator = generator(42, &registry, &settings);
+    let biomes = &settings.caves.as_ref().unwrap().biomes;
+    let pale = biomes
+        .iter()
+        .position(|biome| biome.name.ends_with(":karst_caves"));
+    let (mut hollow, mut flooded) = (BTreeMap::new(), 0_u32);
+    for province in &settings.geology.as_ref().unwrap().provinces {
+        let places = inside(&generator, &province.name, 12);
+        let is_karst = province.name.ends_with(":white_karst");
+        let (mut open, mut all) = (0_u32, 0_u32);
+        for &(cx, cz) in &places {
+            let tops: Vec<i32> = (0..CHUNK_SIZE * CHUNK_SIZE)
+                .map(|i| BlockPos::new(cx * 32 + i % 32, 0, cz * 32 + i / 32))
+                .map(|at| generator.column(at.x, at.z).height)
+                .collect();
+            if is_karst {
+                let (x, z) = (cx * 32, cz * 32);
+                assert_eq!(generator.cave_biome_at(x, tops[0] - 40, z), pale);
+            }
+            for cy in -4..=1 {
+                let pos = ChunkPos::new(cx, cy, cz);
+                let made = generator.generate(pos);
+                for local in LocalPos::all() {
+                    let top = tops[local.index() % tops.len()];
+                    if pos.block(local).y > top - 12 {
+                        continue;
+                    }
+                    all += 1;
+                    if made.blocks.get(local) == BlockId::AIR {
+                        open += 1;
+                        let fluid = made.fluids.as_ref().map(|fluids| fluids.get(local));
+                        flooded += u32::from(is_karst && fluid.is_some_and(|f| f != BlockId::AIR));
+                    }
+                }
+            }
+        }
+        hollow.insert(&*province.name, f64::from(open) / f64::from(all));
+    }
+    println!(
+        "share of air from y -128 to 12 blocks under the ground: {hollow:#?}, {flooded} flooded"
+    );
+    let first = inside(&generator, "mossholm_survival:white_karst", 1);
+    println!("the first chunk column of limestone: {first:?}");
+    let karst = hollow.remove("mossholm_survival:white_karst").unwrap();
+    let most = hollow.values().copied().fold(0.0, f64::max);
+    assert!(karst > 2.0 * most, "{karst} against {most}");
+    assert!(flooded > 500, "{flooded}");
+}
+
+/// Where a river begins in a glacier, the caves under it are of ice.
+#[test]
+fn ice_covers_the_caves_under_a_glacier() {
+    let (registry, settings) = shipped();
+    let generator = generator(42, &registry, &settings);
+    let ice = registry.id_of("mossholm_survival:packed_ice").unwrap();
+    let is_glacier = |x, z| {
+        let biome = generator.estimate(x, z).biome;
+        generator.biome_name(biome) == Some("mossholm_survival:glacier")
+    };
+    let courses = generator.courses().unwrap();
+    let heads = courses.pools().iter();
+    let around = heads.flat_map(|pool| {
+        [(50, 0), (-50, 0), (0, 50), (0, -50)].map(|(dx, dz)| (pool.x + dx, pool.z + dz))
+    });
+    let places: Vec<(i32, i32)> = around.filter(|&(x, z)| is_glacier(x, z)).take(24).collect();
+    assert!(places.len() > 8, "{}", places.len());
+    let mut iced = 0;
+    for &(x, z) in &places {
+        let pos = BlockPos::new(x, generator.column(x, z).height - 40, z)
+            .split()
+            .0;
+        let chunk = generator.generate_chunk(pos);
+        for at in LocalPos::all().filter(|&at| chunk.get(at) == ice) {
+            let at = pos.block(at);
+            let depth = generator.column(at.x, at.z).height - at.y;
+            // Under the 20 blocks the glacier itself is.
+            iced += u32::from((22..=64).contains(&depth));
+        }
+    }
+    let first = places.first();
+    println!(
+        "{iced} blocks of ice under {} places, the first {first:?}",
+        places.len()
+    );
+    assert!(iced > 200, "{iced}");
+}
+
+/// Deep enough, every country has stone: what is made of its cobbles alone is never a journey away.
+#[test]
+fn stone_lies_under_every_country() {
+    let (_, settings) = shipped();
+    for province in &settings.geology.as_ref().unwrap().provinces {
+        let mut layers = province.layers.iter();
+        let has_stone = layers.any(|layer| layer.block == "mossholm_survival:stone");
+        assert!(has_stone, "{}", province.name);
+    }
+}
+
+/// In the ash lands and in the shield, closed or cut by a cave, and nowhere else. Where one is, is printed: it is not
+/// found by chance.
+#[test]
+fn geodes_hide_in_two_countries() {
+    let (registry, settings) = shipped();
+    let generator = generator(42, &registry, &settings);
+    let id = |name: &str| {
+        registry
+            .id_of(&format!("mossholm_survival:{name}"))
+            .unwrap()
+    };
+    let (wall, grown) = (id("amethyst_block"), id("crystal_bud[stage=3]"));
+    for (name, has_some) in [
+        ("ash_lands", true),
+        ("grey_shield", true),
+        ("old_basin", false),
+    ] {
+        let places = inside(&generator, &format!("mossholm_survival:{name}"), 120);
+        assert!(places.len() > 40, "{name}: {}", places.len());
+        let (mut walls, mut crystals, mut first) = (0, 0, None);
+        for &(cx, cz) in &places {
+            for cy in -6..=0 {
+                let pos = ChunkPos::new(cx, cy, cz);
+                let chunk = generator.generate_chunk(pos);
+                for local in LocalPos::all() {
+                    let block = chunk.get(local);
+                    walls += u32::from(block == wall);
+                    if block == grown {
+                        crystals += 1;
+                        first = first.or(Some(pos.block(local)));
+                    }
+                }
+            }
+        }
+        println!("{name}: {walls} blocks of amethyst, {crystals} crystals, one at {first:?}");
+        assert_eq!(
+            walls > 100 && crystals > 0,
+            has_some,
+            "{name}: {walls}, {crystals}"
+        );
+        assert!(
+            has_some || walls + crystals == 0,
+            "{name}: {walls}, {crystals}"
+        );
+    }
+}
+
+/// What another pack says of the rock (`content/examples_land`): its country is on the map, its rock is there with the
+/// game's coal in it, its halls and its geodes; the game's own countries are all still there.
+#[test]
+fn another_pack_has_its_country() {
+    let (registry, settings) = shipped();
+    let file = "examples_land/world/worldgen/red_rock.ron";
+    let text = include_str!("../../../content/examples_land/world/worldgen/red_rock.ron");
+    let source = FragmentSource {
+        pack: "examples_land",
+        file,
+        text,
+    };
+    let settings = merge_worldgen(&settings, &[source], &registry).unwrap();
+    let generator = generator(42, &registry, &settings);
+    let line = || (-20_000..=20_000).step_by(320);
+    let mut found: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut ours = Vec::new();
+    for (x, z) in line().flat_map(|z| line().map(move |x| (x, z))) {
+        let name = generator.province(x, z).unwrap();
+        *found.entry(name).or_default() += 1;
+        if name == "examples_land:red_rock" && generator.estimate(x, z).surface > 20 {
+            ours.push(BlockPos::new(x, 0, z).chunk());
+        }
+    }
+    assert_eq!(found.len(), 6, "{found:?}");
+    assert!(ours.len() > 30, "{found:?}");
+    let name = |block: BlockId| registry.name(block).unwrap();
+    let mut met: BTreeMap<&str, usize> = BTreeMap::new();
+    // From one end of its lands to the other: few columns have a geode.
+    for pos in ours.iter().step_by(ours.len().div_ceil(240)) {
+        for cy in [-1, 0] {
+            let chunk = generator.generate_chunk(ChunkPos::new(pos.x, cy, pos.z));
+            for at in LocalPos::all() {
+                *met.entry(name(chunk.get(at))).or_default() += 1;
+            }
+        }
+    }
+    let count = |block: &str| met.get(&*format!("mossholm_survival:{block}")).copied();
+    let rock = count("red_sandstone").unwrap_or(0);
+    let coal = count("coal_ore").unwrap_or(0);
+    // Not its wall: the same crystal grows in the game's caves.
+    let crust = count("calcite").unwrap_or(0);
+    let grown = count("crystal_bud[stage=3]").unwrap_or(0);
+    println!("{rock} of red rock, {coal} of coal, {crust} of crust, {grown} crystals");
+    assert!(rock > 500_000 && coal > 300, "{met:?}");
+    assert!(crust > 200 && grown > 3, "{crust}, {grown}: {met:?}");
 }
