@@ -11,6 +11,7 @@ use crate::column::{ColumnCache, ColumnSampler, Held};
 use crate::courses::Spread;
 use crate::features::Features;
 use crate::ground::Cover;
+use crate::rocks::Rocks;
 use crate::sea::{Fluid, Sea};
 use crate::veins::Veins;
 use crate::{Blocks, Floor, WorldGenError, WorldGenerator, biome, block_id, hash, work};
@@ -98,18 +99,31 @@ impl WorldGenerator {
         // Within the world, features included (validated), which also bounds the size of the
         // density lattice of a chunk column.
         let (min_height, max_height) = settings.land_heights(&graph);
+        let rocks = settings.geology.as_ref();
+        let rocks = rocks.map(|geology| Rocks::new(seed, geology, &graph, registry));
+        let rocks = rocks.transpose()?.flatten();
+        let mut every_rock = vec![blocks.default_block];
+        every_rock.extend(rocks.iter().flat_map(Rocks::blocks));
+        every_rock.sort_unstable();
+        every_rock.dedup();
         let features = Features::new(
             seed,
             &settings.features,
             &settings.biomes,
             settings.sea.is_some(),
+            &every_rock,
             registry,
         )?;
         let biome_names: Box<[String]> = settings.biomes.iter().map(|b| b.name.clone()).collect();
         let veins = Veins::new(
             seed,
             &settings.veins,
-            blocks.default_block,
+            &every_rock,
+            settings
+                .geology
+                .as_ref()
+                .map_or(&[], |geology| &geology.rocks),
+            &graph,
             &settings.biomes,
             registry,
         )?;
@@ -125,6 +139,8 @@ impl WorldGenerator {
             deepest_layers: settings.deepest_layers(),
             biome_names,
             features,
+            rocks,
+            rock_columns: ColumnCache::default(),
             veins,
             caves: settings
                 .caves
