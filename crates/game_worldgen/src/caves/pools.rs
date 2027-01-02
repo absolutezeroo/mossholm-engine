@@ -26,7 +26,7 @@ use crate::noise::Noise2d;
 use crate::sea::{Beside, Fluid};
 
 use super::Tube;
-use super::places::held;
+use super::places::{held, held_between};
 
 /// Block columns read along x or z: a chunk column's and one more on each side.
 const SIDE: usize = CHUNK_SIZE as usize + 2;
@@ -228,18 +228,27 @@ impl Pools {
         (!wet.is_empty()).then_some(Pooled(wet))
     }
 
-    /// Whether a bowl or the rock under it is in the cells from `from` to `to`, wherever its family is told to be: once
-    /// too often where it is not.
+    /// Whether a bowl or the rock under it is in the cells from `from` to `to`, where its family is told to be.
     pub(crate) fn may_be_in(&self, from: BlockPos, to: BlockPos) -> bool {
         let mut levels = self.levels.iter().filter(|level| {
             level.surface >= from.y && level.surface - level.depth - level.bed < to.y
         });
         let places = |level: &Level| {
-            let mut all = (from.z..=to.z).flat_map(|z| (from.x..=to.x).map(move |x| (x, z)));
-            all.any(|(x, z)| {
+            let all = || (from.z..=to.z).flat_map(|z| (from.x..=to.x).map(move |x| (x, z)));
+            let is_bowl = |(x, z): (i32, i32)| {
                 let bottom = level.bottom(x, z);
                 bottom <= level.surface && bottom - level.bed <= to.y
-            })
+            };
+            // The field after the noise: most families have no bowl there, and some are everywhere.
+            all().any(is_bowl)
+                && self.masks.get(level.mask).is_none_or(|mask| {
+                    let there = held_between(mask, (from.x, from.z), (to.x, to.z));
+                    there.is_none_or(|there| {
+                        all()
+                            .zip(there)
+                            .any(|(at, is_there)| is_there && is_bowl(at))
+                    })
+                })
         };
         levels.any(places)
     }

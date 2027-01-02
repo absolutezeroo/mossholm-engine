@@ -42,7 +42,7 @@ veins: [
 - **Shells** take their part of `radius`, and are whole whatever `fill` is. They are the same block in every rock.
 - **Hollow**: the air opens nothing. Across chunks its wall closes it, whatever its shape. The cells where air would be wrong
   stay wall: near the ground (its sand would fall, its water would run in), over and under the air of a cave (what hangs there
-  would fall). A cave so cuts one open from its sides alone. None is where a pool of the caves may be. Lay them first: what was laid before
+  would fall). A cave so cuts one open from its sides alone. None is where a pool of the caves may be, if that pool is told to be there (`where`). Lay them first: what was laid before
   stays in the middle of the air.
 - **Another rock**: a list in `into` takes them all with the same block. For an ore that looks like the rock it is in,
   write a kind for each rock.

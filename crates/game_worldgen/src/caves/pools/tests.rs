@@ -49,10 +49,8 @@ fn no_pool_can_flow() {
     assert!(seen.values().all(|&cells| cells > 1_000), "{seen:?}");
 }
 
-/// The same where a field cuts the pools into patches: at its edge the rock holds them. None is past it.
-#[test]
-fn a_pool_told_where_stays_still() {
-    let (mut settings, registry) = settings(false);
+/// Tells every pool to be in patches of some eighty blocks (`t:patches`).
+fn in_patches(settings: &mut WorldgenSettings) {
     let patches = FieldNode::Noise {
         salt: None,
         period: 80.0,
@@ -67,6 +65,13 @@ fn a_pool_told_where_stays_still() {
     for pool in &mut settings.caves.as_mut().unwrap().pools {
         pool.mask = Some("t:patches".into());
     }
+}
+
+/// The same where a field cuts the pools into patches: at its edge the rock holds them. None is past it.
+#[test]
+fn a_pool_told_where_stays_still() {
+    let (mut settings, registry) = settings(false);
+    in_patches(&mut settings);
     let mask = Mask::new(42, &settings.field_graph().unwrap(), Some("t:patches"));
     let generator = WorldGenerator::new(42, &settings, &registry).unwrap();
     settings.caves.as_mut().unwrap().pools.clear();
@@ -90,14 +95,10 @@ fn a_pool_told_where_stays_still() {
     assert!(pooled > 1_000, "{pooled}");
 }
 
-/// Hollows by the hundred in the rock around the pools and under the sea: nothing runs into one, and what hangs or stands
-/// in the caves keeps what it holds to.
-#[test]
-fn no_hollow_lets_anything_run_nor_fall() {
-    let (mut settings, registry) = settings(false);
-    let plain = WorldGenerator::new(42, &settings, &registry).unwrap();
+/// A hollow in every cube of 16 blocks, in every rock.
+fn hollows() -> VeinSettings {
     let rocks = ["stone", "granite", "diorite", "andesite", "calcite", "tuff"];
-    settings.veins = vec![VeinSettings {
+    VeinSettings {
         salt: "t:hollows".into(),
         block: "mossholm_survival:amethyst_block".into(),
         into: rocks
@@ -120,7 +121,16 @@ fn no_hollow_lets_anything_run_nor_fall() {
         region: None,
         mask: None,
         biomes: Vec::new(),
-    }];
+    }
+}
+
+/// Hollows by the hundred in the rock around the pools and under the sea: nothing runs into one, and what hangs or stands
+/// in the caves keeps what it holds to.
+#[test]
+fn no_hollow_lets_anything_run_nor_fall() {
+    let (mut settings, registry) = settings(false);
+    let plain = WorldGenerator::new(42, &settings, &registry).unwrap();
+    settings.veins = vec![hollows()];
     let generator = WorldGenerator::new(42, &settings, &registry).unwrap();
     let seen = still(&generator, &registry, |_| {});
     assert_eq!(seen.len(), 2, "both fluids: {seen:?}");
@@ -156,6 +166,33 @@ fn no_hollow_lets_anything_run_nor_fall() {
         opened > 1_000 && beside_a_cave > 0,
         "{opened} opened, {beside_a_cave} beside a cave"
     );
+}
+
+/// A pool takes away the hollows it would meet, and only where it is told to be: none of a land where it is not. Where
+/// patches of them are, nothing runs into what is left.
+#[test]
+fn a_pool_told_elsewhere_leaves_the_hollows() {
+    let (mut settings, registry) = settings(false);
+    settings.veins = vec![hollows()];
+    let mut nowhere = settings.clone();
+    nowhere
+        .fields
+        .insert("t:nowhere".into(), FieldNode::Const(-1.0));
+    for pool in &mut nowhere.caves.as_mut().unwrap().pools {
+        pool.mask = Some("t:nowhere".into());
+    }
+    let mut dry = nowhere.clone();
+    dry.caves.as_mut().unwrap().pools.clear();
+    let of = |settings: &WorldgenSettings| WorldGenerator::new(42, settings, &registry).unwrap();
+    let (nowhere, dry) = (of(&nowhere), of(&dry));
+    for (cx, cy, cz) in [(0, -3, 0), (-7, -1, 3), (12, -5, -9), (40, 0, 41)] {
+        let pos = ChunkPos::new(cx, cy, cz);
+        let same = nowhere.generate_chunk(pos) == dry.generate_chunk(pos);
+        assert!(same, "{pos:?}");
+    }
+    in_patches(&mut settings);
+    let seen = still(&of(&settings), &registry, |_| {});
+    assert_eq!(seen.len(), 2, "both fluids: {seen:?}");
 }
 
 /// How many cells of each fluid there are in some chunk columns, none of which flows; `check` is given each.

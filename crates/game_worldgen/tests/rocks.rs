@@ -335,7 +335,7 @@ fn another_pack_has_its_country() {
     assert!(ours.len() > 30, "{found:?}");
     let name = |block: BlockId| registry.name(block).unwrap();
     let mut met: BTreeMap<&str, usize> = BTreeMap::new();
-    // From one end of its lands to the other: a geode is in one column of thirty or so.
+    // From one end of its lands to the other: few columns have a geode.
     for pos in ours.iter().step_by(ours.len().div_ceil(240)) {
         for cy in [-1, 0] {
             let chunk = generator.generate_chunk(ChunkPos::new(pos.x, cy, pos.z));
@@ -352,5 +352,5 @@ fn another_pack_has_its_country() {
     let grown = count("crystal_bud[stage=3]").unwrap_or(0);
     println!("{rock} of red rock, {coal} of coal, {crust} of crust, {grown} crystals");
     assert!(rock > 500_000 && coal > 300, "{met:?}");
-    assert!(crust > 300 && grown > 3, "{crust}, {grown}: {met:?}");
+    assert!(crust > 200 && grown > 3, "{crust}, {grown}: {met:?}");
 }

@@ -72,5 +72,22 @@ pub(super) fn held_in_chunk(mask: &Mask, corner: (i32, i32)) -> Option<Box<[bool
     held(mask, corner, 0, CHUNK_SIZE as usize)
 }
 
+/// [`held`] over the block columns from `from` to `to`, both in it, row by row: the same answers, whatever the area.
+pub(super) fn held_between(mask: &Mask, from: (i32, i32), to: (i32, i32)) -> Option<Box<[bool]>> {
+    let corner = (
+        from.0.div_euclid(SQUARE) * SQUARE,
+        from.1.div_euclid(SQUARE) * SQUARE,
+    );
+    let (first, last) = (
+        (from.0 - corner.0, from.1 - corner.1),
+        (to.0 - corner.0, to.1 - corner.1),
+    );
+    let side = last.0.max(last.1).max(0) as usize + 1;
+    let all = held(mask, corner, 0, side)?;
+    let columns = (first.1..=last.1).flat_map(|z| (first.0..=last.0).map(move |x| (x, z)));
+    let of = |(x, z): (i32, i32)| all.get(x as usize + side * z as usize) == Some(&true);
+    Some(columns.map(of).collect())
+}
+
 #[cfg(test)]
 mod tests;
