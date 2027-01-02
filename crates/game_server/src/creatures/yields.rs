@@ -4,6 +4,7 @@
 //! What one that lives gives is noted as it happens and drawn once in the frame, after what the players used on creatures:
 //! the batch that has it has the gauges it was paid with too. While the saves refuse what is new it waits, up to a number.
 
+use crate::realm::Main;
 use std::cell::OnceCell;
 use std::hash::{BuildHasher as _, RandomState};
 
@@ -59,7 +60,7 @@ impl Creatures {
 pub(crate) struct Tables<'w, 's> {
     rules: Option<Res<'w, LootRules>>,
     blocks: Option<Res<'w, Blocks>>,
-    generator: Option<Res<'w, ChunkGenerator>>,
+    generator: Option<Main<'w, 's, ChunkGenerator>>,
     /// From a seed no client knows, a new one at each start.
     chances: Local<'s, RandomState>,
     /// How many numbers were drawn.

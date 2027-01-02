@@ -5,6 +5,7 @@
 //! players then is what [`look`] copied before the frame's requests were applied; of one that walks over a stack, lets go
 //! of what it drew, threw what strikes or killed a creature, which no request has looked at, what it is as it does.
 
+use crate::realm::Main;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -854,7 +855,7 @@ pub(super) fn look(
         Option<Res<'_, Kinds>>,
         Option<Res<'_, Recipes>>,
         Option<Res<'_, WorldTables>>,
-        Option<Res<'_, ChunkGenerator>>,
+        Option<Main<'_, '_, ChunkGenerator>>,
     ),
     (rules, names, modes): (
         Option<Res<'_, GaugeRules>>,

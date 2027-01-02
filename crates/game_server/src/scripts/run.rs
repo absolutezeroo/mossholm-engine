@@ -1,6 +1,7 @@
 //! A tick of the scripts: what happened is queued for them, they run within their budget, then
 //! each command they asked is judged as a player's action would be, and made or refused.
 
+use crate::realm::Main;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, PoisonError};
 
@@ -352,7 +353,7 @@ pub(super) fn run_scripts(
         Option<Res<'_, Recipes>>,
         Option<Res<'_, WornItems>>,
         Option<Res<'_, WorldTables>>,
-        Option<Res<'_, ChunkGenerator>>,
+        Option<Main<'_, '_, ChunkGenerator>>,
     ),
     mut trouble: Local<'_, Trouble>,
     mut commands: Commands<'_, '_>,

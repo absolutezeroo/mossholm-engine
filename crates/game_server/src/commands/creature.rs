@@ -89,7 +89,7 @@ fn creature_region(
     own: OwnPlayer<'_, '_>,
     players: Query<'_, '_, &SimPos>,
     (kinds, spawns): (Res<'_, Kinds>, Option<Res<'_, Spawns>>),
-    generator: Option<Res<'_, ChunkGenerator>>,
+    generator: Option<Main<'_, '_, ChunkGenerator>>,
     mut creatures: ResMut<'_, Creatures>,
 ) -> CommandResult {
     let word = match call.args.first() {

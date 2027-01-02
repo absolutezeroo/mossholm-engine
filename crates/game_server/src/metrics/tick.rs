@@ -172,7 +172,7 @@ pub(super) struct HostBiomes {
 pub(super) fn track_host_biomes(
     hosts: Query<'_, '_, Entity, With<crate::HostLink>>,
     players: Query<'_, '_, (&game_sim::SimPos, &lightyear::prelude::ControlledBy)>,
-    generator: Option<Res<'_, crate::world::ChunkGenerator>>,
+    generator: Option<Main<'_, '_, crate::world::ChunkGenerator>>,
     mut biomes: ResMut<'_, HostBiomes>,
 ) {
     let feet = hosts.iter().next().and_then(|host| {

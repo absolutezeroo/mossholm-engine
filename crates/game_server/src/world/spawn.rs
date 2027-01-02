@@ -435,7 +435,7 @@ impl ServerWorld {
             .insert_main(RealmBlocks(self.voxels))
             .insert_main(messages)
             .insert_main(self.spawn)
-            .insert_resource(self.generator)
+            .insert_main(self.generator)
             .insert_main(ChunkResidency::pinned(self.spawn_area));
     }
 }

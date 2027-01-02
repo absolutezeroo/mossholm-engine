@@ -499,7 +499,7 @@ fn the_hosts_biomes_follow_its_player_under_the_ground() {
     let top = generator.column(0, 0).height;
     let at = |y| game_sim::SimPos(SubBlockPos::from_block(BlockPos::new(0, y, 0)));
     let mut app = App::new();
-    app.insert_resource(crate::world::ChunkGenerator::new(Arc::new(generator)))
+    app.insert_main(crate::world::ChunkGenerator::new(Arc::new(generator)))
         .init_resource::<tick::HostBiomes>()
         .add_systems(Update, tick::track_host_biomes);
     let owner = app.world_mut().spawn(crate::HostLink).id();
