@@ -99,7 +99,7 @@ class Pelt(unittest.TestCase):
             self.assertFalse(None not in beside and name not in beside, (f, r, c))
 
     def test_every_trial_is_of_an_animal_and_clean(self):
-        for name, grain in gallery.pelts.TRIED.items():
+        for name, grain in (gallery.pelts.PELTS | gallery.pelts.TRIED).items():
             self.assertEqual([], gallery.drawn(name, grain)[2], name)
 
 

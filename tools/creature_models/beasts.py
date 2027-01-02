@@ -15,6 +15,7 @@ import fur  # noqa: E402
 import scales  # noqa: E402
 import wool  # noqa: E402
 from markings import patch, waver  # noqa: E402
+from pelts import PELTS  # noqa: E402
 
 FINE = 2  # texels for each unit
 
@@ -355,7 +356,7 @@ def deer(name, coat_hex, size, antlers=None, spots=False, mane=None):
     """A slender one on long legs. `size` 0: a roe, 1: a hind of the large kind."""
     a = Beast(name, {"coat": coat_hex, "deep": mane or "#6d4428", "belly": "#d8c4a4", "rump": "#f3ebdc", "nose": "#241b18", "hoof": "#2b2220",
                      "dark": "#4a2f20", "eye": "#150f0e", "glint": "#f3ead8", "antler": "#7b5f43", "tip": "#e2d3b2", "ear": "#e2c6ae",
-                     "spot": "#eed9b6"}, hair(0.055, 3))
+                     "spot": "#eed9b6"}, PELTS.get(name) or hair(0.055, 3))
     k = size
     leg, h = 12 + 3 * k, 8 + k
     back, x = leg - 1 + h, 3 + 0.5 * k
@@ -437,7 +438,7 @@ def deer(name, coat_hex, size, antlers=None, spots=False, mane=None):
 
 def wolf():
     a = Beast("wolf", {"coat": "#8d8780", "deep": "#4b4745", "pale": "#ddd3c2", "tan": "#a88d70", "nose": "#1c1819", "dark": "#2c2828",
-                       "eye": "#1a1412", "iris": "#e0a53a", "glint": "#fbe9b8", "ear": "#7c6455"}, hair(0.085, 3))
+                       "eye": "#1a1412", "iris": "#e0a53a", "glint": "#fbe9b8", "ear": "#7c6455"}, PELTS["wolf"])
     a.bone("body", "root", (0, 12, 0)), a.bone("neck", "body", (0, 15, -7)), a.bone("head", "neck", (0, 17, -10))
     a.bone("tail", "body", (0, 16, 9)), a.bone("tail_end", "tail", (0, 12, 13))
 

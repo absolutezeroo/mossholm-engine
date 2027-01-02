@@ -909,11 +909,11 @@
       "rules": 3
     },
     "grass_block_side_overlay": {
-      "notes": "Seen large beside Faithful's at each round. Earth was chips, then clods too large and soft, now clods with crumbs on them. Grass had a dark band a block, then lost its blades when lone pixels were taken out: blades are strokes of two pixels now, its tones brought closer for it is seen most. Its fringe hung like icicles: blades fall thicker. Sand showed ridges one counted: grain now. Gravel was too coloured: three greys close to one another, pebbles with volume. directional_bias, meant: blades stand, and pebbles lie on their side. inconsistent_density, meant: sand is quieter than Faithful's, with fewer glints.",
-      "once": "gravel was drawn twice before its first sheet, outside of the studio: too coloured and too contrasted, then right",
-      "picture": "d63f8c99b29e3e311f7d92cae2fab08fd3b8fc09fcedc791080156f0f90f5f75",
-      "rounds": 4,
-      "rules": 3
+      "notes": "bark in ridges broken into plates, drawn with the brown the owner saw; the end of the log takes the honey of the oak planks, for the study was too orange beside them; the turf hangs in locks with a lit side and has the tones of its top; nothing counted at 16 blocks",
+      "once": "chosen by the owner among studies already drawn, searched and mended",
+      "picture": "eb185703ed317ab31fd3d7e4fc340ce8237d275d4811504c6cf072cbceb1e138",
+      "rounds": 1,
+      "rules": 5
     },
     "grass_block_top": {
       "notes": "Seen large beside Faithful's at each round. Earth was chips, then clods too large and soft, now clods with crumbs on them. Grass had a dark band a block, then lost its blades when lone pixels were taken out: blades are strokes of two pixels now, its tones brought closer for it is seen most. Its fringe hung like icicles: blades fall thicker. Sand showed ridges one counted: grain now. Gravel was too coloured: three greys close to one another, pebbles with volume. directional_bias, meant: blades stand, and pebbles lie on their side. inconsistent_density, meant: sand is quieter than Faithful's, with fewer glints.",
@@ -1245,18 +1245,18 @@
       "rules": 3
     },
     "oak_log_side": {
-      "notes": "Four barks were one. Mended: the big black mark of the birch that was counted, crosses of the acacia that made a fence, furrows too red then too dark on the oak. Meant: directional_bias (bark stands along the trunk, or goes round it on birch and cherry), inconsistent_density and excessive_contrast (smooth bark with few dark pores), lost_at_distance (fine strings and scales; the trunk is known by its colour from afar).",
-      "once": "three rounds were looked at on a contact sheet before this command had one",
-      "picture": "fbd39a534d022b2942c02f7c99813a104b9f7722c64089b0538645135d8d987d",
-      "rounds": 2,
-      "rules": 3
+      "notes": "bark in ridges broken into plates, drawn with the brown the owner saw; the end of the log takes the honey of the oak planks, for the study was too orange beside them; the turf hangs in locks with a lit side and has the tones of its top; nothing counted at 16 blocks",
+      "once": "chosen by the owner among studies already drawn, searched and mended",
+      "picture": "378858f8d1ed93e3b344379ce27733d70b03310fbbf5eea5936fd8e81f55c00b",
+      "rounds": 1,
+      "rules": 5
     },
     "oak_log_top": {
-      "notes": "Square rings in squares before. Round near the heart, which is not in the middle, thick and thin by the wood, the bark round them in the tones of its side. Mended: cracks that looked like letters, rings so thin that they shimmered, one outline shared by two woods.",
-      "once": "three rounds were looked at on a contact sheet before this command had one",
-      "picture": "2623984db47b461794b1e402f9c5fee0244a2295bab335d067dd21fa6f19c86a",
-      "rounds": 3,
-      "rules": 3
+      "notes": "bark in ridges broken into plates, drawn with the brown the owner saw; the end of the log takes the honey of the oak planks, for the study was too orange beside them; the turf hangs in locks with a lit side and has the tones of its top; nothing counted at 16 blocks",
+      "once": "chosen by the owner among studies already drawn, searched and mended",
+      "picture": "fd3f9016a931a7ced52a83467068b1f88eeb36589caa314af54d7338bbeb8890",
+      "rounds": 1,
+      "rules": 5
     },
     "oak_planks": {
       "notes": "The eight planks were one drawing. Here each wood has boards of its own width, a grain and ends of its own. Mended on the way: a dotted lit edge that looked sewn, board ends as strong as brick joints, a grain that stepped all at one place, knots counted as eyes, one pale board that made a stripe a block.",

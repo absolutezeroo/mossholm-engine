@@ -201,7 +201,7 @@ of the place where it grows. So borders fall in locks by themselves:
 - **Look at the young and at the coats** after any change: a coat must name every colour that would clash.
 
 **Hair that shows its way**: `fur.pelt({part: Lay(long, wide, show, tip, strand, own)}, sway)` lays locks one over the other from the nose to the tail; where a point ends a shade falls, and the hair turns
-over the shoulder and the rump. `show` is how many locks part from the coat: high on a ruff, a mane, a brush; near 0 on a face and a leg, where the eye rests. Try it in `pelts.py`:
+over the shoulder and the rump. `show` is how many locks part from the coat: high on a ruff, a mane, a brush; near 0 on a face and a leg, where the eye rests. Try it in `pelts.TRIED`:
 `gallery.py trial NAME` shows it under the coat the animal has. `gallery.py seams NAME`: where the coat stops at an edge.
 
 ## What is measured

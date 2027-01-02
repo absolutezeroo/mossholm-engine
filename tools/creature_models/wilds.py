@@ -4,6 +4,7 @@ import math
 from beasts import (COATS, FINE, Beast, across, bead, chance, eye, hair, leg_paint, plain, ragged, shell_grain, side)
 import fur
 from markings import spots, waver
+from pelts import PELTS
 from tufts import mixed
 
 COATS.update({
@@ -187,7 +188,7 @@ def raccoon():
 
 def vulpine(name, ramps, leg, round_, socks):
     """A small one of the dogs' kind. `round_`: thick fur, a short muzzle, small ears."""
-    a = Beast(name, {**INK, "iris": "#d99434", **ramps}, hair(0.08, 3))
+    a = Beast(name, {**INK, "iris": "#d99434", **ramps}, PELTS.get(name) or hair(0.08, 3))
     y, r = leg - 7, 1 if round_ else 0
     a.bone("body", "root", (0, 9 + y, 0)), a.bone("neck", "body", (0, 11 + y, -4.5)), a.bone("head", "neck", (0, 12.5 + y, -7))
     a.bone("tail", "body", (0, 11 + y, 6.4)), a.bone("tail_end", "tail", (0, 9.5 + y, 12))

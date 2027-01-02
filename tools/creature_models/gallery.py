@@ -257,7 +257,7 @@ def main():
     commands.add_parser("check")
     commands.add_parser("sheet").add_argument("names", nargs="+")
     commands.add_parser("seams").add_argument("names", nargs="+")
-    commands.add_parser("trial").add_argument("names", nargs="+", choices=sorted(pelts.TRIED))
+    commands.add_parser("trial").add_argument("names", nargs="+", choices=sorted(pelts.TRIED) or None)
     one = commands.add_parser("install")
     one.add_argument("names", nargs="+")
     one.add_argument("--seen", required=True)
