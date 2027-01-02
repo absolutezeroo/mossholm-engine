@@ -10,6 +10,7 @@ use crate::caves::CaveChunk;
 use crate::column::{COLUMNS, ColumnData};
 use crate::density::LatticeColumn;
 use crate::features::{Anchor, FeatureView, Features};
+use crate::rocks::{Pile, RockColumn, Rocks};
 use crate::sea::{Beside, Seal, Wet};
 use crate::veins::Near;
 use crate::{Generated, WorldGenerator, sea, work};
@@ -40,8 +41,8 @@ impl WorldGenerator {
         let y_max = y_min + CHUNK_SIZE - 1;
         let depth = self.deepest_layers;
         let has_floor = self.blocks.floor.is_some_and(|b| y_min <= b.top);
-        // Early exits from the global bounds, before touching any column. A block is the default
-        // one when it and the `deepest_layers` blocks above it are solid.
+        // Early exits from the global bounds, before touching any column. A block is rock
+        // when it and the `deepest_layers` blocks above it are solid.
         // Nothing placed over ground at most this high reaches higher.
         let reached = |ground: i32| match &self.features {
             Some(features) => ground.max(self.sea_level) + features.up,
@@ -118,20 +119,47 @@ impl WorldGenerator {
         self.fill_chunk(pos, &columns, view.as_deref(), cave.as_ref())
     }
 
-    /// A chunk proved to hold the default block alone, by the bounds `proof` counts: uniform, unless
+    /// A chunk proved to hold rock alone, by the bounds `proof` counts: uniform, unless it holds several rocks or
     /// a vein takes some of it.
     fn deep(&self, pos: ChunkPos, proof: &AtomicU64) -> Generated {
-        let rock = self.blocks.default_block;
-        if let Some(near) = self.veins_near(pos) {
-            let mut blocks = vec![rock; CHUNK_VOLUME];
-            // Every column's top is above the chunk.
-            if near.lay(None, &mut blocks) {
-                work::count(&self.work.veined);
-                return Generated::dry(ChunkStorage::from_fn(|at| blocks[at.index()]));
+        let y_min = pos.block(LocalPos::default()).y;
+        let rocks = self.rocks_under(pos);
+        let only = match &rocks {
+            None => Some(self.blocks.default_block),
+            Some((rocks, column)) => rocks.only(column, y_min, y_min + CHUNK_SIZE - 1),
+        };
+        let near = self.veins_near(pos);
+        if let (Some(rock), None) = (only, &near) {
+            work::count(proof);
+            return Generated::dry(ChunkStorage::Uniform(rock));
+        }
+        let mut blocks = vec![only.unwrap_or(BlockId::AIR); CHUNK_VOLUME];
+        if let (Some((rocks, column)), None) = (&rocks, only) {
+            for i in 0..COLUMNS {
+                let mut pile = rocks.under(column, i);
+                for y in (0..CHUNK_SIZE).rev() {
+                    blocks[i + y as usize * COLUMNS] = pile.at(y_min + y);
+                }
             }
         }
-        work::count(proof);
-        Generated::dry(ChunkStorage::Uniform(rock))
+        // Every column's top is above the chunk.
+        let veined = near.is_some_and(|near| near.lay(None, &mut blocks));
+        if let (Some(rock), false) = (only, veined) {
+            work::count(proof);
+            return Generated::dry(ChunkStorage::Uniform(rock));
+        }
+        work::count(&self.work.veined);
+        Generated::dry(ChunkStorage::from_fn(|at| blocks[at.index()]))
+    }
+
+    /// The rocks under chunk column `pos`, `None` where the default block is alone.
+    fn rocks_under(&self, pos: ChunkPos) -> Option<(&Rocks, Arc<RockColumn>)> {
+        let rocks = self.rocks.as_ref()?;
+        let column = self.rock_columns.get(pos.x, pos.z, || {
+            work::count(&self.work.rock_columns);
+            rocks.column(pos.x, pos.z)
+        });
+        Some((rocks, column))
     }
 
     /// The veins that may reach the chunk at `pos`, `None` without any.
@@ -182,6 +210,7 @@ impl WorldGenerator {
             .has_fluid()
             .then(|| Wet::new(y_min, columns.level))
             .flatten();
+        let rocks = self.rocks_under(pos);
         let mut noise = LatticeColumn::default();
         for local in LocalPos::all().take(COLUMNS) {
             let i = local.index();
@@ -208,6 +237,10 @@ impl WorldGenerator {
             if lo <= hi {
                 columns.lattice.column(x, z, lo, hi, &mut noise);
             }
+            let mut pile = match &rocks {
+                Some((rocks, column)) => rocks.under(column, i),
+                None => Pile::of_one(self.blocks.default_block),
+            };
             // Solid blocks counted down from the last air block above (the layers' depth when
             // there is none within reach).
             let mut depth = ground.depth;
@@ -227,7 +260,7 @@ impl WorldGenerator {
                 }
                 let block = match self.blocks.floor {
                     Some(b) if y <= b.top && y <= b.top_at(self.seed, x, z) => b.block,
-                    _ => ground.at(depth).unwrap_or(self.blocks.default_block),
+                    _ => ground.at(depth).unwrap_or_else(|| pile.at(y)),
                 };
                 // `y - y_min` is in 0..32 and `local` is in the y = 0 layer.
                 let index = local.index() + (y - y_min) as usize * COLUMNS;

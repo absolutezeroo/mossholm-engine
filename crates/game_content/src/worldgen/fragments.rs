@@ -38,7 +38,7 @@ use crate::{ContentError, LoadError, parse_ron};
 
 mod land;
 
-pub use land::{CaveChanges, CourseChanges, LandPart};
+pub use land::{CaveChanges, CourseChanges, GeologyChanges, LandPart};
 
 /// At most this many changes to the shape in one fragment.
 const MAX_SHAPE_CHANGES: usize = 64;
@@ -120,6 +120,9 @@ pub struct WorldgenFragment {
     /// What changes in the courses; in a world without, what packs write must be whole.
     #[serde(default)]
     pub courses: Option<CourseChanges>,
+    /// What changes in the rocks under the land; in a world without, at least `axes` and a province.
+    #[serde(default)]
+    pub geology: Option<GeologyChanges>,
     /// What changes in the caves; in a world without, at least a `band` and a term.
     #[serde(default)]
     pub caves: Option<CaveChanges>,

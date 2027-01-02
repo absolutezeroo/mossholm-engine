@@ -5,5 +5,5 @@
     // What it gives when it goes (ADR 0092); a block without `drops` gives itself.
     drops: [(item: "mossholm_survival:cobbled_granite")],
     color: (149, 102, 85), tags: ["mossholm_survival:rock"],
-    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
+    mining: (ticks: 90, tool: "mossholm_survival:pickaxe", requires_tool: true),
 )

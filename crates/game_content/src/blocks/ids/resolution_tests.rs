@@ -429,8 +429,10 @@ fn core_era_pack() -> (BlockRegistry, String) {
     use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
     const SHIPPED: &str =
         include_str!("../../../../../content/mossholm_survival/world/worldgen.ron");
-    // The terrain's blocks only: the features name species and salts, not blocks of the era.
-    let worldgen = crate::test_support::worldgen_without_features(SHIPPED)
+    // The terrain's blocks only: the features name species and salts, not blocks of the era. Nor had it a geology.
+    let (above, rocks) = SHIPPED.split_once("    geology: Some((\n").unwrap();
+    let (_, below) = rocks.split_once("\n    )),\n").unwrap();
+    let worldgen = crate::test_support::worldgen_without_features(&format!("{above}{below}"))
         // The era had no sea.
         .replace("    sea: Some((fluid: \"mossholm_survival:water\")),\n", "")
         .replace("\"mossholm_survival:", "\"mossholm:")

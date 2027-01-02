@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use game_voxel::{BlockRegistry, registry::is_valid_name};
 
-use super::validate::{check_field, check_land_block, check_layers};
+use super::validate::{check_field, check_layers, check_matter};
 use super::{
     BiomeClimate, BiomePlace, BiomeSettings, FieldGraph, MAX_BIOME_DEPTH, MAX_BIOME_TAGS,
     MAX_BIOMES, MAX_FIELD_OCTAVES, MAX_PLACES, biome_places,
@@ -122,11 +122,11 @@ fn check_blocks(
     registry: &BlockRegistry,
     errors: &mut Vec<ContentError>,
 ) {
-    check_land_block(errors, format!("{at}.top"), &biome.top, registry);
-    check_land_block(errors, format!("{at}.filler"), &biome.filler, registry);
+    check_matter(errors, format!("{at}.top"), &biome.top, registry);
+    check_matter(errors, format!("{at}.filler"), &biome.filler, registry);
     check_layers(errors, &format!("{at}.layers"), &biome.layers, registry);
     if let Some(shore) = &biome.shore {
-        check_land_block(errors, format!("{at}.shore.block"), &shore.block, registry);
+        check_matter(errors, format!("{at}.shore.block"), &shore.block, registry);
         if !(0..=64).contains(&shore.depth) {
             refuse(errors, format!("{at}.shore.depth"), "0 to 64");
         }
