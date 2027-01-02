@@ -1053,7 +1053,7 @@ an earlier one only if its `into` names that one's block.
 | `y_scale` | number | `1.0` | How flat its section is, 0.25 to 4: 2 is half as thick up and down as across, a seam. |
 | `fill` | number | `1.0` | The share of its blocks that are there, above 0 to 1: less leaves rock in it. Its shells are whole, and so is a `hollow` one: 1. |
 | `shells` | list of [VeinShell](#veinshell) | allowed | What lies around its block, from the outside in, at most 4: each takes its part of the `radius`. |
-| `hollow` | [VeinHollow](#veinhollow) | allowed | Air in its middle, its block being a wall around it. It opens nothing: near the ground, near a cave or near what holds a fluid the wall is whole, and none is where a pool of the caves may be. A kind laid before it, in the order of the file, leaves its blocks inside. |
+| `hollow` | [VeinHollow](#veinhollow) | allowed | Air in its middle, its block being a wall around it. It opens nothing above nor under it: near the ground over it, a cave or what holds a fluid the wall is whole, and none is where a pool of the caves may be. A kind laid before it, in the order of the file, leaves its blocks inside. |
 | `region` | [VeinRegion](#veinregion) | allowed | Only where this noise is above its threshold: rich regions, and others without any; left out, everywhere. |
 | `where` | text | allowed | A field: only the veins whose middle is where it is above 0. It may read the biomes and the provinces (`province(..)`), not the courses. Left out, everywhere. |
 | `biomes` | list of text | allowed | Only under these biomes, by name or by tag (`"#ns:tag"`); every one when empty. |
@@ -1118,7 +1118,7 @@ What stands on the floor of a hollow vein.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `block` | text | refused | Any block of one cell, in any of its states (`"ns:block[lit=true]"`), that asks for nothing but a floor. |
+| `block` | text | refused | Any block of one cell, in any of its states (`"ns:block[lit=true]"`), that holds on the vein's own and asks for nothing else; no fluid. |
 | `chance` | number | refused | The chance, above 0 to 1, of each cell of air over the floor. |
 
 ## VeinRegion

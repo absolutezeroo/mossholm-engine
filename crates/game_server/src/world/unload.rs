@@ -280,7 +280,7 @@ pub(crate) fn unload_idle_chunks(
     tick: Res<'_, Tick>,
     limits: Res<'_, WorldLimits>,
     mut saves: ResMut<'_, ChunkSaves>,
-    mut updates: Option<ResMut<'_, crate::mechanisms::BlockUpdates>>,
+    mut updates: Option<MainMut<'_, '_, crate::mechanisms::BlockUpdates>>,
     mut sky: Option<MainMut<'_, '_, super::ServerSky>>,
     generation: Res<'_, ChunkGeneration>,
     clock: Option<Res<'_, super::WorldClock>>,

@@ -3,7 +3,7 @@
 //! only ask: the edit systems write the cells, within the flow's budget and through its one
 //! path (`mechanisms::FlowUpdates`), and what is poured flows like any fluid.
 
-use crate::realm::{Main, RealmBlocks};
+use crate::realm::{Main, MainMut, RealmBlocks};
 use bevy::prelude::*;
 use game_protocol::ReplyText;
 use game_sim::{Blocks, SimPos};
@@ -87,7 +87,7 @@ fn pour(
     players: Query<'_, '_, &SimPos>,
     blocks: Res<'_, Blocks>,
     world: Main<'_, '_, RealmBlocks>,
-    mut updates: ResMut<'_, BlockUpdates>,
+    mut updates: MainMut<'_, '_, BlockUpdates>,
 ) -> CommandResult {
     let Some(ArgValue::Word(name)) = call.args.first() else {
         return Err(ReplyText::new("mossholm.fluid.unknown", &[""]));
@@ -110,7 +110,7 @@ fn drain(
     own: OwnPlayer<'_, '_>,
     players: Query<'_, '_, &SimPos>,
     world: Main<'_, '_, RealmBlocks>,
-    mut updates: ResMut<'_, BlockUpdates>,
+    mut updates: MainMut<'_, '_, BlockUpdates>,
 ) -> CommandResult {
     let radius = match call.args.first() {
         Some(&ArgValue::Integer(radius)) => i32::try_from(radius)

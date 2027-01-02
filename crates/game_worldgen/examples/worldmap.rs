@@ -31,14 +31,20 @@ use std::path::{Path, PathBuf};
 
 use caves::walked;
 use census::{census, climate_census, entrances};
-use content::{Content, load_content, merged};
+use content::{Content, load_content, merged, merged_from};
 use drawing::{draw, image_of};
 use game_content::{blocks::FluidRule, worldgen::WorldgenSettings};
 use game_voxel::BlockRegistry;
 use game_worldgen::{Overview, WorldGenerator};
 
+#[path = "support/cells.rs"]
+mod cells;
 #[path = "support/journeys.rs"]
 mod journeys;
+#[path = "support/mouths.rs"]
+mod mouths;
+#[path = "support/ores.rs"]
+mod ores;
 #[path = "support/provinces.rs"]
 mod provinces;
 #[path = "support/world_report.rs"]
@@ -76,9 +82,9 @@ worldmap: top-down PNG map of a region of the world generator.
                     climate value over land and over all, each biome's share of the land,
                     and how often two biomes touch (N 1 to 4096)
   --entrances R     no image: list the cave entrances of the (2R + 1)² chunk columns around
-                    --center (each mouth's middle and its top; R 0 to 256), then how many mouths there
-                    are, how deep a body can walk from them, whether it comes back, and the ores it
-                    sees on its way
+                    --center (each mouth once, its cell nearest its middle and the top there; R 0 to
+                    256), then how many the edge cuts, how deep a body can walk from them, whether it
+                    comes back, and the ores it sees on its way
   --report DIR      no image of a layer: draw and measure the whole world (seas, ponds, distance
                     to the sea, heights, biomes, cost) into DIR/report.md and one PNG a world,
                     for each of --seeds and, with --worldgen, the content's settings beside the
@@ -226,12 +232,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut settings = merged(&base, &fragments, &registry)?;
     let mut compared = vec![("content".to_owned(), settings.clone())];
     if let Some(path) = worldgen {
-        let src = std::fs::read_to_string(&path)
-            .map_err(|e| format!("reading {}: {e}", path.display()))?;
         // The fragments on it too: only the game pack's file is replaced.
-        settings = game_content::worldgen::load_worldgen(&src, &registry)
-            .and_then(|other| merged(&other, &fragments, &registry))
-            .map_err(|e| format!("{}: {e}", path.display()))?;
+        settings = merged_from(&path, &fragments, &registry)?;
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
         compared.push((name.into_owned(), settings.clone()));
     }
@@ -246,14 +248,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         if !(0..=256).contains(&radius) {
             return Err("--entrances takes 0 to 256".into());
         }
-        // What a vein is in its own rock, and in each other.
-        let rocks = settings.geology.iter().flat_map(|all| &all.rocks);
-        let looks = rocks.flat_map(|rock| rock.veins.values());
-        let veins = settings.veins.iter().map(|vein| &vein.block);
-        let sought = veins.chain(looks).filter_map(|name| registry.id_of(name));
-        let sought: Vec<_> = sought.collect();
-        let mut text = entrances(&generator, view.center, radius);
-        text += &walked(&generator, &registry, &sought, view.center, radius);
+        let ores = ores::ores(&settings, &registry);
+        let sought: Vec<_> = ores.into_iter().flat_map(|(_, blocks)| blocks).collect();
+        let found = mouths::around(|x, z| generator.breached(x, z), view.center, radius);
+        let mut text = entrances(&generator, &found, radius);
+        text += &walked(&generator, &registry, &sought, &found);
         std::io::Write::write_all(&mut std::io::stdout(), text.as_bytes())?;
         return Ok(());
     }

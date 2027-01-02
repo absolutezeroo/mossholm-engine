@@ -17,19 +17,33 @@
   <img class="flourish" src="/gui/mh_flourish.png" alt="">
   <h2>Navigate</h2>
   <form id="goto"><label>X<input id="x" type="number" min="-15000000" max="15000000" value="0" required></label><label>Z<input id="z" type="number" min="-15000000" max="15000000" value="0" required></label><button class="primary">Go</button></form>
+  <div id="lands" hidden>
+    <h2>Compare</h2>
+    <select id="shown" aria-label="Which land is shown"><option value="0">This land</option><option value="1"></option><option value="2">What changed</option></select>
+  </div>
   <h2><img src="/gui/mh_options.png" alt="">Map layer</h2>
   <select id="layer" aria-label="Map layer">
-    <option value="biome">Biomes</option><option value="height">Terrain height</option><option value="temp">Temperature</option><option value="rain">Humidity</option><option value="erosion">Erosion</option>
+    <option value="biome">Biomes</option><option value="height">Terrain height</option><option value="temp">Temperature</option><option value="rain">Humidity</option><option value="erosion">Erosion</option><option value="rock">Rock provinces</option><option value="sheds">Watersheds</option>
   </select>
   <div id="ramp" hidden><div></div><small></small></div>
   <div class="check"><label><input id="shade" type="checkbox" checked>Hillshade</label><label><input id="grid" type="checkbox">Chunk grid</label></div>
-  <h2>Biome finder</h2>
-  <select id="filter" aria-label="Highlight biome"><option value="">All biomes</option></select>
+  <h2 id="finder">Biome finder</h2>
+  <select id="filter" aria-label="Highlight on the map"></select>
   <button class="wide" id="find">Nearest visible sample</button>
   <div id="legend"></div>
   <h2>Cave entrances</h2>
   <button id="scan" title="Search around the centre of the map" class="wide">Scan 5 × 5 chunks</button>
   <div id="caves"></div>
+  <h2>Regions measured</h2>
+  <select id="measure" aria-label="What is measured">
+    <optgroup label="Cost of generating"><option value="time">Time</option><option value="filled">Chunks filled</option><option value="columns">Chunk columns sampled</option><option value="anchors">Columns read for features</option><option value="caves">Cave fields</option><option value="veins">Draws of veins</option></optgroup>
+    <optgroup id="ores" label="Ores"></optgroup>
+  </select>
+  <div class="pair"><button id="weigh" title="9 × 9 regions around the centre of the map, each made from nothing">Measure around</button><button id="unweigh" title="Take the measures off the map">Clear</button></div>
+  <div id="costramp" hidden><div></div><small id="costrange"></small></div>
+  <div id="costsaid"></div>
+  <div id="depths"></div>
+  <div id="dearest"></div>
   <h2>Saved pins <span id="count"></span></h2>
   <div id="pins"></div>
   <footer id="version"></footer>
@@ -40,7 +54,13 @@
   <div class="compass">N<div></div></div>
   <div id="zoom"><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button><button id="home" title="Go to origin" aria-label="Go to origin"><span class="origin" aria-hidden="true"></span></button></div>
   <div id="card" hidden><button id="close" aria-label="Close">×</button><small>Block column</small><h3 id="name"></h3><div id="position"></div><p id="details"></p>
+  <div class="pair" id="cuts"><button id="cutx" title="Cut the land from west to east here">Cut W – E</button><button id="cutz" title="Cut the land from north to south here">Cut N – S</button></div>
   <form id="pin"><input id="note" aria-label="Pin name" maxlength="40" placeholder="Pin name"><button class="primary">Save pin</button></form></div>
+  <div id="cut" hidden>
+    <div class="tools"><b id="cuttitle"></b><span id="cutdrawn"></span><button id="cutback" title="8 blocks north, or west" aria-label="Move the cut back">‹ 8</button><button id="cutforth" title="8 blocks south, or east" aria-label="Move the cut forth">8 ›</button><button id="cutturn">Turn</button><button id="cutout" aria-label="Zoom the cut out">−</button><button id="cutin" aria-label="Zoom the cut in">+</button><button id="cutclose" aria-label="Close the cut">×</button></div>
+    <canvas id="slice" aria-label="Cut through the land. Drag to move, scroll to zoom, click to go there on the map." tabindex="0"></canvas>
+    <div id="cutat">Drag to move · scroll to zoom · click to go there</div>
+  </div>
   <div id="toast" hidden></div>
   <div id="bar"><span id="cursor">Click to inspect</span><span id="scale"></span></div>
 </section></div>

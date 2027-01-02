@@ -39,6 +39,7 @@ Options, results and details of every command: `docs/COMMANDS.md`. Read its row 
 | Modding page complete; the content measured, or against an older one | `cargo xtask modding-surface`; `content-report` |
 | A new mod, its scripts played; what a block gives, and why | `cargo xtask mod-new <id>`, `mod-test <id>`; `loot <block>` |
 | Pictures, coats, motion: look at the sheet before `install` (skills `pixel-art`, `creature-animation`) | `python tools/pixel_art/studio.py`, `tools/creature_models/gallery.py`, `stage.py`; `cargo xtask mossmeta` |
+| A new animal out of a description: body, coat and motion at once (`docs/specs/model-studio.md`) | `python tools/creature_models/atelier.py sheet <name>` |
 | A world before it opens; the land drawn, before committing a change of it; creatures without the game | `cargo xtask world-check <dir>`; `world-report`; `creature-lab <kind>` |
 | A playtest that failed | `cargo xtask qa issues`, `qa replay <run>` |
 | Performance gate, by hand after touching `game_voxel`, `game_worldgen`, light, meshing or streaming, machine idle | `cargo xtask perf gate` (`perf budgets --check`, `accept`, `report`) |

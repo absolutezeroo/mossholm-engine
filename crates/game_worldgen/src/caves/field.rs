@@ -117,12 +117,12 @@ impl Caves {
     /// Which block columns of the chunk column whose corner is `corner` its region lets caves in; `None` without one.
     fn region_lets(&self, corner: (i32, i32)) -> Option<Vec<bool>> {
         let region = self.region.as_ref()?;
-        let side = CHUNK_SIZE as usize;
+        let last = (corner.0 + CHUNK_SIZE - 1, corner.1 + CHUNK_SIZE - 1);
         let noise = |places: &[(i32, i32)]| -> Vec<f32> {
             let places = places.iter();
             places.map(|&(x, z)| region.noise.sample(x, z)).collect()
         };
-        let values = straight(corner, 0, side, CELL_XZ, noise).into_iter();
+        let values = straight(corner, last, CELL_XZ, noise).into_iter();
         let mut lets: Vec<bool> = values.map(|value| value > region.threshold).collect();
         // Asked only where the noise leaves something closed.
         let also = region.also.as_ref().filter(|_| lets.contains(&false));

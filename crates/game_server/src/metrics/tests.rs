@@ -433,7 +433,7 @@ fn the_block_update_and_catch_up_counters_are_read() {
         .catch_up
         .park(game_voxel::BlockPos::new(0, 31, 0), ChunkPos::new(0, 1, 0));
     updates.catch_up.hold(game_voxel::BlockPos::new(7, 7, 7));
-    app.insert_resource(updates);
+    app.insert_main(updates);
     app.update();
     let m = metrics(&app).counters.blocks;
     assert_eq!((m.blocks_broken, m.block_updates_queued), (4, 1));

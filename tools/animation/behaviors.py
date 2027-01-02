@@ -230,7 +230,8 @@ def manner(name, kinds=MANNERS):
 
 def of(beast):
     """How this animal goes: as its kind does, or, when it is `tried`, as is on trial for it."""
-    return manner(beast.name, {**MANNERS, **TRIED}) if getattr(beast, "tried", False) else manner(beast.name)
+    name = getattr(beast, "goes", None) or beast.name
+    return manner(name, {**MANNERS, **TRIED}) if getattr(beast, "tried", False) else manner(name)
 
 
 # ------------------------------------------------------------------ standing

@@ -310,7 +310,8 @@ fn a_loaded_chunk_owes_its_floating_block_and_forgets_it_when_unloaded() {
     });
     let catch_up = &app
         .world()
-        .resource::<crate::mechanisms::BlockUpdates>()
+        .main_state::<crate::mechanisms::BlockUpdates>()
+        .unwrap()
         .catch_up;
     assert_eq!(catch_up.candidates(), 1, "the saved chunk's pillar only");
 
@@ -319,7 +320,8 @@ fn a_loaded_chunk_owes_its_floating_block_and_forgets_it_when_unloaded() {
     tick_until(&mut app, |app| !loaded(app).contains(&centre));
     assert_eq!(
         app.world()
-            .resource::<crate::mechanisms::BlockUpdates>()
+            .main_state::<crate::mechanisms::BlockUpdates>()
+            .unwrap()
             .catch_up
             .candidates(),
         0
@@ -381,13 +383,19 @@ fn time_goes_on_for_a_chunk_that_is_not_loaded() {
     app.insert_resource(WorldDatabase(client))
         .insert_resource(WorldLoads(loads.clone()))
         .insert_resource(crate::world::WorldBlocks(saved));
-    let mut updates = app.world_mut().resource_mut::<BlockUpdates>();
+    let mut updates = app.world_mut().main_state_mut::<BlockUpdates>().unwrap();
     updates.follow(&rules, false);
     let stored = |_: &App| {
         let key = game_persistence::ChunkKey::main(centre).unwrap();
         loads.load_blocking(key).unwrap().unwrap()
     };
-    let followed = |app: &App| app.world().resource::<BlockUpdates>().timed.len();
+    let followed = |app: &App| {
+        app.world()
+            .main_state::<BlockUpdates>()
+            .unwrap()
+            .timed
+            .len()
+    };
 
     let stream = add_stream(&mut app, SMALL, centre);
     tick_until(&mut app, |app| loaded(app).contains(&centre));

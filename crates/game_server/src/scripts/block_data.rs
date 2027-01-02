@@ -31,7 +31,7 @@ pub(super) struct BlockWrites<'w, 's> {
     keeping: Option<Res<'w, BlocksKeeping>>,
     limits: Option<Res<'w, BlockDataLimits>>,
     fluids: Option<MainMut<'w, 's, BlockFluids>>,
-    updates: Option<ResMut<'w, BlockUpdates>>,
+    updates: Option<MainMut<'w, 's, BlockUpdates>>,
 }
 
 /// The writes of one call, not made yet: the last of each cell.

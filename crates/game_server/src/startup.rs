@@ -841,9 +841,9 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
         blocks.0 = blocks.0.clone().with_rules(Arc::clone(&rules));
         distrusts = blocks.0.distrusts_fluid();
     }
-    world
-        .get_resource_or_init::<crate::mechanisms::BlockUpdates>()
-        .follow(&rules, distrusts);
+    let mut updates = world.take_main::<crate::mechanisms::BlockUpdates>();
+    updates.follow(&rules, distrusts);
+    world.insert_main(updates);
 }
 
 /// After [`insert_world_registry`](crate::insert_world_registry): when the world's content changed since

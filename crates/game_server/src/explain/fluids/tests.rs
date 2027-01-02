@@ -1,5 +1,6 @@
 //! Where a fluid is said to go: what keeps it, what stops it, a round, and what is not known.
 
+use crate::realm::MainState as _;
 use game_voxel::{ChunkPos, ChunkStorage};
 
 use super::super::tests::{app, lines};
@@ -179,7 +180,10 @@ fn asking_wakes_nothing() {
         said.contains(&"empties itself: asleep until something changes beside it".to_owned()),
         "{said:?}"
     );
-    let updates = app.world().resource::<crate::mechanisms::BlockUpdates>();
+    let updates = app
+        .world()
+        .main_state::<crate::mechanisms::BlockUpdates>()
+        .unwrap();
     assert_eq!(format!("{:?}", updates.reservoirs), before);
 }
 

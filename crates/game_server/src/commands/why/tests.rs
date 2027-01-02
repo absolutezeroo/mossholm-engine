@@ -35,8 +35,8 @@ fn owner_app() -> (App, Entity, Entity) {
         .init_resource::<Bodies>()
         .insert_main(RealmBlocks(game.world))
         .insert_resource(Blocks(game.registry))
-        .insert_resource(game.updates)
-        .insert_resource(game.trace)
+        .insert_main(game.updates)
+        .insert_main(game.trace)
         .insert_resource(Tick(game.now));
     let identity = IdentityKey::local_host();
     let player = PlayerId::new(1).unwrap();
@@ -170,7 +170,8 @@ fn nobody_without_the_capability_learns_of_it() {
     );
     assert_eq!(
         app.world()
-            .resource::<MechanismTrace>()
+            .main_state::<MechanismTrace>()
+            .unwrap()
             .entries(Watcher::Player(PlayerId::new(1).unwrap()))
             .count(),
         0
@@ -180,7 +181,7 @@ fn nobody_without_the_capability_learns_of_it() {
 #[test]
 fn a_fifth_is_told_to_wait() {
     let (mut app, link, _) = owner_app();
-    let mut trace = app.world_mut().resource_mut::<MechanismTrace>();
+    let mut trace = app.world_mut().main_state_mut::<MechanismTrace>().unwrap();
     for id in 2..=5 {
         let who = Watcher::Player(PlayerId::new(id).unwrap());
         assert!(trace.watch(who, at(0, 0, 0), 0));
@@ -194,7 +195,7 @@ fn a_player_who_leaves_watches_no_more() {
     let (mut app, link, player) = owner_app();
     let who = Watcher::Player(PlayerId::new(1).unwrap());
     said(&command(&mut app, link, "why"));
-    let mut trace = app.world_mut().resource_mut::<MechanismTrace>();
+    let mut trace = app.world_mut().main_state_mut::<MechanismTrace>().unwrap();
     for id in 2..=4 {
         let other = Watcher::Player(PlayerId::new(id).unwrap());
         assert!(trace.watch(other, AIMED, 0));
@@ -202,7 +203,7 @@ fn a_player_who_leaves_watches_no_more() {
     assert!(!trace.watch(Watcher::Host, AIMED, 0), "four watch");
     assert!(trace.watch(who, AIMED, 0));
     app.world_mut().despawn(player);
-    let mut trace = app.world_mut().resource_mut::<MechanismTrace>();
+    let mut trace = app.world_mut().main_state_mut::<MechanismTrace>().unwrap();
     assert!(trace.watch(Watcher::Host, AIMED, 0));
 }
 

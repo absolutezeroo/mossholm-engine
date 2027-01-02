@@ -1,6 +1,7 @@
 //! Every block mechanism at once: its rules reach what follows them, and a chunk that holds a block of
 //! each brings what they owe and takes it away. A mechanism more gets a block here.
 
+use crate::realm::MainState as _;
 use std::sync::Arc;
 
 use bevy::prelude::*;
@@ -154,7 +155,7 @@ fn every_rule_goes_where_it_is_read() {
     };
     assert!(Arc::ptr_eq(held, rules));
     assert!(!world.resource::<CollapseRules>().is_empty());
-    let updates = world.resource::<BlockUpdates>();
+    let updates = world.main_state::<BlockUpdates>().unwrap();
     assert!(Arc::ptr_eq(flow, &updates.flow.rules));
     assert!(Arc::ptr_eq(reverts, &updates.scheduled.reverts));
     assert!(Arc::ptr_eq(falls, &updates.falls.rules));
@@ -177,7 +178,7 @@ fn every_rule_goes_where_it_is_read() {
                 .distrusting_fluid(may_flow),
         ));
         crate::insert_content_rules(&mut app, Arc::clone(rules));
-        let updates = app.world().resource::<BlockUpdates>();
+        let updates = app.world().main_state::<BlockUpdates>().unwrap();
         assert_eq!(updates.flow.distrusts_generated, may_flow);
     }
 }

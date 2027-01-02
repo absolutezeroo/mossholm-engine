@@ -10,8 +10,10 @@ use game_worldgen::Reach;
 use super::{
     fingerprint,
     fnv::fnv1a_64,
+    rocks,
     water::{
-        self, Pinned, Place, WATER, Water, moved, pinned, pools, same_in_any_order, shore, whole,
+        self, Pinned, Place, WATER, Water, hashes_of, moved, pinned, pools, same_in_any_order,
+        shore, whole,
     },
 };
 
@@ -258,7 +260,7 @@ fn rivers_golden_chunk_hashes() {
     let rivers = Rivers::new();
     let actual = pinned(rivers.pass(), &rivers.places());
     let hashes = actual.iter().map(|&(.., hash)| hash);
-    let fingerprint = fingerprint(water::GOLDEN.iter().map(|&(.., hash)| hash), hashes);
+    let fingerprint = fingerprint(hashes_of(water::GOLDEN), hashes, hashes_of(rocks::GOLDEN));
     assert!(
         actual == GOLDEN,
         "{}",

@@ -44,7 +44,7 @@ mod generator;
 mod limits;
 mod progress;
 
-use crate::realm::{Main, MainMut, RealmBlocks};
+use crate::realm::{Main, MainMut, MainState as _, RealmBlocks};
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap};
 
@@ -93,7 +93,7 @@ const INFO_BURST: u32 = 64;
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<ChunkGeneration>()
-        .init_resource::<BlockUpdates>()
+        .init_main::<BlockUpdates>()
         .init_resource::<MechanismLimits>()
         .init_resource::<WorkPlaces>()
         .add_systems(
@@ -348,7 +348,7 @@ pub(crate) fn collect_generated(
     limits: Res<'_, WorldLimits>,
     mechanisms: Res<'_, MechanismLimits>,
     mut saves: ResMut<'_, ChunkSaves>,
-    mut updates: ResMut<'_, BlockUpdates>,
+    mut updates: MainMut<'_, '_, BlockUpdates>,
     tick: Res<'_, Tick>,
     mut sky: SkyInputs<'_, '_>,
     (mut lying, mut creatures): (

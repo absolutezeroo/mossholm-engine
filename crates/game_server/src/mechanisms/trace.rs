@@ -18,7 +18,7 @@
 use std::collections::VecDeque;
 use std::ops::Range;
 
-use bevy::prelude::Resource;
+use bevy::prelude::Component;
 use game_protocol::PlayerId;
 use game_sim::{TICK_HZ, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos};
@@ -428,7 +428,7 @@ impl Watch {
 }
 
 /// What the mechanisms decided where somebody watches.
-#[derive(Resource, Default, Debug)]
+#[derive(Component, Default, Debug)]
 pub(crate) struct MechanismTrace {
     watches: Vec<Watch>,
     /// The number of the last entry.

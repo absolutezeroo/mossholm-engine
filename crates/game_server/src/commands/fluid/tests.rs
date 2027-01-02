@@ -33,7 +33,7 @@ fn owner_app(cheats: bool) -> (App, Entity) {
     app.add_plugins(plugin)
         .init_resource::<ChunkSaves>()
         .init_resource::<Sessions>()
-        .init_resource::<BlockUpdates>()
+        .init_main::<BlockUpdates>()
         .insert_resource(Blocks(registry))
         .insert_main(RealmBlocks(voxels));
     app.world_mut()
@@ -99,7 +99,11 @@ fn unknown(outcome: &CommandOutcome) -> bool {
 }
 
 fn asked(app: &App) -> usize {
-    app.world().resource::<BlockUpdates>().flow.writes()
+    app.world()
+        .main_state::<BlockUpdates>()
+        .unwrap()
+        .flow
+        .writes()
 }
 
 #[test]
