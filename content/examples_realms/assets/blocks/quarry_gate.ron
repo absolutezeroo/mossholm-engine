@@ -1,5 +1,4 @@
-// Appearance of `examples_realms:quarry_gate`: a plate painted in the colour it has on maps.
+// Appearance of `examples_realms:quarry_gate`: the mouth of a gallery, the same from its four sides, one walks into it.
 (
-    textures: all("painted_plate"),
-    tint: (faces: [up, down, north, south, east, west], color: "#c8823c"),
+    textures: top_bottom_side(top: "quarry_gate_top", bottom: "quarry_gate_top", side: "quarry_gate_side"),
 )

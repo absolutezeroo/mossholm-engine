@@ -1,5 +1,10 @@
-// Appearance of `examples_realms:trial_gate`: a plate painted in the colour it has on maps.
+// Appearance of `examples_realms:trial_gate`: two soles in a ring, where to stand. The ring shines while the block leads somewhere.
 (
-    textures: all("painted_plate"),
-    tint: (faces: [up, down, north, south, east, west], color: "#785ac8"),
+    textures: top_bottom_side(top: "trial_gate_top", bottom: "trial_gate_bottom", side: "trial_gate_side"),
+    states: [
+        (
+            when: { "lit": true },
+            textures: top_bottom_side(top: "trial_gate_top_on", bottom: "trial_gate_bottom", side: "trial_gate_side_on"),
+        ),
+    ],
 )

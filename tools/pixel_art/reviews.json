@@ -1873,6 +1873,20 @@
       "rounds": 1,
       "rules": 5
     },
+    "quarry_gate_side": {
+      "notes": "Three rounds. The soles were padlocks: now a ball, an arch and a heel, turned out. The lit ring was as pale as the stone, then a string of beads on its diagonals: now one pale line between two violet edges. The roof of the gallery had a flat dark hole: cobbles under the beams. Each is one block of a floor or a wall, never a field of them.",
+      "once": "The mouth of the gallery was read as one on the first sheet, its light and its two rows of timbers told apart at 16 blocks; the bottom is the plain slab, seen by nobody. The five others were drawn again.",
+      "picture": "60347a90c92c2366fef3beac7cd9cb8efa865187b3d5d8a379b013ca1277ced1",
+      "rounds": 1,
+      "rules": 5
+    },
+    "quarry_gate_top": {
+      "notes": "Three rounds. The soles were padlocks: now a ball, an arch and a heel, turned out. The lit ring was as pale as the stone, then a string of beads on its diagonals: now one pale line between two violet edges. The roof of the gallery had a flat dark hole: cobbles under the beams. Each is one block of a floor or a wall, never a field of them.",
+      "once": "The mouth of the gallery was read as one on the first sheet, its light and its two rows of timbers told apart at 16 blocks; the bottom is the plain slab, seen by nobody. The five others were drawn again.",
+      "picture": "486201e98f86c9f3a2199e41c2d2ee2aa41ad8d79e405ea49b4993970e387256",
+      "rounds": 2,
+      "rules": 5
+    },
     "quill": {
       "notes": "Each flask known by its shape in white. stacked_tones: a drink lies level against its glass, and seeds are small bodies with an edge. crumbled: the quill is three pixels wide and banded, its glints are two pixels. stuttering_curve: the ears of hay spread like fingers.",
       "once": "the owner saw every one beside the old and chose which to keep",
@@ -2315,6 +2329,41 @@
       "picture": "fe1d8495f457224aba8bb4a3335a8fd4a8893e2d9585bf0ab7283be797b9a1e4",
       "rounds": 2,
       "rules": 3
+    },
+    "trial_gate_bottom": {
+      "notes": "Three rounds. The soles were padlocks: now a ball, an arch and a heel, turned out. The lit ring was as pale as the stone, then a string of beads on its diagonals: now one pale line between two violet edges. The roof of the gallery had a flat dark hole: cobbles under the beams. Each is one block of a floor or a wall, never a field of them.",
+      "once": "The mouth of the gallery was read as one on the first sheet, its light and its two rows of timbers told apart at 16 blocks; the bottom is the plain slab, seen by nobody. The five others were drawn again.",
+      "picture": "1a284fb292dafe9197f1f94c30517d4a48dd11d6242d61cdec1fbef72cdb2596",
+      "rounds": 1,
+      "rules": 5
+    },
+    "trial_gate_side": {
+      "notes": "Three rounds. The soles were padlocks: now a ball, an arch and a heel, turned out. The lit ring was as pale as the stone, then a string of beads on its diagonals: now one pale line between two violet edges. The roof of the gallery had a flat dark hole: cobbles under the beams. Each is one block of a floor or a wall, never a field of them.",
+      "once": "The mouth of the gallery was read as one on the first sheet, its light and its two rows of timbers told apart at 16 blocks; the bottom is the plain slab, seen by nobody. The five others were drawn again.",
+      "picture": "a81db8e345f81b68f2f3ecc0d6371382da4d6e276e95dbda23dffbb2f4ae68b1",
+      "rounds": 3,
+      "rules": 5
+    },
+    "trial_gate_side_on": {
+      "notes": "Three rounds. The soles were padlocks: now a ball, an arch and a heel, turned out. The lit ring was as pale as the stone, then a string of beads on its diagonals: now one pale line between two violet edges. The roof of the gallery had a flat dark hole: cobbles under the beams. Each is one block of a floor or a wall, never a field of them.",
+      "once": "The mouth of the gallery was read as one on the first sheet, its light and its two rows of timbers told apart at 16 blocks; the bottom is the plain slab, seen by nobody. The five others were drawn again.",
+      "picture": "f0822debb552cfdba320e70d9913fe3f95aa615bac4aff535a1f5141498b57ea",
+      "rounds": 3,
+      "rules": 5
+    },
+    "trial_gate_top": {
+      "notes": "Three rounds. The soles were padlocks: now a ball, an arch and a heel, turned out. The lit ring was as pale as the stone, then a string of beads on its diagonals: now one pale line between two violet edges. The roof of the gallery had a flat dark hole: cobbles under the beams. Each is one block of a floor or a wall, never a field of them.",
+      "once": "The mouth of the gallery was read as one on the first sheet, its light and its two rows of timbers told apart at 16 blocks; the bottom is the plain slab, seen by nobody. The five others were drawn again.",
+      "picture": "f64469f3e328e387b911961fd7334471960f730c49d024bbc2bebff73e43ed16",
+      "rounds": 3,
+      "rules": 5
+    },
+    "trial_gate_top_on": {
+      "notes": "Three rounds. The soles were padlocks: now a ball, an arch and a heel, turned out. The lit ring was as pale as the stone, then a string of beads on its diagonals: now one pale line between two violet edges. The roof of the gallery had a flat dark hole: cobbles under the beams. Each is one block of a floor or a wall, never a field of them.",
+      "once": "The mouth of the gallery was read as one on the first sheet, its light and its two rows of timbers told apart at 16 blocks; the bottom is the plain slab, seen by nobody. The five others were drawn again.",
+      "picture": "d524580949b6c5ecf7ddb9afa644cd9716aa1082fb6367ec10e040b5439d7869",
+      "rounds": 3,
+      "rules": 5
     },
     "trout": {
       "notes": "Tails and fins made larger, iron a tone paler. stacked_tones: the hoops of the bucket are bands one under the other, bowed as its mouth is. stuttering_curve: the ears of the bucket, and the small fins of the sardine, break the outline and are meant.",

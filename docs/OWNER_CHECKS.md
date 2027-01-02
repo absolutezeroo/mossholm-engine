@@ -892,7 +892,7 @@ as it stands? To go back: revert "Share the step between the gaits that show, an
     again; fill your slots first, and `/held` says what waits, `/held take` takes it once there is room. Is it clear to somebody who knows nothing of it? In `/realm quarry`, `/time set 0`, then
     `/time follow`: is it the hour of the world again?
 15t. **Blocks that lead to a realm** (ADR 0109), its tests not run yet. The same world, blocks of the catalogue: walk into a `quarry_gate`; lay another in the quarry and walk into it: you come out on the first, and stay there until
-    you step off and on again. Stand on a `trial_gate` for two seconds: the hall of `/trial`, and the violet plate of its floor leads back. Press it: put out, it leads nowhere. Is it clear that something is about to
+    you step off and on again. Stand on a `trial_gate` for two seconds: the hall of `/trial`, and the same slab in its floor leads back. Press it: put out, its ring goes dark and it leads nowhere. Are the two gates known for what they are at a glance (a gallery one walks into, soles in a ring to stand on)? Is it clear that something is about to
     happen while you stand there, or should it be shown and heard?
 
 ## Stopping (5 minutes)
