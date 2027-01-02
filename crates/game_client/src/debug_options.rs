@@ -10,9 +10,12 @@ pub mod shown;
 use std::time::Duration;
 
 use bevy::prelude::*;
+use game_voxel::light::MAX_LIGHT_LEVEL;
 use game_voxel::mesher::Stop;
 
 use shown::Entry;
+
+use crate::fields::choices;
 
 /// A debug action, sent by [`chord`] when its key is pressed with F3 held (or, for
 /// [`DebugAction::Overlay`], when F3 is tapped alone). Each feature reads the ones it owns.
@@ -110,6 +113,49 @@ impl Default for MergeColors {
     }
 }
 
+choices! {
+    /// Which light the numbers on the ground are.
+    pub enum LightRead {
+        #[default]
+        Brightest = "brightest";
+        Blocks = "blocks";
+        Sky = "sky";
+    }
+}
+
+/// The colours of the numbers of the light.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LightColors {
+    /// Of 0, apart: where there is none at all.
+    pub none: Color,
+    /// From 1 to 15, what is between mixed.
+    pub dark: Color,
+    pub bright: Color,
+}
+
+impl LightColors {
+    pub fn of(&self, level: u8) -> Color {
+        let most = MAX_LIGHT_LEVEL;
+        match level.min(most) {
+            0 => self.none,
+            level => {
+                let part = f32::from(level - 1) / f32::from(most - 1);
+                self.dark.mix(&self.bright, part)
+            }
+        }
+    }
+}
+
+impl Default for LightColors {
+    fn default() -> Self {
+        Self {
+            none: Color::srgb(1.0, 0.15, 0.15),
+            dark: Color::srgb(0.75, 0.3, 1.0),
+            bright: Color::srgb(1.0, 0.95, 0.3),
+        }
+    }
+}
+
 /// Every debug tunable in one place (INV-22). [`Default`] is the code default; the `debug`
 /// section of the client's `client.ron` (`crate::settings`) overrides its scalar values
 /// (key bindings, graph scales and colours stay code values for now). Insert it before
@@ -194,6 +240,14 @@ pub struct DebugSettings {
     /// How wide the outlines of the merged faces are, in pixels.
     pub merged_line: f32,
     pub merge_colors: MergeColors,
+    /// Blocks around the camera whose light is written on the ground (`debug::lighting`).
+    pub light_radius: u32,
+    pub light_read: LightRead,
+    /// How tall the numbers are, in blocks.
+    pub light_size: f32,
+    /// How thick their lines are, in pixels.
+    pub light_line: f32,
+    pub light_colors: LightColors,
     /// Sounds listed by their panel at most, of those heard and of those that are not.
     pub sound_lines: usize,
     /// Effects listed by their panel at most, those with the most particles.
@@ -265,6 +319,11 @@ impl Default for DebugSettings {
             merged_counts: 2,
             merged_line: 2.5,
             merge_colors: MergeColors::default(),
+            light_radius: 12,
+            light_read: LightRead::default(),
+            light_size: 0.45,
+            light_line: 2.5,
+            light_colors: LightColors::default(),
             sound_lines: 14,
             particle_lines: 14,
             edit_trace: 16,

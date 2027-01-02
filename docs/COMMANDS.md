@@ -53,7 +53,7 @@ A new command, or a new option, is told here; `AGENTS.md` gets its name when an 
 
 | Goal | Command |
 |---|---|
-| A picture of an item or a block (skill `pixel-art`) | `python tools/pixel_art/studio.py sheet NAME`, look at `target/pixel_art/NAME.png`, mend, then `install NAME --seen CODE --notes "..."`; `check` says whether the packs hold what the scripts draw, and measures it again; `report --pack` measures every block texture of the pack; the whole of it: `docs/specs/art-pipeline.md` |
+| A picture of an item or a block (skill `pixel-art`) | `python tools/pixel_art/studio.py sheet NAME`, look at `target/pixel_art/NAME.png`, mend, then `install NAME --seen CODE --notes "..."`; `check` says whether the packs hold what the scripts draw, and measures it again; `report --pack` measures every block texture of the pack; `layers NAME` shows the parts of one drawn by parts; `python tools/pixel_art/profiles.py approve NAME` once the owner accepted an item; the whole of it: `docs/specs/art-pipeline.md` |
 | The coat of an animal or a monster (same skill, its own criteria) | `python tools/creature_models/gallery.py sheet NAME...`, look at `target/creature_models/seen_NAME.png`, mend, then `install NAME... --seen CODE --notes "..."`; `check`; `creatures.py` draws them all for review and writes in no pack |
 | How an animal or a monster moves (skill `creature-animation`; done before its coat is installed, which writes the model) | `python tools/creature_models/stage.py sheet NAME...`, look at `target/creature_models/motion_NAME.png`, mend, then `seen NAME... --seen CODE --notes "..."`; `film NAME` at its speed and at a quarter of it; `check` |
 

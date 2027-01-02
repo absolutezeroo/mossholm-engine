@@ -17,7 +17,6 @@ use game_voxel::{
     appearance::{
         BlockAppearances, FaceFlags, FaceTexture, MODEL_UNITS, ModelQuad, Moved, texture_axes,
     },
-    registry::Links,
 };
 
 use crate::block_textures::{BlockPixels, TEXTURE_SIZE};
@@ -254,7 +253,7 @@ fn build(
         shapes.selection.boxes()
     };
     let model: Vec<(&ModelQuad, FaceTexture, bool)> = models
-        .faces(block, Moved::default(), 0, Links::CROSS)
+        .faces(block, Moved::default(), 0, blocks.links_alone(block))
         .filter_map(|face| {
             let quad = models.quads().get(usize::from(face.quad))?;
             Some((quad, face.texture, face.both_sides))

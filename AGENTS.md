@@ -158,7 +158,7 @@ In `.agents/skills/<name>/SKILL.md`, with an identical copy in `.claude/skills/`
 - `bevy-upgrade`: upgrading Bevy and its ecosystem.
 - `performance-profiling`: budgets, tracy/puffin, benchmarks.
 - `testing-strategy`: which test to write, nextest, proptest, insta, headless, bots, netem.
-- `pixel-art`: items', blocks' and animals' pictures (`tools/pixel_art/`, `tools/creature_models/`): shapes by hand, shared ramps, coats laid on the body, and the sheet that must be looked at before a picture enters a pack.
+- `pixel-art`: items', blocks' and animals' pictures (`tools/pixel_art/`, `tools/creature_models/`): drawing by parts and curves or by grids, shared ramps, coats laid on the body, and the sheet that must be looked at before a picture enters a pack.
 - `creature-animation`: how animals and monsters move (`tools/animation/`, `tools/creature_models/stage.py`): gaits, feet that hold the ground, what each kind does by itself, and the motion sheet that must be looked at.
 - `voxel-character-art`: the blocky player character of ADR 0043 and its looks (generator in `tools/character_models/`, skin layers, tint channels, overlays, face, clips, glb, review sheets) and held items.
 - `debug-running-game`: drive the running client from a shell through the local debug channel (feature `debug_remote`): status, screenshots, free camera, keys, heading, JSONL telemetry, the `cargo xtask fly-bench` flight benchmark, trace recipes.

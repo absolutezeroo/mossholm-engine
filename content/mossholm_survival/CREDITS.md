@@ -13,48 +13,11 @@ Fitted to our body and changed (`tools/character_models/mocap.py`, `clips.py`), 
 and `break`, from `Idle_Loop`, `Jog_Fwd_Loop`, `Sprint_Loop`, `Jump_Start`, `Jump_Loop`, `Jump_Land`,
 `Swim_Fwd_Loop`, `Swim_Idle_Loop`, `Dance_Loop` and `TreeChopping_Loop`.
 
-## Faithful 32x
-
-Block textures from the **Faithful 32x** resource pack by the Faithful Resource Pack team:
-<https://faithfulpack.net>. Licence: <https://faithfulpack.net/license>, copied unmodified in
-`LICENSE-Faithful.txt` next to this file (Faithful License, version 4, 2026-07-31).
-
-Its two textures of amber are all that is left of it here (under "Faithful's 32x textures for mods"): every other picture that came from it was drawn anew, see "Blocks" and "Items".
-
 ## Menus and HUD
 
 Our own, no third-party pixels: every picture of `assets/textures/gui/`, drawn by the project's owner. Those of the preview
 screen (`panel.png`, `button*.png`, `arrow*.png`) and the icons of the statuses (`status_*.png`) are painted by
 `tools/screen_textures/build.py`.
-
-## Faithful's 32x textures for mods
-
-32x remakes of the textures of mods, whose own designs they follow.
-
-From Faithful 32x for Minecraft 1.12.2 (<https://github.com/F32Organization/Faithful32-1.12.2>),
-under **Creative Commons Attribution-NonCommercial-ShareAlike 4.0**
-(<https://creativecommons.org/licenses/by-nc-sa/4.0/>), not the Faithful License above: no
-commercial use, and a changed copy is shared under the same licence. Changed here in one way only,
-the RGBA format:
-
-- `fan_front.png` and `fan_side.png` (`chisel/textures/blocks/technical/fanfast-side.png`, an
-  animation strip, and `fanstill.png`), after the mod Chisel by the Chisel Team
-  (<https://github.com/Chisel-Team/Chisel>, GNU GPL version 2)
-- `conveyor_belt_top.png` and `conveyor_belt_side.png`
-  (`immersiveengineering/textures/blocks/conveyor.png`, an animation strip, and
-  `storage_steel.png`), after the mod Immersive Engineering by BluSunrize
-  (<https://github.com/BluSunrize/ImmersiveEngineering>, Blu's License of Common Sense, which asks
-  for permission before its assets are copied)
-
-By Faithful, licence as at the top of this file:
-
-- `amber_block_side.png` and `amber_block_top.png`, after a mod whose name was not written down when
-  they were added; `amber_block_side_glow.png` and `amber_block_top_glow.png` are made from them by
-  `tools/glow_textures/build.py`
-
-Not checked yet, although the source is now public: whether the mods' licences also bind these
-remakes (Chisel's is the GPL, Immersive Engineering's asks for permission). To settle before the
-game is sold or given with anything sold.
 
 ## Sounds
 
@@ -149,6 +112,11 @@ And by `tools/pixel_art/art/sea.py`:
 - `horn_coral.png`, `horn_coral_fan.png`, `horn_coral_block.png`
 - `kelp.png`, `kelp_plant.png`, `seagrass.png`, `tall_seagrass_top.png`, `tall_seagrass_bottom.png`
 - `water_still.png`, `water_flow.png`, `lava_still.png`, `lava_flow.png`
+
+And by `tools/pixel_art/art/movers.py`:
+- `conveyor_belt_top.png`, `conveyor_belt_top_bend.png`, `conveyor_belt_side.png`
+- `fan_front.png`, `fan_side.png`
+- `amber_block.png`, `amber_block_glow.png`
 
 ## Creatures
 
