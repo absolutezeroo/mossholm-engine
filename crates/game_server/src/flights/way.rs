@@ -63,14 +63,14 @@ fn columns(region: Aabb) -> impl Iterator<Item = (i32, i32)> {
 }
 
 /// What a flight does things to.
-struct Reach<'a, 'w, 's, 'p> {
+struct Reach<'a, 'w, 's, 'p, 'q> {
     world: &'a mut VoxelWorld,
     blocks: &'a Blocks,
     bodies: &'a Bodies,
     harms: &'a BodyRules,
     now: Tick,
     areas: Option<&'a Areas>,
-    safe: &'a SafePlaces<'p>,
+    safe: &'a SafePlaces<'p, 'q>,
     creatures: &'a mut Creatures,
     kinds: &'a Kinds,
     judge: Option<&'a mut CreatureJudge>,
@@ -97,7 +97,7 @@ pub(super) fn fly(
         Res<'_, FlightRules>,
         Res<'_, FlightLimits>,
     ),
-    (areas, safe): (Option<Res<'_, Areas>>, SafePlaces<'_>),
+    (areas, safe): (Option<Res<'_, Areas>>, SafePlaces<'_, '_>),
     (mut creatures, creature_kinds, mut judge, mut strikes): (
         ResMut<'_, Creatures>,
         Res<'_, Kinds>,
@@ -329,7 +329,7 @@ fn angle(up: i32, ahead: i32) -> u16 {
     low
 }
 
-impl Reach<'_, '_, '_, '_> {
+impl Reach<'_, '_, '_, '_, '_> {
     /// Strikes the bodies that `flies` meets from one place to another, the nearest first, and says where it stops, if it
     /// does. Each is told once.
     fn meets_bodies(

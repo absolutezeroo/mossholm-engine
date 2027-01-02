@@ -95,7 +95,7 @@ fn client_receives_its_chunks_nearest_first_and_its_own_player() {
     assert_eq!(positions, expected, "every chunk of the cylinder, once");
 
     let player = net.own_player();
-    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let spawn = net.server.world().main_state::<SpawnPoint>().unwrap().0;
     let players = net.server_players();
     let [(_, pos)] = players.as_slice() else {
         panic!("one player expected: {players:?}");
@@ -314,7 +314,7 @@ fn a_link_cut_off_is_refused_and_the_server_lets_its_chunks_go() {
         .0
         .into_iter()
         .filter(|&pos| {
-            let residency = net.server.world().resource::<ChunkResidency>();
+            let residency = net.server.world().main_state::<ChunkResidency>().unwrap();
             !residency.is_pinned(pos)
         })
         .collect();
@@ -387,7 +387,7 @@ fn a_client_that_confirms_nothing_of_the_replication_is_cut_off() {
             .after(TransportSystems::Send)
             .before(ConnectionSystems::Send),
     );
-    let feet = SimPos(net.server.world().resource::<SpawnPoint>().0);
+    let feet = SimPos(net.server.world().main_state::<SpawnPoint>().unwrap().0);
     let mut last = None;
     let mut come_and_go = |net: &mut Net| {
         let world = net.server.world_mut();
@@ -559,7 +559,8 @@ fn a_player_high_above_the_ground_receives_it() {
     let ground_near = |net: &Net| {
         net.server
             .world()
-            .resource::<game_server::ServerSky>()
+            .main_state::<game_server::ServerSky>()
+            .unwrap()
             .ground_near(far.x, far.z)
     };
     net.hold_in(far.offset(0, 10, 0));
@@ -646,7 +647,8 @@ fn walking_away_generates_ahead_and_unloads_behind() {
         .filter(|&pos| {
             !net.server
                 .world()
-                .resource::<ChunkResidency>()
+                .main_state::<ChunkResidency>()
+                .unwrap()
                 .is_pinned(pos)
         })
         .chain((3..6).map(|x| home.offset(x, 0, 0)))
@@ -657,7 +659,14 @@ fn walking_away_generates_ahead_and_unloads_behind() {
         "what the client holds stays loaded"
     );
     assert!(net.server_has(home), "the spawn area is pinned");
-    assert!(net.server.world().resource::<ChunkResidency>().unloaded > 0);
+    assert!(
+        net.server
+            .world()
+            .main_state::<ChunkResidency>()
+            .unwrap()
+            .unloaded
+            > 0
+    );
 }
 
 /// A modified client acknowledges a full window every frame without reading anything: the
@@ -685,7 +694,8 @@ fn a_client_acking_everything_instantly_gets_the_byte_budget_then_is_throttled()
     let costs: Vec<u64> = net
         .server
         .world()
-        .resource::<ChunkMessages>()
+        .main_state::<ChunkMessages>()
+        .unwrap()
         .0
         .values()
         .map(|m| message_cost(m) as u64)
@@ -713,7 +723,8 @@ fn a_client_acking_everything_instantly_gets_the_byte_budget_then_is_throttled()
         let next_ready = chunks.next_queued().is_some_and(|pos| {
             net.server
                 .world()
-                .resource::<ChunkMessages>()
+                .main_state::<ChunkMessages>()
+                .unwrap()
                 .revision(pos)
                 .is_some()
         });

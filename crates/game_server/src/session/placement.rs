@@ -348,7 +348,7 @@ pub(crate) fn place_players(
     blocks: Res<'_, Blocks>,
     bodies: Res<'_, Bodies>,
     generation: Res<'_, ChunkGeneration>,
-    spawn: Res<'_, SpawnPoint>,
+    spawn: Main<'_, '_, SpawnPoint>,
     limits: Res<'_, JoinLimits>,
     tick: Res<'_, Tick>,
     mut commands: Commands<'_, '_>,

@@ -5,6 +5,7 @@
 //!
 //! Nothing of it is saved but the empty gauge: a player who leaves dead dies again as it enters.
 
+use crate::realm::Main;
 use bevy::prelude::*;
 use game_net::{Act, PlayerAction};
 use game_protocol::{BoundedList, BoundedText, DeathLine, MAX_DEATH_LINES};
@@ -123,7 +124,7 @@ type ComingBack = (
 /// comes back with.
 pub(crate) fn come_back(
     rules: Option<Res<'_, GaugeRules>>,
-    spawn: Option<Res<'_, SpawnPoint>>,
+    spawn: Option<Main<'_, '_, SpawnPoint>>,
     (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
     mut players: Query<'_, '_, ComingBack>,
     mut commands: Commands<'_, '_>,

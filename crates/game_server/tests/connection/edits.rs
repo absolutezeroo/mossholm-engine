@@ -64,7 +64,8 @@ fn a_client_edit_is_saved_in_the_world_database() {
         Some(revision),
         net.server
             .world()
-            .resource::<ChunkMessages>()
+            .main_state::<ChunkMessages>()
+            .unwrap()
             .revision(chunk)
     );
     drop(net);
@@ -91,7 +92,14 @@ fn a_changed_chunk_is_encoded_when_a_client_needs_it() {
     let cell = chunk.block(LocalPos::new(16, 14, 16).unwrap());
     net.hold_in(chunk);
     net.step_until(|net| net.received().0.contains(&chunk));
-    let cached = |net: &Net| match net.server.world().resource::<ChunkMessages>().0.get(&chunk) {
+    let cached = |net: &Net| match net
+        .server
+        .world()
+        .main_state::<ChunkMessages>()
+        .unwrap()
+        .0
+        .get(&chunk)
+    {
         Some(WorldToClient::ChunkData {
             revision, payload, ..
         }) => (*revision, payload.clone()),
@@ -352,7 +360,8 @@ fn an_edited_chunk_left_behind_unloads_and_comes_back_edited() {
     let revision = net
         .server
         .world()
-        .resource::<ChunkMessages>()
+        .main_state::<ChunkMessages>()
+        .unwrap()
         .revision(far_chunk)
         .unwrap();
 

@@ -8,6 +8,7 @@
 //! keeps every harm from whoever stands in it (ADR 0086), listed or not: a command alone harms there.
 //! [`SafeSpawn`] does that alone around the spawn point, by the server's settings.
 
+use crate::realm::Main;
 use std::collections::BTreeMap;
 
 use bevy::ecs::system::SystemParam;
@@ -236,12 +237,12 @@ impl SafeSpawn {
 
 /// The place around the spawn point where nothing harms, by the server's settings.
 #[derive(SystemParam)]
-pub(crate) struct NearSpawn<'w> {
+pub(crate) struct NearSpawn<'w, 's> {
     around: Option<Res<'w, SafeSpawn>>,
-    spawn: Option<Res<'w, SpawnPoint>>,
+    spawn: Option<Main<'w, 's, SpawnPoint>>,
 }
 
-impl NearSpawn<'_> {
+impl NearSpawn<'_, '_> {
     /// Whether `at` is in it.
     pub fn holds(&self, at: BlockPos) -> bool {
         (self.around.as_ref().zip(self.spawn.as_ref()))
@@ -251,12 +252,12 @@ impl NearSpawn<'_> {
 
 /// Where nothing harms a player.
 #[derive(SystemParam)]
-pub(crate) struct SafePlaces<'w> {
+pub(crate) struct SafePlaces<'w, 's> {
     areas: Option<Res<'w, Areas>>,
-    near_spawn: NearSpawn<'w>,
+    near_spawn: NearSpawn<'w, 's>,
 }
 
-impl SafePlaces<'_> {
+impl SafePlaces<'_, '_> {
     /// Whether nothing harms a player whose feet are at `feet`.
     pub fn hold(&self, feet: SubBlockPos) -> bool {
         let at = feet.block();

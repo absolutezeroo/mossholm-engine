@@ -204,7 +204,7 @@ pub(crate) fn spawn_generation(
     world: Main<'_, '_, RealmBlocks>,
     mut generation: ResMut<'_, ChunkGeneration>,
     limits: Res<'_, WorldLimits>,
-    residency: Res<'_, ChunkResidency>,
+    residency: Main<'_, '_, ChunkResidency>,
     mut saves: ResMut<'_, ChunkSaves>,
     sources: AcquireSources<'_>,
     mut warned_no_loads: Local<'_, bool>,
@@ -344,13 +344,13 @@ pub(crate) fn spawn_generation(
 pub(crate) fn collect_generated(
     mut generation: ResMut<'_, ChunkGeneration>,
     mut world: MainMut<'_, '_, RealmBlocks>,
-    mut messages: ResMut<'_, ChunkMessages>,
+    mut messages: MainMut<'_, '_, ChunkMessages>,
     limits: Res<'_, WorldLimits>,
     mechanisms: Res<'_, MechanismLimits>,
     mut saves: ResMut<'_, ChunkSaves>,
     mut updates: ResMut<'_, BlockUpdates>,
     tick: Res<'_, Tick>,
-    mut sky: SkyInputs<'_>,
+    mut sky: SkyInputs<'_, '_>,
     (mut lying, mut creatures): (
         Option<ResMut<'_, crate::lying::Lying>>,
         Option<ResMut<'_, crate::creatures::Creatures>>,
@@ -573,12 +573,12 @@ pub(super) fn save_arrival(
 /// The server's sky and the registry its blockers are computed with when the acquire had
 /// none (tests; without one either, no blocker).
 #[derive(SystemParam)]
-pub(crate) struct SkyInputs<'w> {
-    sky: ResMut<'w, ServerSky>,
+pub(crate) struct SkyInputs<'w, 's> {
+    sky: MainMut<'w, 's, ServerSky>,
     blocks: Option<Res<'w, Blocks>>,
 }
 
-impl SkyInputs<'_> {
+impl SkyInputs<'_, '_> {
     /// Tells the sky that `pos`, just put into `world`, arrived with `facts`.
     fn integrate(
         &mut self,

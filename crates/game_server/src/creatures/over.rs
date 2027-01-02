@@ -1,6 +1,7 @@
 //! What is over and around the creatures at a tick: the hour, the weather and the sky, the light that reaches them, and what
 //! lies on the ground.
 
+use crate::realm::Main;
 use std::collections::BTreeMap;
 
 use bevy::ecs::system::SystemParam;
@@ -130,7 +131,7 @@ pub(crate) struct Above<'w, 's> {
     clock: Option<Res<'w, WorldClock>>,
     weather: Option<Res<'w, WorldWeather>>,
     skies: Option<Res<'w, Skies>>,
-    sky: Option<Res<'w, ServerSky>>,
+    sky: Option<Main<'w, 's, ServerSky>>,
     daylight: Option<Res<'w, WorldDaylight>>,
     /// The weather as it was last worked out: it is drawn from numbers, at some cost.
     stretch: Local<'s, Option<Stretch>>,

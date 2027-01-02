@@ -12,7 +12,7 @@ use crate::support::{Net, NetOptions, hold_buttons, hold_input, hold_move, serve
 fn forward_input_moves_the_player_on_the_server() {
     let mut net = Net::new();
     net.own_player();
-    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let spawn = net.server.world().main_state::<SpawnPoint>().unwrap().0;
     hold_buttons(&mut net, MoveInput::FORWARD);
     net.steps(30);
 
@@ -33,7 +33,7 @@ fn forward_input_moves_the_player_on_the_server() {
 fn fly_bit_without_the_capability_does_not_fly() {
     let mut net = Net::new();
     let player = net.own_player();
-    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let spawn = net.server.world().main_state::<SpawnPoint>().unwrap().0;
     hold_buttons(&mut net, MoveInput::FLY | MoveInput::JUMP);
     net.steps(90);
 
@@ -61,7 +61,7 @@ fn fly_bit_with_the_capability_flies_on_the_server() {
         ..NetOptions::default()
     });
     let player = net.own_player();
-    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let spawn = net.server.world().main_state::<SpawnPoint>().unwrap().0;
     assert_eq!(
         net.client.world().get::<MoveAbilities>(player),
         Some(&MoveAbilities {
@@ -103,7 +103,7 @@ fn noclip_goes_through_the_ground_on_the_server_with_its_capability_only() {
             ..NetOptions::default()
         });
         let _ = net.own_player();
-        let spawn = net.server.world().resource::<SpawnPoint>().0;
+        let spawn = net.server.world().main_state::<SpawnPoint>().unwrap().0;
         hold_move(
             &mut net,
             MoveInput {
@@ -144,7 +144,7 @@ fn a_noclipper_losing_noclip_underground_is_moved_out_on_the_server() {
         ..NetOptions::default()
     });
     let _ = net.own_player();
-    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let spawn = net.server.world().main_state::<SpawnPoint>().unwrap().0;
     hold_move(
         &mut net,
         MoveInput {

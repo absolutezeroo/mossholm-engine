@@ -42,7 +42,7 @@
 //! journal index (`journal.rs`), the confirmations (`confirm.rs`, one map for chunks, one for
 //! players), the first saves (`first_save.rs`) and the player rows (`players.rs`), beside the clock.
 
-use crate::realm::{Main, RealmBlocks};
+use crate::realm::{Main, MainMut, RealmBlocks};
 use std::collections::BTreeSet;
 
 use bevy::prelude::*;
@@ -289,8 +289,8 @@ impl ChunkSaves {
 pub(crate) fn commit_chunk_saves(
     mut saves: ResMut<'_, ChunkSaves>,
     database: Option<ResMut<'_, WorldDatabase>>,
-    mut messages: ResMut<'_, ChunkMessages>,
-    mut stale: ResMut<'_, StaleChunks>,
+    mut messages: MainMut<'_, '_, ChunkMessages>,
+    mut stale: MainMut<'_, '_, StaleChunks>,
     world: Main<'_, '_, RealmBlocks>,
     limits: Res<'_, WorldLimits>,
     tick: Res<'_, Tick>,

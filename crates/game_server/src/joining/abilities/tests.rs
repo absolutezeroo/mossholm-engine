@@ -254,7 +254,7 @@ fn rescue_app(stone_top: i32) -> App {
         .init_resource::<Bodies>()
         .insert_resource(Tick(77))
         .insert_resource(ChunkGeneration::default())
-        .insert_resource(SpawnPoint(SPAWN))
+        .insert_main(SpawnPoint(SPAWN))
         .insert_resource(JoinLimits::default())
         .add_systems(Update, follow_rights);
     app

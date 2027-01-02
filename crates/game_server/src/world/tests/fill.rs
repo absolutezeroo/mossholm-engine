@@ -124,7 +124,13 @@ fn held(app: &App, pos: ChunkPos) -> (Option<ChunkStorage>, Option<ChunkRevision
         .unwrap()
         .chunk(pos)
         .cloned();
-    let revision = match app.world().resource::<ChunkMessages>().0.get(&pos) {
+    let revision = match app
+        .world()
+        .main_state::<ChunkMessages>()
+        .unwrap()
+        .0
+        .get(&pos)
+    {
         Some(WorldToClient::ChunkData { revision, .. }) => Some(*revision),
         _ => None,
     };

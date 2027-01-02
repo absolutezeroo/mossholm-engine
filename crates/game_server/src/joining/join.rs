@@ -23,6 +23,7 @@
 mod steps;
 
 use crate::appearance::PlayerLooks;
+use crate::realm::Main;
 use std::net::IpAddr;
 
 use bevy::ecs::system::SystemParam;
@@ -144,10 +145,10 @@ enum Step {
 
 /// Everything a join reads and changes.
 #[derive(SystemParam)]
-pub(crate) struct JoinContext<'w> {
+pub(crate) struct JoinContext<'w, 's> {
     tick: Res<'w, Tick>,
     limits: Res<'w, JoinLimits>,
-    spawn: Res<'w, SpawnPoint>,
+    spawn: Main<'w, 's, SpawnPoint>,
     bodies: Res<'w, Bodies>,
     /// This run's roles (`None` in apps without commands: no rights, fail closed).
     rights: Option<Res<'w, ServerRights>>,
@@ -192,7 +193,7 @@ pub(crate) fn advance_joins(
             &mut MessageSender<PreGameToClient>,
         ),
     >,
-    mut join: JoinContext<'_>,
+    mut join: JoinContext<'_, '_>,
     mut commands: Commands<'_, '_>,
 ) {
     for (link, remote, mut joining, mut phase, mut sender) in &mut links {
