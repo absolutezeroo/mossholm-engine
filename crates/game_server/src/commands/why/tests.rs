@@ -1,5 +1,6 @@
 //! `/why` headless: who may, which block it is about, and that its answer fits a reply.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use game_persistence::{IdentityKey, IdentityProvider, PlayerSession, StoredGrants};
 use game_protocol::{CommandFailure, CommandOutcome, PlayerId};
 use game_sim::{Blocks, Tick};
@@ -32,7 +33,7 @@ fn owner_app() -> (App, Entity, Entity) {
         .init_resource::<Sessions>()
         .init_resource::<WorldClock>()
         .init_resource::<Bodies>()
-        .insert_resource(game.world)
+        .insert_main(RealmBlocks(game.world))
         .insert_resource(Blocks(game.registry))
         .insert_resource(game.updates)
         .insert_resource(game.trace)

@@ -1,6 +1,7 @@
 //! What lasts on a player: given, given again, over, followed by another, resisted, and kept or not by
 //! a death, a leave and a pack taken away.
 
+use crate::realm::RealmBlocks;
 use game_content::blocks::{BodyDeed, FluidContact, PackSource, load_packs};
 use game_content::pack_rules::{HarmSource, StatusSource, load_harms, load_statuses};
 use game_content::test_support::{
@@ -565,7 +566,11 @@ fn a_status_ends_next_to_a_chunk_that_is_not_loaded() {
     let mut game = Game::new();
     game.give("fire");
     game.ticks(SECOND);
-    let mut world = game.app.world_mut().resource_mut::<VoxelWorld>();
+    let mut world = game
+        .app
+        .world_mut()
+        .main_state_mut::<RealmBlocks>()
+        .unwrap();
     for chunk in [ChunkPos::new(0, 0, 0), ChunkPos::new(-1, 0, 0)] {
         world.remove_chunk(chunk);
     }

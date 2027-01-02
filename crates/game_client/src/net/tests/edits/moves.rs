@@ -7,10 +7,9 @@ use game_protocol::Edit;
 use game_server::{
     ChunkMessages, CollapseRules, ContentRules, Interest, StreamingLimits, chunk_data,
 };
-use game_sim::VoxelWorld;
 use game_voxel::{BlockId, BlockPos, Cell, ChunkPos, Face};
 
-use super::game::SPAWN_AREA;
+use super::game::{SPAWN_AREA, blocks_of};
 use super::{Game, NEAR, flat_world};
 use crate::net::world_sync::ChunkRevisions;
 use crate::terrain::fall::StructureFell;
@@ -406,7 +405,7 @@ fn a_flow_is_the_same_on_every_client() {
         game.step();
     }
     let fluids = |app: &App| {
-        let world = app.world().resource::<VoxelWorld>();
+        let world = blocks_of(app);
         let axis = || SPAWN_AREA.clone();
         axis()
             .flat_map(|x| axis().map(move |z| ChunkPos::new(x, 0, z)))

@@ -2,6 +2,7 @@
 //! chunks around, never in the tick (INV-09): a search may read thousands of places. The answer comes some ticks
 //! later, to a creature that stands meanwhile; one that no longer waits for it does not hear of it.
 
+use crate::realm::{Main, RealmBlocks};
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
@@ -90,7 +91,7 @@ pub(super) fn snapshot(world: &VoxelWorld, (low, high): (ChunkPos, ChunkPos)) ->
 /// Tells the creatures what was found since the last tick, then begins what they asked for, the longest waiting
 /// first.
 pub(super) fn look_for_ways(
-    (world, blocks, bodies): (Res<'_, VoxelWorld>, Res<'_, Blocks>, Res<'_, Bodies>),
+    (world, blocks, bodies): (Main<'_, '_, RealmBlocks>, Res<'_, Blocks>, Res<'_, Bodies>),
     (kinds, limits, places): (Res<'_, Kinds>, Res<'_, CreatureLimits>, Res<'_, WorkPlaces>),
     ways: ResMut<'_, Ways>,
     mut creatures: ResMut<'_, Creatures>,

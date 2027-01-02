@@ -14,13 +14,12 @@ mod strikes;
 
 use game_protocol::Edit;
 use game_server::ChunkMessages;
-use game_sim::VoxelWorld;
 use game_voxel::{BlockId, BlockPos, ChunkRevision, Face, SUB_BLOCK_UNITS, SubBlockPos};
 
 use crate::net::world_sync::ChunkRevisions;
 
 pub(super) use game::{ExtraClient, Game, flat_world};
-use game::{FAR, NEAR};
+use game::{FAR, NEAR, set_block};
 
 #[test]
 fn an_accepted_edit_is_seen_by_the_other_client() {
@@ -107,9 +106,7 @@ fn another_body_edits_by_its_own_measures() {
     let stone = game.stone;
     let apps = game.clients.iter_mut().map(|(app, _)| app);
     for app in apps.chain([&mut game.server]) {
-        app.world_mut()
-            .resource_mut::<VoxelWorld>()
-            .set_block(beside, stone);
+        set_block(app, beside, stone);
     }
     let far = Edit::Break {
         block: BlockPos::new(7, 0, 0),

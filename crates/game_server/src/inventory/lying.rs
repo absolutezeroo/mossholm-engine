@@ -14,6 +14,7 @@ mod owed;
 mod scripted;
 mod shot;
 
+use crate::realm::{Main, MainMut, RealmBlocks};
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU8, NonZeroU16};
 
@@ -937,7 +938,10 @@ pub(crate) type NotTaken = BTreeMap<Entity, (u32, BTreeSet<LyingId>)>;
 /// taken to be written because whoever is asked of what is picked up is lent it, and gives it back as it was.
 pub(crate) fn lie(
     mut system: ItemSystem<'_, '_>,
-    (world, blocks): (Option<ResMut<'_, VoxelWorld>>, Option<Res<'_, Blocks>>),
+    (world, blocks): (
+        Option<MainMut<'_, '_, RealmBlocks>>,
+        Option<Res<'_, Blocks>>,
+    ),
     (bodies, holders): (Option<Res<'_, Bodies>>, Option<Res<'_, ChunkHolders>>),
     (loads, modes): (Option<Res<'_, WorldLoads>>, PlayModes<'_>),
     players: Query<'_, '_, Picker, (Without<Placing>, Without<Dead>)>,
@@ -1122,7 +1126,7 @@ fn distance(one: SubBlockPos, other: SubBlockPos) -> i64 {
 /// Those that rest beside a cell the frame changed, or where it changed what draws them, move again.
 pub(crate) fn wake(
     frame: Res<'_, FrameEdits>,
-    world: Option<Res<'_, VoxelWorld>>,
+    world: Option<Main<'_, '_, RealmBlocks>>,
     lying: Option<ResMut<'_, Lying>>,
 ) {
     if let Some(mut lying) = lying {

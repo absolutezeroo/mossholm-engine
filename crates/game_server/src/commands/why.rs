@@ -80,7 +80,7 @@ impl Living<'_, '_> {
     fn why(
         &mut self,
         (eyes, way, reach): ([f32; 3], [f32; 3], f32),
-        explains: &Explains<'_>,
+        explains: &Explains<'_, '_>,
         bodies: &Bodies,
     ) -> Option<String> {
         let (creatures, kinds) = (self.creatures.as_deref()?, self.kinds.as_deref()?);
@@ -105,7 +105,7 @@ fn why(
     own: OwnPlayer<'_, '_>,
     players: Query<'_, '_, Asking>,
     (bodies, modes): (Option<Res<'_, Bodies>>, PlayModes<'_>),
-    explains: Explains<'_>,
+    explains: Explains<'_, '_>,
     mut living: Living<'_, '_>,
     mut trace: ResMut<'_, MechanismTrace>,
 ) -> CommandResult {

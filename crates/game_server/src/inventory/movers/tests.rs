@@ -1,6 +1,7 @@
 //! What blocks move by themselves, over whole ticks: what goes where, that no item appears or goes, and that
 //! nothing moves faster than it says.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use std::sync::LazyLock;
 
 use bevy::ecs::system::RunSystemOnce as _;
@@ -160,7 +161,7 @@ impl Shop {
         .insert_resource(Items(content.loaded.items.clone()))
         .insert_resource(ChunkHolders::of([chunk]))
         .insert_resource(ItemIds::of(10_000..u64::MAX))
-        .insert_resource(world)
+        .insert_main(RealmBlocks(world))
         .insert_resource(containers)
         .insert_resource(updates)
         .init_resource::<game_sim::Bodies>()

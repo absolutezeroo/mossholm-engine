@@ -27,6 +27,7 @@
 // and `Stuck` sends to the spawn point; once areas can be protected (claims), require the
 // cells between the feet and the free place to be filled, or push sideways first.
 
+use crate::realm::{Main, RealmBlocks};
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
@@ -343,7 +344,7 @@ pub(crate) fn place_players(
             &mut SimVel,
         ),
     >,
-    world: Res<'_, VoxelWorld>,
+    world: Main<'_, '_, RealmBlocks>,
     blocks: Res<'_, Blocks>,
     bodies: Res<'_, Bodies>,
     generation: Res<'_, ChunkGeneration>,

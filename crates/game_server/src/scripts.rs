@@ -32,6 +32,7 @@ pub(crate) use game_script::CommandsTypedEvent;
 pub use reload::watch_scripts;
 pub(crate) use reload::{Modding, Unable};
 
+use crate::realm::{Main, RealmBlocks};
 use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
 use std::sync::{Arc, Mutex};
@@ -50,7 +51,7 @@ use game_script::{
     ScreensClosedEvent, ScreensEnteredEvent, ScreensPressedEvent, ScriptHost, StatusesEndedEvent,
     StatusesStartedEvent, stored_value,
 };
-use game_sim::{Blocks, GaugeNames, Items, PlayModes, VoxelWorld};
+use game_sim::{Blocks, GaugeNames, Items, PlayModes};
 
 use crate::consuming::ItemConsumed;
 use crate::creatures::{CreatureJudge, Kinds, LeftJudge};
@@ -372,7 +373,7 @@ fn use_on_creatures(app: &mut App, uses: &[(Option<String>, Option<String>)]) {
 fn hear_blocks(
     mut frame: ResMut<'_, FrameEdits>,
     blocks: Res<'_, Blocks>,
-    world: Res<'_, VoxelWorld>,
+    world: Main<'_, '_, RealmBlocks>,
     scripted: Option<Res<'_, BlockScripts>>,
     networks: Res<'_, Networks>,
     mut heard: ResMut<'_, Heard>,

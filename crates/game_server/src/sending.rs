@@ -1,10 +1,11 @@
 //! The chunks sent (ADR 0014): every link's stream (`streaming`) served once per tick, from what the world holds. It
 //! is above both: a stream knows nothing of the world, and the world asks the streams what their clients want.
 
+use crate::realm::{Main, RealmBlocks};
 use bevy::prelude::*;
 use game_net::{UnconfirmedBytes, WorldChannel};
 use game_protocol::WorldToClient;
-use game_sim::{PlayerInput, SimPos, VoxelWorld};
+use game_sim::{PlayerInput, SimPos};
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
@@ -47,7 +48,7 @@ fn stream_chunks(
     players: Query<'_, '_, (&SimPos, &ControlledBy, Option<&PlayerInput>)>,
     mut messages: ResMut<'_, ChunkMessages>,
     mut stale: ResMut<'_, StaleChunks>,
-    world: Res<'_, VoxelWorld>,
+    world: Main<'_, '_, RealmBlocks>,
     generation: Res<'_, ChunkGeneration>,
     mut orders: ResMut<'_, SendOrders>,
     sky: Option<Res<'_, ServerSky>>,

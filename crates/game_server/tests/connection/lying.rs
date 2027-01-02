@@ -5,8 +5,8 @@ use std::num::NonZeroU16;
 
 use game_content::loot::PackLoot;
 use game_protocol::{ItemId, LyingEvent, MoveInput, Seen, SlotAction, WorldToClient};
+use game_server::{MainState as _, RealmBlocks};
 use game_server::{PackScript, insert_scripts};
-use game_sim::VoxelWorld;
 use game_voxel::{BlockId, BlockPos};
 
 use crate::items::{command, held_by_server, run, told};
@@ -148,7 +148,11 @@ fn with_planks(net: &mut Net) -> BlockPos {
     let beside = BlockPos::new(feet.x + 1, feet.y, feet.z);
     let block = shipped.registry.id_of(PLANKS).unwrap();
     net.step_until(|net| server_block(net, beside).is_some());
-    let mut world = net.server.world_mut().resource_mut::<VoxelWorld>();
+    let mut world = net
+        .server
+        .world_mut()
+        .main_state_mut::<RealmBlocks>()
+        .unwrap();
     world.set_block(beside, block).unwrap();
     beside
 }

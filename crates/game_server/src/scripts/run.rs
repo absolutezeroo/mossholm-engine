@@ -301,7 +301,7 @@ pub(super) fn run_scripts(
     scripts: ResMut<'_, Scripts>,
     mut heard: ResMut<'_, Heard>,
     mut frame: ResMut<'_, FrameEdits>,
-    chunks: LoadedChunks<'_>,
+    chunks: LoadedChunks<'_, '_>,
     blocks: Res<'_, Blocks>,
     (items, scripted, mut writes, networks): (
         Option<Res<'_, Items>>,

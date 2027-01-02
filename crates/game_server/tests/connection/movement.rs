@@ -3,6 +3,7 @@
 use game_persistence::IdentityKey;
 use game_protocol::MoveInput;
 use game_server::{DefaultRoleFlight, LinkIdentity, ServerRights, SpawnPoint};
+use game_server::{MainState as _, RealmBlocks};
 use game_sim::{BodyMotion, FLY_SPEED_MAX, MoveAbilities, MoveState, SimVel};
 
 use crate::support::{Net, NetOptions, hold_buttons, hold_input, hold_move, server_player};
@@ -158,7 +159,7 @@ fn a_noclipper_losing_noclip_underground_is_moved_out_on_the_server() {
         let (pos, _, _) = server_player(net);
         let world = net.server.world();
         game_sim::overlaps_solid(
-            world.resource::<game_sim::VoxelWorld>(),
+            world.main_state::<RealmBlocks>().unwrap(),
             &world.resource::<game_sim::Blocks>().0,
             BodyMotion::DEFAULT.aabb(pos.0),
         )

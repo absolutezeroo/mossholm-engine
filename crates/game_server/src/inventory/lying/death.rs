@@ -1,9 +1,10 @@
 //! What a player who dies leaves (ADR 0091), in a world whose `on_death` says so: every stack they hold lies
 //! where they died, or where they last stood when that place would destroy it.
 
+use crate::realm::{Main, RealmBlocks};
 use bevy::prelude::*;
 use game_persistence::ItemOwner;
-use game_sim::{Blocks, Bodies, BodyState, LyingBody, MoveState, SimPos, VoxelWorld};
+use game_sim::{Blocks, Bodies, BodyState, LyingBody, MoveState, SimPos};
 use game_voxel::{Aabb, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::super::Inventory;
@@ -31,7 +32,7 @@ type Standing = (
 
 /// Remembers where each player stands: looked at only where they moved to.
 pub(crate) fn remember_footing(
-    (world, blocks): (Res<'_, VoxelWorld>, Res<'_, Blocks>),
+    (world, blocks): (Main<'_, '_, RealmBlocks>, Res<'_, Blocks>),
     (rules, bodies): (Res<'_, LyingRules>, Res<'_, Bodies>),
     mut players: Query<'_, '_, Standing, (With<Inventory>, Without<Placing>, Without<Dead>)>,
 ) {
@@ -59,7 +60,7 @@ type Fallen = (
 /// back: a chunk whose stacks are being read takes none yet. What finds no place stays with the player.
 pub(crate) fn leave_stacks(
     mut system: ItemSystem<'_, '_>,
-    (world, blocks): (Res<'_, VoxelWorld>, Res<'_, Blocks>),
+    (world, blocks): (Main<'_, '_, RealmBlocks>, Res<'_, Blocks>),
     (rules, bodies): (Res<'_, LyingRules>, Res<'_, Bodies>),
     mut dead: Query<'_, '_, Fallen, (With<Dead>, Without<Placing>)>,
 ) {

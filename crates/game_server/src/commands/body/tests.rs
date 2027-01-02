@@ -1,8 +1,10 @@
 //! `/body` headless: who may, which names are bodies, and that a body is only taken where it fits.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use game_content::bodies::{Body, PackBodies};
 use game_persistence::{IdentityKey, PlayerSession, StoredGrants};
 use game_protocol::{CommandFailure, CommandOutcome, PlayerId};
+use game_sim::VoxelWorld;
 use game_sim::{BodyId, Posture, Tick};
 use game_voxel::{BlockId, BlockPos, ChunkStorage, SUB_BLOCK_UNITS as U, SubBlockPos};
 use lightyear::prelude::{ControlledBy, Lifetime};
@@ -60,7 +62,7 @@ fn owner_app(cheats: bool, ceiling: i32, bodies: Bodies) -> (App, Entity, Entity
         .init_resource::<crate::mechanisms::BlockUpdates>()
         .insert_resource(bodies)
         .insert_resource(Blocks(registry))
-        .insert_resource(voxels);
+        .insert_main(RealmBlocks(voxels));
     app.world_mut()
         .resource_mut::<ServerRights>()
         .cheats_allowed = cheats;

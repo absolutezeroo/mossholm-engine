@@ -1,5 +1,6 @@
 //! What a block is said to have done, in words, and to whom it is told.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use std::sync::{Arc, Mutex};
 
 use bevy::ecs::system::RunSystemOnce;
@@ -50,7 +51,7 @@ fn game() -> Game {
 /// An app that holds what `game` came to.
 pub(super) fn app(game: Game) -> App {
     let mut app = App::new();
-    app.insert_resource(game.world)
+    app.insert_main(RealmBlocks(game.world))
         .insert_resource(Blocks(game.registry))
         .insert_resource(game.updates)
         .insert_resource(game.fluids)
@@ -63,7 +64,7 @@ pub(super) fn app(game: Game) -> App {
 
 pub(super) fn lines(app: &mut App, pos: BlockPos) -> Vec<String> {
     let said = app.world_mut().run_system_once(
-        move |explains: Explains<'_>, trace: Res<'_, MechanismTrace>| {
+        move |explains: Explains<'_, '_>, trace: Res<'_, MechanismTrace>| {
             explains.lines(&trace, Watcher::Host, pos)
         },
     );

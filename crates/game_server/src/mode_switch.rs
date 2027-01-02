@@ -3,6 +3,7 @@
 //! are exchanged for those of the new mode's set in the tick's transaction, and the abilities follow in the same
 //! tick (`joining::follow_rights`). Nothing of that asks what a mode is called.
 
+use crate::realm::{Main, RealmBlocks};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::modes::ModeTable;
@@ -55,7 +56,7 @@ pub(crate) struct ModeChanger<'w, 's> {
     switch: ModeSwitch<'w, 's>,
     screens: Query<'w, 's, &'static mut ScreenSession>,
     items: ItemSystem<'w, 's>,
-    world: Option<Res<'w, VoxelWorld>>,
+    world: Option<Main<'w, 's, RealmBlocks>>,
 }
 
 impl ModeChanger<'_, '_> {
@@ -72,7 +73,7 @@ impl ModeChanger<'_, '_> {
     /// As [`ModeSwitch::change`], which whoever listens is told. Whether the player was in another mode.
     pub(crate) fn change(&mut self, player: Entity, to: u8) -> Result<bool, NotChanged> {
         let screen = self.screens.get_mut(player).ok();
-        let world = self.world.as_deref();
+        let world = self.world.as_deref().map(|world| &world.0);
         let changed = (self.switch).change(player, to, screen, &mut self.items, world)?;
         if let Some(changed) = changed {
             self.switch.commands.trigger(changed);

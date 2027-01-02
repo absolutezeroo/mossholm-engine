@@ -3,6 +3,7 @@
 //! the rights of changed links only; noclip with `mossholm.noclip`, and the rescue of
 //! a player that loses it inside blocks.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use bevy::prelude::*;
 use game_content::bodies::{Body, PackBodies};
 use game_persistence::{IdentityProvider, PlayerSession, StoredCapability, StoredGrants};
@@ -248,7 +249,7 @@ fn rescue_app(stone_top: i32) -> App {
     }
     let mut app = App::new();
     app.insert_resource(server(true))
-        .insert_resource(world)
+        .insert_main(RealmBlocks(world))
         .insert_resource(Blocks(registry))
         .init_resource::<Bodies>()
         .insert_resource(Tick(77))
@@ -349,7 +350,7 @@ fn a_taller_body_is_lifted_higher() {
     for (body, y) in [(BodyMotion::DEFAULT, 4), (tall, 7)] {
         let mut app = rescue_app(3);
         app.insert_resource(Bodies::with_players(body));
-        let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+        let mut world = app.world_mut().main_state_mut::<RealmBlocks>().unwrap();
         let stone = world.block(BlockPos::new(5, 0, 8)).unwrap();
         world.set_block(BlockPos::new(5, 6, 8), stone);
         let (link, player) = admin_player(&mut app, 5, MoveInput::NOCLIP);
@@ -504,7 +505,8 @@ fn a_player_losing_the_right_to_its_body_has_the_players_again() {
     for (at, to) in [(feet(12), feet(12)), (feet(5), feet_at(5, 4))] {
         let mut app = rescue_app(3);
         app.world_mut()
-            .resource_mut::<VoxelWorld>()
+            .main_state_mut::<RealmBlocks>()
+            .unwrap()
             .set_block(BlockPos::new(5, 1, 8), game_voxel::BlockId::AIR);
         let (link, player) = small_player(&mut app, at, 0);
         app.world_mut().entity_mut(link).insert(guest_rights());

@@ -1,5 +1,6 @@
 //! Blows in a headless app: their pace, their chain, when they land, and what a client may not do.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use game_content::modes::{ModeRules, ModeTable};
 use game_content::pack::parse_manifest;
 use game_content::pack_rules::{HarmSource, StatusSource, load_harms, load_statuses};
@@ -98,7 +99,7 @@ impl Game {
             .insert_resource(Blocks(blocks))
             .insert_resource(bodies)
             .insert_resource(kinds)
-            .insert_resource(world)
+            .insert_main(RealmBlocks(world))
             .insert_resource(all)
             .insert_resource(server)
             .insert_resource(Tick(1))

@@ -1,6 +1,7 @@
 //! What a player makes and throws, and what a grid throws as it closes, asked before it is done: once for all that one
 //! action makes, and a refusal leaves every stack where it was.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use std::num::NonZeroU16;
 use std::sync::{Arc, Mutex};
 
@@ -9,6 +10,7 @@ use game_persistence::{PlayerSession, StoredStack};
 use game_protocol::{
     Container, FIRST_GRID_SLOT, ItemId, MoveInput, PlayerId, RecipeStop, Seen, SlotRef,
 };
+use game_sim::VoxelWorld;
 use game_sim::{Items, PlayerInput, Recipes, SimPos, Tick};
 use game_voxel::{ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos};
 
@@ -106,7 +108,7 @@ fn game() -> Game {
             defs: shipped.screens,
             inventory,
         })
-        .insert_resource(world)
+        .insert_main(RealmBlocks(world))
         .insert_resource(ItemIds::default())
         .insert_resource(InventoryLimits {
             slots: 36,

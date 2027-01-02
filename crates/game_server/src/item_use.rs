@@ -24,6 +24,7 @@
 //! One of an item that holds stacks and names a `screen` opens it on what is inside (`inventory::opened`), at the
 //! same moment and in the same way: no script is told of it as a use.
 
+use crate::realm::{MainMut, RealmBlocks};
 use std::num::NonZeroU16;
 
 use bevy::log::debug;
@@ -31,8 +32,8 @@ use bevy::prelude::*;
 use game_net::PlayerAction;
 use game_protocol::ItemId;
 use game_sim::{
-    Bodies, BodyState, Items, PlayModes, PlayerMode, SimPos, Statuses, TICK_HZ, Tick, VoxelWorld,
-    body_in, hands_of,
+    Bodies, BodyState, Items, PlayModes, PlayerMode, SimPos, Statuses, TICK_HZ, Tick, body_in,
+    hands_of,
 };
 use game_voxel::{BlockPos, ItemTypeId};
 use lightyear::prelude::ControlledBy;
@@ -305,7 +306,7 @@ fn take_owed(
     mut players: Query<'_, '_, Owing>,
     mut items: ItemSystem<'_, '_>,
     mut judge: Option<ResMut<'_, WornJudge>>,
-    mut world: Option<ResMut<'_, VoxelWorld>>,
+    mut world: Option<MainMut<'_, '_, RealmBlocks>>,
     (screens, mut sessions): (
         Option<Res<'_, PackScreens>>,
         Query<'_, '_, &mut ScreenSession>,

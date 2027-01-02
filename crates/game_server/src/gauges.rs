@@ -9,6 +9,7 @@
 //! [`death`], and what had harmed it until then in [`past`]. What became of each player is told once a tick ([`Became`],
 //! [`news`]), for who listens: the scripts.
 
+use crate::realm::{Main, RealmBlocks};
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
@@ -18,7 +19,7 @@ use game_persistence::{StoredGauge, StoredStatus};
 use game_protocol::{BoundedList, GaugeNow, GaugesNow, PlayerId, WorldToClient};
 use game_sim::{
     Blocks, Bodies, BodyChange, BodyState, Doing, GaugeNames, Gauges, GaugesHeld, MoveAbilities,
-    MoveState, PlayModes, PlayerMode, PrevSimPos, SimPos, Statuses, Tick, VoxelWorld, doing,
+    MoveState, PlayModes, PlayerMode, PrevSimPos, SimPos, Statuses, Tick, doing,
 };
 use lightyear::prelude::{ControlledBy, MessageSender};
 
@@ -339,7 +340,7 @@ fn settle_entering(
 )]
 fn step(
     (world, blocks, bodies): (
-        Res<'_, VoxelWorld>,
+        Main<'_, '_, RealmBlocks>,
         Option<Res<'_, Blocks>>,
         Res<'_, Bodies>,
     ),

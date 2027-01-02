@@ -39,6 +39,16 @@ fn the_server_schedules_have_no_ambiguity_involving_our_systems() {
     );
 }
 
+/// The blocks are a realm's (`RealmBlocks`). The client has them as a resource, so a system that asks for
+/// `Option<Res<VoxelWorld>>` compiles here too, and would do nothing: a type that a built schedule asks for is
+/// known to the world.
+#[test]
+fn no_system_of_the_server_asks_for_the_blocks_as_a_resource() {
+    let mut app = server_app();
+    game_sim::ambiguities(&mut app, &["game_"]).unwrap();
+    assert!(app.world().component_id::<game_sim::VoxelWorld>().is_none());
+}
+
 /// Every `Update` system of the server is in a stage of the tick ([`ServerSet`]): the order
 /// between domains is written once (`src/schedule.rs`), never as one module naming another's
 /// systems.

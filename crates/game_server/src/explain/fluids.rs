@@ -10,7 +10,7 @@ use crate::mechanisms::reservoirs::{Reservoir, SOURCE_AMOUNT, Way};
 /// How many of the places that stop a fluid are told, the nearest first.
 const STOPS_TOLD: usize = 2;
 
-impl Explains<'_> {
+impl Explains<'_, '_> {
     /// What the block `state` of `at` holds and does of it, if it keeps a fluid.
     pub(super) fn fluids(&self, at: BlockPos, state: BlockId, lines: &mut Vec<String>) {
         let rules = &self.updates.reservoirs.rules;

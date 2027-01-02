@@ -1,8 +1,10 @@
 //! Players' gauges in a headless app: each goes by what its player does, a player being placed waits,
 //! what was saved comes back, and nothing is told nor saved again that did not change.
 
+use crate::realm::{MainState as _, RealmBlocks};
 use game_content::gauges::{GaugeSource, load_gauges};
 use game_content::pack::parse_manifest;
+use game_sim::VoxelWorld;
 use game_sim::{TICK_HZ, player_bundle};
 use game_voxel::{ChunkPos, ChunkStorage, SubBlockPos};
 
@@ -40,7 +42,7 @@ fn app() -> App {
         }
     }
     let mut app = App::new();
-    app.insert_resource(world)
+    app.insert_main(RealmBlocks(world))
         .insert_resource(Blocks(game_content::test_support::shipped_registry()))
         .init_resource::<Bodies>()
         .init_resource::<BodyRules>()

@@ -2,7 +2,8 @@
 
 use game_protocol::WorldToClient;
 use game_server::{ChunkMessages, Interest, StreamingLimits, WorldLimits};
-use game_sim::{Blocks, VoxelWorld};
+use game_server::{MainState as _, RealmBlocks};
+use game_sim::Blocks;
 use game_voxel::{ChunkPos, LocalPos, SubBlockPos};
 
 use crate::support::{
@@ -247,7 +248,7 @@ fn an_edit_opening_a_column_stores_its_chunks_sky_row() {
     let spawn = net.spawn_chunk();
     let (chunk, x, z, filled) = {
         let world = net.server.world();
-        let voxels = world.resource::<VoxelWorld>();
+        let voxels = world.main_state::<RealmBlocks>().unwrap();
         let registry = &world.resource::<Blocks>().0;
         let filled = |chunk: ChunkPos, x: u16, z: u16| -> Option<u16> {
             let at = |y: u16| chunk.block(LocalPos::new(x, y, z).unwrap());

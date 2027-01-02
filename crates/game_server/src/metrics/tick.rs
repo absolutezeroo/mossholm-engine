@@ -7,6 +7,7 @@
 //! miss whatever runs before or after it. The replication sub-phase is the one exception: two
 //! systems in `PostUpdate`, ordered around lightyear's `ReplicationSystems::Send` set.
 
+use crate::realm::{Main, RealmBlocks};
 use std::time::Instant;
 
 use bevy::app::MainScheduleOrder;
@@ -14,7 +15,7 @@ use bevy::ecs::schedule::{InternedScheduleLabel, ScheduleLabel, SingleThreadedEx
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_profiler::{Measure, count};
-use game_sim::{Tick, VoxelWorld};
+use game_sim::Tick;
 use game_voxel::BlockPos;
 use lightyear::prelude::ReplicationSystems;
 
@@ -194,10 +195,10 @@ pub(super) fn track_host_biomes(
 /// What the world counts. Each is optional so that the measurement works in any app (tests); in the
 /// server they always exist.
 #[derive(SystemParam)]
-pub(super) struct WorldCounts<'w> {
+pub(super) struct WorldCounts<'w, 's> {
     tick: Option<Res<'w, Tick>>,
     clock: Option<Res<'w, WorldClock>>,
-    voxels: Option<Res<'w, VoxelWorld>>,
+    voxels: Option<Main<'w, 's, RealmBlocks>>,
     generation: Option<Res<'w, ChunkGeneration>>,
     updates: Option<Res<'w, BlockUpdates>>,
     collapses: Option<Res<'w, CollapseRules>>,
@@ -207,7 +208,7 @@ pub(super) struct WorldCounts<'w> {
     database: Option<Res<'w, WorldDatabase>>,
 }
 
-impl WorldCounts<'_> {
+impl WorldCounts<'_, '_> {
     fn add_to(&self, counters: &mut Counters) {
         counters.tick = self.tick.as_ref().map_or(0, |tick| tick.0);
         counters.world_clock = self.clock.as_ref().map_or(0, |clock| clock.ticks());
@@ -340,7 +341,7 @@ pub(super) fn end_tick(
     settings: Res<'_, SlowTickSettings>,
     mut log: ResMut<'_, SlowTickLog>,
     host_biomes: Res<'_, HostBiomes>,
-    world: WorldCounts<'_>,
+    world: WorldCounts<'_, '_>,
     links: LinkCounts<'_, '_>,
 ) {
     let now = Instant::now();

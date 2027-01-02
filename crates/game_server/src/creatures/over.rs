@@ -203,6 +203,8 @@ mod tests {
     fn the_light_on_a_block_is_the_one_over_it() {
         use bevy::ecs::system::RunSystemOnce;
 
+        use crate::realm::{Main, MainState as _, RealmBlocks};
+
         let (shipped, mut world) = (shipped(), field());
         let lamp = (shipped.blocks.ids())
             .find(|&id| shipped.blocks.emission(id).red() == 15)
@@ -214,11 +216,11 @@ mod tests {
         world.set_block(BlockPos::new(0, 0, 0), shipped.stone());
         world.set_block(BlockPos::new(3, 1, 0), lamp);
         let mut app = App::new();
-        app.insert_resource(world);
+        app.insert_main(RealmBlocks(world));
         let ask = |app: &mut App, pos: BlockPos| {
             let shipped = super::super::tests::shipped();
             let said = app.world_mut().run_system_once(
-                move |mut above: Above<'_, '_>, world: Res<'_, VoxelWorld>| {
+                move |mut above: Above<'_, '_>, world: Main<'_, '_, RealmBlocks>| {
                     above.light_on(shipped.land(&world), pos)
                 },
             );

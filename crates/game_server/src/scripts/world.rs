@@ -1,6 +1,7 @@
 //! The world as a script reads it: lent to the runtime for the length of a tick's calls, as it
 //! asks to own what it is given.
 
+use crate::realm::{MainMut, RealmBlocks};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -125,7 +126,7 @@ pub(super) struct Lent {
 impl Lent {
     /// Moves everything out, marking nothing as changed. Nothing may run before [`Self::give_back`].
     pub fn take(
-        world: &mut ResMut<'_, VoxelWorld>,
+        world: &mut MainMut<'_, '_, RealmBlocks>,
         messages: &mut ResMut<'_, ChunkMessages>,
         containers: &mut ScriptContainers<'_, '_>,
         fluids: &mut BlockWrites<'_>,
@@ -133,7 +134,7 @@ impl Lent {
         (creatures, lists): (&mut ScriptCreatures<'_, '_>, &mut ResMut<'_, Lists>),
     ) -> Self {
         Self {
-            world: std::mem::take(world.bypass_change_detection()),
+            world: std::mem::take(&mut world.bypass_change_detection().0),
             messages: std::mem::take(messages.bypass_change_detection()),
             containers: containers.lend(),
             fluids: fluids.lend(),
@@ -146,7 +147,7 @@ impl Lent {
     /// Puts everything back where [`Self::take`] found it.
     pub fn give_back(
         self,
-        world: &mut ResMut<'_, VoxelWorld>,
+        world: &mut MainMut<'_, '_, RealmBlocks>,
         messages: &mut ResMut<'_, ChunkMessages>,
         containers: &mut ScriptContainers<'_, '_>,
         fluids: &mut BlockWrites<'_>,
@@ -163,7 +164,7 @@ impl Lent {
             creatures: lent_creatures,
             lists: lent_lists,
         } = self;
-        *world.bypass_change_detection() = lent_world;
+        world.bypass_change_detection().0 = lent_world;
         *messages.bypass_change_detection() = lent_messages;
         containers.give_back(lent_containers);
         fluids.give_back(lent_fluids);

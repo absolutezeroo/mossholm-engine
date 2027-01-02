@@ -42,12 +42,13 @@
 //! journal index (`journal.rs`), the confirmations (`confirm.rs`, one map for chunks, one for
 //! players), the first saves (`first_save.rs`) and the player rows (`players.rs`), beside the clock.
 
+use crate::realm::{Main, RealmBlocks};
 use std::collections::BTreeSet;
 
 use bevy::prelude::*;
 use game_persistence::{ColumnKey, TickBatch};
 use game_protocol::PlayerId;
-use game_sim::{Tick, VoxelWorld};
+use game_sim::Tick;
 use game_voxel::ChunkPos;
 
 use super::{ChunkMessages, CurrentBytes, StaleChunks, WorldClock, WorldDatabase, WorldLimits};
@@ -290,7 +291,7 @@ pub(crate) fn commit_chunk_saves(
     database: Option<ResMut<'_, WorldDatabase>>,
     mut messages: ResMut<'_, ChunkMessages>,
     mut stale: ResMut<'_, StaleChunks>,
-    world: Res<'_, VoxelWorld>,
+    world: Main<'_, '_, RealmBlocks>,
     limits: Res<'_, WorldLimits>,
     tick: Res<'_, Tick>,
     clock: Option<Res<'_, WorldClock>>,
