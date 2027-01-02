@@ -71,3 +71,28 @@ def mixed(names, one, other):
 def flat(surface, which, name):
     """Nothing but the light."""
     return np.full(len(which), -1), np.zeros(len(which), int), np.zeros(len(which), np.float32)
+
+
+def whole(surface, owner, said, least):
+    """`owner` without crumbs: where the locks leave a patch of one colour (`said`, one a texel, of the texel a lock grows from) under `least` texels wide of its own, its
+    texels go to the locks beside it. A face at a time. What a painter drew small is kept elsewhere (`Surface.keeps`)."""
+    at = {(b, f, r, c): i for i, (b, f, (r, c)) in enumerate(zip(surface.box, surface.face, surface.texel)) if owner[i] >= 0}
+    where = {i: place for place, i in at.items()}
+    beside = lambda i: [at[near] for b, f, r, c in (where[i],) for near in ((b, f, r, c - 1), (b, f, r, c + 1), (b, f, r - 1, c), (b, f, r + 1, c)) if near in at]
+    owner, seen = owner.copy(), set()
+    for start in where:
+        if start in seen:
+            continue
+        patch, mine, edge = [start], said[owner[start]], []
+        seen.add(start)
+        for i in patch:
+            for j in beside(i):
+                if said[owner[j]] != mine:
+                    edge.append(int(owner[j]))
+                elif j not in seen:
+                    seen.add(j)
+                    patch.append(j)
+        # One cut by the end of its face goes on past it, and is no crumb.
+        if len(patch) < least and edge and all(len(beside(i)) == 4 for i in patch):
+            owner[patch] = max(sorted(set(edge)), key=edge.count)
+    return owner

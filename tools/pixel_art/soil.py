@@ -7,6 +7,7 @@ import numpy as np
 from PIL import Image
 
 import relief as R
+from drawing.face import merged, over
 from palette import rgba
 
 SIDE = R.SIDE
@@ -46,26 +47,27 @@ def blades(seed, many=430, long=(3, 5), tones=6):
     return at
 
 
-def fringe(at, seed, deep=(4, 6), hang=(1, 4)):
-    """How far down the side of a block each column of its grass `at` hangs: {(x, y): number of tone}. A few blades fall lower than the others,
-    two columns or more apart, and each ends in the shade."""
-    rng, out = random.Random(seed), {}
-    level = rng.randint(*deep)
-    low = [0] * SIDE
-    for x in range(SIDE):
-        level = max(deep[0], min(deep[1], level + rng.choice((-1, 0, 0, 1))))
-        low[x] = level
-    level_of, x = list(low), 1
-    while x < SIDE - 1:
-        low[x] += rng.randint(*hang)
-        x += rng.randint(1, 3)
-    for x in range(SIDE):
-        for y in range(low[x]):
-            # Lighter above, where it is the edge of the top; what hangs from it in the shade.
-            tone = int(at[y][x]) + (y == 0)
-            left = low[x] - y
-            out[x, y] = max(0, min(5, tone if y < level_of[x] else 2 if (x * 7 + y) % 3 else 1) - (left == 1))
-    return gathered(out)
+def fringe(seed, tones, deep=(4, 9), locks=17, wide=(1.6, 2.8), edge=4):
+    """Turf that hangs over the side of its block, in locks of blades: the long ones behind and dark, the short ones before and light, each with a lit side and a dark end.
+    `edge`: how many rows it covers whole, under the edge of its top; `tones`: six, the darkest first. What is not turf is clear."""
+    dice = random.Random(f"{seed} fringe")
+    at, there = np.full((SIDE, SIDE), 3), np.zeros((SIDE, SIDE), bool)
+    there[:edge] = True
+    for k in sorted(range(locks), key=lambda k: (k % 3, k)):
+        x, rank = (k + dice.uniform(-0.3, 0.3)) * SIDE / locks, 2 - k % 3
+        long = round(deep[0] + (deep[1] - deep[0]) * (rank / 2) * dice.uniform(0.6, 1.0) + dice.uniform(0, 1.5))
+        half, lean = dice.uniform(*wide) / 2 * 1.25, dice.uniform(-0.22, 0.22)
+        for y in range(long):
+            full, middle = half * min(1, (1.15 - y / long) * 1.6), x + lean * y
+            for px in range(math.floor(middle - full), math.ceil(middle + full) + 1):
+                if abs(px + 0.5 - middle) <= full or px == int(middle):
+                    aside = (px + 0.5 - middle) / max(full, 0.5)
+                    there[y, px % SIDE] = True
+                    at[y, px % SIDE] = np.clip(4 - rank + (1 if aside < -0.25 else -1 if aside > 0.5 else 0) - (y > edge and y == long - 1), 0, 5)
+    # A blade that leans leaves no hole above it.
+    there = there[::-1].cumsum(0)[::-1] > 0
+    at = merged(np.where(there, at, 9), 2, ~there)
+    return over(Image.new("RGBA", (SIDE, SIDE)), np.where(there, at, 0), tones, there)
 
 
 def grains(tones, shares, seed):

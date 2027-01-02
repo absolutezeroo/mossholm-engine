@@ -114,9 +114,9 @@ pub(super) fn used_layers<'a>(
     if used.len() + overlaid.len() + replays.len() >= MAX_TEXTURE_LAYERS {
         errors.push(ContentError::OutOfRange {
             at: folders.to_owned(),
-            expected: "at most 255 textures, overlaid textures and textures played at another \
-                       speed or without their glow used by blocks (256 array layers with the missing texture, the \
-                       WebGPU minimum)",
+            expected: "at most 2047 textures, overlaid textures and textures played at another \
+                       speed or without their glow used by blocks, in all the packs together \
+                       (2048 array layers with the missing texture)",
         });
     }
     let tiles: usize = used

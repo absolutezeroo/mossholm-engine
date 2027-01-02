@@ -5,7 +5,7 @@ use game_content::worldgen::{CourseMeander, WorldgenSettings};
 
 use super::*;
 use crate::WorldGenerator;
-use crate::courses::heads::away;
+use crate::courses::segment::away;
 use crate::courses::tests as pass;
 use crate::tests::registry;
 

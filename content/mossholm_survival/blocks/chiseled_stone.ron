@@ -1,0 +1,7 @@
+// Block `mossholm_survival:chiseled_stone`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// `stone` cut flat, and a figure carved in it.
+// `color` is only the map colour; the in-game look is in assets/blocks/chiseled_stone.ron.
+(
+    color: (123, 124, 125), tags: ["mossholm_survival:masonry"],
+    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
+)
