@@ -326,7 +326,7 @@ pub(super) fn die(
         Option<Res<'_, Spawns>>,
         Option<Main<'_, '_, ChunkGenerator>>,
     ),
-    mut creatures: ResMut<'_, Creatures>,
+    mut creatures: MainMut<'_, '_, Creatures>,
     mut owed: MainMut<'_, '_, OwedGives>,
     mut commands: Commands<'_, '_>,
 ) {

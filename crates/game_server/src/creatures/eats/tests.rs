@@ -113,7 +113,7 @@ impl Meadow {
             .insert_main(RealmBlocks(field()))
             .insert_resource(ItemIds::of(1000..2000))
             .insert_resource(WorldClock::at(1000))
-            .init_resource::<Creatures>()
+            .init_main::<Creatures>()
             .init_resource::<InventoryLimits>()
             .init_resource::<ChunkSaves>()
             .init_main::<Lying>()
@@ -125,16 +125,11 @@ impl Meadow {
 
     fn put(&mut self, name: &str, x: i32) -> CreatureId {
         let Self { app, shipped } = self;
-        app.world_mut()
-            .resource_scope(|world, mut creatures: Mut<'_, Creatures>| {
-                shipped.put(
-                    &mut creatures,
-                    world.main_state::<RealmBlocks>().unwrap(),
-                    name,
-                    x,
-                    0,
-                )
-            })
+        let mut creatures = app.take_main::<Creatures>();
+        let blocks = app.main_state::<RealmBlocks>().unwrap();
+        let id = shipped.put(&mut creatures, blocks, name, x, 0);
+        app.insert_main(creatures);
+        id
     }
 
     /// So much hay lies at `x`.
@@ -153,16 +148,15 @@ impl Meadow {
     fn lives(&mut self, ticks: u32) {
         let Self { app, shipped } = self;
         for _ in 0..ticks {
-            app.world_mut()
-                .resource_scope(|world, mut creatures: Mut<'_, Creatures>| {
-                    let over = Over {
-                        lying: Some(world.main_state::<Lying>().unwrap()),
-                        ..MORNING
-                    };
-                    let land = shipped.land(world.main_state::<RealmBlocks>().unwrap());
-                    creatures.tick(&shipped.kinds, land, over, 100);
-                    creatures.look_now(&shipped.kinds, land, 4000);
-                });
+            let mut creatures = app.take_main::<Creatures>();
+            let over = Over {
+                lying: Some(app.main_state::<Lying>().unwrap()),
+                ..MORNING
+            };
+            let land = shipped.land(app.main_state::<RealmBlocks>().unwrap());
+            creatures.tick(&shipped.kinds, land, over, 100);
+            creatures.look_now(&shipped.kinds, land, 4000);
+            app.insert_main(creatures);
             app.update();
         }
     }
@@ -178,7 +172,7 @@ impl Meadow {
     }
 
     fn hunger(&self, id: CreatureId) -> i32 {
-        let creatures = self.app.world().resource::<Creatures>();
+        let creatures = self.app.world().main_state::<Creatures>().unwrap();
         gauge((creatures, &self.shipped.kinds), id, HUNGER).unwrap()
     }
 
@@ -282,13 +276,21 @@ fn who_is_gone_eats_nothing() {
     let lying = meadow.app.world().main_state::<Lying>().unwrap();
     let cell = BlockPos::new(3, 0, 0);
     let stack = lying.within(cell, cell)[0];
-    let mut creatures = meadow.app.world_mut().resource_mut::<Creatures>();
+    let mut creatures = meadow
+        .app
+        .world_mut()
+        .main_state_mut::<Creatures>()
+        .unwrap();
     creatures.asks_to_eat(ewe, stack);
     creatures.asks_to_eat(CreatureId(900), stack);
     meadow.app.update();
     assert_eq!((meadow.lies(3), meadow.journaled()), (1, 0));
     // As many as can ask, and no more.
-    let mut creatures = meadow.app.world_mut().resource_mut::<Creatures>();
+    let mut creatures = meadow
+        .app
+        .world_mut()
+        .main_state_mut::<Creatures>()
+        .unwrap();
     for _ in 0..=MOST_ASKING {
         creatures.asks_to_eat(ewe, stack);
     }

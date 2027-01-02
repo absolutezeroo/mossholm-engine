@@ -119,7 +119,7 @@ impl Tables<'_, '_> {
 pub(crate) fn leave_yields(
     mut tables: Tables<'_, '_>,
     saves: Option<Res<'_, ChunkSaves>>,
-    creatures: Option<ResMut<'_, Creatures>>,
+    creatures: Option<MainMut<'_, '_, Creatures>>,
     mut owed: MainMut<'_, '_, OwedGives>,
 ) {
     // Read first: a write would mark it changed at every tick.

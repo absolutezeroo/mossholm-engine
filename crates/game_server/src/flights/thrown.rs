@@ -1,6 +1,7 @@
 //! What creatures throw leaves them (`throws` of a strike of their file, ADR 0106): out of nothing, aimed at where who they are
 //! after is, and a flight as any other from then on.
 
+use crate::realm::MainMut;
 use std::hash::{BuildHasher, RandomState};
 
 use bevy::prelude::*;
@@ -14,7 +15,7 @@ pub(super) fn throw(
     tick: Res<'_, Tick>,
     items: Option<Res<'_, Items>>,
     limits: Res<'_, FlightLimits>,
-    mut creatures: ResMut<'_, Creatures>,
+    mut creatures: MainMut<'_, '_, Creatures>,
     mut flights: ResMut<'_, Flights>,
     chances: Local<'_, RandomState>,
 ) {

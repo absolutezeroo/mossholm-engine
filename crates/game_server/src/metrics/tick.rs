@@ -203,7 +203,7 @@ pub(super) struct WorldCounts<'w, 's> {
     updates: Option<Main<'w, 's, BlockUpdates>>,
     collapses: Option<Res<'w, CollapseRules>>,
     lying: Option<Main<'w, 's, Lying>>,
-    creatures: Option<Res<'w, Creatures>>,
+    creatures: Option<Main<'w, 's, Creatures>>,
     surface: Option<Res<'w, ServerSurface>>,
     database: Option<Res<'w, WorldDatabase>>,
 }

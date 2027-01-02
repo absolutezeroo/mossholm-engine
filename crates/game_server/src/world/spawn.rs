@@ -372,7 +372,7 @@ impl ServerWorld {
         }
         // And their creatures.
         if let Some(mut creatures) =
-            (app.world_mut()).get_resource_mut::<crate::creatures::Creatures>()
+            (app.world_mut()).main_state_mut::<crate::creatures::Creatures>()
         {
             for &(pos, _) in &self.owes {
                 creatures.arrived(pos);

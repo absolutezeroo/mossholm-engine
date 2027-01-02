@@ -282,12 +282,12 @@ fn one_that_is_fed_grows_sooner() {
     assert!(is_young(&mut creatures, 1000 + 299));
     game.sheep = lamb;
     let link = game.link;
-    game.app.insert_resource(creatures);
+    game.app.insert_main(creatures);
     let known = crate::creatures::KnownCreatures::of([lamb]);
     game.app.world_mut().entity_mut(link).insert(known);
     game.press(game.item(STICK), lamb);
     assert_eq!(game.refused(), 0);
-    let mut creatures = game.app.world_mut().resource_mut::<Creatures>();
+    let mut creatures = game.app.world_mut().main_state_mut::<Creatures>().unwrap();
     let row = creatures.all[&lamb].row.unwrap();
     assert_eq!((row.became, row.sooner), (1000, 120));
     let (shipped, world) = (&game.shipped, field());
@@ -350,7 +350,7 @@ fn a_deed_leaves_what_a_table_gives() {
     let mut saves = ChunkSaves::default();
     saves.halt("a test");
     let mut app = App::new();
-    app.insert_resource(creatures)
+    app.insert_main(creatures)
         .insert_resource(saves)
         .init_main::<OwedGives>()
         .add_systems(Update, leave_yields);

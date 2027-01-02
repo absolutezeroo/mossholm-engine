@@ -1,9 +1,10 @@
 //! What mods' scripts read of the creatures, do to them and hear of them (ADR 0050). A script asks: each
 //! request is judged here, as a blow or a command would be.
 
+use crate::realm::MainMut;
 use std::collections::{BTreeMap, BTreeSet};
 
-use bevy::prelude::{Commands, DetectChangesMut, Event, ResMut, Resource};
+use bevy::prelude::{Commands, Component, Event};
 use game_persistence::{MAX_CREATURE_DATA_LEN, MAX_TRUST};
 use game_protocol::{CreatureId, PlayerId};
 use game_voxel::{BlockPos, ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
@@ -140,7 +141,7 @@ pub(super) enum CreatureNews {
 /// Has the scripts hear who appeared, what became of the told deeds and who was harmed, whenever it was: at the
 /// tick's turn of the creatures.
 pub(super) fn report_to_scripts(
-    mut creatures: ResMut<'_, Creatures>,
+    mut creatures: MainMut<'_, '_, Creatures>,
     mut commands: Commands<'_, '_>,
 ) {
     let creatures = creatures.bypass_change_detection();
@@ -155,7 +156,7 @@ pub(super) fn report_to_scripts(
 
 /// What the creatures that died kept for their mods, until the scripts have heard of the death: read by
 /// the handlers that hear of it. Only a world with scripts has it, so that nothing piles up without them.
-#[derive(Resource, Default, Debug)]
+#[derive(Component, Default, Debug)]
 pub(crate) struct Remains(pub(crate) BTreeMap<CreatureId, StackData>);
 
 /// A player used an item, or an empty hand, on one, and nothing kept it from doing so.

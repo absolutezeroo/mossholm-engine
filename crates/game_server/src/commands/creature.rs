@@ -5,7 +5,7 @@
 //! `/creature_region <kind> [missing]` says how many live in the region of the issuer (ADR 0105), or sets how many are
 //! missing there.
 
-use crate::realm::{Main, RealmBlocks};
+use crate::realm::{Main, MainMut, RealmBlocks};
 use bevy::prelude::*;
 use game_content::creatures::POPULATION_MOST_RANGE;
 use game_protocol::ReplyText;
@@ -90,7 +90,7 @@ fn creature_region(
     players: Query<'_, '_, &SimPos>,
     (kinds, spawns): (Res<'_, Kinds>, Option<Res<'_, Spawns>>),
     generator: Option<Main<'_, '_, ChunkGenerator>>,
-    mut creatures: ResMut<'_, Creatures>,
+    mut creatures: MainMut<'_, '_, Creatures>,
 ) -> CommandResult {
     let word = match call.args.first() {
         Some(ArgValue::Word(word)) => word.as_str(),
@@ -120,7 +120,7 @@ fn creature_remove(
     own: OwnPlayer<'_, '_>,
     players: Query<'_, '_, &SimPos>,
     kinds: Res<'_, Kinds>,
-    mut creatures: ResMut<'_, Creatures>,
+    mut creatures: MainMut<'_, '_, Creatures>,
 ) -> CommandResult {
     let mut within = 0;
     let mut only = None;
@@ -167,7 +167,7 @@ fn creature(
         Option<Res<'_, Bodies>>,
     ),
     (kinds, limits): (Res<'_, Kinds>, Res<'_, CreatureLimits>),
-    mut creatures: ResMut<'_, Creatures>,
+    mut creatures: MainMut<'_, '_, Creatures>,
 ) -> CommandResult {
     let word = match call.args.first() {
         Some(ArgValue::Word(word)) => word.as_str(),
@@ -248,7 +248,7 @@ mod tests {
         let shipped = shipped();
         app.add_plugins(plugin)
             .init_resource::<Sessions>()
-            .init_resource::<Creatures>()
+            .init_main::<Creatures>()
             .insert_resource(CreatureLimits {
                 most: 12,
                 ..CreatureLimits::default()
@@ -282,7 +282,7 @@ mod tests {
         ] {
             let key = format!("mossholm.creature.{key}");
             assert_eq!(said(&mut app, owner, line), key, "{line}");
-            let (there, _) = app.world().resource::<Creatures>().counts();
+            let (there, _) = app.world().main_state::<Creatures>().unwrap().counts();
             assert_eq!(there, all, "{line}");
         }
         let other = said(&mut app, IdentityProvider::LanDevice, "creature cow");

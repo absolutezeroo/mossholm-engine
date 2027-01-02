@@ -2,7 +2,7 @@
 //! chunks around, never in the tick (INV-09): a search may read thousands of places. The answer comes some ticks
 //! later, to a creature that stands meanwhile; one that no longer waits for it does not hear of it.
 
-use crate::realm::{Main, RealmBlocks};
+use crate::realm::{Main, MainMut, RealmBlocks};
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
@@ -94,7 +94,7 @@ pub(super) fn look_for_ways(
     (world, blocks, bodies): (Main<'_, '_, RealmBlocks>, Res<'_, Blocks>, Res<'_, Bodies>),
     (kinds, limits, places): (Res<'_, Kinds>, Res<'_, CreatureLimits>, Res<'_, WorkPlaces>),
     ways: ResMut<'_, Ways>,
-    mut creatures: ResMut<'_, Creatures>,
+    mut creatures: MainMut<'_, '_, Creatures>,
 ) {
     let ways = ways.into_inner();
     let creatures = creatures.bypass_change_detection();

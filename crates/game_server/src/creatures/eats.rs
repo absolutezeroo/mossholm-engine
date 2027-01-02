@@ -3,6 +3,7 @@
 //! here, in the frame's batch: of two that ask for the last one, one has it, and the step of the other fails. Those that break or open
 //! blocks ask and wait alike; the edits do it (`edit/frame/creatures.rs`).
 
+use crate::realm::MainMut;
 use bevy::prelude::*;
 use game_protocol::{CreatureId, LyingId};
 use game_voxel::SubBlockPos;
@@ -73,7 +74,10 @@ impl Creatures {
 }
 
 /// Gives each creature that asks for it one of the stack that lies beside it.
-pub(crate) fn eat_lying(mut items: ItemSystem<'_, '_>, creatures: Option<ResMut<'_, Creatures>>) {
+pub(crate) fn eat_lying(
+    mut items: ItemSystem<'_, '_>,
+    creatures: Option<MainMut<'_, '_, Creatures>>,
+) {
     // Read first: a write would mark it changed at every tick.
     let Some(mut creatures) = creatures.filter(|creatures| !creatures.eats.is_empty()) else {
         return;

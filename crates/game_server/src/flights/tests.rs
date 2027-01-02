@@ -161,7 +161,7 @@ impl Game {
             .insert_resource(bodies)
             .insert_resource(kinds)
             .insert_main(RealmBlocks(world))
-            .insert_resource(all)
+            .insert_main(all)
             .insert_resource(server)
             .insert_resource(Tick(1))
             .insert_resource(WorldClock::at(1))
@@ -273,7 +273,10 @@ impl Game {
 
     fn took(&self) -> Vec<i32> {
         let world = self.app.world();
-        let (all, kinds) = (world.resource::<Creatures>(), world.resource::<Kinds>());
+        let (all, kinds) = (
+            world.main_state::<Creatures>().unwrap(),
+            world.resource::<Kinds>(),
+        );
         let left = |id: &CreatureId| gauge((all, kinds), *id, LIFE).unwrap();
         (self.creatures.iter())
             .map(|id| 100 - left(id) / 1000)
@@ -973,7 +976,7 @@ fn what_it_met_is_told_with_the_stack_that_lies_there() {
 
 /// The creature `by` throws `shots` at the eyes of the player of `game`, in a world where creatures take `players` percent from them.
 fn hurls(game: &mut Game, by: CreatureId, shots: u8, players: u16) {
-    let mut creatures = game.app.world_mut().resource_mut::<Creatures>();
+    let mut creatures = game.app.world_mut().main_state_mut::<Creatures>().unwrap();
     let feet = creatures.feet(by).unwrap();
     let eyes = SubBlockPos {
         y: feet.y + SUB_BLOCK_UNITS,
@@ -1044,7 +1047,7 @@ fn what_flies_as_the_world_becomes_calm_takes_nothing() {
     hurls(&mut game, by, 1, 100);
     game.ticks(2);
     assert_eq!(game.flying(), 1);
-    (game.app.world_mut().resource_mut::<Creatures>()).strikes_players = 0;
+    (game.app.world_mut().main_state_mut::<Creatures>().unwrap()).strikes_players = 0;
     game.ticks(20);
     assert_eq!(game.life(game.player), before);
 }
@@ -1058,7 +1061,7 @@ fn what_one_threw_outlives_it() {
         let by = game.creatures.remove(0);
         hurls(&mut game, by, 1, 100);
         game.ticks(1);
-        let mut creatures = game.app.world_mut().resource_mut::<Creatures>();
+        let mut creatures = game.app.world_mut().main_state_mut::<Creatures>().unwrap();
         let at = creatures.feet(by).unwrap().block();
         assert_eq!(creatures.remove_around(at, 1, None), 1);
         game.ticks(20);

@@ -7,7 +7,7 @@
 //! after each of them ([`another_tick_follows`]), or the one a player made at the first would
 //! come after the last (ADR 0070). What follows from them is still settled once a frame.
 
-use crate::realm::{Main, MainMut, MainState as _, RealmBlocks};
+use crate::realm::{Main, MainMut, MainState as _, RealmBlocks, in_main};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_net::{Act, PlayerAction, WorldChannel};
@@ -80,7 +80,7 @@ pub(super) fn plugin(app: &mut App) {
             .in_set(ServerSet::Intents)
             .after(settle_edits)
             .before(send_edit_results)
-            .run_if(resource_exists::<Creatures>)
+            .run_if(in_main::<Creatures>)
             .run_if(crate::schedule::running),
     );
     app.add_systems(
@@ -95,7 +95,7 @@ pub(super) fn plugin(app: &mut App) {
 /// something of a block are answered, and the next are heard.
 pub(crate) fn wake_creatures(
     frame: Main<'_, '_, FrameEdits>,
-    mut creatures: ResMut<'_, Creatures>,
+    mut creatures: MainMut<'_, '_, Creatures>,
     mut works: MainMut<'_, '_, CreatureWorks>,
 ) {
     let creatures = creatures.bypass_change_detection();
@@ -137,7 +137,7 @@ pub(crate) struct Editors<'w, 's> {
     modes: PlayModes<'w>,
     sessions: Res<'w, Sessions>,
     server: Option<Res<'w, ServerRights>>,
-    creatures: Option<Res<'w, Creatures>>,
+    creatures: Option<Main<'w, 's, Creatures>>,
     kinds: Option<Res<'w, Kinds>>,
 }
 

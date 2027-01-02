@@ -99,7 +99,7 @@ pub(super) fn fly(
     ),
     (areas, safe): (Option<Res<'_, Areas>>, SafePlaces<'_, '_>),
     (mut creatures, creature_kinds, mut judge, mut strikes): (
-        ResMut<'_, Creatures>,
+        MainMut<'_, '_, Creatures>,
         Res<'_, Kinds>,
         Option<ResMut<'_, CreatureJudge>>,
         Option<ResMut<'_, FlightJudge>>,

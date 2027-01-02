@@ -8,7 +8,7 @@
 //!
 //! It changes nothing, but tells of a cell however far: a right of its own, an admin's.
 
-use crate::realm::MainMut;
+use crate::realm::{Main, MainMut};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_protocol::{MAX_REPLY_ARG_BYTES, MAX_REPLY_ARGS, MoveInput, ReplyText};
@@ -70,7 +70,7 @@ type Asking = (
 /// The creatures and what they live by, where there are any.
 #[derive(SystemParam)]
 struct Living<'w, 's> {
-    creatures: Option<Res<'w, Creatures>>,
+    creatures: Option<Main<'w, 's, Creatures>>,
     kinds: Option<Res<'w, Kinds>>,
     above: Above<'w, 's>,
 }
