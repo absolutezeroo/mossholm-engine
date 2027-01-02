@@ -57,6 +57,7 @@ class Head:
     eyes: str = "side"        # or "front", as what hunts
     eye: float = 0.35         # how far down its face they are
     cheeks: float = 0.0       # how long the hair is that hangs from them
+    dome: float = 0.0         # how high its crown stands over its brow
 
 
 @dataclass(frozen=True)
@@ -75,6 +76,7 @@ class Ears:
     out: float = 10           # degrees they lean outwards
     at: float = 0.65          # how far from the middle of the head, 1 its edge
     low: float = 0.0          # how far down the side of the head
+    turn: float = 0.0         # degrees they are laid back along the head, about their front edge: 90, flat against it
 
 
 @dataclass(frozen=True)
@@ -95,7 +97,8 @@ class Tusks:
     long: float = 0.3
     thick: float = 0.07
     bend: tuple = (100, 75, 40)  # degrees from upright, ahead
-    out: float = 8
+    out: float = 8            # degrees they head outwards
+    opens: float = 0.0        # by how many more each part does: below 0, their tips come in again
 
 
 @dataclass(frozen=True)
@@ -226,6 +229,12 @@ def whole(v):
     return max(1, round(v))
 
 
+def hung(turn, out):
+    """The tilt, around X, then Y, then Z, of what leans outwards by `out` and is then turned back by `turn` about the vertical."""
+    t, o = math.radians(turn), math.radians(out)
+    return tuple(math.degrees(v) for v in (math.atan2(math.sin(t) * math.sin(o), math.cos(t)), math.asin(-math.sin(t) * math.cos(o)), math.atan2(-math.sin(o), math.cos(t) * math.cos(o))))
+
+
 def modelled(creature):
     """The `Beast` of a description."""
     c, build = settled(creature), LIKE[creature.like]
@@ -317,7 +326,18 @@ def modelled(creature):
     e = c.ears
     if e.long:
         ear_w, ear_l = whole(e.wide * tall), whole(e.long * tall)
-        placed("ear", (ear_w, ear_l, 1), (e.at * (wide / 2 - 0.3), y + high - e.low * high, z - 0.3 * deep_), (0, 0, -e.out), paint.ear)
+        x_, z_, lies = e.at * (wide / 2 - 0.3), z - 0.3 * deep_, (0, 0, -e.out)
+        if e.turn:
+            # Held by its front edge, in the middle of the head, or it would lie on the neck.
+            laid = math.radians(e.turn)
+            x_, z_, lies = x_ + 0.5 * ear_w * math.cos(laid), z - 0.56 * deep_ + 0.5 * ear_w * math.sin(laid), hung(e.turn, e.out)
+        placed("ear", (ear_w, ear_l, 1), (x_, y + high - e.low * high, z_), lies, paint.ear)
+    if h.dome:
+        # As broad as the skull, and deep enough in it that the brow, which is carved lower, still holds it: no step shows, as one would under a hat.
+        over, dw = h.dome * tall, max(wide - 1, 1)
+        dh = whole(over + 0.2 * high)
+        a.shaped["dome"] = "crown"
+        a.box("dome", "head", (-dw / 2, dw / 2, y + high + over - dh, y + high + over, z - deep_ + 0.1, z + 0.1), paint.hump, **drops)
 
     if h.cheeks:
         placed("cheek", (max(whole(0.22 * wide), 1), whole(h.cheeks * tall), max(whole(0.45 * deep_), 1)), (0.5 * wide + 0.1, y + 0.62 * high - whole(h.cheeks * tall), z - 0.38 * deep_), (0, 0, 7), paint.cheek)
@@ -336,7 +356,7 @@ def modelled(creature):
             aside = out + opens * k
             l = whole(part + 0.3)
             pitch = -lean_ if ahead else lean_
-            a.pair(f"{name}{k}", "head", (x - w / 2, x + w / 2, yy - 0.3, yy - 0.3 + l, zz - w / 2, zz + w / 2), painter(k / len(bends)), tilt=(pitch, 0, -aside), about=(x, yy, zz))
+            a.pair(f"{name}{k}", "head", (x - w / 2, x + w / 2, yy - 0.3, yy - 0.3 + l, zz - w / 2, zz + w / 2), painter(k / len(bends)), tilt=(pitch, -aside, 0) if ahead else (pitch, 0, -aside), about=(x, yy, zz))
             if tines and k < len(bends) - 1:
                 # The first one over the brow, the longest; the others where it bends.
                 up_ = 0.3 * l if k == 0 else l - 0.8
@@ -345,6 +365,10 @@ def modelled(creature):
                 a.pair(f"tine{k}", "head", (fx - 0.5, fx + 0.5, fy - 0.2, fy - 0.2 + whole(tines * (1 - 0.2 * k)), fz - 0.5, fz + 0.5), painter(0.7), tilt=(-62 + 14 * k, 0, -0.5 * aside), about=(fx, fy, fz))
             u, v = math.radians(pitch), math.radians(aside)
             step = l - 0.5
+            if ahead:
+                # What goes ahead heads to a side, as one walks; what stands leans to it.
+                x, yy, zz = x - step * math.sin(u) * math.sin(v), yy + step * math.cos(u), zz + step * math.sin(u) * math.cos(v)
+                continue
             x, yy, zz = x + step * math.sin(v), yy + step * math.cos(u) * math.cos(v), zz + step * math.sin(u) * math.cos(v)
 
     if c.horns:
@@ -354,7 +378,7 @@ def modelled(creature):
     if c.tusks:
         r = c.tusks
         at = on_head((mw / 2 + 0.1, chin + 0.6, nose + 0.5 * ml), (0, 0, 0))["about"]
-        curve("tusk", r.bend, r.long * tall, r.thick * tall, at, r.out, 0, paint.tusk, ahead=True)
+        curve("tusk", r.bend, r.long * tall, r.thick * tall, at, r.out, r.opens, paint.tusk, ahead=True)
     if c.proboscis:
         r = c.proboscis
         yy, zz, part = chin + 0.75 * mh, nose + 0.35 * ml, r.long * tall / len(r.bend)
