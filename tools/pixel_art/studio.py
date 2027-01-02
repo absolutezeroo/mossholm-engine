@@ -38,7 +38,7 @@ from drawing import tidy  # noqa: E402
 from preview import code, compared, frame, layered, sheet  # noqa: E402
 from preview import together as family  # noqa: E402
 from rules import RULES, VERSION, judge  # noqa: E402
-from validation import faults, warnings  # noqa: E402
+from validation import crafted, faults, warnings  # noqa: E402
 
 REPO = HERE.parents[1]
 OUT = REPO / "target/pixel_art"
@@ -79,7 +79,7 @@ def shown(name, kind):
 def measured(name, image, kind):
     """Of a strip, its first frame: what it is at rest, nearly all the time."""
     image = frame(image) if kind == "block" else image
-    return faults(image, kind, name) + (warnings(image, name) if kind == "block" else [])
+    return faults(image, kind, name) + (warnings(image, name) if kind == "block" else crafted(image) if kind == "item" else [])
 
 
 def write_sheet(name, image, kind, before=None, beside=(), top=None, excused=()):

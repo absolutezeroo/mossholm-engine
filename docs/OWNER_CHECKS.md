@@ -508,8 +508,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 
 ## The player (10 minutes)
 
-**Pictures drawn again** (`tools/pixel_art/`): the wooden hammer, the bow at rest and as it is pulled, the arrow, the antler
-and its bow, the three fish raw and cooked; the quill; and every item of the packs `examples*`. In the inventory beside the other tools, then in the hand, in first and third
+**Pictures drawn again** (`tools/pixel_art/`): the antler, the three fish raw and cooked; the quill; and every item of the packs `examples*`. In the inventory beside the other tools, then in the hand, in first and third
 person: are they of the same family? Does the bow bend without a jump between its three pictures?
 
 **Coats of the animals drawn again** (`tools/creature_models/gallery.py`), all but the insects, and the monsters with them; never seen in the
@@ -534,9 +533,10 @@ Earth: in a cut through a hill, does one count its clods? Coarse earth: two of i
 Is its side one with its top and with the earth under it?
 To go back: take the files of those names from the commit before "Draw earth, grass, sand and gravel" (coarse earth and podzol: before "Draw coarse earth and podzol").
 
-**The tools and the swords are ours** (`tools/pixel_art/art/tools.py`), and the wooden hammer took the paler wood of their heads; chosen by the owner in Python. Beside Faithful's:
-`target/pixel_art/tools_before_after.png`, where it was made. In the game: in the hand, in both views, is each held by its handle, the sword by its grip? In the bar, does one tell
-the axe from the hoe, wood from copper, iron from stone? To go back: revert "Draw the tools and the swords".
+**The tools, the swords, the hammer, the arrow and both bows were drawn again by parts** (`tools/pixel_art/art/forge.py`, `archery.py`), chosen by the owner in Python
+(`target/pixel_art/drawing/tools_before_after.png` and `bows_before_after.png`, where they were made). In the game: in the hand, in both views, is each held by its handle, the sword by its grip?
+In the bar, does one tell the hoe from the axe, copper from gold, stone from iron? Draw each bow slowly: does the grip stay in the hand, do the limbs bend without a jump? Is the pale string seen
+against the sky and the snow? To go back: revert "Put the new tools and bows in the pack".
 
 **Raw ores, coals and ingots are ours** (`tools/pixel_art/art/metals.py`), chosen by the owner in Python (`target/pixel_art/metals_before_after.png`). In the game: on the ground and in the
 hand, is a raw ore known for that of its block? Is charcoal known from coal at a glance? To go back: revert "Draw raw ores, coals and ingots".
