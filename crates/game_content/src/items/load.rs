@@ -12,9 +12,10 @@ use serde::{Deserialize, Deserializer};
 use super::{
     AtEnd, ConsumedItems, ConsumedRules, CooldownRules, DEFAULT_STACK, DrawnRules, Durability,
     FuelItems, FuelRules, HeldItems, HeldRules, HolderItems, Holds, ItemChanges, ItemError,
-    ItemJoins, ItemType, LyingItems, LyingRules, MAX_ITEM_FILE_BYTES, MAX_MENDS, MAX_USE_COST,
-    Mend, Placing, PouringItems, PoursRules, StrikesRules, StrikingItems, ThrownItems, ThrowsRules,
-    UseCosts, WornRules, changes::ITEM_FILES, check, holders::HolderRules, places::PlacesSection,
+    ItemJoins, ItemSections, ItemType, LyingItems, LyingRules, MAX_ITEM_FILE_BYTES, MAX_MENDS,
+    MAX_USE_COST, Mend, Placing, PouringItems, PoursRules, StrikesRules, StrikingItems,
+    ThrownItems, ThrowsRules, UseCosts, WornRules, changes::ITEM_FILES, check,
+    holders::HolderRules, places::PlacesSection, sections::SaidSections,
 };
 use crate::block_names::TaggedBlocks;
 use crate::changed_files::{ChangeSource, Changed, Own, changed};
@@ -108,6 +109,55 @@ struct ItemFile {
     /// that holds both). An item that places a block is in the tags of that block without saying so.
     #[serde(default)]
     tags: Vec<String>,
+}
+
+impl ItemFile {
+    /// The sections it says, by the names they have in the file. Taken apart without `..`: a field more does not
+    /// compile until it is named here, and whoever checks packs is then told of it.
+    fn said(&self) -> Vec<&'static str> {
+        let Self {
+            stack,
+            durability,
+            places,
+            tool,
+            consumed,
+            cooldown,
+            strikes,
+            drawn,
+            throws,
+            projectile,
+            holds,
+            held,
+            worn,
+            lies,
+            fuel,
+            pours,
+            spares_blocks,
+            tags,
+        } = self;
+        let all = [
+            ("stack", stack.is_some()),
+            ("durability", durability.is_some()),
+            ("places", places.is_some()),
+            ("tool", tool.is_some()),
+            ("consumed", consumed.is_some()),
+            ("cooldown", cooldown.is_some()),
+            ("strikes", strikes.is_some()),
+            ("drawn", drawn.is_some()),
+            ("throws", throws.is_some()),
+            ("projectile", projectile.is_some()),
+            ("holds", holds.is_some()),
+            ("held", held.is_some()),
+            ("worn", worn.is_some()),
+            ("lies", lies.is_some()),
+            ("fuel", fuel.is_some()),
+            ("pours", pours.is_some()),
+            ("spares_blocks", *spares_blocks),
+            ("tags", !tags.is_empty()),
+        ];
+        let said = all.into_iter().filter(|(_, is_said)| *is_said);
+        said.map(|(name, _)| name).collect()
+    }
 }
 
 #[derive(Deserialize)]
@@ -220,6 +270,8 @@ pub(crate) struct ItemRules {
     pub thrown: ThrownItems,
     /// Without the bare hand, which is no item ([`load_hand`]).
     pub striking: StrikingItems,
+    /// Which of these things each file says.
+    pub sections: ItemSections,
 }
 
 /// The items of `packs`: each placeable block's, then what the item files say, a file changing the block item of its
@@ -254,6 +306,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
     let mut holders = HolderItems::default();
     let mut striking: BTreeMap<String, StrikesRules> = BTreeMap::new();
     let mut thrown = ThrownItems::default();
+    let mut sections = ItemSections::default();
     let mut joins: Vec<ItemJoins> = Vec::new();
     // Where the items that leave another were read, in which section, and what they leave.
     let mut leaves: Vec<(String, String, &'static str, String)> = Vec::new();
@@ -281,6 +334,11 @@ pub(crate) fn load_items<S: AsRef<str>>(
                 continue;
             }
         };
+        let said = SaidSections {
+            sections: read.said(),
+            changed_by: change.map_or_else(BTreeSet::new, |change| change.by_packs.clone()),
+        };
+        sections.0.insert(name.clone(), said);
         let rules_of_use = read.consumed.take();
         let lies = read.lies.take();
         if let Some(rules) = read.fuel.take() {
@@ -527,6 +585,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
                 items: striking,
                 hand: None,
             },
+            sections,
         },
         joins,
         changes: (changed.into_iter())

@@ -66,6 +66,7 @@ domain scripts
 domain shutdown
 domain config
 domain startup
+domain pack_lab
 
 up edit creatures # a change of a block wakes the creatures beside it, and none is put in one
 up world creatures # they come and go with its chunks, what is to be written of them in the same tick

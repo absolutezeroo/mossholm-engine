@@ -92,6 +92,8 @@ pub(crate) struct Changed<'a> {
     pub at: String,
     /// Those that changed it, in order.
     pub by: Vec<String>,
+    /// The ids of the packs that have them.
+    pub by_packs: BTreeSet<String>,
     /// Its pack, which may name what the packs that changed it may: whether each of these may name what its own file does
     /// is asked already.
     pub pack: PackManifest,
@@ -301,6 +303,7 @@ fn woven<'a>(own: &Own<'a>, node: &Node<'a>, places: &[usize], all: &[Change<'a>
     Changed {
         at: format!("{}, changed by {}", own.file, by.join(", ")),
         by,
+        by_packs: (changes.iter()).map(|one| one.pack.id.clone()).collect(),
         pack,
         woven,
         files: files.collect(),

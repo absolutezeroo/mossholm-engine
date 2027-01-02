@@ -155,3 +155,18 @@ fn a_change_names_things_of_its_own_pack() {
     assert!(holders.accepts("other:bag", "changer:gem"));
     assert!(!holders.accepts("other:bag", "other:pick"));
 }
+
+/// What a pack adds to an item of another is a section of it like the others, and who added it is known.
+#[test]
+fn a_section_that_another_pack_adds_is_there() {
+    let loaded = changed(&[(
+        "slow.ron",
+        r#"(items: ["other:crumb"], changes: (without: ["stack"], cooldown: (lasts_s: 1)))"#,
+    )])
+    .unwrap();
+    let said = &loaded.rules.item_sections;
+    assert_eq!(said.of("other:crumb"), ["consumed", "cooldown"]);
+    assert!(said.is_changed_by("other:crumb", "changer"));
+    assert!(!said.is_changed_by("other:crumb", "other"));
+    assert!(!said.is_changed_by("other:pick", "changer"));
+}
