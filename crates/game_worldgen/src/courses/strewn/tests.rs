@@ -63,6 +63,16 @@ fn a_lone_pool_stands_alone() {
     }
 }
 
+/// What is laid after them stays off them too.
+#[test]
+fn a_lone_pool_is_taken() {
+    let courses = pass::courses(42, &land(&[kind("t:a")]));
+    let taken = Taken::of(&courses);
+    for pool in courses.lone_pools() {
+        assert!(!taken.is_clear((pool.x, pool.z), 1.0, ALONE), "{pool:?}");
+    }
+}
+
 /// The land around it is as flat as it asks, nowhere under its bank, and it is not in the sea.
 #[test]
 fn a_lone_pool_lies_level() {
