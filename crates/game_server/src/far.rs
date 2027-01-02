@@ -32,7 +32,7 @@ mod surface;
 mod systems;
 mod works;
 
-use crate::realm::MainState as _;
+use crate::realm::{MainState as _, keeps_open};
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
@@ -180,6 +180,8 @@ pub fn edit_delay_ticks(ms: u32) -> u32 {
 /// `read_intents_without_player` (every intent of the frame read), before
 /// `unload_idle_chunks`, off while stopping.
 pub(crate) fn plugin(app: &mut App) {
+    // Its rows wait for those the database has of the same columns, read off the tick.
+    keeps_open::<ServerSurface>(app.world_mut(), ServerSurface::has_unwritten);
     app.init_resource::<FarLimits>()
         .init_main::<ServerSurface>()
         .init_resource::<FarWorks>()

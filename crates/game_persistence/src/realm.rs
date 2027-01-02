@@ -4,6 +4,11 @@
 //! its own. Another is made of what the server asks ([`NewRealm`]) the first time it opens, and is what it was made of
 //! ever after ([`StoredRealm`]): the pack that describes it may change, the ground under what was built does not.
 
+use std::sync::Arc;
+
+/// The most bytes of a land: what its table takes.
+pub const MAX_STORED_LAND_BYTES: usize = 16 * 1024 * 1024;
+
 /// The number of a realm in its world: 0 for the main one, and for each of the others one that is never given
 /// again.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Default)]
@@ -40,7 +45,8 @@ impl RealmId {
 pub struct StoredLand {
     /// 1 or more.
     pub format: u8,
-    pub data: Vec<u8>,
+    /// Shared by whoever holds it: it may be some megabytes.
+    pub data: Arc<[u8]>,
 }
 
 /// A realm to be opened ([`crate::Request::OpenRealm`]): found by its name and its key, and made of all the rest where there

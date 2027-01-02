@@ -717,7 +717,7 @@ pub fn insert_world(
         renames: _,
     } = content;
     let content_dir = &config.content_dir.value;
-    let of_realms = skies.clone();
+    let of_realms = (skies.clone(), items.clone());
     crate::insert_world_registry(
         app, registry, items, &bodies, screens, skies, &gauges, recipes, modes, &packs,
     )
@@ -753,7 +753,8 @@ pub fn insert_world(
         let maker = LandMaker {
             registry: Arc::clone(registry),
             fluids,
-            skies: of_realms,
+            items: of_realms.1,
+            skies: of_realms.0,
             biomes,
             columns,
         };

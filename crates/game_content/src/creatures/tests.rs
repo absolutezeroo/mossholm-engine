@@ -5,6 +5,7 @@ use crate::LoadError;
 use crate::blocks::{PackSource, load_packs};
 use crate::pack::parse_manifest;
 use crate::pack_rules::{HarmSource, ItemTagSource, load_harms, load_item_tags};
+use crate::realms::PackRealms;
 use crate::test_support::{
     ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST, GAME_CREATURE_FILES, GAME_CREATURE_TAG_FILES,
     GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, GAME_PACK_ID, GAME_SPAWN_FILES, shipped,
@@ -1650,7 +1651,10 @@ fn the_shipped_creatures_come_from_the_land() {
         assert!(comes || called, "{name}");
     }
     let land = load_worldgen(SHIPPED_WORLDGEN, &loaded.registry).unwrap();
-    assert_eq!(unknown_biomes(&creatures, &[&land]), []);
+    assert_eq!(
+        unknown_biomes(&creatures, &[&land], &PackRealms::default()),
+        []
+    );
 }
 
 /// Where creatures come from may be a group of biomes; one that no biome is in is refused.
@@ -1665,7 +1669,7 @@ fn creatures_come_from_a_group_of_biomes() {
     )
     .unwrap();
     let mut land = load_worldgen(SHIPPED_WORLDGEN, &shipped().registry).unwrap();
-    let errors = unknown_biomes(&creatures, &[&land]);
+    let errors = unknown_biomes(&creatures, &[&land], &PackRealms::default());
     let [error] = &errors[..] else {
         panic!("{errors:?}");
     };
@@ -1675,7 +1679,48 @@ fn creatures_come_from_a_group_of_biomes() {
         "{error}"
     );
     land.biomes[3].tags = vec!["ns:high".to_owned()];
-    assert_eq!(unknown_biomes(&creatures, &[&land]), []);
+    assert_eq!(
+        unknown_biomes(&creatures, &[&land], &PackRealms::default()),
+        []
+    );
+}
+
+/// A biome of another land is none of the land they come in: a file that forgets its realm would have nothing ever come.
+#[test]
+fn creatures_come_from_the_biomes_of_their_own_realms() {
+    let land = load_worldgen(SHIPPED_WORLDGEN, &shipped().registry).unwrap();
+    let own = SHIPPED_WORLDGEN.replace(&format!("\"{}\"", land.biomes[3].name), "\"mymod:own\"");
+    let (loaded, manifest) = (shipped(), parse_manifest(MANIFEST).unwrap());
+    let source = crate::realms::RealmSource {
+        dir: "content/mymod",
+        manifest: &manifest,
+        files: &[
+            ("deep.ron", r#"(generation: land("own"))"#),
+            ("void.ron", "(generation: empty, arrival: (0, 0, 0))"),
+        ],
+        lands: &[("own.ron", own.as_str())],
+        changes: &[],
+    };
+    let names = crate::realms::RealmNames {
+        registry: &loaded.registry,
+        skies: &loaded.skies,
+        dangers: &crate::dangers::PackDangers::default(),
+    };
+    let realms = crate::realms::load_realms(&[source], names).unwrap();
+    for (says, unknown) in [
+        ("", 1),
+        (r#", realms: ["deep"]"#, 0),
+        (r#", realms: ["main", "deep"]"#, 0),
+        (r#", realms: ["void"]"#, 1),
+    ] {
+        let text = format!(
+            r#"(creature: "statue", with_land: (one_in: 5), where: (biomes: ["mymod:own"]){says})"#
+        );
+        let statue = [("statue.ron", r#"(body: "walker")"#)];
+        let creatures = load_with(&statue, &[("a.ron", text.as_str())]).unwrap();
+        let errors = unknown_biomes(&creatures, &[&land], &realms);
+        assert_eq!(errors.len(), unknown, "{says}: {errors:?}");
+    }
 }
 
 /// Those of a file that says nothing of realms come in the land every world has, and nowhere else.
@@ -1696,7 +1741,7 @@ fn creatures_come_in_the_realms_their_file_names() {
     let both = r#", realms: ["main", "mymod:void"]"#;
     assert_eq!(comes_in(both), [true, false, true]);
 
-    let none = crate::realms::PackRealms::default();
+    let none = PackRealms::default();
     let errors = unknown_realms(&spawn(both).unwrap(), &none);
     let [error] = &errors[..] else {
         panic!("{errors:?}");

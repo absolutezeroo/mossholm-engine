@@ -1,5 +1,5 @@
-//! The realms of the server (ADR 0109): each is an entity that carries its own state as components. There is one
-//! in the game so far, the main one ([`MainRealm`]), and what reads its state asks for it here.
+//! The realms of the server (ADR 0109): each is an entity that carries its own state as components. The main
+//! one ([`MainRealm`]) is always open, the others while they are of use (`realms`), and what reads the state of one asks for it here.
 //!
 //! [`Realms`] gives the state of any open realm: by its number, which a player says ([`InRealm`]), or of each in turn.
 //!

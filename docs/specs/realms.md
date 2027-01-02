@@ -1,7 +1,7 @@
 # Realms: what exists, what is missing, and the steps
 
 The plan of ADR 0109. The decisions are there; here is what the code of 2027-01-02 already does for each subject, what the chosen architecture must leave room for, and how each step is tested.
-**R1 and R2 are written** (`game_persistence::RealmId`, the keys, the migration `20270102120000_realms`; the state of the main realm on its entity); nothing else here is. "Reserved" means: the format or the type allows it, no code is written for it before its step.
+**R1 to R4 are written** (the keys and the tables; the state of each realm on its entity; two realms beside each other; the files of realms, opened and closed while the server runs), R5 is under way; nothing else here is. "Reserved" means: the format or the type allows it, no code is written for it before its step.
 
 ## Before the first step (gate G0)
 
@@ -167,7 +167,7 @@ Found by the review of R1. Each is harmless while every row is the main realm's,
 | `opening/missing_content/removal.rs`, `world/save/batch.rs` (`checkpoint_from`) | **Done**: a checkpoint is made for a realm, and a cleaned chunk goes back where it was | R3 |
 | `opening/check.rs` | **Done**: `world-check` names the realm of a place | R3 |
 | `probe/stacks.rs` | **Done**: it lists the stacks of every realm, and `world-check` says which | R3 |
-| `database/rename.rs` | `realm.name` holds a name of a pack: it needs its line, and a rule for two living realms that a rename makes one (`realm_living`) | R4 |
+| `database/rename.rs` | **Done**: `realm.name` holds a name of a pack, and has its line; where both names have a living realm, neither goes | R4 |
 | `ServerSurface` (`far/surface.rs`) | **Done**: its pool and its cache went to the server (`FarWorks`), and its bounds are shared | R3 |
 | `creature_land`, `creature_lack` | No index begins with the column: the end of a realm would read them whole | R7 |
 

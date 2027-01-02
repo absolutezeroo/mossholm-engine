@@ -19,7 +19,7 @@ say is as the world has it, then and later.
 |---|---|---|---|
 | `generation` | [GenerationFile](#generationfile) | refused | What makes its land. |
 | `arrival` | `(…)` of whole number, whole number, whole number | allowed | The cell where players come in it, `(x, y, z)`: they stand there, or above what was built in it since. Without it, on the ground nearest the middle of the land. An `empty` one has no ground, and must say it. |
-| `sky` | text | allowed | The sky over it, `pack:name`: a file of `world/skies/` of this pack or of one it depends on. Without it, the sky of the world. |
+| `sky` | text | allowed | The sky over it, `pack:name`: a file of `world/skies/` of this pack or of one it depends on. Without it, the sky of the world. The hours of a day are those of the world's sky, whatever this one says of them. |
 | `hour` | number | allowed | The hour it is there, always: 0 to 24, 12 being noon. Without it, that of the world as it goes by. |
 | `danger` | text | allowed | How dangerous it is, `pack:name`: a file of `rules/dangers/`. Without it, as dangerous as the world. |
 | `players_harm` | `true` or `false` | allowed | Whether players may harm one another there. Without it, as in the world. |
@@ -54,5 +54,5 @@ A layer of a flat land.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `block` | text | refused | The block it is made of (`pack:name`, its state between brackets for another than the one it is placed in). No fluid: it would flow. |
+| `block` | text | refused | The block it is made of (`pack:name`, its state between brackets for another than the one it is placed in). No fluid, which would flow, nor a block that needs a support or takes several cells. |
 | `thick` | whole number, 0 to 65535 | refused | How many blocks thick it is. |

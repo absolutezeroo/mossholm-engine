@@ -146,6 +146,7 @@ fn what_cannot_be_is_refused() {
         ("(generation: flat(layers: []))".to_owned(), "1 to 32"),
         (flat(0, "stone", 0), "0 blocks thick"),
         (flat(0, "water", 1), "is a fluid"),
+        (flat(0, "bluebell", 1), "does not hold by itself"),
         (flat(0, "stone", 514), "past the world"),
         (flat(510, "stone", 1), "past the world"),
     ] {

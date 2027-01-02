@@ -327,6 +327,7 @@ fn describe_arena(net: &mut Net, ground: i32) {
     let realms = load_realms(&[source], names).unwrap();
     let maker = LandMaker {
         registry: Arc::new(registry.clone()),
+        items: loaded.items.clone(),
         fluids: game_content::test_support::shipped_fluids(),
         skies: loaded.skies.clone(),
         biomes: WorldBiomes::default(),

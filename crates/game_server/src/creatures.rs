@@ -95,6 +95,7 @@ use calls::{Called, Calls, Noise};
 pub(crate) use eats::eat_lying;
 use harmed::DiesOf;
 pub(crate) use judged::{ChangesLeft, CreatureJudge, Leaving, LeftJudge, LetsTouch, Touching};
+pub(crate) use kept::StoredIndex;
 use kept::{Kept, Row};
 pub(crate) use kinds::{Kind, KindId, Kinds, Perils, what_hurts};
 pub(crate) use light::WorldDaylight;

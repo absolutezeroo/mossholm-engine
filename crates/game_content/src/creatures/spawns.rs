@@ -227,17 +227,32 @@ pub fn unknown_realms(creatures: &PackCreatures, realms: &PackRealms) -> Vec<Con
         .collect()
 }
 
-/// The biomes that the `world/spawns/` files name and that none of `lands` has: `lands` are the generation of the
-/// game and what the packs make of it, since a pack may take a biome out.
-pub fn unknown_biomes(creatures: &PackCreatures, lands: &[&WorldgenSettings]) -> Vec<ContentError> {
-    let known = biomes_of(lands);
-    let named = (creatures.spawns())
-        .flat_map(|(name, spawn)| spawn.place.biomes.iter().map(move |biome| (name, biome)));
-    named
-        .filter(|(_, biome)| !known.contains(biome.as_str()))
-        .map(|(name, biome)| ContentError::Creature {
+/// The biomes that the `world/spawns/` files name and that no land their creatures come in has: of `lands`, the generation
+/// of the game and what the packs make of it, since a pack may take a biome out, and of `realms`.
+pub fn unknown_biomes(
+    creatures: &PackCreatures,
+    lands: &[&WorldgenSettings],
+    realms: &PackRealms,
+) -> Vec<ContentError> {
+    let main = biomes_of(lands);
+    let mut errors = Vec::new();
+    for (name, spawn) in creatures.spawns() {
+        if spawn.place.biomes.is_empty() {
+            continue;
+        }
+        let others: Vec<_> = (realms.iter())
+            .filter(|(realm, _)| spawn.comes_in(realm))
+            .filter_map(|(_, realm)| realm.land())
+            .collect();
+        let others = biomes_of(&others);
+        let is_there = |biome: &String| {
+            (spawn.comes_in(MAIN_REALM) && main.contains(biome)) || others.contains(biome)
+        };
+        let unknown = spawn.place.biomes.iter().filter(|biome| !is_there(biome));
+        errors.extend(unknown.map(|biome| ContentError::Creature {
             at: format!("spawn `{name}`"),
             message: format!("biome `{biome}`: the land has none of this name"),
-        })
-        .collect()
+        }));
+    }
+    errors
 }

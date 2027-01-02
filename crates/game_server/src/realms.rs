@@ -33,11 +33,11 @@ use game_persistence::{
     ChunkLoads, DbError, NewRealm, Outcome, RealmId, RealmRows, Reply, Request, RequestId,
     SendError, StoredLand, StoredRealm,
 };
-use game_sim::{Items, Tick};
+use game_sim::Tick;
 use game_work::Kind;
 use game_worldgen::GENERATOR_VERSION;
 
-use crate::creatures::Creatures;
+use crate::creatures::{Creatures, StoredIndex};
 use crate::inventory::OwedGives;
 use crate::lying::Lying;
 use crate::realm::{RealmBlocks, RealmFile, Realms};
@@ -129,7 +129,7 @@ impl From<&DbError> for RealmRefused {
     fn from(error: &DbError) -> Self {
         match error {
             DbError::JournalHalted | DbError::Closed => Self::Unsaved,
-            DbError::Corrupt { .. } => Self::Broken(error.to_string()),
+            error if error.lasts() => Self::Broken(error.to_string()),
             _ => Self::Unread(error.to_string()),
         }
     }
@@ -138,7 +138,7 @@ impl From<&DbError> for RealmRefused {
 /// What a realm of the packs is made from, the first time it opens.
 struct Described {
     /// Its land, as a world keeps it.
-    land: Vec<u8>,
+    land: Arc<[u8]>,
     said: Said,
     rules: RealmRules,
 }
@@ -161,6 +161,8 @@ struct Known {
     /// When somebody did last.
     asked: Tick,
     stage: Stage,
+    /// Why it does not open, as the log has it: said once, however often it is tried again.
+    told: Option<RealmRefused>,
 }
 
 enum Stage {
@@ -187,10 +189,12 @@ struct Open {
     mark: Option<SaveMark>,
 }
 
-/// All that the entity of a realm is made of.
+/// All that the entity of a realm is made of, as its components have it.
 struct Prepared {
     seed: u64,
-    rows: RealmRows,
+    lying: Lying,
+    owed: OwedGives,
+    creatures: StoredIndex,
     land: RealmLand,
 }
 
@@ -225,7 +229,7 @@ impl WorldRealms {
             .map(|(name, realm)| {
                 let rules = RealmRules::of(realm, &maker.skies);
                 let described = Described {
-                    land: realm.generation.to_kept()?.into_bytes(),
+                    land: realm.generation.to_kept()?.into_bytes().into(),
                     said: Said {
                         sky: rules.sky,
                         arrival: realm.arrival,
@@ -268,8 +272,9 @@ impl WorldRealms {
         if of.key.len() > MAX_REALM_NAME_BYTES {
             return Err(RealmRefused::Broken("its key is too long".to_owned()));
         }
-        let refused = |known: &&Known| matches!(known.stage, Stage::Refused { .. });
-        if self.known.values().filter(|known| !refused(known)).count() >= limits.open_most {
+        // One that is tried again has its place.
+        let over = |known: &&Known| matches!(known.stage, Stage::Refused { wait: None, .. });
+        if self.known.values().filter(|known| !over(known)).count() >= limits.open_most {
             return Err(RealmRefused::TooMany);
         }
         if self.chunks >= limits.chunks_most {
@@ -278,6 +283,7 @@ impl WorldRealms {
         let known = Known {
             asked: now,
             stage: Stage::Wanted,
+            told: None,
         };
         self.known.insert(of.clone(), known);
         Ok(RealmState::Opening)
@@ -389,7 +395,7 @@ fn open_realms(
                     seed: realm_seed(*seed, &name.name, &name.key),
                     land: StoredLand {
                         format: KEPT_GENERATION_FORMAT,
-                        data: describes.land.clone(),
+                        data: Arc::clone(&describes.land),
                     },
                     generator: GENERATOR_VERSION,
                     made: clock.ticks(),
@@ -453,8 +459,11 @@ fn open_realms(
             | Stage::Open(_)
             | Stage::Refused { wait: None, .. } => continue,
         };
-        if let Stage::Refused { why, .. } = &stage {
+        if let Stage::Refused { why, .. } = &stage
+            && known.told.as_ref() != Some(why)
+        {
             warn!(realm = name.name, key = name.key, %why, "a realm does not open");
+            known.told = Some(why.clone());
         }
         known.stage = stage;
     }
@@ -473,9 +482,16 @@ async fn prepare(
     let land = made
         .unwrap_or_else(|_| Err("the generator of its land panicked".to_owned()))
         .map_err(RealmRefused::Broken)?;
+    let RealmRows {
+        lying,
+        owed,
+        creatures,
+    } = rows;
     Ok(Prepared {
         seed: stored.seed,
-        rows,
+        lying: Lying::stored_in(lying.into_iter().map(|chunk| chunk.pos())),
+        owed: OwedGives::stored_in(owed, &maker.items),
+        creatures: creatures.into(),
         land,
     })
 }
@@ -488,19 +504,15 @@ fn make(
     prepared: Prepared,
     rules: RealmRules,
 ) {
-    let Prepared { seed, rows, land } = prepared;
-    let RealmRows {
+    let Prepared {
+        seed,
         lying,
         owed,
         creatures,
-    } = rows;
-    let owed = match world.get_resource::<Items>() {
-        Some(items) => OwedGives::stored_in(owed, items),
-        None => OwedGives::default(),
-    };
+        land,
+    } = prepared;
     let clock = world.get_resource::<WorldClock>().copied();
     let entity = open_land(world, number, land);
-    let lying = Lying::stored_in(lying.into_iter().map(|chunk| chunk.pos()));
     let mut realm = world.entity_mut(entity);
     realm.insert((lying, owed, RealmFile(Some(name.name.as_str().into()))));
     rules.give(&mut realm, seed);

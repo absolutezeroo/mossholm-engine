@@ -3,6 +3,7 @@
 
 use std::time::{Duration, Instant};
 
+use game_content::items::ItemRegistry;
 use game_content::realms::{RealmNames, RealmSource, load_realms};
 use game_content::worldgen::WorldBiomes;
 use game_persistence::{ChunkKey, DbSettings, OwedGive, OwedWhat, WorldDb, WriterThread};
@@ -48,6 +49,7 @@ fn described(files: &[(&str, &str)]) -> PackRealms {
 pub(crate) fn realms_of(files: &[(&str, &str)], registry: BlockRegistry) -> WorldRealms {
     let maker = LandMaker {
         registry: Arc::new(registry),
+        items: shipped_content().1.content.items,
         fluids: BTreeMap::new(),
         skies: shipped_content().1.content.skies,
         biomes: WorldBiomes::default(),
@@ -100,7 +102,6 @@ impl Running {
         .insert_resource(WorldLoads(loads.clone()))
         .insert_resource(WorldBlocks(SavedBlocks::Any))
         .insert_resource(WorldClock::at(70))
-        .insert_resource(Items(shipped_content().1.content.items))
         .insert_resource(realms)
         .init_resource::<Tick>()
         .insert_main(ChunkGenerator::from_fn(|_| {
@@ -417,6 +418,7 @@ fn the_biomes_of_a_realm_go_by_the_numbers_of_all_lands() {
     let registry = Arc::new(registry);
     let maker = LandMaker {
         registry: Arc::clone(&registry),
+        items: ItemRegistry::default(),
         fluids: BTreeMap::new(),
         skies: PackSkies::default(),
         biomes: WorldBiomes::of(&main),
@@ -434,7 +436,7 @@ fn the_biomes_of_a_realm_go_by_the_numbers_of_all_lands() {
         seed: 5,
         land: StoredLand {
             format: KEPT_GENERATION_FORMAT,
-            data: kept.to_kept().unwrap().into_bytes(),
+            data: kept.to_kept().unwrap().into_bytes().into(),
         },
         generator: GENERATOR_VERSION,
         made: 0,
@@ -573,13 +575,16 @@ fn what_is_kept_by_realm_is_forgotten_as_it_closes() {
         Update,
         |realms: Realms<'_, '_, &'static RealmBlocks>,
          mut kept: Local<'_, BTreeMap<RealmId, u8>>,
-         mut seen: Local<'_, usize>| {
+         mut seen: Local<'_, u32>| {
+            realms.forget_closed(&mut kept);
+            *seen += 1;
+            // Another opened meanwhile: there are as many as before.
+            let were: Vec<u32> = kept.keys().map(|realm| realm.get()).collect();
+            assert_eq!(were, if *seen == 1 { vec![] } else { vec![0] });
             for &number in &*realms.numbers() {
                 kept.insert(number, 1);
             }
-            realms.forget_closed(&mut kept);
-            *seen += 1;
-            assert_eq!(kept.len(), if *seen == 1 { 2 } else { 1 });
+            assert_eq!(kept.len(), 2);
         },
     );
     app.update();
@@ -587,5 +592,6 @@ fn what_is_kept_by_realm_is_forgotten_as_it_closes() {
     assert!(crate::realm::close_realm(world, number));
     assert!(!crate::realm::close_realm(world, number), "once");
     assert!(!crate::realm::close_realm(world, RealmId::MAIN));
+    crate::realm::open_realm(world, RealmId::new(4).unwrap());
     app.update();
 }

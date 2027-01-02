@@ -151,6 +151,30 @@ impl Kept {
     }
 }
 
+/// What was read of a realm's creatures, as they have it: made off the tick, as it grows with the land people went to.
+#[derive(Default, Debug)]
+pub(crate) struct StoredIndex {
+    chunks: BTreeSet<ChunkPos>,
+    given: BTreeSet<LandGiven>,
+    lacks: Lacks,
+}
+
+impl From<CreatureIndex> for StoredIndex {
+    fn from(index: CreatureIndex) -> Self {
+        let CreatureIndex {
+            chunks,
+            last: _,
+            given,
+            lacks,
+        } = index;
+        Self {
+            chunks: chunks.into_iter().map(ChunkKey::pos).collect(),
+            given: given.into_iter().collect(),
+            lacks: Lacks::stored(lacks),
+        }
+    }
+}
+
 impl Creatures {
     /// None yet, in `realm`, whose rows are counted with those of `others`.
     fn beside(realm: RealmId, numbers: &RowNumbers) -> Self {
@@ -176,24 +200,18 @@ impl Creatures {
     pub fn stored_as(index: CreatureIndex, clock: WorldClock) -> Self {
         let mut creatures = Self::default();
         creatures.kept.numbers = RowNumbers::from(index.last);
-        creatures.stored(index, clock);
+        creatures.stored(index.into(), clock);
         creatures
     }
 
     /// These, none yet, are of a realm that `index` was read of: as [`Self::stored_as`], but for the numbers of the rows, which
     /// are counted for all the realms and went on since.
-    pub(crate) fn stored(&mut self, index: CreatureIndex, clock: WorldClock) {
-        let CreatureIndex {
-            chunks,
-            last: _,
-            given,
-            lacks,
-        } = index;
+    pub(crate) fn stored(&mut self, index: StoredIndex, clock: WorldClock) {
         self.now = clock.ticks();
         self.clock = clock.ticks();
-        self.kept.stored = chunks.into_iter().map(ChunkKey::pos).collect();
-        self.kept.given = given.into_iter().collect();
-        self.kept.lacks = Lacks::stored(lacks);
+        self.kept.stored = index.chunks;
+        self.kept.given = index.given;
+        self.kept.lacks = index.lacks;
     }
 
     /// `chunk` is in the world from now on: its creatures, if it has some, are to be read, and its land may be

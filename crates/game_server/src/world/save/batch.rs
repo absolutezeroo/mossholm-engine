@@ -270,7 +270,7 @@ fn batch_chunks(batch: &TickBatch) -> Vec<RealmChunk> {
         creatures,
         // Confirmed by column.
         surface: _,
-        // Read at start-up alone, never with a chunk.
+        // Read as their realm opens, never with a chunk.
         owed: _,
         land_given: _,
         land_lacks: _,

@@ -845,7 +845,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `game_client::content`
 - **`items`** `crates/game_content/src/items.rs`: Item types (ADR 0023), as data.
   - uses: `game_voxel::item`, `game_voxel::mining`, `game_voxel::motion`, `game_voxel::names`, `game_voxel::registry`, `improvements`, `projectiles`
-  - used by: `(crate root)`, `animations`, `blocks::packs`, `blocks::packs::shown`, `catalogue`, `content_hash`, `item_looks`, `items::changes`, `items::load`, `items::places`, `items::tags`, `pack_rules::holders` and 62 more
+  - used by: `(crate root)`, `animations`, `blocks::packs`, `blocks::packs::shown`, `catalogue`, `content_hash`, `item_looks`, `items::changes`, `items::load`, `items::places`, `items::tags`, `pack_rules::holders` and 63 more
 - **`items::changes`** `crates/game_content/src/items/changes.rs`: What packs change of the items of others (`item_changes/<name>.ron`, ADR 0023), laid over their own files (`crate::changed_files`) before any is read.
   - uses: `(crate root)`, `changed_files`, `items`, `pack`
   - used by: `blocks::packs`, `blocks::packs::shown`, `items::load`
@@ -1640,7 +1640,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `game_server::explain`, `game_server::mechanisms::timed`, `game_server::mechanisms::timed::arrival`, `game_server::mechanisms::timed::updates`
 - **`world`** `crates/game_sim/src/world.rs`: Voxel world as seen by the simulation.
   - uses: `game_voxel::block_id`, `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::gauges`, `game_content::items`, `game_content::recipes`, `game_content::skies::rules`, `world::chunks`, `world::fields`
-  - used by: `edit`, `edit::pours`, `edit::resolve`, `edit::worked`, `edit::writes`, `flight`, `gauges`, `physics::cling`, `physics::collision`, `physics::collision::climb`, `physics::edge`, `physics::fields` and 229 more
+  - used by: `edit`, `edit::pours`, `edit::resolve`, `edit::worked`, `edit::writes`, `flight`, `gauges`, `physics::cling`, `physics::collision`, `physics::collision::climb`, `physics::edge`, `physics::fields` and 228 more
 - **`world::chunks`** `crates/game_sim/src/world/chunks.rs`: The loaded chunks, each with all its layers in one entry of a hash table: a cell is read with one lookup, whatever it holds.
   - uses: `game_voxel::block_id`, `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::spatial::coords`
   - used by: `world`
@@ -3283,7 +3283,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `creatures::harmed`, `creatures::touched`, `flights::way`, `scripts`, `scripts::judge`, `striking`
 - **`creatures::kept`** `crates/game_server/src/creatures/kept.rs`: What of the creatures the world's database holds (ADR 0096): one row each, in the chunk it stands in.
   - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_protocol::creatures`, `game_protocol::input`, `game_persistence::chunk::key`, `game_persistence::creature`, `game_persistence::error`, `game_persistence::player::gauge`, `game_persistence::realm`, `game_persistence::writer::load::creatures`, `game_sim`, `game_sim::gauges`, `game_sim::physics::body`, `game_sim::physics::cling`, `game_sim::physics::collision`, `game_sim::physics::player`, `game_sim::world`, `creatures`, `creatures::kinds`, `creatures::scripted`, `creatures::statuses`, `creatures::stocks`, `creatures::traits`, `gauges::harm`, `gauges::status`, `inventory::data`, `realm`, `realm::blocks`, `realm::open`, `world::clock`, `world::database`, `world::save`
-  - used by: `creatures`
+  - used by: `creatures`, `realms`
 - **`creatures::kinds`** `crates/game_server/src/creatures/kinds.rs`: What creatures there may be: those of the packs, each with the body it moves with and what it decides by.
   - uses: `game_voxel::block_id`, `game_voxel::item`, `game_voxel::registry`, `game_content::creatures`, `game_content::items`, `game_protocol::command`, `game_protocol::creatures`, `game_protocol::names`, `game_sim::physics::body`, `creatures::rules`, `creatures::senses`, `mechanisms::flow`, `mechanisms::touch`
   - used by: `commands::creature`, `commands::why`, `creatures::blows`, `creatures::breeds`, `creatures::brings`, `creatures::calls`, `creatures::grown`, `creatures::harmed`, `creatures::herd`, `creatures::kept`, `creatures::lab`, `creatures::lab::load` and 21 more
@@ -3479,7 +3479,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `schedule`
   - used by: `config::settings`, `config::settings::limits`, `metrics::tick`, `startup`
 - **`far`** `crates/game_server/src/far.rs`: The far view (ADR 0046): the server builds surface tiles of the world around each player who asks and streams them to it, after the full chunks, on the far channel (`game_net::FarChannel`).
-  - uses: `game_protocol::far`, `far::systems`, `realm`, `schedule`, `ticks`, `world::generation`, `world::places`
+  - uses: `game_protocol::far`, `far::systems`, `realm`, `realm::open`, `schedule`, `ticks`, `world::generation`, `world::places`
   - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `far::stream`, `far::systems`, `far::works`
 - **`far::build`** `crates/game_server/src/far/build.rs`: A tile build (ADR 0046 "Production"), run as a task on the far view's own pool, never in a system: the generator's tile of untouched land (exact at level 1, estimated above: `game_worldgen::TilePath`), then the edited block columns applied over it (the stored surface rows of the tile's chunk columns, read with `ChunkLoads::load_surface`, then this run's entries, copied into the task when it starts), then encoded and compressed.
   - uses: `game_profiler::measure`, `game_voxel::far`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_protocol::far`, `game_persistence::chunk::key`, `game_persistence::chunk::surface`, `game_persistence::error`, `game_persistence::realm`, `game_persistence::writer::load`, `game_worldgen`, `game_worldgen::far`, `game_worldgen::flat`, `far::rings`
@@ -3953,15 +3953,15 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `between_players`, `danger`, `inventory`, `realms::rules`, `skies`
 - **`realm::open`** `crates/game_server/src/realm/open.rs`: The realms that are open, each an entity found by its number, and `Realms`, by which a system reads or changes the state of any of them.
   - uses: `game_voxel::spatial::coords`, `game_persistence::chunk::key`, `game_persistence::realm`
-  - used by: `between_players`, `commands::body`, `commands::creature`, `commands::fluid`, `commands::own`, `commands::particle`, `commands::sound`, `commands::why`, `creatures`, `creatures::eats`, `creatures::harmed`, `creatures::kept` and 78 more
+  - used by: `between_players`, `commands::body`, `commands::creature`, `commands::fluid`, `commands::own`, `commands::particle`, `commands::sound`, `commands::why`, `creatures`, `creatures::eats`, `creatures::harmed`, `creatures::kept` and 79 more
 - **`realms`** `crates/game_server/src/realms.rs`: The realms beside the main one, opened and closed while the server runs (ADR 0109).
-  - uses: `game_work`, `game_content`, `game_content::realms`, `game_persistence::error`, `game_persistence::realm`, `game_persistence::request`, `game_persistence::writer::load`, `game_persistence::writer::load::realm`, `game_sim`, `game_sim::world`, `game_worldgen`, `creatures`, `inventory::lying::owed`, `lying`, `realm::blocks`, `realm::open`, `realms::closing`, `realms::land`, `realms::limits`, `realms::rules`, `schedule`, `world`, `world::clock`, `world::database`, `world::generation`, `world::generation::progress`, `world::limits`, `world::places`, `world::save`, `world::save::marks`
+  - uses: `game_work`, `game_content`, `game_content::realms`, `game_persistence::error`, `game_persistence::realm`, `game_persistence::request`, `game_persistence::writer::load`, `game_persistence::writer::load::realm`, `game_sim`, `game_worldgen`, `creatures`, `creatures::kept`, `inventory::lying::owed`, `lying`, `realm::blocks`, `realm::open`, `realms::closing`, `realms::land`, `realms::limits`, `realms::rules`, `schedule`, `world`, `world::clock`, `world::database`, `world::generation`, `world::generation::progress`, `world::limits`, `world::places`, `world::save`, `world::save::marks`
   - used by: `(crate root)`, `commands::realms`, `opening::database`, `realms::closing`, `realms::usage`, `startup`
 - **`realms::closing`** `crates/game_server/src/realms/closing.rs`: A realm closes once it is of no use and nothing of it would be lost: nobody was in it nor asked for it for a while, no state of its own keeps it open (`realm::keeps_open`: its chunks unload as they are saved, what flies there ends), and then all that was recorded is on disk.
   - uses: `game_persistence::realm`, `game_sim`, `far::build`, `realm::open`, `realms`, `realms::limits`, `world`, `world::generation::generator`, `world::generation::progress`, `world::limits`, `world::save`, `world::save::marks`
   - used by: `realms`
 - **`realms::land`** `crates/game_server/src/realms/land.rs`: What makes the land of a realm beside the main one, from what the world keeps of it: a generation as the main land's, in the same memory for all of them, or layers that compute nothing.
-  - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::blocks::components::fluid`, `game_content::realms`, `game_content::skies::rules`, `game_content::worldgen`, `game_content::worldgen::known_biomes`, `game_persistence::realm`, `game_worldgen`, `game_worldgen::build`, `game_worldgen::flat`, `far::build`, `realm::open`, `skies`, `world::generation::generator`, `world::spawn`
+  - uses: `game_voxel::block_id`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::blocks::components::fluid`, `game_content::items`, `game_content::realms`, `game_content::skies::rules`, `game_content::worldgen`, `game_content::worldgen::known_biomes`, `game_persistence::realm`, `game_worldgen`, `game_worldgen::build`, `game_worldgen::flat`, `far::build`, `realm::open`, `skies`, `world::generation::generator`, `world::spawn`
   - used by: `realms`, `startup`
 - **`realms::limits`** `crates/game_server/src/realms/limits.rs`: How many realms there may be beside the main one, what they may hold, and how long one stays open for nobody.
   - uses: `game_sim`

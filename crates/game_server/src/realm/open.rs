@@ -136,13 +136,7 @@ impl<'s, D: QueryData> Realms<'_, 's, D> {
 
     /// Forgets what is `kept` of realms that are not open any more.
     pub(crate) fn forget_closed<T>(&self, kept: &mut BTreeMap<RealmId, T>) {
-        if self
-            .open
-            .as_ref()
-            .is_none_or(|open| kept.len() > open.entities.len())
-        {
-            kept.retain(|&realm, _| self.entity(realm).is_some());
-        }
+        kept.retain(|&realm, _| self.entity(realm).is_some());
     }
 
     /// How many there are of something in all of them, `of` saying how many are in one.

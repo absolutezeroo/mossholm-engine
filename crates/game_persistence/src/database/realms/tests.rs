@@ -13,7 +13,7 @@ fn asked(name: &str, key: &str, land: &[u8]) -> NewRealm {
         seed: u64::MAX - 4,
         land: StoredLand {
             format: 1,
-            data: land.to_vec(),
+            data: land.into(),
         },
         generator: 3,
         made: 70,
@@ -75,7 +75,7 @@ fn realms_of_one_land_share_it() {
         for (name, key) in [("ns:deep", ""), ("ns:deep", "player/1"), ("ns:high", "")] {
             let (realm, made) = db.open_realm(asked(name, key, b"a land")).await.unwrap();
             assert!(made, "{name} {key}");
-            assert_eq!(realm.land.data, b"a land");
+            assert_eq!(&*realm.land.data, b"a land");
             numbers.push(realm.id);
         }
         numbers.dedup();
@@ -119,7 +119,7 @@ fn a_realm_that_cannot_be_made_leaves_nothing() {
         let late = NewRealm {
             land: StoredLand {
                 format: 0,
-                data: b"a land".to_vec(),
+                data: b"a land".as_slice().into(),
             },
             ..asked("ns:deep", "", b"")
         };

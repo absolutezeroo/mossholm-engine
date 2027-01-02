@@ -157,3 +157,18 @@ pub enum SendError {
     #[error("the world database writer has stopped")]
     Closed(Box<Request>),
 }
+
+impl DbError {
+    /// Whether the same thing asked again would fail the same way: what is stored, or what was asked, is refused. Any
+    /// other is of the disk, of another program or of a server that stops, and may pass.
+    #[must_use]
+    pub fn lasts(&self) -> bool {
+        match self {
+            Self::Sql(sqlx::Error::Database(error)) => {
+                !matches!(error.kind(), sqlx::error::ErrorKind::Other)
+            }
+            Self::Corrupt { .. } | Self::UnexpectedOutcome { .. } | Self::InvalidRead(_) => true,
+            _ => false,
+        }
+    }
+}

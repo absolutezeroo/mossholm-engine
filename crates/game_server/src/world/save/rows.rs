@@ -37,8 +37,8 @@ pub(super) struct TickRows {
     pub(super) released: BTreeMap<RealmChunk, Option<u64>>,
     /// Where the stacks that lie in the world came to be (ADR 0091): each one's chunk and latest place.
     pub(super) lying: BTreeMap<ItemId, (RealmChunk, LyingPlace)>,
-    /// What the blocks gone from a chunk are to leave still (ADR 0092): each chunk's latest list. It is read at
-    /// start-up alone, never with its chunk, so it keeps none unconfirmed.
+    /// What the blocks gone from a chunk are to leave still (ADR 0092): each chunk's latest list. It is read as its
+    /// realm opens, never with its chunk, so it keeps none unconfirmed: a realm closes once what was recorded is on disk.
     pub(super) owed: BTreeMap<RealmChunk, Vec<OwedGive>>,
     /// The creatures that came, moved or are no more (ADR 0096): each one's latest.
     pub(super) creatures: BTreeMap<CreatureKey, CreatureWrite>,
@@ -105,7 +105,7 @@ impl TickRows {
             timed,
             released,
             lying,
-            // Read at start-up alone.
+            // Read as their realm opens.
             owed: _,
             creatures,
             // Of no chunk.

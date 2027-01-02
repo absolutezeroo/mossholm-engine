@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use bevy::prelude::{Entity, World};
 use game_content::blocks::FluidRule;
+use game_content::items::ItemRegistry;
 use game_content::realms::{Generation, KEPT_GENERATION_FORMAT, block_named};
 use game_content::skies::{PackSkies, SkyRules};
 use game_content::worldgen::{WorldBiomes, WorldgenSettings};
@@ -68,10 +69,12 @@ pub(super) struct Said {
     pub land: Option<Arc<WorldgenSettings>>,
 }
 
-/// Makes the lands of the realms of a world, on any thread.
+/// Makes the realms of a world, each from what is kept of it, on any thread.
 pub struct LandMaker {
     /// The world's blocks.
     pub registry: Arc<BlockRegistry>,
+    /// Its item types: what is owed in a realm is some of them.
+    pub items: ItemRegistry,
     /// How its fluids spread, by the name of their block.
     pub fluids: BTreeMap<String, FluidRule>,
     pub skies: PackSkies,

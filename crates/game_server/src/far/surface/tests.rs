@@ -498,3 +498,22 @@ fn the_tiles_of_a_realm_that_closes_are_forgotten() {
     assert_eq!(works.of(MAIN).cached_at(key), Some(5));
     assert_eq!(works.of(closes).cached_at(key), None);
 }
+
+/// The row of an edited column waits for the one the database has: its realm closes once it is recorded.
+#[test]
+fn a_realm_whose_surface_is_not_written_stays_open() {
+    let realm = RealmId::new(3).unwrap();
+    let mut app = App::new();
+    app.add_plugins((crate::schedule::plugin, crate::far::plugin));
+    let entity = crate::realm::open_realm(app.world_mut(), realm);
+    let world = app.world_mut();
+    assert!(!crate::realm::is_kept_open(world, realm));
+    let mut surface = world.get_mut::<ServerSurface>(entity).unwrap();
+    surface.set_top(3, 0, top(12), Tick(0));
+    assert!(crate::realm::is_kept_open(world, realm));
+    let mut works = FarWorks::default();
+    let mut surface = world.get_mut::<ServerSurface>(entity).unwrap();
+    surface.advance_rows(false, None, 1, Tick(0), 30, &mut 32, &mut works.of(realm));
+    assert_eq!(surface.take_writes(realm).len(), 1);
+    assert!(!crate::realm::is_kept_open(world, realm));
+}

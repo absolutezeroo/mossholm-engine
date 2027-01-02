@@ -54,7 +54,7 @@ pub struct RealmFile {
     #[serde(default)]
     pub arrival: Option<(i32, i32, i32)>,
     /// The sky over it, `pack:name`: a file of `world/skies/` of this pack or of one it depends on. Without it, the sky
-    /// of the world.
+    /// of the world. The hours of a day are those of the world's sky, whatever this one says of them.
     #[serde(default)]
     pub sky: Option<String>,
     /// The hour it is there, always: 0 to 24, 12 being noon. Without it, that of the world as it goes by.
@@ -93,7 +93,8 @@ pub enum GenerationFile {
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FlatLayer {
-    /// The block it is made of (`pack:name`, its state between brackets for another than the one it is placed in). No fluid: it would flow.
+    /// The block it is made of (`pack:name`, its state between brackets for another than the one it is placed in). No fluid, which
+    /// would flow, nor a block that needs a support or takes several cells.
     pub block: String,
     /// How many blocks thick it is.
     pub thick: u16,
@@ -261,6 +262,17 @@ pub struct RealmDef {
     pub on_death: Option<OnDeath>,
 }
 
+impl RealmDef {
+    /// Its land, if it is generated as the game's own.
+    #[must_use]
+    pub fn land(&self) -> Option<&WorldgenSettings> {
+        match &self.generation {
+            Generation::Land(land) => Some(&*land.settings),
+            Generation::Flat { .. } | Generation::Empty => None,
+        }
+    }
+}
+
 /// The realms of a set of packs, by name (`pack:name`).
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct PackRealms(BTreeMap<String, RealmDef>);
@@ -289,10 +301,7 @@ impl PackRealms {
 
     /// The lands of those that are generated as the game's own.
     pub fn lands(&self) -> impl Iterator<Item = &WorldgenSettings> {
-        self.0.values().filter_map(|def| match &def.generation {
-            Generation::Land(land) => Some(&*land.settings),
-            Generation::Flat { .. } | Generation::Empty => None,
-        })
+        self.0.values().filter_map(RealmDef::land)
     }
 }
 
@@ -626,6 +635,10 @@ fn wrong_layers(top: i32, layers: &[FlatLayer], registry: &BlockRegistry) -> Vec
             None => wrong.push(format!("`layers`: no block `{block}`")),
             Some(id) if id != BlockId::AIR && registry.fluid(id).is_some() => {
                 wrong.push(format!("`layers`: `{block}` is a fluid"));
+            }
+            // Its cells are written without asking what is beside them: it would break once something looks.
+            Some(id) if registry.required_support(id).is_some() || registry.is_part(id) => {
+                wrong.push(format!("`layers`: `{block}` does not hold by itself"));
             }
             Some(_) => {}
         }

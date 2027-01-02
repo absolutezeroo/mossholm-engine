@@ -7,13 +7,15 @@ use sqlx::{Sqlite, Transaction};
 
 use super::{Database, rollback};
 use crate::chunk::time_to_db;
+use crate::realm::MAX_STORED_LAND_BYTES;
 use crate::{DbError, NewRealm, RealmId, StoredLand, StoredRealm};
 
 #[cfg(test)]
 mod tests;
 
-/// A row of `realm` and its land's: number, seed, generator, when it was made; format, hash, data.
-type RealmRow = (i64, i64, i64, i64, i64, Vec<u8>, Vec<u8>);
+/// A row of `realm` and its land's: number, seed, generator, when it was made; format, hash, data, `None` past
+/// what a land may be.
+type RealmRow = (i64, i64, i64, i64, i64, Vec<u8>, Option<Vec<u8>>);
 
 impl Database {
     /// The living realm of `asked`'s name and key, else one made from it; and whether it was made. Found or made in one
@@ -42,12 +44,14 @@ async fn find_or_make(
     asked: NewRealm,
 ) -> Result<(StoredRealm, bool), DbError> {
     let found: Option<RealmRow> = sqlx::query_as(
-        "SELECT realm.id, seed, generator, made, format, hash, data \
+        "SELECT realm.id, seed, generator, made, format, hash, \
+         CASE WHEN length(data) <= ?3 THEN data END \
          FROM realm JOIN realm_land ON realm_land.id = realm.land \
          WHERE name = ?1 AND key = ?2 AND state = 0",
     )
     .bind(&asked.name)
     .bind(&asked.key)
+    .bind(i64::try_from(MAX_STORED_LAND_BYTES).unwrap_or(i64::MAX))
     .fetch_optional(&mut **tx)
     .await?;
     if let Some(row) = found {
@@ -106,7 +110,7 @@ async fn keep_land(
     )
     .bind(hash.as_bytes().as_slice())
     .bind(i64::from(land.format))
-    .bind(land.data.as_slice())
+    .bind(&*land.data)
     .fetch_one(&mut **tx)
     .await?;
     Ok(id)
@@ -118,6 +122,7 @@ fn stored(name: String, key: String, row: RealmRow) -> Result<StoredRealm, DbErr
     let (id, seed, generator, made, format, hash, data) = row;
     let id = realm_from_db(id)?;
     let wrong = |what: &str| DbError::corrupt("realm", format!("realm {}: {what}", id.get()));
+    let data = data.ok_or_else(|| wrong("its land is too large"))?;
     if blake3::hash(&data).as_bytes().as_slice() != hash {
         return Err(wrong("its land is not the one it was made from"));
     }
@@ -128,7 +133,7 @@ fn stored(name: String, key: String, row: RealmRow) -> Result<StoredRealm, DbErr
         seed: seed.cast_unsigned(),
         land: StoredLand {
             format: u8::try_from(format).map_err(|_| wrong("a land in no format"))?,
-            data,
+            data: data.into(),
         },
         generator: u32::try_from(generator).map_err(|_| wrong("made by no generator"))?,
         made: u64::try_from(made).map_err(|_| wrong("made before the world"))?,

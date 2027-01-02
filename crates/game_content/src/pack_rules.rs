@@ -352,11 +352,14 @@ impl Settled {
         skies: &PackSkies,
         lands: &[&WorldgenSettings],
     ) -> Result<(), LoadError> {
-        let lands: Vec<_> = lands.iter().copied().chain(self.realms.lands()).collect();
-        let lands = lands.as_slice();
-        let mut errors = unknown_sky_biomes(skies, lands);
-        errors.extend(loot::unknown_biomes(&self.loot, lands));
-        errors.extend(creatures::unknown_biomes(&self.creatures, lands));
+        let all: Vec<_> = lands.iter().copied().chain(self.realms.lands()).collect();
+        let mut errors = unknown_sky_biomes(skies, &all);
+        errors.extend(loot::unknown_biomes(&self.loot, &all));
+        errors.extend(creatures::unknown_biomes(
+            &self.creatures,
+            lands,
+            &self.realms,
+        ));
         none_of(errors)
     }
 }

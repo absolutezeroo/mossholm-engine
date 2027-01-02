@@ -384,6 +384,11 @@ impl ServerSurface {
         });
     }
 
+    /// Whether some columns an edit changed are in no batch yet.
+    pub(crate) fn has_unwritten(&self) -> bool {
+        !self.unwritten.is_empty()
+    }
+
     /// Whether a chunk column waiting to be written has its stored row still unread.
     #[cfg(test)]
     pub(crate) fn wants_row_reads(&self) -> bool {
