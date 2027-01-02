@@ -106,6 +106,155 @@ def frond_sprite(a, x0, y0, w, h, nz, seed=0):
     for up in range(h):
         a.put(x0 + stalk(up), y0 + h - 1 - up, tone(ramp, 2.2 + 2.8 * up / (h - 1)))
 
+def strap_leaf(a, x0, y0, w, h, ramp, curl=0.0):
+    """A narrow leaf folded along its middle: its sides parallel, then a point; the left half in the light, the fold dark, the right half in the shade."""
+    ramp, before = tones(ramp), None
+    for up in range(h):
+        t = up / (h - 1)
+        wide = max(1, int(round((w - 1) * min(1, 0.72 + t) * (1 - max(0, t - 0.35) ** 1.7 * 1.9) + 0.2)))
+        left = int(round((w - 1) / 2 + curl * t * t - (wide - 1) / 2))
+        left = left if before is None else max(before - 1, min(before + 1, left))
+        before = left
+        fold = left + wide // 2
+        for x in range(max(0, left), min(w, left + wide)):
+            k = 1.9 + 2.7 * t ** 0.8 + (0.6 if x < fold else -0.7)
+            if x == fold and wide > 2:
+                k -= 1.0
+            elif x == left:
+                k += 0.7
+            elif x == left + wide - 1:
+                k -= 0.5
+            a.put(x0 + x, y0 + h - 1 - up, tone(ramp, k + (0.5 if t > 0.9 else 0)))
+
+def ribbed_leaf(a, x0, y0, w, h, ramp, ribs=2):
+    """A long leaf whose ribs run from its foot to its tip: `ribs` a side, pale, each with its shade, and the middle one palest."""
+    ramp, mid = tones(ramp), (w - 1) // 2
+    for up in range(h):
+        t = up / (h - 1)
+        half = int(round((w / 2 - 0.9) * math.sin(math.pi * min(1, 0.07 + 0.93 * t ** 0.9)) ** 0.75))
+        lines = {int(round(half * n / (ribs + 1))) for n in range(1, ribs + 1)} if half > 2 else set()
+        for dx in range(-half, half + 1):
+            if not 0 <= mid + dx < w:
+                continue
+            far = abs(dx)
+            k = (3.1 if dx < 0 else 2.2) + 1.3 * (t - 0.4)
+            if dx == 0:
+                k = 4.6 + 0.6 * t
+            elif dx == 1 and half > 1:
+                k -= 1.0
+            elif far in lines:
+                k += 0.9
+            elif far - (1 if dx > 0 else -1) in lines:
+                k -= 0.7
+            if far == half and half > 1:
+                k += 0.7 if dx < 0 else -0.8
+            a.put(x0 + mid + dx, y0 + h - 1 - up, tone(ramp, k))
+
+def lobed_leaf(a, x0, y0, w, h, ramp, every=6, deep=0.55, back=False, spines=False, waist=0.75):
+    """A leaf cut in lobes, one each `every` pixels and `deep` of its width: pointing to its foot when `back` (a dandelion's), to its tip if not; a pale midrib, a vein to
+    each lobe, and at the end of each a pale spine when it has them."""
+    ramp, mid = tones(ramp), (w - 1) // 2
+    for up in range(h):
+        t = up / (h - 1)
+        whole = (w / 2 - 0.6) * math.sin(math.pi * min(1, 0.05 + 0.95 * t ** waist)) ** 0.8
+        at = (up % every) / (every - 1)
+        cut = at if back else 1 - at  # 0 where the lobe is the longest
+        half = max(0, int(round(whole * (1 - deep * cut ** 0.8))))
+        for dx in range(-half, half + 1):
+            if not 0 <= mid + dx < w:
+                continue
+            far = abs(dx)
+            k = (3.5 if dx < 0 else 2.5) + 1.2 * (t - 0.4)
+            vein = (up + (far if back else -far) // 2) % every == (1 if back else every - 2)
+            if dx == 0:
+                k = 5.0
+            elif dx == 1 and half > 1:
+                k -= 1.1
+            elif vein:
+                k += 1.1
+            elif far == half:
+                k += 0.5 if dx < 0 else -0.8
+            if spines and far == half and cut == 0 and half > 1:
+                k = 6
+            a.put(x0 + mid + dx, y0 + h - 1 - up, tone(ramp, k))
+
+def great_leaf(a, x0, y0, w, h, ramp, shape="heart", every=5, cut=False):
+    """A leaf as large as a hand's: `heart` (a notch at its stalk, two lobes, a point) or `oval`; a pale midrib, veins that leave it in pairs and bend to the tip, each with the
+    leaf raised above and sunk under it. `cut`: open between its veins from the edge, and with holes along the midrib, a monstera's."""
+    ramp, mid = tones(ramp), (w - 1) // 2
+    for up in range(h):
+        t = up / (h - 1)
+        if shape == "heart":
+            whole = 0.74 + 0.26 * math.sin(math.pi / 2 * t / 0.3) if t < 0.3 else max(0, math.cos(math.pi / 2 * (t - 0.3) / 0.7)) ** 0.75
+            whole *= 0.72 + 0.28 * min(1, up / 2)
+        else:
+            whole = math.sin(math.pi * min(1, 0.06 + 0.94 * t)) ** 0.65
+        half = int(round((w / 2 - 0.9) * whole))
+        for dx in range(-half, half + 1):
+            if not 0 <= mid + dx < w:
+                continue
+            far = abs(dx)
+            if shape == "heart" and t < 0.16 and 0 < far <= (0.16 - t) * w * 0.55:
+                continue  # the notch, the stalk in its middle
+            rise = (up - far * 0.62 - 0.02 * far * far) % every
+            if cut and 0.14 < t < 0.9 and 2 <= rise < 3.6 and (far > half * 0.52 or (far in (2, 3) and int(up - far * 0.62) // every % 2 == (dx > 0))):
+                continue
+            k = (3.5 if dx < 0 else 2.5) + 1.3 * (t - 0.45)
+            if far == 0:
+                k = 5.2
+            elif dx == 1:
+                k -= 1.2
+            elif rise < 1 and far < half:
+                k += 1.3
+            elif rise >= every - 1:
+                k -= 0.9
+            elif rise < 2:
+                k += 0.3
+            if far == half and half > 1:
+                k += 0.6 if dx < 0 else -0.9
+            a.put(x0 + mid + dx, y0 + h - 1 - up, tone(ramp, k))
+
+def round_leaf(a, x0, y0, n, ramp, notch=True):
+    """A round leaf seen from above, its stalk at the bottom: veins spread from there like a fan, the edge paler."""
+    ramp, c, foot = tones(ramp), (n - 1) / 2, n * 0.66
+    for y in range(n):
+        for x in range(n):
+            dx, dy = x - c, y - c
+            r = math.hypot(dx, dy * 1.05)
+            if r > n / 2 - 0.2 or (notch and y > foot and abs(dx) < 0.3 + (y - foot) * 0.7):
+                continue
+            way = math.atan2(foot - y, dx) / math.pi * 6
+            k = 3.0 - 0.14 * dx - 0.1 * dy
+            if abs(way - round(way)) < 0.2 and r > 0.8:
+                k += 1.3
+            if r > n / 2 - 1.2:
+                k += 0.7 if dx + dy < 0 else -0.9
+            a.put(x0 + x, y0 + y, tone(ramp, k))
+
+def petal_sprite(a, x0, y0, w, h, ramp, base_dark=True, spots=None, veins=None, flare=0.6):
+    """A petal, its tip at the top: narrow where it holds, the widest at `flare`; lit along its left edge and at its tip, its right edge in the shade, a fold in its middle;
+    `spots`, points of a dark throat, and the colour of its `veins`."""
+    last = len(ramp) - 1
+    for y in range(h):
+        t = (h - 1 - y) / (h - 1)
+        wide = 0.45 + 0.55 * math.sin(math.pi / 2 * t / flare) if t < flare else 1 - 0.55 * ((t - flare) / (1 - flare)) ** 2
+        n = max(1, int(round(w * wide)))
+        left = (w - n) // 2
+        for x in range(left, left + n):
+            k = (0.18 if base_dark else 0.4) + 0.5 * t
+            if x == left:
+                k += 0.2
+            elif x == left + n - 1:
+                k -= 0.14
+            elif n > 3 and x == left + n // 2 and t < 0.75:
+                k -= 0.12
+            if y == 0:
+                k += 0.16
+            color = hex2(veins) if veins and 0 < t < 0.6 and x == w // 2 else hex2(ramp[max(0, min(last, int(round(k * last))))])
+            a.put(x0 + x, y0 + y, color + (255,))
+    for (sx, sy) in (spots or []):
+        a.put(x0 + sx, y0 + sy, hex2(ramp[0]) + (255,))
+
 # ---- meshes --------------------------------------------------------------------------------------
 def panels(n_panels=3, height=1.0, width=1.0, start=15):
     qs = []

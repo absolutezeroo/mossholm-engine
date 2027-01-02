@@ -6,7 +6,9 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from soft import Noise, paint, hex2
 import plantlib as P
-from plantlib import Atlas, blade, leaf_sprite, frond_sprite, panels, ring, ring_at, tilted_quad, panel_point, GREY
+import heads as figures
+from plantlib import (Atlas, blade, leaf_sprite, frond_sprite, strap_leaf, ribbed_leaf, lobed_leaf, great_leaf, round_leaf, petal_sprite, panels, ring, ring_at, tilted_quad,
+                      panel_point, GREY)
 
 REPO = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(REPO, 'target', 'plants')   # generated models, git-ignored
@@ -14,6 +16,8 @@ os.makedirs(OUT, exist_ok=True)
 G_LEAF = ('#4c4c4c', '#d2d2d2', '#dedede')     # grey foliage (tinted `foliage`)
 G_STEM = ('#505050', '#a8a8a8')
 PREVIEW_TINT = {'grass': (0x8c, 0xb9, 0x50), 'foliage': (0x7a, 0xae, 0x4c)}
+# The green of the leaves for what is painted with flowers on the same image, which no biome tints.
+STALK = [tuple(c * t // 255 for c, t in zip(hex2(one), PREVIEW_TINT['foliage'])) for one in P.LEAFY]
 
 class Model:
     def __init__(self, name, w, budget=32, h=32):
@@ -114,10 +118,7 @@ def stems(m, p, r, offsets, heights, nz, leaves=0):
             for li in range(leaves):
                 if k == int(h * (li + 1) / (leaves + 2)):
                     side = 1 if (i + li) % 2 else -1
-                    for j in range(1, 6):
-                        for dy in ((-1, 0, 1) if 1 < j < 5 else (0,)):
-                            f = 0.35 + 0.12 * j / 5 - dy * 0.15 + nz(x + side * j, k) * 0.08
-                            m.a.put(p * 32 + x + side * j, 31 - k - j // 2 + dy, paint(G_LEAF[0], G_LEAF[1], f, 10), box)
+                    figures.put(a, p * 32 + int(round(x)) + (1 if side > 0 else -5), 31 - k - 3, figures.TWIG_LEAF, P.tones(G_LEAF), box=box, mirror=side < 0)
         base = panel_point(p, x0, 31.5); top = panel_point(p, x0 + bend, 31 - h)
         m.add(stem_quads(m, base, top), STEM_TINT)
         tops.append((x0 + bend, 31 - h))
@@ -160,7 +161,7 @@ def daisy():
     m = Model('daisy', 96 + 16 + 20); nz = Noise(9, 2.5)
     heads = head_points([1, 1, 1], (12, 22), 6, m, 77, nz)
     leaf_sprite(m.a, 96, 0, 16, 32, G_LEAF, Noise(10, 2.6), serrate=True)
-    P.daisy_disc_sprite(m.a, 112, 0, n=10, petals=7, seed=1); P.daisy_disc_sprite(m.a, 122, 0, n=10, petals=7, seed=2)
+    figures.put(m.a, 112, 0, figures.DAISY, figures.WHITE, figures.GOLD); figures.put(m.a, 122, 0, figures.turned(figures.DAISY), figures.WHITE, figures.GOLD)
     m.add(panels(3, 1.0), 'foliage'); m.add(ring([96, 0, 112, 32], 5, 0.52, 0.26, 35, start=10), 'foliage')
     for k, (c, r) in enumerate(heads):
         m.add(tilted_quad([c[0], c[1] + 0.01, c[2]], 10 / 32, r.uniform(20, 40), yaw_of(c, r), [112 + 10 * (k % 2), 0, 122 + 10 * (k % 2), 10]))
@@ -189,34 +190,13 @@ def rose():
         m.add(tilted_quad([c[0], c[1] + 3.5 / 32, c[2]], 3 / 32, 0, 0, [123, 0, 126, 3]))
     return m
 
-DAND = ('#a86a08', '#ffd93a', '#fff3a8')
 def dandelion():
     m = Model('dandelion', 96 + 12 + 8 + 5 + 9); nz = Noise(12, 2.5)
     heads = head_points([1, 1, 1], (10, 19), 6, m, 410, nz)
-    # long leaf with backward teeth ("dent-de-lion"), lying almost flat
-    for y in range(32):
-        t = (31 - y) / 31
-        half = 4.6 * math.sin(math.pi * min(1, t ** 0.7)) ** 0.8
-        tooth = 1.6 * ((y % 5) / 4) if 0.12 < t < 0.9 else 0
-        for x in range(12):
-            dx = x - 5.5
-            if abs(dx) > half - tooth * 0.8 - 0.2 + (0.6 if abs(dx) < 1.5 else 0): continue
-            f = 0.22 + t * 0.42 - dx / max(half, 0.5) * 0.1 + nz(x, y * 0.5) * 0.12 - (0.06 if abs(dx) < 0.8 else 0)
-            m.a.put(96 + x, y, paint(G_LEAF[0], G_LEAF[1], f, 12))
-    def rays(dx, dy, r, ang, rad=3.6):
-        if r > rad: return None
-        k = (ang / (2 * math.pi) * 14) % 1
-        if r > rad - 1.1 and 0.35 < k < 0.65: return None          # fringed rim
-        f = 0.35 + 0.45 * (r / rad) - dy * 0.05 + nz(dx * 3, dy * 3) * 0.06
-        return paint(*DAND[:2], f, 10)
-    radial_sprite(m.a, 108, 0, 8, rays)
-    radial_sprite(m.a, 116, 0, 5, lambda dx, dy, r, ang: paint(*DAND[:2], 0.75 - r * 0.12 - dy * 0.1, 10) if r <= 2.3 else None)
-    def puff(dx, dy, r, ang):
-        if r > 4.3: return None
-        k = (ang / (2 * math.pi) * 16) % 1
-        if r > 3.0 and 0.3 < k < 0.7: return None
-        return paint('#9a9e9c', '#fbfaf3', 0.92 - r * 0.07 - dy * 0.03, 10)
-    radial_sprite(m.a, 121, 0, 9, puff)
+    lobed_leaf(m.a, 96, 0, 12, 32, G_LEAF, every=6, back=True)     # "dent-de-lion": its teeth point to its foot
+    figures.put(m.a, 108, 0, figures.DANDELION, figures.GOLD)
+    figures.put(m.a, 116, 0, figures.DANDELION_HEART, figures.GOLD)
+    figures.put(m.a, 121, 0, figures.SEED_CLOCK, figures.DOWN)
     m.add(panels(3, 1.0), 'foliage'); m.add(ring([96, 0, 108, 32], 4, 0.5, 0.38, 12, start=5), 'foliage')
     for k, (c, r) in enumerate(heads):
         yaw = yaw_of(c, r)
@@ -228,29 +208,11 @@ def dandelion():
         m.add(tilted_quad([c[0], c[1] + 0.03, c[2]], 5 / 32, 25, yaw, [116, 0, 121, 5]))
     return m
 
-POPPY = ('#6e0b0e', '#f2402a', '#ff8a5c')
-def drawn(a, x0, y0, rows, ramp):
-    """A small thing drawn by hand, each figure a tone of `ramp`."""
-    for y, row in enumerate(rows):
-        for x, k in enumerate(row):
-            if k != ' ':
-                a.put(x0 + x, y0 + y, hex2(ramp[int(k)]) + (255,))
-
-# Paper that was folded in the bud: pale at its rim, creased, black where it holds.
-POPPY_RED = ('#26080e', '#5e0f18', '#971a1d', '#c62a20', '#e5432b', '#f76a48', '#ff9d78')
-POPPY_PETAL = ("  545  ",
-               " 54445 ",
-               "5434345",
-               "4343434",
-               "3433233",
-               " 21012 ",
-               "  000  ")
-
 def poppy():
     m = Model('poppy', 96 + 16 + 7 + 3); nz = Noise(13, 2.5)
     heads = head_points([1, 0, 1], (15, 25), 7, m, 520, nz)
     leaf_sprite(m.a, 96, 0, 16, 32, G_LEAF, Noise(14, 2.6), serrate=True)
-    drawn(m.a, 112, 0, POPPY_PETAL, POPPY_RED)
+    figures.put(m.a, 112, 0, figures.POPPY_PETAL, figures.POPPY)
     for y in range(3):
         for x in range(3):
             m.a.put(119 + x, y, hex2('#3c4a2a' if (x, y) == (1, 1) else '#22281a') + (255,))
@@ -260,20 +222,12 @@ def poppy():
         m.add(tilted_quad([c[0], c[1] + 2 / 32, c[2]], 3 / 32, 0, 0, [119, 0, 122, 3]))
     return m
 
-CORN = ('#1c2f7a', '#5d8df2', '#9dbcff')
 def cornflower():
     m = Model('cornflower', 96 + 8 + 8 + 8); nz = Noise(15, 2.5)
     heads = head_points([1, 1, 1], (14, 25), 6, m, 610, nz)
     leaf_sprite(m.a, 96, 0, 8, 32, G_LEAF, Noise(16, 2.6), serrate=False)
-    for s in range(2):
-        def floret(dx, dy, r, ang, s=s):
-            if r > 3.7: return None
-            k = (ang / (2 * math.pi) * 9 + s * 0.5) % 1
-            if r > 2.2 and (k < 0.2 or k > 0.8): return None          # ragged funnels
-            if r < 1.4: return hex2('#3b2366') + (255,)
-            f = 0.3 + 0.5 * (r / 3.7) - dy * 0.06 + nz(dx * 4 + s * 9, dy * 4) * 0.07
-            return paint(*CORN[:2], f, 10, CORN[2], r / 3.7)
-        radial_sprite(m.a, 104 + 8 * s, 0, 8, floret)
+    figures.put(m.a, 104, 0, figures.CORNFLOWER_OVER, figures.CORNFLOWER, figures.VIOLET)
+    figures.put(m.a, 112, 0, figures.CORNFLOWER_UNDER, figures.CORNFLOWER, figures.VIOLET)
     m.add(panels(3, 1.0), 'foliage'); m.add(ring([96, 0, 104, 32], 2, 0.55, 0.13, 62, start=15), 'foliage')
     for k, (c, r) in enumerate(heads):
         yaw = yaw_of(c, r)
@@ -281,20 +235,11 @@ def cornflower():
         m.add(tilted_quad([c[0], c[1] + 0.02, c[2]], 8 / 32, 70, yaw + 1.9, [112, 0, 120, 8]))
     return m
 
-BUTTER = ('#a07400', '#ffd21a', '#fff1a0')
 def buttercup():
     m = Model('buttercup', 96 + 16 + 7); nz = Noise(17, 2.5)
     heads = head_points([1, 2, 1], (11, 22), 6, m, 710, nz)
     leaf_sprite(m.a, 96, 0, 16, 32, G_LEAF, Noise(18, 2.6), serrate=True, round_=True)
-    def cup(dx, dy, r, ang):
-        if r > 3.4: return None
-        k = (ang / (2 * math.pi) * 5 + 0.1) % 1
-        if r > 2.4 and (k < 0.12 or k > 0.88): return None             # five rounded petals
-        if r < 1.0: return hex2('#9aa43a') + (255,)
-        f = 0.35 + 0.4 * (r / 3.4) - dx * 0.08 - dy * 0.1
-        if abs(dx + 1.0) < 0.6 and abs(dy + 1.0) < 0.6: f += 0.35        # glossy highlight
-        return paint(*BUTTER[:2], f, 10, BUTTER[2], r / 3.4)
-    radial_sprite(m.a, 112, 0, 7, cup)
+    figures.put(m.a, 112, 0, figures.BUTTERCUP, figures.GOLD, figures.BUD)
     m.add(panels(3, 1.0), 'foliage'); m.add(ring([96, 0, 112, 32], 4, 0.34, 0.3, 22, start=40), 'foliage')
     for (c, r) in heads:
         m.add(tilted_quad([c[0], c[1] + 0.01, c[2]], 7 / 32, r.uniform(15, 35), yaw_of(c, r), [112, 0, 119, 7]))
@@ -317,32 +262,11 @@ def crossed(c, w, h, yaw, uv):
                          [c[0] + dx, c[1] + h, c[2] + dz], [c[0] - dx, c[1] + h, c[2] - dz]], 'uv': uv})
     return qs
 
-def trefoil_sprite(a, x0, y0, n=9, chevron=True):
-    """Clover leaf from above (grey): three rounded heart-shaped leaflets, a pale V on each."""
-    c = (n - 1) / 2; nz = Noise(31, 1.8)
-    for k in range(3):
-        ang = math.radians(-90 + k * 120); lx, ly = c + math.cos(ang) * 2.2, c + math.sin(ang) * 2.2
-        for y in range(n):
-            for x in range(n):
-                dx, dy = x - lx, y - ly
-                along = dx * math.cos(ang) + dy * math.sin(ang); across = -dx * math.sin(ang) + dy * math.cos(ang)
-                if along * along / 6.5 + across * across / 4.2 > 1: continue
-                if along > 1.4 and abs(across) < 0.6: continue          # heart notch at the tip
-                f = 0.45 + along * 0.06 - across * 0.04 + nz(x, y) * 0.06
-                if chevron and abs(abs(across) - (along + 0.4) * 0.5) < 0.45 and 0 < along < 1.6: f += 0.22
-                a.put(x0 + x, y0 + y, paint(G_LEAF[0], G_LEAF[1], f, 12))
-
-def clover(name, head_cols, head_h, stem_h, n_heads, seed):
+def clover(name, petals, head_h, stem_h, n_heads, seed):
     m = Model(name, 96 + 9 + 7); nz = Noise(seed, 2.5)
     heads = head_points([1, 1, 1][:3] if n_heads == 3 else [1, 0, 1], stem_h, 5, m, seed, nz)
-    trefoil_sprite(m.a, 96, 0)
-    def ball(dx, dy, r, ang):
-        if r > 3.2: return None
-        k = (ang / (2 * math.pi) * 10 + r * 0.7) % 1
-        f = 0.75 - dy * 0.08 - r * 0.08 + (0.12 if k < 0.5 else -0.08)
-        if dy > 2.2: f -= 0.3                                             # browner florets at the base
-        return paint(*head_cols, f, 10)
-    radial_sprite(m.a, 105, 0, 7, ball)
+    figures.put(m.a, 96, 0, figures.CLOVER_LEAF, P.tones(G_LEAF))
+    figures.put(m.a, 105, 0, figures.CLOVER_HEAD, petals, figures.BUD)
     m.add(panels(3, 1.0), 'foliage')
     r = random.Random(seed)
     leaves = []
@@ -355,27 +279,15 @@ def clover(name, head_cols, head_h, stem_h, n_heads, seed):
     return m
 
 def white_clover():
-    return clover('white_clover', ('#b9a98f', '#fbf7ee'), 1.0, (5, 9), 2, 801)
+    return clover('white_clover', figures.CREAM, 1.0, (5, 9), 2, 801)
 def red_clover():
-    return clover('red_clover', ('#7a2a55', '#e88cbb'), 1.15, (8, 15), 3, 811)
+    return clover('red_clover', figures.ROSY, 1.15, (8, 15), 3, 811)
 
 def yarrow():
     m = Model('yarrow', 96 + 12 + 9 + 9); nz = Noise(821, 2.5)
     heads = head_points([1, 1, 1], (17, 25), 6, m, 821, nz)
     P.frond_sprite(m.a, 96, 0, 12, 32, Noise(822, 2.0), seed=3)      # feathery "millefeuille" leaf
-    for s in range(2):
-        rr = random.Random(830 + s)
-        dots = [(rr.uniform(-3.6, 3.6), rr.uniform(-3.6, 3.6)) for _ in range(16)]
-        for y in range(9):
-            for x in range(9):
-                dx, dy = x - 4, y - 4
-                if dx * dx + dy * dy > 17: continue
-                near = min(math.hypot(dx - px_, dy - py_) for px_, py_ in dots)
-                if near < 1.05:
-                    f = 0.85 - dy * 0.03 - near * 0.15
-                    m.a.put(108 + 9 * s + x, y, paint('#b8ae94', '#fbf8ec', f, 10))
-                elif near < 1.6:
-                    m.a.put(108 + 9 * s + x, y, paint('#8a8466', '#c8c2a4', 0.4, 6))
+    figures.put(m.a, 108, 0, figures.YARROW, figures.CREAM, figures.DISC); figures.put(m.a, 117, 0, figures.turned(figures.YARROW), figures.CREAM, figures.DISC)
     m.add(panels(3, 1.0), 'foliage'); m.add(ring([96, 0, 108, 32], 5, 0.5, 0.36, 50, start=12), 'foliage')
     for k, (c, r) in enumerate(heads):
         m.add(tilted_quad([c[0], c[1] + 0.01, c[2]], 9 / 32, r.uniform(5, 15), yaw_of(c, r), [108 + 9 * (k % 2), 0, 117 + 9 * (k % 2), 9]))
@@ -384,19 +296,8 @@ def yarrow():
 def plantain():
     m = Model('plantain', 96 + 10 + 4); nz = Noise(841, 2.5)
     heads = head_points([1, 1, 1], (15, 24), 4, m, 841, nz)
-    for y in range(32):          # ribwort leaf: long, narrow, parallel ribs
-        t = (31 - y) / 31; half = 4.2 * math.sin(math.pi * min(1, t ** 0.8)) ** 0.7
-        for x in range(10):
-            dx = x - 4.5
-            if abs(dx) > half: continue
-            rib = 0.1 if abs(round(dx) % 3) == 0 else 0
-            f = 0.25 + t * 0.4 - dx / max(half, .5) * 0.1 + rib + nz(x, y * 0.5) * 0.06
-            m.a.put(96 + x, y, paint(G_LEAF[0], G_LEAF[1], f, 12))
-    spike = [".1.", "121", "232", "424", "232", "121", ".1."]   # soft brown spike, pale anther ring
-    ramp = ['#3e2c1a', '#5a4228', '#6c5032', '#7e6040', '#e6dcbc']
-    for y, row in enumerate(spike):
-        for x, ch in enumerate(row):
-            if ch != '.': m.a.put(106 + x, y, hex2(ramp[int(ch)]) + (255,))
+    ribbed_leaf(m.a, 96, 0, 10, 32, G_LEAF)
+    figures.put(m.a, 106, 0, figures.PLANTAIN_SPIKE, figures.RUST)     # a pale ring of anthers around a brown spike
     m.add(panels(3, 1.0), 'foliage'); m.add(ring([96, 0, 106, 32], 4, 0.5, 0.3, 22, start=0), 'foliage')
     for (c, r) in heads:
         m.add(crossed([c[0], c[1] - 1 / 32, c[2]], 3 / 32, 7 / 32, r.uniform(0, 3.14), [106, 0, 109, 7]))
@@ -421,23 +322,8 @@ def bellflower():
 def thistle():
     m = Model('thistle', 96 + 16 + 8); nz = Noise(861, 2.5)
     heads = head_points([1, 0, 1], (20, 28), 5, m, 861, nz, leaves=1)
-    for y in range(32):          # spiny lobed leaf
-        t = (31 - y) / 31; half = 6.5 * math.sin(math.pi * min(1, t ** 0.75)) ** 0.8
-        lobe = 2.2 * abs(math.sin(y * 0.9)) if 0.1 < t < 0.92 else 0
-        for x in range(16):
-            dx = x - 7.5
-            w = half - lobe
-            if abs(dx) > w + (0.9 if (y % 3 == 0 and abs(abs(dx) - w) < 1.3) else 0): continue
-            f = 0.22 + t * 0.4 - dx / max(half, .5) * 0.12 + nz(x, y * 0.5) * 0.12 - (0.06 if abs(dx) < .8 else 0)
-            if abs(abs(dx) - w) < 0.6 and y % 3 == 0: f += 0.3                  # pale spine tips
-            m.a.put(96 + x, y, paint(G_LEAF[0], G_LEAF[1], f, 12))
-    head = ["..4.4...", ".45454..", "4545454.", ".34343..", ".2g2g2..", "g2g2g2g.", ".g2g2g..", "..ggg..."]
-    purp = ['#3e1a4c', '#6a2a7e', '#8e3fa8', '#b464cc', '#d796ea', '#ecc0f6']
-    for y, row in enumerate(head):
-        for x, ch in enumerate(row):
-            if ch == '.': continue
-            col = '#3f5a2e' if ch == 'g' else purp[int(ch)]
-            m.a.put(112 + x, y, hex2(col) + (255,))
+    lobed_leaf(m.a, 96, 0, 16, 32, G_LEAF, every=5, deep=0.6, spines=True)
+    figures.put(m.a, 112, 0, figures.THISTLE_HEAD, figures.THISTLE, figures.BUD)
     m.add(panels(3, 1.0), 'foliage'); m.add(ring([96, 0, 112, 32], 5, 0.55, 0.42, 38, start=5), 'foliage')
     for (c, r) in heads:
         m.add(crossed([c[0], c[1] - 2 / 32, c[2]], 7 / 32, 8 / 32, r.uniform(0, 3.14), [112, 0, 120, 8]))
@@ -466,48 +352,26 @@ def nettle():
 
 
 # ---- forest ----------------------------------------------------------------------------------------
-def strap_leaf(a, x0, y0, w, h, nz, curl=0.0):
-    """Narrow strap leaf (bluebell, lily of the valley when wide): parallel sides, rounded tip."""
-    for y in range(h):
-        t = (h - 1 - y) / (h - 1)
-        half = (w / 2 - 0.4) * (1 - 0.75 * t ** 3)
-        cx = (w - 1) / 2 + curl * t * t
-        for x in range(w):
-            dx = x - cx
-            if abs(dx) > half: continue
-            f = 0.25 + t * 0.4 - dx / max(half, .5) * 0.1 + nz(x, y * 0.5) * 0.08
-            a.put(x0 + x, y0 + y, paint(G_LEAF[0], G_LEAF[1], f, 12))
-
-def raceme(a, x0, y0, w, h, n, bell, ramp, nz, side=1, foliage_box=None):
-    """A one-sided arching flower stem with n hanging bells, painted on one sprite (w x h):
-    the stem in grey (tinted with the foliage? no: drawn in the head layer, kept green-grey)."""
-    cx = 2 if side > 0 else w - 3
-    pts = []
+def raceme(a, x0, y0, w, h, n, bell, ramp, low=0.35):
+    """A flower stem that arches to the right with `n` bells hanging from it, in turn close to it and farther: on one image, so its green is painted (`STALK`)."""
+    places = []
     for y in range(h - 1, 2, -1):
         t = (h - 1 - y) / (h - 1)
-        x = cx + side * (w - 5) * t ** 2.2
-        a.put(x0 + x, y0 + y, hex2('#4f7a3a') + (255,))
-        pts.append((x, y))
+        x = 2 + int(round((w - 5) * t ** 2.2))
+        a.put(x0 + x, y0 + y, STALK[2 + (t > 0.3) + (t > 0.7)] + (255,))
+        places.append((x, y))
     for i in range(n):
-        x, y = pts[int((0.35 + 0.6 * i / max(1, n - 1)) * (len(pts) - 1))]
-        for by, row in enumerate(bell):
-            for bx, ch in enumerate(row):
-                if ch == '.': continue
-                a.put(x0 + x + bx - len(row) // 2 + side, y0 + y + 1 + by, hex2(ramp[int(ch)]) + (255,))
+        x, y = places[int((low + (0.95 - low) * i / max(1, n - 1)) * (len(places) - 1))]
+        aside = 1 + 2 * (i % 2)
+        for k in range(1, aside):
+            a.put(x0 + x + k, y0 + y, STALK[2] + (255,))
+        figures.put(a, x0 + x + aside - len(bell[0]) // 2, y0 + y + 1, bell, ramp)
 
 def lily_of_the_valley():
     m = Model('lily_of_the_valley', 12 + 14, budget=32); nz = Noise(901, 2.5)
     # two broad upright leaves sheathing each other
-    for y in range(32):
-        t = (31 - y) / 31; half = 5.4 * math.sin(math.pi * min(1, 0.08 + 0.92 * t)) ** 0.7
-        for x in range(12):
-            dx = x - 5.5
-            if abs(dx) > half: continue
-            rib = 0.06 if abs(round(dx)) in (2, 4) else 0
-            f = 0.22 + t * 0.42 - dx / max(half, .5) * 0.12 + rib + nz(x, y * .5) * .08
-            m.a.put(x, y, paint(G_LEAF[0], G_LEAF[1], f, 12))
-    bell = ["232", "343", "3.3"]
-    raceme(m.a, 12, 0, 14, 24, 6, bell, ['#8c8a80', '#c9c7bc', '#e9e7dc', '#fbfaf3', '#ffffff'], nz)
+    ribbed_leaf(m.a, 0, 0, 12, 32, G_LEAF)
+    raceme(m.a, 12, 0, 14, 24, 6, figures.LILY_BELL, figures.CREAM)
     r = random.Random(901)
     leaves = []
     for i in range(3):
@@ -522,9 +386,8 @@ def lily_of_the_valley():
 
 def bluebell():
     m = Model('bluebell', 6 + 14, budget=32); nz = Noise(911, 2.5)
-    strap_leaf(m.a, 0, 0, 6, 32, nz, curl=1.2)
-    bell = ["232", "343", "343", "4.4"]
-    raceme(m.a, 6, 0, 14, 28, 6, bell, ['#1f2470', '#3a3fa8', '#5560d0', '#7a84ee', '#a6aefc'], nz)
+    strap_leaf(m.a, 0, 0, 6, 32, G_LEAF, curl=1.2)
+    raceme(m.a, 6, 0, 14, 28, 6, figures.BLUEBELL, figures.BLUES)
     m.add(ring([0, 0, 6, 32], 6, 0.75, 0.19, 58, start=10), 'foliage')
     for k in range(3):
         a0 = k * 2.1 + 0.3
@@ -532,25 +395,11 @@ def bluebell():
         m.add(crossed(c, 14 / 32, 28 / 32, a0, [6, 0, 20, 28]))
     return m
 
-def anemone_sprite(a, x0, y0, n=9, seed=0):
-    """Wood anemone from above: six broad white petals, a faint pink back, yellow anthers."""
-    nz = Noise(920 + seed, 2.0); c = (n - 1) / 2; rot = random.Random(seed).uniform(0, 6.28)
-    for y in range(n):
-        for x in range(n):
-            dx, dy = x - c, y - c; r = math.hypot(dx, dy)
-            if r < 1.3:
-                a.put(x0 + x, y0 + y, paint('#b08a1a', '#ffe070', 0.7 - dy * 0.1, 8)); continue
-            th = (math.atan2(dy, dx) - rot) % (2 * math.pi); k = th / (2 * math.pi) * 6
-            idx, off = int(round(k)) % 6, abs(k - round(k))
-            if r > n / 2 - (off / 0.5) ** 2 * 1.6: continue
-            f = 0.66 + (0.06 if idx % 2 else -0.04) - (0.14 if off > 0.42 else 0) - 0.2 * max(0, 1 - (r - 1.3) / 2) + nz(x, y) * 0.06
-            a.put(x0 + x, y0 + y, paint('#b6a3ae', '#fbf6f6', f, 12, '#f3d9e4', 0.2 if r > 3.3 else 0))
-
 def wood_anemone():
     m = Model('wood_anemone', 96 + 12 + 18); nz = Noise(921, 2.5)
     heads = head_points([1, 1, 1], (7, 13), 6, m, 921, nz)
     P.frond_sprite(m.a, 96, 0, 12, 24, Noise(922, 2.0), seed=5)     # deeply divided leaf
-    anemone_sprite(m.a, 108, 0, seed=1); anemone_sprite(m.a, 117, 0, seed=2)
+    figures.put(m.a, 108, 0, figures.ANEMONE, figures.WHITE, figures.GOLD); figures.put(m.a, 117, 0, figures.turned(figures.ANEMONE), figures.WHITE, figures.GOLD)
     m.add(panels(3, 1.0), 'foliage'); m.add(ring([96, 0, 108, 24], 5, 0.36, 0.3, 30, start=15), 'foliage')
     for k, (c, r) in enumerate(heads):
         m.add(tilted_quad([c[0], c[1] + 0.01, c[2]], 9 / 32, r.uniform(20, 40), yaw_of(c, r), [108 + 9 * (k % 2), 0, 117 + 9 * (k % 2), 9]))
@@ -559,19 +408,8 @@ def wood_anemone():
 def violet():
     m = Model('violet', 96 + 10 + 7); nz = Noise(931, 2.5)
     heads = head_points([1, 0, 1], (8, 12), 5, m, 931, nz)
-    for y in range(12):       # heart-shaped leaf, notch at the base
-        t = (11 - y) / 11
-        for x in range(10):
-            dx = x - 4.5
-            r = math.hypot(dx * 0.95, (y - 6.5) * 1.05)
-            if r > 4.9 or (t < 0.25 and abs(dx) < 1.0 - t * 3) or (y < 2 and abs(dx) > 2.6 - y): continue
-            f = 0.3 + t * 0.35 - dx * 0.03 + nz(x, y) * 0.08 + (0.07 if abs(dx) < 0.6 else 0)
-            m.a.put(96 + x, y, paint(G_LEAF[0], G_LEAF[1], f, 12))
-    flower = ["11.11", "12.21", "23432", ".242.", "..3.."]   # two up, two side, the lip with its white throat
-    ramp = ['#2e1a5c', '#4a2c8e', '#6e4cc0', '#f4f0f8', '#9a7ae0']
-    for y, row in enumerate(flower):
-        for x, ch in enumerate(row):
-            if ch != '.': m.a.put(106 + x, y, hex2(ramp[int(ch)]) + (255,))
+    round_leaf(m.a, 96, 0, 10, G_LEAF)
+    figures.put(m.a, 106, 0, figures.VIOLET_FLOWER, figures.VIOLET, figures.GOLD)
     r = random.Random(931)
     leaves = []
     for i in range(6):
@@ -585,29 +423,9 @@ def violet():
 def wild_strawberry():
     m = Model('wild_strawberry', 96 + 11 + 7 + 3); nz = Noise(941, 2.5)
     heads = head_points([1, 1, 1], (6, 11), 5, m, 941, nz)
-    # trifoliate leaf, toothed leaflets
-    c = 5; nzl = Noise(942, 1.8)
-    for k in range(3):
-        ang = math.radians(-90 + (k - 1) * 70); lx, ly = c + math.cos(ang) * 2.6, 6 + math.sin(ang) * 2.6
-        for y in range(11):
-            for x in range(11):
-                dx, dy = x - lx, y - ly
-                al = dx * math.cos(ang) + dy * math.sin(ang); ac = -dx * math.sin(ang) + dy * math.cos(ang)
-                if al * al / 7.5 + ac * ac / 3.6 > 1 + (0.35 if (x + y) % 2 == 0 else 0): continue
-                f = 0.4 + al * 0.05 - ac * 0.03 + nzl(x, y) * 0.07 + (0.08 if abs(ac) < 0.5 else 0)
-                m.a.put(96 + x, y, paint(G_LEAF[0], G_LEAF[1], f, 12))
-    def flower(dx, dy, r, ang):
-        if r > 3.2: return None
-        if r < 1.1: return hex2('#d8c04a') + (255,)
-        k = (ang / (2 * math.pi) * 5) % 1
-        if r > 2.4 and (k < 0.14 or k > 0.86): return None
-        return paint('#b9b5a8', '#fdfbf4', 0.72 - dy * 0.06 - (0.12 if r < 1.7 else 0), 10)
-    radial_sprite(m.a, 107, 0, 7, flower)
-    berry = ["232", "343", "242", ".2."]
-    ramp = ['#5a0a12', '#8e1420', '#c82a2e', '#e84a3a', '#f6c84a']
-    for y, row in enumerate(berry):
-        for x, ch in enumerate(row):
-            if ch != '.': m.a.put(114 + x, y, hex2(ramp[int(ch)]) + (255,))
+    figures.put(m.a, 96, 0, figures.STRAWBERRY_LEAF, P.tones(G_LEAF))
+    figures.put(m.a, 107, 0, figures.STRAWBERRY_FLOWER, figures.WHITE, figures.GOLD)
+    figures.put(m.a, 114, 0, figures.STRAWBERRY, figures.CRIMSON, figures.BUD)
     r = random.Random(941)
     leaves = []
     for i in range(5):
@@ -624,14 +442,8 @@ def wild_strawberry():
 def wood_sorrel():
     m = Model('wood_sorrel', 96 + 9 + 6); nz = Noise(951, 2.5)
     heads = head_points([1, 0, 1], (6, 10), 5, m, 951, nz)
-    trefoil_sprite(m.a, 96, 0, chevron=False)
-    def flower(dx, dy, r, ang):
-        if r > 2.8: return None
-        if r < 0.8: return hex2('#e0c860') + (255,)
-        k = (ang / (2 * math.pi) * 5) % 1
-        vein = 0.25 if (abs(k - 0.5) < 0.08 and r > 1.2) else 0
-        return paint('#a89cb6', '#fbf8fc', 0.75 - vein - dy * 0.05, 10, '#e8d0ee', vein * 3)
-    radial_sprite(m.a, 105, 0, 6, flower)
+    figures.put(m.a, 96, 0, figures.SORREL_LEAF, P.tones(G_LEAF))
+    figures.put(m.a, 105, 0, figures.SORREL_FLOWER, figures.WHITE, figures.GOLD)
     r = random.Random(951)
     leaves = []
     for i in range(6):
@@ -797,21 +609,17 @@ def thyme():
 
 def lavender():
     m = Model('lavender', 96 + 4); nz = Noise(1061, 2.5)
-    LAV_LEAF = ('#4a5a52', '#b8c8bc')                              # silvery: painted, not tinted
+    LAV_LEAF = ('#46564c', '#a9bca8')                              # silvery: painted, not tinted
     for p in range(3):
         r = random.Random(1061 + p); box = (p * 32, 0, p * 32 + 32, 32)
         for i in range(14):
             x0 = 16 + r.uniform(-6, 6); h = r.randint(4, 10)
-            blade(m.a, box, p * 32 + x0, 31, h, (x0 - 16) * 0.9, 1.0, nz, lo=0.2, hi=0.85, dark=LAV_LEAF[0], light=LAV_LEAF[1])
+            blade(m.a, box, p * 32 + x0, 31, h, (x0 - 16) * 0.9, 1.7, nz, lo=0.1, hi=0.8, dark=LAV_LEAF[0], light=LAV_LEAF[1])
         for i in range(3):
             x0 = 16 + (i - 1) * 4 + r.uniform(-1, 1); h = r.randint(18, 26)
             for k in range(h - 7):
                 m.a.put(p * 32 + x0 + (x0 - 16) * 0.25 * k / h, 31 - k, paint('#4a5a42', '#8aa07a', 0.4 + 0.3 * k / h, 6), box)
-    spike = ["1", "2", "32", "23", "", "32", "43", "", "34", "43"]
-    ramp = ['#2e1e5c', '#4a3290', '#6a4ec0', '#8c70de', '#b8a0f4']
-    for y, row in enumerate(spike):
-        for x, ch in enumerate(row):
-            m.a.put(96 + x + 1, y, hex2(ramp[int(ch)]) + (255,))
+    figures.put(m.a, 96, 0, figures.LAVENDER_SPIKE, figures.VIOLET)
     m.add(panels(3, 1.0))
     r = random.Random(1062)
     for i in range(6):
@@ -835,27 +643,15 @@ def gentian():
 
 def edelweiss():
     m = Model('edelweiss', 96 + 10 + 11); nz = Noise(1081, 2.5)
-    EDL = ('#6a7068', '#d8dcd4')                                   # woolly silver: painted
+    EDL = ('#566860', '#c4cec2', '#eef2e6')                                   # woolly silver: painted
     for p in range(3):
         r = random.Random(1081 + p); box = (p * 32, 0, p * 32 + 32, 32)
         for i in range(2):
             x0 = 16 + (i - 0.5) * 7; h = r.randint(8, 13)
             for k in range(h + 1):
-                m.a.put(p * 32 + x0, 31 - k, paint(*EDL, 0.35 + 0.3 * k / h, 8), box)
-    for y in range(20):
-        t = (19 - y) / 19; half = 3.6 * math.sin(math.pi * min(1, t ** 0.8)) ** 0.8
-        for x in range(10):
-            dx = x - 4.5
-            if abs(dx) > half: continue
-            m.a.put(96 + x, y, paint(*EDL, 0.35 + 0.4 * t - dx * 0.03 + nz(x, y) * 0.06, 10))
-    def star(dx, dy, r, ang):
-        if r > 5.2: return None
-        k = (ang / (2 * math.pi) * 7) % 1
-        bract = 1 - abs(k - 0.5) * 2
-        if r > 1.8 and r > 1.8 + bract * 3.6: return None
-        if r < 1.8: return paint('#9a9048', '#e8e0a0', 0.6 - (r * 0.1) + (0.15 if (int(dx * 3) + int(dy * 3)) % 2 else 0), 8)
-        return paint('#a8aca4', '#fbfbf6', 0.72 - dy * 0.04 - (0.08 if r < 2.6 else 0), 10)
-    radial_sprite(m.a, 106, 0, 11, star)
+                m.a.put(p * 32 + x0, 31 - k, P.tone(P.tones(EDL), 2 + 2 * k / h), box)
+    leaf_sprite(m.a, 96, 0, 10, 20, EDL, nz, serrate=False)
+    figures.put(m.a, 106, 0, figures.EDELWEISS, figures.WHITE, figures.DISC)
     m.add(panels(3, 1.0)); m.add(ring([96, 0, 106, 20], 6, 0.3, 0.2, 15, start=0))
     for k in range(2):
         a0 = 0.5 + k * 3.0; c = [math.cos(a0) * 0.1, 0.3 + 0.05 * k, math.sin(a0) * 0.1]
@@ -892,7 +688,7 @@ def sunflower():
 def tulip():
     m = Model('tulip', 96 + 12 + 5); nz = Noise(1101, 2.5)
     heads = head_points([1, 0, 1], (14, 20), 3, m, 1101, nz)
-    strap_leaf(m.a, 96, 0, 12, 26, nz)
+    strap_leaf(m.a, 96, 0, 12, 26, G_LEAF)
     petal = [".12.", "1232", "2343", "2343", "2343", "1232"]
     ramp = ['#5a0a14', '#9a1428', '#d0283a', '#ea4a50', '#f87e76']
     for y, row in enumerate(petal):
@@ -911,24 +707,6 @@ def blue_fescue():
 
 
 # ---- 3D heads for the flowers whose shape is their identity -----------------------------------------
-def petal_sprite(a, x0, y0, w, h, ramp, base_dark=True, spots=None, veins=None, flare=0.6):
-    """A petal pointing up the sprite (tip at the top): narrow at its base, widest near the tip
-    (`flare`), lit along the left edge, darker at the base; optional spots (list of (x, y)) and
-    vein colour (a hex) drawn down the middle."""
-    for y in range(h):
-        t = (h - 1 - y) / (h - 1)                       # 0 at the base, 1 at the tip
-        half = (w / 2) * (0.35 + 0.65 * math.sin(math.pi * min(1, t / (flare * 1.7) if t < flare else 0.5 + 0.5 * (1 - t) / (1 - flare))))
-        if y == 0: half -= 0.6
-        for x in range(w):
-            dx = x - (w - 1) / 2
-            if abs(dx) > half: continue
-            f = (1.2 if base_dark else 2.4) + 2.6 * t - abs(dx) * 0.2 - dx * 0.25
-            col = hex2(ramp[max(0, min(len(ramp) - 1, int(round(f))))])
-            if veins and abs(dx) < 0.6 and t < 0.55: col = hex2(veins)
-            a.put(x0 + x, y0 + y, col + (255,))
-    for (sx, sy) in (spots or []):
-        a.put(x0 + sx, y0 + sy, hex2('#4a1030') + (255,))
-
 def iris3d():
     H = 48; m = Model('yellow_iris', 96 + 6 + 4, budget=48, h=H)
     tall_blades(m, H, 6, 1021, (30, 46), (2.6, 3.6), bend=3)
@@ -946,7 +724,7 @@ def iris3d():
 def tulip3d():
     m = Model('tulip', 96 + 12 + 5 + 4); nz = Noise(1101, 2.5)
     heads = head_points([1, 0, 1], (14, 20), 3, m, 1101, nz)
-    strap_leaf(m.a, 96, 0, 12, 26, nz)
+    strap_leaf(m.a, 96, 0, 12, 26, G_LEAF)
     red = ['#5a0a14', '#9a1428', '#d0283a', '#ea4a50', '#f87e76']
     petal_sprite(m.a, 108, 0, 5, 7, red, flare=0.75)
     petal_sprite(m.a, 113, 0, 4, 6, red[:4], flare=0.7)
@@ -983,23 +761,23 @@ def foxglove3d():
     H = 48; m = Model('foxglove', 16 + 12 + 5, budget=48, h=H); nz = Noise(961, 2.5)
     leaf_sprite(m.a, 0, 16, 16, 32, G_LEAF, Noise(962, 2.6), serrate=False, round_=True)
     cx = 6
-    for y in range(H - 1, 1, -1):          # stem with tapering buds at the tip, on a narrow panel
-        x = cx + 0.6 * math.sin(y * 0.12)
-        m.a.put(16 + x, y, hex2('#4f7a3a') + (255,))
-        if y > 22: m.a.put(16 + x - 1, y, hex2('#3f6630') + (255,))
-    for i, y in enumerate(range(17, 3, -3)):
-        x0 = cx + (1 if i % 2 == 0 else -2); k = max(1, 2 - i // 2)
-        for by in range(k):
-            for bx in range(k):
-                m.a.put(16 + x0 + bx, y + by, hex2('#c06a9c' if by == 0 else '#7a9a4c') + (255,))
-    pink = ['#3a0e2a', '#7a2060', '#b2408c', '#d86cb0', '#f0a4d4', '#fbe0f0']
+    for y in range(H - 1, 1, -1):          # the stem, two pixels thick where it bears the bells, one among the buds
+        t = (H - 1 - y) / (H - 1)
+        m.a.put(16 + cx, y, STALK[3 + (t > 0.5)] + (255,))
+        if y > 16: m.a.put(16 + cx + 1, y, STALK[1 + (t > 0.5)] + (255,))
+    for i, y in enumerate(range(18, 2, -3)):     # the buds, still green at the tip, rosy below
+        side, rosy = (1 if i % 2 == 0 else -1), i < 3
+        rows = (("43 ", "332", " 2 ") if i < 2 else ("43", "32") if i < 4 else ("3",))
+        x0 = cx + 1 if side > 0 else cx - len(rows[0])
+        figures.put(m.a, 16 + x0, y, rows, figures.ROSY if rosy else STALK, mirror=side < 0)
+    pink = ['#4a1038', '#7e2262', '#b2408c', '#d86cb0', '#f0a4d4', '#fbe0f0']
     petal_sprite(m.a, 28, 0, 5, 7, pink, flare=0.85, spots=[(2, 5), (1, 3), (3, 4)])
     m.add(ring([0, 16, 16, 48], 4, 0.55, 0.42, 25, start=0), 'foliage')
     for k in range(2):
         a0 = 0.4 + k * math.pi / 2
         m.add({'p': [[-math.cos(a0) * 6 / 32, 0, -math.sin(a0) * 6 / 32], [math.cos(a0) * 6 / 32, 0, math.sin(a0) * 6 / 32],
                      [math.cos(a0) * 6 / 32, H / 32, math.sin(a0) * 6 / 32], [-math.cos(a0) * 6 / 32, H / 32, -math.sin(a0) * 6 / 32]],
-               'uv': [16, 0, 28, H]}, 'foliage')
+               'uv': [16, 0, 28, H]})      # painted: a tint would brown its buds
     for i in range(5):       # tubular bells hanging out and down around the spike, smaller higher up
         h = (30 - i * 4.5) / 32; a0 = i * 2.2; size = 1 - i * 0.1
         c = [math.cos(a0) * 1.5 / 32, h, math.sin(a0) * 1.5 / 32]
@@ -1032,39 +810,34 @@ SPINE = '#f0e6c8'
 def ribbed(a, x0, y0, w, h, nz, ribs=3, spines=True, ramp=CACTUS):
     """Cactus skin seen from the side: soft vertical ribs (lit crest, shaded groove) and sparse,
     staggered spine tufts only slightly lighter than the skin (no grid of bright dots)."""
-    for y in range(h):
-        for x in range(w):
-            ph = (x / w * ribs) % 1
-            crest = 1 - abs(ph - 0.5) * 2
-            f = 0.22 + 0.5 * crest ** 1.5 - (x / w) * 0.12 + nz(x, y) * 0.05
-            a.put(x0 + x, y0 + y, paint(ramp[0], ramp[1], f, 12))
-            rib = int(x / w * ribs)
-            if spines and abs(ph - 0.5) < 0.1 and (y + rib * 3) % 6 == 0:
-                a.put(x0 + x, y0 + y, paint(ramp[1], SPINE, 0.45, 6))
+    skin = P.tones(ramp)
+    for x in range(w):
+        rib = x * ribs // w
+        first, last = -(-rib * w // ribs), -(-(rib + 1) * w // ribs) - 1      # the columns of this rib
+        for y in range(h):
+            k = 3.6 - 1.4 * x / w - 0.9 * y / h
+            if x == first: k += 0.9                                         # lit where it rises
+            if x == last: k -= 1.9                                          # and the groove after it
+            a.put(x0 + x, y0 + y, P.tone(skin, k))
+            if spines and x == (first + last) // 2 and (y + rib * 3) % 6 == 1:
+                a.put(x0 + x, y0 + y, hex2(SPINE) + (255,))
+                if y + 1 < h: a.put(x0 + x, y0 + y + 1, P.tone(skin, k - 1.6))
 
 def prickly_pear():
     m = Model('prickly_pear', 12 + 7 + 3, budget=32); nz = Noise(2001, 2.0)
-    for y in range(14):           # an oval pad, areoles with spines in a lattice
+    skin = P.tones(CACTUS)
+    for y in range(14):           # an oval pad, its edge lit on one side: areoles in a lattice, each with a spine and its shade
         for x in range(12):
-            dx, dy = (x - 5.5) / 5.6, (y - 6.5) / 6.8
+            dx, dy = (x - 5.5) / 5.7, (y - 6.5) / 6.9
             d = dx * dx + dy * dy
             if d > 1: continue
-            f = 0.3 + 0.4 * (1 - d) - dx * 0.12 + nz(x, y) * 0.06
-            col = paint(*CACTUS[:2], f, 10)
-            if (x + 3 * y) % 7 == 0 and y % 2 == 0 and d < 0.75: col = paint(CACTUS[1], '#d8cc9a', 0.5, 6)   # sparse soft areoles
-            m.a.put(x, y, col)
-    def flower(dx, dy, r, ang):
-        if r > 3.2: return None
-        if r < 1.0: return hex2('#c8a020') + (255,)
-        k = (ang / (2 * math.pi) * 6) % 1
-        if r > 2.4 and (k < 0.15 or k > 0.85): return None
-        return paint('#c08010', '#ffe060', 0.7 - dy * 0.08, 10)
-    radial_sprite(m.a, 12, 0, 7, flower)
-    fruit = ["232", "343", "242"]
-    ramp = ['#4a0a2a', '#8a1a4a', '#b83068', '#d85a88', '#f088a8']
-    for y, row in enumerate(fruit):
-        for x, ch in enumerate(row):
-            m.a.put(19 + x, y, hex2(ramp[int(ch)]) + (255,))
+            k = 3.0 - 1.2 * dx - 0.8 * dy
+            if d > 0.74: k += 0.9 if dx + dy < 0 else -1.0
+            m.a.put(x, y, P.tone(skin, k))
+    for (x, y) in ((5, 1), (2, 4), (8, 4), (5, 6), (2, 9), (8, 9), (5, 11)):
+        m.a.put(x, y, hex2(SPINE) + (255,)); m.a.put(x + 1, y + 1, P.tone(skin, 0.6)); m.a.put(x + 1, y, hex2('#c8b47c') + (255,))
+    figures.put(m.a, 12, 0, figures.CACTUS_FLOWER, figures.GOLD, figures.BUD)
+    figures.put(m.a, 19, 0, figures.PRICKLY_FRUIT, figures.ROSY)
     def pad(c, h, w, yaw, tilt):
         ox, oz = math.cos(yaw), math.sin(yaw); t = math.radians(tilt)
         up = (math.sin(t) * -oz * 0 + 0, math.cos(t), 0)
@@ -1082,18 +855,14 @@ def prickly_pear():
 def barrel_cactus():
     m = Model('barrel_cactus', 10 + 10 + 6, budget=32); nz = Noise(2011, 2.0)
     ribbed(m.a, 0, 0, 10, 10, nz, ribs=4)
-    for y in range(10):           # top: spines radiating, a crown of yellow-red flowers
+    skin = P.tones(CACTUS)
+    for y in range(10):           # its top: ribs that meet in the middle, a spine on each
         for x in range(10):
             dx, dy = x - 4.5, y - 4.5; r = math.hypot(dx, dy)
-            k = (math.atan2(dy, dx) / (2 * math.pi) * 8) % 1
-            f = 0.3 + 0.3 * (1 - r / 7) + (0.2 if abs(k - 0.5) < 0.15 else 0)
-            col = paint(*CACTUS[:2], f, 10)
-            if abs(k - 0.5) < 0.12 and r > 2: col = hex2(SPINE) + (255,)
-            m.a.put(10 + x, y, col)
-    def crown(dx, dy, r, ang):
-        if r > 2.9 or r < 1.0: return None if r > 2.9 else hex2('#8a6a10') + (255,)
-        return paint('#b82a14', '#ffc23a', 0.4 + r * 0.15 - dy * 0.05, 10)
-    radial_sprite(m.a, 20, 0, 6, crown)
+            way = (math.atan2(dy, dx) / (2 * math.pi) * 8) % 1
+            k = 4.0 - 0.15 * (dx + dy) - (1.7 if way > 0.72 else 0) + (0.6 if way < 0.25 else 0)
+            m.a.put(10 + x, y, hex2(SPINE) + (255,) if 0.3 < way < 0.55 and 3.2 < r < 4.9 else P.tone(skin, k))
+    figures.put(m.a, 20, 0, figures.CROWN, figures.FLAME, figures.GOLD)
     m.add_box([-5 / 32, 0, -5 / 32], [5 / 32, 10 / 32, 5 / 32], [0, 0, 10, 10], [10, 0, 20, 10])
     m.add(tilted_quad([0, 10.3 / 32, 0], 6 / 32, 0, 0, [20, 0, 26, 6]))
     m.add(crossed([0, 10 / 32, 0], 6 / 32, 2 / 32, 0.4, [20, 2, 26, 4]))
@@ -1120,35 +889,43 @@ def saguaro():
     m.add(tilted_quad([0, 48.2 / 32, 0], 6 / 32, 0, 0, [26, 0, 32, 6]))
     return m
 
-AGAVE = ('#2a4a4a', '#9ab8b0', '#b8ccc0')
+AGAVE = ('#274a4e', '#93b8ac', '#d4e4c8')
 def agave():
     m = Model('agave', 8 + 8, budget=32); nz = Noise(2031, 2.0)
+    flesh = P.tones(AGAVE)
     for s_ in range(2):
-        for y in range(28):           # thick pointed leaf, toothed margin, dark terminal spine
-            t = (27 - y) / 27; half = 3.4 * (1 - t ** 1.3)
-            for x in range(8):
+        for up in range(28):          # thick pointed leaf, hollow in its middle, teeth along its pale edges, a dark spine at its end
+            t = up / 27
+            wide = max(1, int(round(6.4 * min(1, 0.8 + t) * (1 - max(0, t - 0.2) ** 1.6 * 1.25))))
+            left = (8 - wide) // 2
+            tooth = up % 4 == 2 * s_ and 0.08 < t < 0.82
+            for x in range(left - tooth, left + wide + tooth):
                 dx = x - 3.5
-                if abs(dx) > half + (0.6 if (y % 4 == 0 and 0.1 < t < 0.85) else 0): continue
-                f = 0.25 + 0.4 * t - dx / max(half, .5) * 0.14 + nz(x + s_ * 9, y) * 0.06
-                col = paint(AGAVE[0], AGAVE[1], f, 10)
-                if t > 0.9: col = hex2('#3a2a1a') + (255,)
-                m.a.put(8 * s_ + x, y, col)
+                k = 2.3 + 1.7 * t - 0.26 * dx - (0.9 if wide > 3 and abs(dx) < 1 else 0)
+                if x == left: k = 4.5 + t
+                elif x == left + wide - 1: k = 1.6 + t
+                color = P.tone(flesh, k)
+                if t > 0.9 or x < left or x >= left + wide: color = hex2('#4a2c1c' if x >= left + wide - 1 or t > 0.9 else '#7c5236') + (255,)
+                m.a.put(8 * s_ + x, 27 - up, color)
     m.add(ring([0, 0, 8, 28], 6, 0.62, 0.26, 38, start=0))
     m.add(ring([8, 0, 16, 28], 5, 0.55, 0.24, 64, start=36))
     return m
 
 def aloe_vera():
     m = Model('aloe_vera', 6 + 12, budget=32); nz = Noise(2041, 2.0)
-    for y in range(24):              # fleshy leaf with pale speckles
-        t = (23 - y) / 23; half = 2.6 * (1 - t ** 1.5)
-        for x in range(6):
-            dx = x - 2.5
-            if abs(dx) > half: continue
-            col = paint('#2a4a2a', '#8ab070', 0.25 + 0.4 * t - dx * 0.06 + nz(x, y) * 0.05, 10)
-            if (x * 3 + y * 5) % 7 == 0 and 0.15 < t < 0.8: col = hex2('#c8d8b0') + (255,)
-            m.a.put(x, y, col)
-    bell = ["2", "3", "3", "4"]
-    raceme(m.a, 6, 0, 12, 26, 6, bell, ['#7a3a08', '#b85a10', '#e07e1a', '#f4a030', '#ffcc5a'], nz)
+    flesh = P.tones(('#24503a', '#86b070', '#c4d89a'))
+    for up in range(24):             # fleshy leaf, hollow in its middle: pale toothed edges, and pale specks in rows
+        t = up / 23
+        wide = max(1, int(round(6 * (1 - t ** 1.9) + 0.4)))
+        left = (6 - wide) // 2
+        for x in range(left, left + wide):
+            k = 1.7 + 1.9 * t + (0.4 if x < 3 else -0.3)
+            if wide > 2 and x in (left, left + wide - 1):
+                k = (4.4 if x == left else 3.0) + (1.2 if up % 3 == 1 else 0)
+            elif wide > 3 and up % 5 == 2 + 2 * (x % 2) and t > 0.1:
+                k += 2.2
+            m.a.put(x, 23 - up, P.tone(flesh, k))
+    raceme(m.a, 6, 0, 12, 26, 7, figures.ALOE_BELL, figures.FLAME, low=0.4)
     m.add(ring([0, 0, 6, 24], 7, 0.48, 0.19, 52, start=10))
     m.add(crossed([0.02, 0.2, 0.0], 12 / 32, 26 / 32, 0.6, [6, 0, 18, 26]))
     return m
@@ -1156,15 +933,19 @@ def aloe_vera():
 def yucca():
     m = Model('yucca', 32 + 14, budget=32); nz = Noise(2051, 2.0)
     box = (0, 0, 32, 32)
-    for i in range(16):              # stiff radiating leaves on one panel sprite
-        ang = math.radians(20 + i * 140 / 15); ln = 12 + 4 * math.sin(i * 1.7)
-        for k in range(int(ln)):
-            x = 16 + math.cos(ang) * k; y = 31 - math.sin(ang) * k
-            f = 0.3 + 0.45 * k / ln + (0.08 if i % 2 else 0)
-            m.a.put(x, y, paint('#2a4a3a', '#a8c0a0', f, 10), box)
-            if k < ln * 0.5: m.a.put(x + 0.6, y, paint('#2a4a3a', '#a8c0a0', f - 0.1, 10), box)
-    bell = ["232", "343", "3.3"]
-    raceme(m.a, 32, 0, 14, 30, 7, bell, ['#8a8470', '#c4bea8', '#e8e2cc', '#fbf8ec', '#ffffff'], nz)
+    stiff = ('#2c5040', '#a4c094', '#e0e6b4')
+    order = sorted(range(15), key=lambda i: (i % 2 == 0, abs(i - 7) < 4))      # those behind first, darker
+    for i in order:                  # stiff leaves that spread like a fan from one point, each with its light and its dark edge
+        ang = math.radians(16 + i * 148 / 14); ln = (18 if i % 2 else 15) - abs(i - 7) * 0.3
+        near, ramp_ = i % 2 == 0, P.tones(stiff)
+        for k in range(int(ln * 2)):
+            t = k / (ln * 2 - 1); x, y = 15.5 + math.cos(ang) * k / 2, 31 - math.sin(ang) * k / 2
+            own = 1.2 + 2.8 * t + (0.9 if near else -0.3)
+            if t < 0.72:
+                sx, sy = (0, 1) if abs(math.cos(ang)) > 0.7 else (1, 0)
+                m.a.put(x + sx, y + sy, P.tone(ramp_, own - 1.5), box)
+            m.a.put(x, y, P.tone(ramp_, own + 0.4), box)
+    raceme(m.a, 32, 0, 14, 30, 6, figures.YUCCA_BELL, figures.CREAM, low=0.3)
     leaves = panels(3, 1.0)
     for q in leaves: q['uv'] = [0, 0, 32, 32]      # one leaf fan, shown from three angles
     m.add(leaves)
@@ -1190,12 +971,18 @@ def ocotillo():
 def tumbleweed():
     m = Model('tumbleweed', 32, budget=32); nz = Noise(2071, 2.0)
     r = random.Random(2071)
-    for i in range(70):              # a tangled ball of dry twigs
-        a0 = r.uniform(0, 6.28); a1 = a0 + r.uniform(0.6, 1.6); rad = r.uniform(5, 13)
-        for k in range(14):
-            t = k / 13; ang = a0 + (a1 - a0) * t; rr = rad + math.sin(t * 3) * 2
-            x, y = 16 + math.cos(ang) * rr, 16 + math.sin(ang) * rr * 0.9
-            m.a.put(x, y, paint('#6a5032', '#d8bc8a', 0.4 + 0.4 * (1 - y / 32) + nz(x, y) * 0.1, 8))
+    dry, count = P.tones(('#4a3520', '#c8a468', '#f0d8a0')), 64
+    for i in range(count):           # a tangled ball of dry twigs: dark ones behind, pale ones before, those of its edge bent around it, the others every way
+        depth, a0, turn = i / count, r.uniform(0, 6.28), r.choice((-1, 1)) * r.uniform(0.9, 2.0)
+        rim = i % 3 == 0
+        rad = r.uniform(9.5, 13) if rim else r.uniform(4.5, 10)
+        off = 2.5 if rim else 7
+        cx, cy = r.uniform(-off, off), r.uniform(-off, off)
+        for k in range(36):
+            ang = a0 + turn * k / 35
+            x, y = cx + math.cos(ang) * rad, cy + math.sin(ang) * rad * 0.95
+            if math.hypot(x, y) > 13.6: continue
+            m.a.put(16 + x, 16.5 + y, P.tone(dry, 0.4 + 3.4 * depth + 1.6 * (0.5 - y / 32) + (i % 4) * 0.45))
     for k in range(3):
         a0 = k * math.pi / 3
         dx, dz = math.cos(a0) * 0.42, math.sin(a0) * 0.42
@@ -1204,7 +991,7 @@ def tumbleweed():
 
 def desert_marigold():
     m = Model('desert_marigold', 96 + 12 + 18); nz = Noise(2081, 2.5)
-    SILVER = ('#5a6458', '#c8d0c0')
+    SILVER = ('#4c5a48', '#b6c2a6')
     for p in range(3):               # silvery woolly mound, a few bare stems
         r = random.Random(2081 + p); box = (p * 32, 0, p * 32 + 32, 32)
         for i in range(16):
@@ -1220,14 +1007,7 @@ def desert_marigold():
             heads.append((panel_point(p, x, y), r))
     G_STEM = grey_stem; STEM_TINT = 'foliage'
     P.frond_sprite(m.a, 96, 0, 12, 20, Noise(2082, 2.0), seed=7)
-    for s_ in range(2):
-        def head(dx, dy, r, ang, s_=s_):
-            if r > 4.3: return None
-            if r < 1.6: return paint('#a87808', '#f0c020', 0.65 - dy * 0.1, 8)
-            k = (ang / (2 * math.pi) * 16 + s_ * 0.5) % 1
-            if r > 3.4 and (k < 0.25 or k > 0.75): return None
-            return paint('#c89a10', '#ffe24a', 0.6 + (r - 1.6) * 0.08 - dy * 0.04, 10)
-        radial_sprite(m.a, 108 + 9 * s_, 0, 9, head)
+    figures.put(m.a, 108, 0, figures.MARIGOLD, figures.GOLD, figures.RUST[1:]); figures.put(m.a, 117, 0, figures.turned(figures.MARIGOLD), figures.GOLD, figures.RUST[1:])
     m.add(panels(3, 1.0))
     for k, (c, r) in enumerate(heads):
         m.add(tilted_quad([c[0], c[1] + 0.01, c[2]], 9 / 32, r.uniform(20, 40), yaw_of(c, r), [108 + 9 * (k % 2), 0, 117 + 9 * (k % 2), 9]))
@@ -1284,20 +1064,16 @@ def lingonberry():
 
 def fireweed():
     H = 48; m = Model('fireweed', 8 + 8, budget=32, h=H); nz = Noise(3021, 2.0)
-    strap_leaf(m.a, 0, 0, 6, 28, nz)
+    strap_leaf(m.a, 0, 0, 6, 28, G_LEAF)
     # a tall stem, the lower part bare with narrow leaves, a magenta spike of open flowers,
     # buds at the tip: painted on one spike sprite shown from two sides
     for y in range(H - 1, 1, -1):
         t = (H - 1 - y) / (H - 1)
-        m.a.put(8 + 3, y, paint('#2e4a26', '#5e8a44', 0.3 + 0.5 * t, 8) if t < 0.45 else hex2('#7a2a4a') + (255,))   # painted: the spike is never tinted
-    for i, y in enumerate(range(26, 2, -2)):
-        t = (26 - y) / 24
-        if t < 0.75:
-            for dx in ((-2, -1) if i % 2 else (1, 2)):
-                col = ['#7a1a5a', '#b8307e', '#e05aa8', '#f28ac6'][min(3, int((1 - t) * 3.4))]
-                m.a.put(8 + 3 + dx, y, hex2(col) + (255,)); m.a.put(8 + 3 + dx, y - 1, hex2('#f4a8d6') + (255,))
-        else:
-            m.a.put(8 + 3 + (1 if i % 2 else -1), y, hex2('#8a3a5a') + (255,))
+        m.a.put(8 + 3, y, STALK[2 + (t > 0.2) + (t > 0.35)] + (255,) if t < 0.45 else hex2('#7c2a4c' if y % 4 else '#a8406a') + (255,))   # painted: the spike is never tinted
+    for i, y in enumerate(range(25, 9, -2)):     # the flowers, four petals each, on both sides in turn
+        figures.put(m.a, 8 + (4 if i % 2 else 0), y - 1, figures.FIREWEED_FLOWER, figures.ROSY)
+    for i, y in enumerate(range(9, 1, -2)):      # the buds, darker and smaller
+        figures.put(m.a, 8 + (4 if i % 2 else 2 - (i < 2)), y, (("32",) if i < 2 else ("2",)), figures.ROSY, mirror=i % 2 == 0)
     m.add(ring([0, 0, 6, 28], 4, 0.55, 0.18, 62, start=10), 'foliage')
     for k in range(2):
         a0 = 0.3 + k * math.pi / 2; dx, dz = math.cos(a0) * 4 / 32, math.sin(a0) * 4 / 32
@@ -1344,11 +1120,9 @@ def arctic_poppy():
     m = Model('arctic_poppy', 96 + 16 + 5 + 3); nz = Noise(3051, 2.5)
     heads = head_points([1, 0, 1], (8, 14), 4, m, 3051, nz)
     leaf_sprite(m.a, 96, 0, 16, 20, G_LEAF, Noise(3052, 2.4), serrate=True)
-    yel = ['#7a5a08', '#b88a10', '#e8c020', '#f8dc4a', '#fff090']
+    yel = ['#9a6a10', '#cf9a18', '#f0c62c', '#fbe158', '#fff6b4']
     petal_sprite(m.a, 112, 0, 5, 6, yel, flare=0.7)
-    for y in range(3):
-        for x in range(3):
-            m.a.put(117 + x, y, hex2('#6a7a2a' if (x, y) == (1, 1) else '#c8a820') + (255,))
+    figures.put(m.a, 117, 0, ("ded", "ebd", "dcd"), (), (figures.GOLD[1], figures.BUD[2], *figures.GOLD[2:]))
     m.add(ring([96, 0, 112, 20], 4, 0.32, 0.3, 25, start=10), 'foliage')
     for (c, r) in heads:
         m.add(ring_at([c[0], c[1] - 0.02, c[2]], [112, 0, 117, 6], 3, 6 / 32, 6 / 32, 45, start=r.uniform(0, 90), out=0.5 / 32))
@@ -1358,19 +1132,8 @@ def arctic_poppy():
 def mountain_avens():
     m = Model('mountain_avens', 96 + 10 + 9); nz = Noise(3061, 2.5)
     heads = head_points([1, 1, 0], (6, 10), 4, m, 3061, nz)
-    for y in range(14):           # small oak-like crinkled leaf
-        t = (13 - y) / 13; half = 4.3 * math.sin(math.pi * min(1, t ** 0.8)) ** 0.8
-        for x in range(10):
-            dx = x - 4.5
-            if abs(dx) > half - (0.9 if y % 3 == 0 else 0): continue
-            m.a.put(96 + x, y, paint(G_LEAF[0], G_LEAF[1], 0.3 + 0.4 * t - dx * 0.03 + nz(x, y) * 0.08 + (0.08 if abs(dx) < .6 else 0), 10))
-    def flower(dx, dy, r, ang):
-        if r > 4.3: return None
-        if r < 1.4: return paint('#a88a10', '#f0d040', 0.6 - dy * 0.1, 8)
-        k = (ang / (2 * math.pi) * 8) % 1
-        if r > 3.0 and (k < 0.2 or k > 0.8): return None
-        return paint('#b8b4a8', '#fdfcf6', 0.72 - dy * 0.05 - (0.15 if r < 2.0 else 0), 10)
-    radial_sprite(m.a, 106, 0, 9, flower)
+    lobed_leaf(m.a, 96, 0, 10, 14, G_LEAF, every=3, deep=0.3)
+    figures.put(m.a, 106, 0, figures.AVENS, figures.WHITE, figures.GOLD)
     r = random.Random(3062)
     leaves = []
     for i in range(5):
@@ -1383,15 +1146,15 @@ def mountain_avens():
 
 def purple_saxifrage():
     m = Model('purple_saxifrage', 14); nz = Noise(3071, 2.0)
-    for y in range(14):           # a cushion seen from above: tiny grey-green leaves, purple stars
+    cushion = P.tones(('#22402e', '#7da86c', '#b4cc8a'))
+    for y in range(14):           # a cushion seen from above: close rosettes, each with its light and its shade
         for x in range(14):
             dx, dy = x - 6.5, y - 6.5
             if dx * dx + dy * dy > 44: continue
-            star = ((x * 5 + y * 3) % 7 == 0)
-            if star or nz(x * 2, y * 2) > 0.5:
-                m.a.put(x, y, paint('#5a1a5a', '#d86ad0', 0.6 - dy * 0.03 + (0.15 if star else 0), 8))
-            else:
-                m.a.put(x, y, paint('#2a4a32', '#7aa070', 0.45 + nz(x, y) * 0.3, 8))
+            inside = (x + (y // 3) % 2) % 3 + y % 3        # 0 at the high left of a rosette, 4 at its low right
+            m.a.put(x, y, P.tone(cushion, 3.9 - 0.75 * inside - dy * 0.07 - (0.9 if dx * dx + dy * dy > 32 else 0)))
+    for (x, y) in ((4, 0), (8, 1), (1, 3), (5, 4), (10, 4), (7, 7), (2, 7), (11, 8), (4, 10), (8, 11)):      # the stars that cover it
+        figures.put(m.a, x, y, figures.SAXIFRAGE, ('#4f1450', '#842a84', '#b548b2', '#d870d0', '#f2a6e6', '#ffdcf8'), figures.GOLD[2:])
     r = random.Random(3072)
     qs = []
     for i in range(4):
@@ -1412,10 +1175,11 @@ def leaf_cluster_sprite(a, x0, y0, n, seed, leaf_len=3.2, density=34, berry=None
         ang = r.uniform(0, 6.28); rad = (n / 2 - 1.5) * math.sqrt(r.random())
         leaves.append((c + math.cos(ang) * rad, c + math.sin(ang) * rad, r.uniform(0, 6.28), rad))
     leaves.sort(key=lambda l: l[1])                    # upper leaves first, lower ones overlap them
-    for (lx, ly, la, rad) in leaves:
+    tones = P.tones(ramp or G_LEAF)
+    for i, (lx, ly, la, rad) in enumerate(leaves):
         dx, dy = math.cos(la), math.sin(la)
-        lr = ramp or G_LEAF
         span = int(math.ceil(leaf_w + 0.5))
+        own = 1.3 + 2.6 * (1 - ly / n) - 0.8 * rad / (n / 2) + (i % 3) * 0.75 - dark * 6     # each leaf its own, to be told from the next
         for k in range(int(leaf_len * 2) + 1):
             t = k / (leaf_len * 2)
             w = leaf_w * math.sin(math.pi * min(1, t * 1.1))
@@ -1423,9 +1187,8 @@ def leaf_cluster_sprite(a, x0, y0, n, seed, leaf_len=3.2, density=34, berry=None
             for s_ in range(-span, span + 1):
                 if abs(s_) > w + 0.3: continue
                 px, py = lx + dx * t * leaf_len - dy * s_ * 0.6, ly + dy * t * leaf_len + dx * s_ * 0.6
-                f = 0.42 + 0.45 * (1 - py / n) - 0.12 * (rad / (n / 2)) - (0.07 if s_ > 0 else -0.05) + nz(px, py) * 0.07 - dark
-                if gloss and s_ == -1 and 0.3 < t < 0.6: f += 0.3
-                a.put(x0 + px, y0 + py, paint(lr[0], lr[1], f, 12))
+                lit = -dx * s_ if abs(dx) > 0.3 else dy * s_      # the side of the leaf that looks up
+                a.put(x0 + px, y0 + py, P.tone(tones, own + 0.8 * t + (0.7 if lit > 0 else -0.7 if lit < 0 else 0) + (1.2 if gloss and s_ == -1 and 0.3 < t < 0.6 else 0)))
     for i in range(berry_every):           # round berries, 3 x 3 with a highlight
         bx, by = r.uniform(2, n - 5), r.uniform(3, n - 4)
         for (ox, oy, ci) in ((1, 0, 1), (0, 1, 1), (1, 1, 2), (2, 1, 1), (1, 2, 0), (0, 2, 0), (2, 2, 0), (2, 0, 1)):
@@ -1588,7 +1351,7 @@ def heather():
     m = Model('heather', 22 + 22 + 10, budget=48)
     leaf_cluster_sprite(m.a, 0, 0, 22, 1041, leaf_len=1.8, density=80)
     leaf_cluster_sprite(m.a, 22, 0, 22, 1042, leaf_len=1.8, density=70)
-    accent_sprite(m.a, 44, 0, 10, 1043, 'bells', ['#8a3a82', '#d872c4', '#f6b2e6'], 6)
+    figures.put(m.a, 44, 0, figures.HEATHER, ('#4c1a50', '#7e3080', '#a94aa4', '#cf70c4', '#eca0de', '#ffd2f4'))
     dome_bush(m, [0, 0, 22, 22], [22, 0, 44, 22], 0.3, 0.46, 9, 2, 18 / 32, 20 / 32, 1041)
     place_accents(m, [44, 0, 54, 10], 0.3, 0.46, 8, 9 / 32, 1044)
     return m
@@ -1605,22 +1368,10 @@ class painted_stems:
         global G_STEM, STEM_TINT
         G_STEM, STEM_TINT = self.saved
 
-def round_leaf(a, x0, y0, n, nz, notch=True, ramp=None):
-    """Kidney / round leaf seen from above, notch at the stalk, radiating veins."""
-    ramp = ramp or G_LEAF; c = (n - 1) / 2
-    for y in range(n):
-        for x in range(n):
-            dx, dy = x - c, y - c; r = math.hypot(dx, dy)
-            if r > n / 2 - 0.3: continue
-            if notch and dy > 0 and abs(dx) < 0.4 + dy * 0.45: continue
-            vein = abs(math.atan2(dy, dx) * 5 / math.pi % 1 - 0.5) < 0.08
-            f = 0.32 + 0.3 * (1 - r / (n / 2)) - dy * 0.04 + nz(x, y) * 0.06 + (0.1 if vein else 0)
-            a.put(x0 + x, y0 + y, paint(ramp[0], ramp[1], f, 12))
-
 def marsh_marigold():
     m = Model('marsh_marigold', 96 + 12 + 8); nz = Noise(4001, 2.5)
     heads = head_points([1, 1, 1], (9, 14), 5, m, 4001, nz)
-    round_leaf(m.a, 96, 0, 12, nz)
+    round_leaf(m.a, 96, 0, 12, G_LEAF)
     def cup(dx, dy, r, ang):
         if r > 3.8: return None
         if r < 1.1: return hex2('#9aa43a') + (255,)
@@ -1640,7 +1391,7 @@ def marsh_marigold():
 
 def purple_loosestrife():
     H = 48; m = Model('purple_loosestrife', 6 + 6, budget=32, h=H); nz = Noise(4011, 2.0)
-    strap_leaf(m.a, 0, 0, 6, 24, nz)
+    strap_leaf(m.a, 0, 0, 6, 24, G_LEAF)
     for y in range(22):           # spike of magenta whorls (painted), denser at the base, buds on top
         t = y / 21
         for x in range(6):
@@ -1713,17 +1464,14 @@ def pitcher_plant():
 
 def marram_grass():
     m = Model('marram_grass', 96)
-    tall_blades(m, 32, 18, 4041, (14, 30), (1.0, 1.6), bend=10, ramp=('#3a5448', '#b8ccae'))   # painted blue-green
+    tall_blades(m, 32, 14, 4041, (14, 30), (1.6, 2.4), bend=10, ramp=('#3c5a44', '#b6c48c'))   # painted: the grey green of the dunes
     m.add(panels(3, 1.0))
     return m
 
 def sea_thrift():
     m = Model('sea_thrift', 96 + 7); nz = Noise(4051, 2.0)
     tall_blades(m, 32, 26, 4051, (3, 7), (1.0, 1.4), bend=6)       # dense cushion of fine leaves
-    def pompom(dx, dy, r, ang):
-        if r > 3.3: return None
-        return paint('#a03a78', '#f6a8d6', 0.75 - dy * 0.08 - r * 0.06 + ((int(dx * 2) + int(dy * 2)) % 2) * 0.08, 10)
-    radial_sprite(m.a, 96, 0, 7, pompom)
+    figures.put(m.a, 96, 0, figures.POMPOM, figures.ROSY, figures.BUD)
     m.add(panels(3, 1.0), 'grass')
     r = random.Random(4052)
     for i in range(3):
@@ -1733,22 +1481,11 @@ def sea_thrift():
         m.add(crossed([top[0], top[1] - 1 / 32, top[2]], 7 / 32, 7 / 32, r.uniform(0, 3), [96, 0, 103, 7]))
     return m
 
-SEA_HOLLY = ('#3a4a5e', '#b8c8d8')
+SEA_HOLLY = ('#34506a', '#a4bccc', '#e6f2f4')
 def sea_holly():
     m = Model('sea_holly', 16 + 9, budget=32); nz = Noise(4061, 2.5)
-    for y in range(24):           # spiny silver-blue leaf (painted)
-        t = (23 - y) / 23; half = 6.4 * math.sin(math.pi * min(1, t ** 0.8)) ** 0.7
-        lobe = 2.0 * abs(math.sin(y * 0.8)) if 0.1 < t < 0.9 else 0
-        for x in range(16):
-            dx = x - 7.5; w = half - lobe
-            if abs(dx) > w + (0.9 if y % 3 == 0 and abs(abs(dx) - w) < 1.2 else 0): continue
-            f = 0.3 + 0.4 * t - dx / max(half, .5) * 0.12 + nz(x, y) * 0.1 + (0.1 if abs(dx) < .7 else 0)
-            m.a.put(x, y, paint(*SEA_HOLLY, f, 12))
-    head = ["..3.3..", ".34543.", "3454543", ".45554.", "3454543", ".23432.", "2.2.2.2", "1.1.1.1", ".1...1."]
-    ramp = ['#2a3a6a', '#4a5e9a', '#6a84c4', '#8aa4e0', '#aac2f2', '#d0e0ff']
-    for y, row in enumerate(head):
-        for x, ch in enumerate(row):
-            if ch != '.': m.a.put(16 + x + 1, y, hex2(ramp[int(ch)]) + (255,))
+    lobed_leaf(m.a, 0, 0, 16, 24, SEA_HOLLY, every=5, deep=0.5, spines=True)      # silver-blue, a spine at each lobe (painted)
+    figures.put(m.a, 17, 0, figures.SEA_HOLLY_HEAD, figures.SEA)
     m.add(ring([0, 0, 16, 24], 4, 0.42, 0.36, 30, start=0))
     with painted_stems(SEA_HOLLY):
         r = random.Random(4062)
@@ -1761,28 +1498,6 @@ def sea_holly():
 
 
 # ---- jungle --------------------------------------------------------------------------------------------
-def big_leaf(a, x0, y0, w, h, nz, shape='heart', holes=False, splits=False):
-    """Large leaf, tip at the top of the sprite, stalk at the bottom: heart (elephant ear), oval
-    (paddle) or monstera (holes and splits). Grey, tinted; veins from the midrib, lit left half."""
-    cx = (w - 1) / 2; r = random.Random(w * h)
-    hole_pts = [(r.uniform(-0.55, 0.55), r.uniform(0.25, 0.8)) for _ in range(5)] if holes else []
-    for y in range(h):
-        t = (h - 1 - y) / (h - 1)
-        if shape == 'heart':
-            half = (w / 2 - 0.5) * (math.sin(math.pi * min(1, (1 - t) ** 0.8 * 0.95 + 0.05)) if t > 0.15 else 0.9 - (0.15 - t) * 2)
-        else:
-            half = (w / 2 - 0.5) * math.sin(math.pi * min(1, 0.06 + 0.94 * t)) ** 0.7
-        for x in range(w):
-            dx = x - cx
-            if abs(dx) > half: continue
-            if shape == 'heart' and t < 0.12 and abs(dx) < (0.12 - t) * w * 1.4: continue      # the notch
-            u = dx / max(half, 0.5)
-            if splits and abs(u) > 0.55 and int((t + 0.08 * (1 if u > 0 else 0)) * 9) % 2 == 0 and 0.2 < t < 0.92: continue
-            if any(abs(u - hx) < 0.09 and abs(t - hy) < 0.035 for hx, hy in hole_pts): continue
-            vein = abs((t * 7 + abs(u) * 2.2) % 1 - 0.5) < 0.08 and abs(u) > 0.12
-            f = 0.26 + 0.38 * t - u * 0.12 + nz(x, y * 0.6) * 0.06 + (0.07 if vein else 0) + (0.1 if abs(dx) < 0.7 else 0)
-            a.put(x0 + x, y0 + y, paint(G_LEAF[0], G_LEAF[1], f, 12))
-
 def leaf_on_stalk(m, uv, base, yaw, stalk_h, tilt, size_w, size_h, lift=0.0):
     """A petiole (stem strips) from the base up to the leaf, then the leaf blade on a plane
     tilted `tilt` degrees from vertical towards yaw (0 = upright, 90 = flat)."""
@@ -1797,7 +1512,7 @@ def leaf_on_stalk(m, uv, base, yaw, stalk_h, tilt, size_w, size_h, lift=0.0):
 
 def monstera():
     m = Model('monstera', 22, budget=32); nz = Noise(5001, 2.5)
-    big_leaf(m.a, 0, 0, 22, 24, nz, shape='heart', holes=True, splits=True)
+    great_leaf(m.a, 0, 0, 22, 24, G_LEAF, cut=True)
     r = random.Random(5002)
     for i in range(5):
         yaw = i * 1.26 + r.uniform(-0.3, 0.3)
@@ -1806,7 +1521,7 @@ def monstera():
 
 def elephant_ear():
     m = Model('elephant_ear', 20, budget=32); nz = Noise(5011, 2.5)
-    big_leaf(m.a, 0, 0, 20, 24, nz, shape='heart')
+    great_leaf(m.a, 0, 0, 20, 24, G_LEAF)
     r = random.Random(5012)
     for i in range(4):
         yaw = i * 1.57 + r.uniform(-0.3, 0.3)
@@ -1816,13 +1531,8 @@ def elephant_ear():
 
 def bird_of_paradise():
     m = Model('bird_of_paradise', 10 + 12, budget=32); nz = Noise(5021, 2.5)
-    big_leaf(m.a, 0, 0, 10, 26, nz, shape='oval')
-    crest = ["......2...", ".....233..", "....2343..", "3..23443.5", "33234445.5", ".3322255..", "..11112...", "...1111...",
-             "....11....", "....1....."]
-    ramp = ['#3a4a3a', '#6a7a6a', '#e86a14', '#f48a1a', '#ffb02a', '#3a5ad8']
-    for y, row in enumerate(crest):
-        for x, ch in enumerate(row):
-            if ch != '.': m.a.put(10 + x + 1, y, hex2(ramp[int(ch)]) + (255,))
+    great_leaf(m.a, 0, 0, 10, 26, G_LEAF, shape='oval')
+    figures.put(m.a, 11, 0, figures.PARADISE_CREST, figures.FLAME, (*figures.BUD[:3], '#2c46c0', '#6a8cff'))
     r = random.Random(5022)
     for i in range(4):
         yaw = i * 1.57 + r.uniform(-0.2, 0.2)
@@ -1834,17 +1544,11 @@ def bird_of_paradise():
 
 def heliconia():
     H = 48; m = Model('heliconia', 12 + 8, budget=32, h=H); nz = Noise(5031, 2.5)
-    big_leaf(m.a, 0, 0, 12, 30, nz, shape='oval')
-    for i, y in enumerate(range(2, 28, 4)):     # zigzag red bracts with yellow lips, alternating sides
-        side = 1 if i % 2 else -1
-        for k in range(5):
-            for j in range(3):
-                x = 12 + 3 + side * (k * 0.6) + j * 0.5
-                col = '#c81e24' if k < 4 else '#f2c42a'
-                if j == 0: col = '#8a1418'
-                m.a.put(x, y + j + k * 0.3, hex2(col) + (255,))
+    great_leaf(m.a, 0, 0, 12, 30, G_LEAF, shape='oval')
+    for i, y in enumerate(range(0, 24, 4)):     # its bracts like beaks, on both sides in turn, gold at their lips
+        figures.put(m.a, 12 + (4 if i % 2 else 0), y, figures.HELICONIA_BRACT, figures.CRIMSON, ('#2a4a1e', '#5f8a34', '#a8b840', '#f0b830', '#ffe26a'), mirror=i % 2 == 0)
     for y in range(28):
-        m.a.put(12 + 3, y, hex2('#4a6a2a') + (255,))
+        m.a.put(12 + 3, y, hex2(figures.CRIMSON[2 if y % 4 < 2 else 1]) + (255,))
     m.add(ring([0, 0, 12, 30], 4, 0.9, 0.38, 72, start=20), 'foliage')
     top = [0.03, 1.35, 0.0]
     m.add(stem_quads(m, [0, 0, 0], [0.02, 0.5, 0.0]), 'foliage')
@@ -1853,12 +1557,8 @@ def heliconia():
 
 def bromeliad():
     m = Model('bromeliad', 6 + 4, budget=32); nz = Noise(5041, 2.0)
-    strap_leaf(m.a, 0, 0, 6, 24, nz)
-    for y in range(10):           # a red bract, pointed
-        t = (9 - y) / 9
-        for x in range(4):
-            if abs(x - 1.5) > 1.8 * (1 - t ** 1.2) + 0.2: continue
-            m.a.put(6 + x, y, paint('#6a0a18', '#f04050', 0.45 + 0.35 * t - (x - 1.5) * 0.08, 10))
+    strap_leaf(m.a, 0, 0, 6, 24, G_LEAF)
+    figures.put(m.a, 6, 0, (" 5 ", "45 ", "454", "4543", "4433", "3432", "3322", "3221", "2211", " 11 "), figures.CRIMSON)      # a red bract, pointed
     m.add(ring([0, 0, 6, 24], 5, 0.5, 0.2, 32, start=0), 'foliage')
     m.add(ring([0, 0, 6, 24], 4, 0.42, 0.2, 62, start=36), 'foliage')
     m.add(ring([6, 0, 10, 10], 4, 10 / 32, 4 / 32, 78, start=20, lift=0.06))
@@ -1866,12 +1566,8 @@ def bromeliad():
 
 def orchid():
     m = Model('orchid', 10 + 8, budget=32); nz = Noise(5051, 2.5)
-    big_leaf(m.a, 0, 0, 10, 16, nz, shape='oval')
-    flower = ["..1..1..", ".12..21.", "1222.221", "12233221", ".133331.", "..1441..", "...44...", "........"]
-    ramp = ['#7a3a6a', '#f4e8f2', '#fbf4fa', '#e88ac8', '#b02878']
-    for y, row in enumerate(flower):
-        for x, ch in enumerate(row):
-            if ch != '.': m.a.put(10 + x, y, hex2(ramp[int(ch)]) + (255,))
+    great_leaf(m.a, 0, 0, 10, 16, G_LEAF, shape='oval', every=4)
+    figures.put(m.a, 10, 0, figures.ORCHID, figures.LIP)
     m.add(ring([0, 0, 10, 16], 3, 0.42, 0.3, 14, start=0), 'foliage')
     with painted_stems(('#3a4a2a', '#6a7a4a')):
         a1 = [0.0, 0.0, 0.0]; a2 = [0.05, 0.55, 0.0]; a3 = [0.22, 0.72, 0.03]
