@@ -46,16 +46,21 @@ fn pvp(
             MetaKey::PlayersHarmPlayers,
         );
     }
+    // An argument left out is there too, as `Absent`: only a state that is said changes anything.
+    let asked = match call.args.first() {
+        Some(&ArgValue::Choice(state)) => Some(state == ON),
+        _ => None,
+    };
     let mut harm = false;
     if let Some(mut rule) = rules.get_mut(realm) {
-        if let Some(&ArgValue::Choice(state)) = call.args.first()
-            && !rule.change(state == ON, realm, &mut saves)
+        if let Some(asked) = asked
+            && !rule.change(asked, realm, &mut saves)
         {
             return Err(ReplyText::new("mossholm.saves.halted", &[]));
         }
         harm = rule.0;
     }
-    if !call.args.is_empty() {
+    if asked.is_some() {
         rules.is_its_own(realm);
     }
     let key = if harm {

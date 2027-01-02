@@ -25,6 +25,8 @@ mod tests;
 
 pub use blocks::RealmBlocks;
 pub(crate) use blocks::plugin;
+#[cfg(test)]
+pub(crate) use follows::AsInMain;
 pub(crate) use follows::{EachOwn, begins_as_main, differs, follow, follows};
 pub(crate) use numbers::{Numbers, begins_beside_main};
 pub use open::{InRealm, RealmChunk, open_realm};

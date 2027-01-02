@@ -154,6 +154,10 @@ and in the count of what it may work blocks with: a placement and a press accept
 last item, and the loot of the second had already come out. What one count spends is spent in every other, and
 what is given waits until what it costs was taken.
 
+An argument left out of a command is in `args` too, as `ArgValue::Absent`: a list that is not empty does not say that
+anything was asked. `/pvp`, `/danger` and `/weather` took it so, and to ask one of them in a realm beside the main one made
+the rule that realm's own: it no longer followed the world. Match the value that is said, never the length of the list.
+
 ## 4. One function per intent
 
 `open_or_create` served both "start a server on this world" and "play the world chosen in a

@@ -148,7 +148,7 @@ fn a_command_acts_in_the_realm_of_its_player() {
 fn a_rule_is_changed_in_the_realm_of_its_player() {
     use crate::between_players::PlayersHarmPlayers;
     use crate::danger::{WorldDanger, tests::dangers};
-    use crate::realm::{begins_as_main, follow};
+    use crate::realm::{AsInMain, begins_as_main, follow};
     use crate::skies::{WorldDay, WorldWeather};
     use bevy::ecs::system::RunSystemOnce;
 
@@ -189,6 +189,10 @@ fn a_rule_is_changed_in_the_realm_of_its_player() {
         says(&mut app, line);
     }
     assert!(!app.world().resource::<ChunkSaves>().has_unsent());
+    let realm = app.world().entity(other);
+    assert!(realm.contains::<AsInMain<WorldDay>>() && realm.contains::<AsInMain<WorldWeather>>());
+    assert!(realm.contains::<AsInMain<WorldDanger>>());
+    assert!(realm.contains::<AsInMain<PlayersHarmPlayers>>());
     for line in ["time set 0", "weather set storm", "danger calm"] {
         says(&mut app, line);
     }
@@ -240,7 +244,7 @@ fn a_realm_follows_the_main_one_again() {
                 failure: CommandFailure::Refused(said),
                 ..
             } => said.key.as_str().to_owned(),
-            other => panic!("{line}: {other:?}"),
+            other @ CommandOutcome::Failed { .. } => panic!("{line}: {other:?}"),
         }
     };
     assert_eq!(says(&mut app, "pvp follow"), "mossholm.realm.is_followed");

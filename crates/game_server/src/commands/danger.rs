@@ -36,7 +36,12 @@ fn danger(
     let none = || ReplyText::new("mossholm.danger.none", &[]);
     let mut world = dangers.get_mut(realm).ok_or_else(none)?;
     let all = listed(world.all());
-    if let Some(ArgValue::Word(word)) = call.args.first() {
+    // An argument left out is there too, as `Absent`: to ask changes nothing.
+    let asked = match call.args.first() {
+        Some(ArgValue::Word(word)) => Some(word),
+        _ => None,
+    };
+    if let Some(word) = asked {
         let name = world.all().named(word).map(str::to_owned);
         // Unless a pack has one of that name.
         if name.is_none() && word == FOLLOW {
@@ -49,7 +54,7 @@ fn danger(
     }
     let said = (world.name())
         .map(|name| ReplyText::new("mossholm.danger.now", &[short(world.all(), name), &all]));
-    if !call.args.is_empty() {
+    if asked.is_some() {
         dangers.is_its_own(realm);
     }
     said.ok_or_else(none)

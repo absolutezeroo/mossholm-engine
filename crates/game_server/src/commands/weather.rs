@@ -94,7 +94,8 @@ fn weather(
             })?;
     }
     let said = said(&weather, rules, now).unwrap_or_else(none);
-    if !call.args.is_empty() {
+    // An argument left out is there too, as `Absent`: to ask changes nothing.
+    if matches!(call.args.first(), Some(ArgValue::Choice(_))) {
         weathers.is_its_own(realm);
     }
     Ok(said)
