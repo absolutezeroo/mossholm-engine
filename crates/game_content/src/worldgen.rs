@@ -15,6 +15,7 @@ mod courses;
 mod features;
 mod fields;
 mod fragments;
+mod geology;
 mod programs;
 mod rest;
 mod surface;
@@ -43,14 +44,18 @@ pub use features::{
     ScatterStack, Span, cover_offsets, decoded_library, stem_states,
 };
 pub use fields::{
-    ClimateFields, CourseValue, FIELD_COORDINATE_LIMIT, FieldGraph, FieldNode, Fractal, GraphNode,
-    KnownCourses, MAX_FIELD_DEPTH, MAX_FIELD_NODES, MAX_FIELD_OCTAVES, MAX_FIELD_VALUE, MOUTH_FAR,
-    NoiseBasis, OverhangSettings, ShapeChange, ShapeName, ShapeOperation, ShapeRanges,
+    AxesBox, ClimateFields, CourseValue, FIELD_COORDINATE_LIMIT, FieldGraph, FieldNode, Fractal,
+    GraphNode, KnownCourses, MAX_FIELD_DEPTH, MAX_FIELD_NODES, MAX_FIELD_OCTAVES, MAX_FIELD_VALUE,
+    MOUTH_FAR, NoiseBasis, OverhangSettings, ShapeChange, ShapeName, ShapeOperation, ShapeRanges,
     ShapeSettings, ShapeSlot, Slots, Warp,
 };
 pub use fragments::{
-    CaveChanges, CourseChanges, FragmentSource, LandPart, WorldgenFragment, fragment_file,
-    merge_worldgen,
+    CaveChanges, CourseChanges, FragmentSource, GeologyChanges, LandPart, WorldgenFragment,
+    fragment_file, merge_worldgen,
+};
+pub use geology::{
+    GeologySettings, MAX_FOLD, MAX_PROVINCES, MAX_ROCK_LAYERS, MAX_ROCKS, ProvinceSettings,
+    RockLayer, RockSettings,
 };
 pub use programs::grow::{GrowthKit, RootKit, grow_program};
 pub use programs::{
@@ -150,7 +155,7 @@ pub struct WorldgenSettings {
     /// dry, exactly as before seas existed.
     #[serde(default)]
     pub sea: Option<SeaSettings>,
-    /// Solid terrain below the surface layers, by name.
+    /// Solid terrain below the surface layers, by name; where there is a `geology`, its rocks are there.
     pub default_block: String,
     /// Top and filler of columns whose top block is at most `sea_level + 1`, by name.
     pub shore_block: String,
@@ -191,6 +196,9 @@ pub struct WorldgenSettings {
     /// terrain alone, as before caves existed.
     #[serde(default)]
     pub caves: Option<CaveSettings>,
+    /// The rocks under the land, by provinces and layers; left out, the `default_block` alone.
+    #[serde(default)]
+    pub geology: Option<GeologySettings>,
     /// Lodes of blocks laid in the rock (`docs/specs/veins.md`), in this order; left out, none:
     /// the rock is the `default_block` alone.
     #[serde(default)]
@@ -212,6 +220,7 @@ impl WorldgenSettings {
             &self.shape,
             &self.biomes,
             fluid,
+            self.geology.as_ref(),
         )
     }
 

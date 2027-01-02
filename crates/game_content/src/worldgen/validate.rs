@@ -10,8 +10,8 @@ use game_voxel::{
 use super::caves::{self, CaveSettings, cave_floor};
 use super::{
     FieldGraph, GroundLayer, MAX_COURSE_RELIEF, MAX_FLOOR_LAYERS, MAX_GROUND_LAYERS, MAX_OCTAVES,
-    MAX_SURFACE_DEPTH, NoiseSettings, WorldgenSettings, biomes, courses, features, fields, surface,
-    veins,
+    MAX_SURFACE_DEPTH, NoiseSettings, WorldgenSettings, biomes, courses, features, fields, geology,
+    surface, veins,
 };
 use crate::ContentError;
 
@@ -181,6 +181,9 @@ pub fn validate_worldgen(
     }
     if let Some(courses) = &settings.courses {
         courses::validate(courses, graph.as_ref(), registry, &mut errors);
+    }
+    if let Some(geology) = &settings.geology {
+        geology::validate(geology, graph.as_ref(), registry, &mut errors);
     }
     surface::validate(
         &settings.surface,

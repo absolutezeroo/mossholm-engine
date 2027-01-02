@@ -111,14 +111,14 @@ geology: Some((
     // A field, in blocks: how far the layers are lifted there. Left out, they lie level.
     fold: Some("ns:fold"),
     // The rocks that are more than a block: what each ore becomes in them (task 5).
-    rocks: [(block: "ns:pale", ores: {"ns:seam": "ns:pale_seam"})],
+    rocks: [(block: "ns:pale", veins: {"ns:seam": "ns:pale_seam"})],
     provinces: [
         (
             name: "ns:old_land",
             at: (0.4, -0.2),
             spread: (0.2, 0.2),          // half widths, (0, 0) where left out
             // From the top down: each from that height up, the last one all that is under.
-            layers: [(block: "ns:pale", from: 60), (block: "ns:base", from: -20), (block: "ns:dark")],
+            layers: [(block: "ns:pale", from: Some(60)), (block: "ns:base", from: Some(-20)), (block: "ns:dark")],
         ),
     ],
 ))
@@ -219,7 +219,7 @@ accepted on 2027-01-02, put in the pack by its `install`; none is drawn here. Tw
 | copper | | x | x | | x |
 | gold | x | | | | x |
 
-**Interfaces:** `RockSettings.ores: BTreeMap<String, String>` (task 2 reads it, nothing uses it before). A vein that takes a cell of a rock writes what
+**Interfaces:** `RockSettings.veins: BTreeMap<String, String>` (task 2 reads it, nothing uses it before). A vein that takes a cell of a rock writes what
 that rock makes of its block; a rock that says nothing of it is left as it is, the vein goes round it. The `default_block` and a rock not in `rocks` take the
 block itself. `VeinSettings.mask: Option<String>`, written `where`: a field of rank 0 or 1, above 0 at the middle of the vein, asked after its region.
 
@@ -290,7 +290,8 @@ Files of the pack alone: if one needs engine work, that is a hole of the mechani
 
 - **Data**: axes, fold, provinces and their layers, what ores become, where veins, caves and pools are, shells. In the code: the squares of 16 blocks
   and the bounds above, which protect the server.
-- **Other packs**: add, replace and disable a province or a rock by name; a province with a `spread` moves none of the others outside its box; replace
+- **Other packs**: add, replace and disable a province by name, and add to what a rock says of veins; a new province takes the land nearest to it from the others;
+  replace
   the axes or the fold by writing their fields over; aim at any rock by the word `"rock"` or the tag `#mossholm_survival:rock`.
 - **Scripts**: none decides the land (ADR 0015). Which province a place is in is not told to them yet: a line `MS-` in the roadmap.
 - **Shown**: five rocks and twelve ores, drawn; names in two languages; the ambience of the springs.

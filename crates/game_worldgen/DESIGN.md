@@ -85,6 +85,12 @@ Near a course no column stands alone: whoever needs one asks its whole chunk col
 
 **What a course holds** (`courses.fluid`, step M4; `column::Held`): the sea's fluid, whose cells go in the sea's bitset; a fluid of its own, in a second one (`Wet::own`); or nothing, `held` being `None`: the beds are then a shape of the land, filled by the sea alone where they lie under it. A course of another fluid than the sea's holds nothing at or under the sea level, so `settle` closes it with a bank one column before and the two never touch (server test `a_molten_course_never_flows_nor_meets_the_sea`). `ColumnEstimate::level` is what lies there, `course_level` where the course stands, dry or not: the far view reads the first, the map the second.
 
+### Rocks
+
+`rocks.rs` says which block is under the ground, where the settings have a `geology`; without one it is the `default_block` and nothing of it runs. Two fields of the place choose the nearest province (its box; the first listed of two as near), and a province is a pile of layers by height, lifted by the fold. The three fields are read at the corners of squares of 16 blocks aligned on the world and straight between, so a column alone (`Rocks::alone`) and its chunk column (`Rocks::column`) agree bit for bit.
+
+A chunk of one rock must stay uniform, or the saves and the network carry it whole: `Rocks::only` proves it from the least and the most fold of each province there. Two provinces meet along an upright face for that reason: a slanted one would cross many more chunks.
+
 ### Blocks by name
 
 **Blocks by name**, all from `worldgen.ron`, resolved once in `new` after the `game_content` validation re-run there: an unknown block or any other invalid setting gives `WorldGenError::Invalid` (`MissingBlock` stays as a defensive fallback), a land higher than the world included (`ContentError::LandOutOfWorld`), never a panic or a hard-coded id. Only `BlockId::AIR` is fixed.

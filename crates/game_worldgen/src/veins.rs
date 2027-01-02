@@ -244,11 +244,12 @@ pub(crate) struct Near<'a> {
 }
 
 impl Veins {
-    /// `None` without any kind.
+    /// `None` without any kind. `rocks`: every block the rock may be, which a kind that says nothing of it goes
+    /// into.
     pub(crate) fn new(
         seed: u64,
         veins: &[VeinSettings],
-        default_block: BlockId,
+        rocks: &[BlockId],
         biomes: &[BiomeSettings],
         registry: &BlockRegistry,
     ) -> Result<Option<Self>, WorldGenError> {
@@ -256,7 +257,7 @@ impl Veins {
             .iter()
             .map(|vein| {
                 let into: Box<[BlockId]> = match vein.into.as_slice() {
-                    [] => Box::from([default_block]),
+                    [] => rocks.into(),
                     names => names
                         .iter()
                         .map(|name| block_id(registry, name))

@@ -50,7 +50,7 @@ Contents of `worldgen.ron`. Shortened example (the shipped file has every field)
 | `version` | whole number, 0 or more | refused | Version of this parameter set. Bump it on any change that alters generated chunks: chunks already generated (persisted) are never regenerated, so a world will record the version its terrain came from. |
 | `sea_level` | whole number | refused | Columns whose top block is at most `sea_level + 1` get shore blocks (`shore_block`). |
 | `sea` | [SeaSettings](#seasettings) | allowed | The fluid lying in terrain air up to `sea_level` (ADR 0047); left out, none: the world is dry, exactly as before seas existed. |
-| `default_block` | text | refused | Solid terrain below the surface layers, by name. |
+| `default_block` | text | refused | Solid terrain below the surface layers, by name; where there is a `geology`, its rocks are there. |
 | `shore_block` | text | refused | Top and filler of columns whose top block is at most `sea_level + 1`, by name. |
 | `surface_depth` | whole number | refused | A solid block right under air is its biome's `top`, the next `surface_depth - 1` solid blocks its `filler`. 1 to `32`. |
 | `floor` or `bedrock` | [FloorSettings](#floorsettings) | allowed | World floor; `None` for none (the floor is then `default_block`). Its former key is still read: the `world.ron` of a world made before the rename keeps its settings. |
@@ -63,6 +63,7 @@ Contents of `worldgen.ron`. Shortened example (the shipped file has every field)
 | `course_relief` | list of [ShapeChange](#shapechange) | allowed | What changes the `shape` once the courses are found, by fields that may read them (`course(distance)`): a valley, a bank. Applied as the packs' changes of the shape are, in no order but its own, before a course digs its bed; where the courses go does not depend on it. At most 64. A `raise` beside a course raises the floor of the sea beyond its mouth too, and may shut it in: give it a `mask` that is 0 where the land is low. |
 | `features` | [FeatureSettings](#featuresettings) | allowed | Features (ADR 0015 amendment of 2026-12-20); left out, none. |
 | `caves` | [CaveSettings](#cavesettings) | allowed | Caves (ADR 0015 caves amendment, `docs/specs/caves.md`); left out, none: chunks are the terrain alone, as before caves existed. |
+| `geology` | [GeologySettings](#geologysettings) | allowed | The rocks under the land, by provinces and layers; left out, the `default_block` alone. |
 | `veins` | list of [VeinSettings](#veinsettings) | allowed | Lodes of blocks laid in the rock (`docs/specs/veins.md`), in this order; left out, none: the rock is the `default_block` alone. |
 
 ## SeaSettings
@@ -193,6 +194,13 @@ climate itself may not read it.
 |---|---|---|---|
 | `name` | text | refused | The biome's full name. |
 | `fade` | number | refused | 0.01 to 4, in climate units. |
+
+### `province`
+
+Written `province(…)`, with text.
+
+How far inside a province of the `geology` a place is, by its full name: above 0 in it, 0 on its border,
+under 0 outside. In the units of the axes that choose it: how much farther the nearest other is.
 
 ### `course`
 
@@ -963,6 +971,46 @@ The heights of the highest cells of fluid: `lowest`, then one every `every` bloc
 | `lowest` | whole number | refused | The lowest height of a surface, inside the world. |
 | `highest` | whole number | refused | No surface is above this height, inside the world. |
 | `every` | whole number | refused | At least 16, and more than `depth + bed`. |
+
+## GeologySettings
+
+`geology: Some((axes: .., provinces: [..]))`; left out, the one `default_block` everywhere.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `axes` | `(…)` of text, text | refused | Two fields of the place alone, neither of a biome nor of a course: of the provinces, the nearest to what they are worth there is taken. They are read each 16 blocks, straight between. |
+| `fold` | text | allowed | A field of the same kind, in blocks, -64 to 64: how far the layers are lifted there. Left out, they lie level. |
+| `rocks` | list of [RockSettings](#rocksettings) | allowed | What veins become in the rocks that are not the `default_block`. |
+| `provinces` | list of [ProvinceSettings](#provincesettings) | refused | At least one. Where two boxes overlap, the first listed has it. |
+
+## RockSettings
+
+A rock, and the veins in it. One that meets a rock that says nothing of its block goes round it.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `block` | text | refused | The rock, by name. |
+| `veins` | map from text to text | allowed | By the block a vein is made of, the one it lays in this rock. |
+
+## ProvinceSettings
+
+A country of rocks.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `name` | text | refused | `namespace:name`, unique: what fields, caves and other packs call it by. |
+| `at` | `(…)` of number, number | refused | The middle of its box, by the two axes. |
+| `spread` | `(…)` of number, number | allowed | The half widths of the box, 0 to 2; a point where left out. |
+| `layers` | list of [RockLayer](#rocklayer) | refused | Its rocks, from the top down, 1 to 8. |
+
+## RockLayer
+
+One rock of a province.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `block` | text | refused | By name. |
+| `from` | whole number | allowed | The lowest height it is at, where nothing folds it. The last layer has none: it is all that is under. |
 
 ## VeinSettings
 

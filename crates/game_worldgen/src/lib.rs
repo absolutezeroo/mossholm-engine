@@ -31,6 +31,7 @@ mod hash;
 mod noise;
 mod overview;
 mod places;
+mod rocks;
 mod sea;
 mod spline;
 mod surface;
@@ -58,6 +59,7 @@ use features::{Anchor, FeatureView, Features, Surface};
 use game_content::ContentError;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, WORLD_MIN_Y};
 use ground::{Cover, Ground};
+use rocks::{RockColumn, Rocks};
 use sea::{Beside, Fluid, Sea, Seal};
 use veins::Veins;
 
@@ -123,6 +125,10 @@ pub struct WorldGenerator {
     features: Option<Features>,
     /// Caves (`caves`); `None` without a `caves` section: chunks are then exactly as before.
     caves: Option<Caves>,
+    /// Which rock lies where (`geology`); `None` without one: the default block everywhere.
+    rocks: Option<Rocks>,
+    /// Per chunk column, its rocks.
+    rock_columns: ColumnCache<RockColumn>,
     /// The veins laid in the rock (`veins`); `None` without any: deep chunks are then uniform.
     veins: Option<Veins>,
     /// The sea (`sea`); `None` without one: chunks are then exactly as before.
@@ -151,7 +157,8 @@ pub struct WorldGenerator {
 
 /// Blocks resolved by name once, so content packs decide the ids.
 struct Blocks {
-    /// `default_block` of the settings: the terrain below the surface layers.
+    /// `default_block` of the settings: the terrain below the surface layers, where no `geology` says
+    /// another.
     default_block: BlockId,
     /// `shore_block` of the settings: top and filler near sea level.
     shore_block: BlockId,
@@ -204,6 +211,7 @@ impl WorldGenerator {
         self.entrances = ColumnCache::new(capacity);
         self.tops = ColumnCache::new(capacity);
         self.views = ColumnCache::new(capacity);
+        self.rock_columns = ColumnCache::new(capacity);
         self
     }
 
@@ -212,6 +220,13 @@ impl WorldGenerator {
         self.biome_names
             .get(usize::from(biome.0))
             .map(String::as_str)
+    }
+
+    /// The province of the block column `(x, z)`, by its name; `None` in a world without a `geology`.
+    #[must_use]
+    pub fn province(&self, x: i32, z: i32) -> Option<&str> {
+        let rocks = self.rocks.as_ref()?;
+        rocks.name(rocks.province(x, z))
     }
 
     /// Climate, biome and 2D surface of the block column `(x, z)`, from its 2D noises alone:

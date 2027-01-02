@@ -22,7 +22,7 @@ use serde::de::{Deserializer, Error, MapAccess, Visitor};
 
 use super::SplinePoint;
 
-pub use graph::{FieldGraph, GraphNode, KnownCourses, MOUTH_FAR, Slots};
+pub use graph::{AxesBox, FieldGraph, GraphNode, KnownCourses, MOUTH_FAR, Slots};
 pub(super) use shape::apply_changes;
 pub use shape::{
     OverhangSettings, ShapeChange, ShapeName, ShapeOperation, ShapeRanges, ShapeSettings, ShapeSlot,
@@ -124,6 +124,9 @@ pub enum FieldNode {
         /// 0.01 to 4, in climate units.
         fade: f32,
     },
+    /// How far inside a province of the `geology` a place is, by its full name: above 0 in it, 0 on its border,
+    /// under 0 outside. In the units of the axes that choose it: how much farther the nearest other is.
+    Province(String),
     /// What the nearest fluid is like: a course, a hollow that fills up or a pool, as far as
     /// `courses.near`. Nothing that decides where the fluid goes may read it: not the climate, the
     /// shape nor the fields of `courses`.
@@ -279,6 +282,7 @@ pub(super) fn written_salts<'a>(
         | FieldNode::Z
         | FieldNode::Distance { .. }
         | FieldNode::Biome { .. }
+        | FieldNode::Province(_)
         | FieldNode::Course(_) => {}
         FieldNode::Noise { salt, warp, .. } => {
             if let Some(salt) = salt {

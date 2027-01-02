@@ -11,6 +11,7 @@ use crate::column::{ColumnCache, ColumnSampler, Held};
 use crate::courses::Spread;
 use crate::features::Features;
 use crate::ground::Cover;
+use crate::rocks::Rocks;
 use crate::sea::{Fluid, Sea};
 use crate::veins::Veins;
 use crate::{Blocks, Floor, WorldGenError, WorldGenerator, biome, block_id, hash, work};
@@ -106,10 +107,15 @@ impl WorldGenerator {
             registry,
         )?;
         let biome_names: Box<[String]> = settings.biomes.iter().map(|b| b.name.clone()).collect();
+        let rocks = settings.geology.as_ref();
+        let rocks = rocks.map(|geology| Rocks::new(seed, geology, &graph, registry));
+        let rocks = rocks.transpose()?.flatten();
+        let mut every_rock = vec![blocks.default_block];
+        every_rock.extend(rocks.iter().flat_map(Rocks::blocks));
         let veins = Veins::new(
             seed,
             &settings.veins,
-            blocks.default_block,
+            &every_rock,
             &settings.biomes,
             registry,
         )?;
@@ -125,6 +131,8 @@ impl WorldGenerator {
             deepest_layers: settings.deepest_layers(),
             biome_names,
             features,
+            rocks,
+            rock_columns: ColumnCache::default(),
             veins,
             caves: settings
                 .caves
