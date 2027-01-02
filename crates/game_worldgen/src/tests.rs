@@ -54,7 +54,8 @@ impl WorldGenerator {
     /// The top block of a column and the one right under it.
     pub(crate) fn layers(&self, column: &Column) -> (BlockId, BlockId) {
         let ground = self.ground(column);
-        (ground.top, ground.filler)
+        let block = |matter: Matter| matter.block().unwrap_or(self.blocks.default_block);
+        (block(ground.top), block(ground.filler))
     }
 }
 

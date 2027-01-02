@@ -38,7 +38,7 @@ use crate::{ContentError, LoadError, parse_ron};
 
 mod land;
 
-pub use land::{CaveChanges, CourseChanges, LandPart};
+pub use land::{CaveChanges, CourseChanges, GeologyChanges, LandPart};
 
 /// What names the land every world has, where a file names realms: no file of `world/realms/` is called so.
 pub const MAIN_REALM: &str = "main";
@@ -128,6 +128,9 @@ pub struct WorldgenFragment {
     /// What changes in the courses; in a world without, what packs write must be whole.
     #[serde(default)]
     pub courses: Option<CourseChanges>,
+    /// What changes in the rocks under the land; in a world without, at least `axes` and a province.
+    #[serde(default)]
+    pub geology: Option<GeologyChanges>,
     /// What changes in the caves; in a world without, at least a `band` and a term.
     #[serde(default)]
     pub caves: Option<CaveChanges>,

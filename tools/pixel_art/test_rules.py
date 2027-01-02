@@ -321,7 +321,7 @@ class Kept(unittest.TestCase):
             self.assertLess(np.ptp(feet, axis=0).max(), 1.5, shape)
 
     def test_what_waits_for_a_block_is_not_in_the_pack(self):
-        name, kept = "andesite_copper_ore", studio.reviews()
+        name, kept = "calcite_copper_ore", studio.reviews()
         picture = studio.pictures()[name]
         self.assertEqual(studio.state(name, picture, kept)[0], "waits")
         early = dataclasses.replace(studio.pictures()["copper_ore"], waits="no block wears it")

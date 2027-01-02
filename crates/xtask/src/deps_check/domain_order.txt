@@ -322,6 +322,7 @@ domain places
 domain sea
 domain surface
 domain column
+domain rocks
 domain caves
 domain features
 domain veins

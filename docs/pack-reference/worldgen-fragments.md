@@ -32,6 +32,7 @@ One `world/worldgen/<name>.ron` file of a pack. Every list may be left out.
 | `overhang` | [OverhangSettings](worldgen.md#overhangsettings) | allowed | The `overhang` of `worldgen.ron`'s `shape`. |
 | `without` | list of [LandPart](#landpart) | allowed | Parts of the land taken away. |
 | `courses` | [CourseChanges](#coursechanges) | allowed | What changes in the courses; in a world without, what packs write must be whole. |
+| `geology` | [GeologyChanges](#geologychanges) | allowed | What changes in the rocks under the land; in a world without, at least `axes` and a province. |
 | `caves` | [CaveChanges](#cavechanges) | allowed | What changes in the caves; in a world without, at least a `band` and a term. |
 
 ## ShapeRanges
@@ -55,6 +56,7 @@ A part of the land a pack may take away (`without`).
 | `caves` |  |
 | `cave_region` | The caves are then everywhere in their band. |
 | `cave_entrances` | The caves are then sealed. |
+| `geology` | The `default_block` alone is then under the land. |
 
 ## CourseChanges
 
@@ -68,6 +70,19 @@ What a pack changes in the courses: any field of `CourseSettings`, as `Some(..)`
 | `pools` | list of [CoursePool](worldgen.md#coursepool) | allowed | The same of those that no course springs from. |
 | `mouths` | list of [CourseMouth](worldgen.md#coursemouth) | allowed | The same of the kinds of mouths. |
 | `disable` | list of text | allowed | Kinds of pools and of mouths removed from these lists, by name. |
+
+## GeologyChanges
+
+What a pack changes in the rocks. Its lists are added to those already there: a province with the name of one
+already there replaces it, whole; what a rock says of veins is added to what was said of it, one block at a time.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `axes` | `(…)` of text, text | allowed | In the place of those already there. To change what they are worth, write their fields over. |
+| `fold` | text | allowed | The same. |
+| `rocks` | list of [RockSettings](worldgen.md#rocksettings) | allowed | Rocks, and the veins in them. |
+| `provinces` | list of [ProvinceSettings](worldgen.md#provincesettings) | allowed | Provinces. One whose place is free of the others takes the land that is nearest to it from them. |
+| `disable` | list of text | allowed | Provinces removed, by name. |
 
 ## CaveChanges
 

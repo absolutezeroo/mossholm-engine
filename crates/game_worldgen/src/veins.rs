@@ -8,7 +8,8 @@
 //! either reading the other.
 //!
 //! **Order.** Kinds are laid one after the other in the order of the settings, and a cell is taken
-//! only where it holds a block of the kind's `into`. Two veins of one kind that meet write the
+//! only where it holds a block of the kind's `into`, and takes the look that rock has of it: a vein across two
+//! rocks wears both. Two veins of one kind that meet write the
 //! same block: the order of the cubes changes nothing.
 //!
 //! **After the caves, in the rock alone.** What is written is a full cube in the place of another
@@ -18,10 +19,15 @@
 //! **What a chunk without any costs.** [`Veins::near`] is asked before a deep chunk is filled: most
 //! kinds are out by their heights or their regions, and a chunk no vein reaches stays uniform.
 
-use game_content::worldgen::{BiomeSettings, VeinHeights, VeinSettings, VeinShare};
+use std::collections::BTreeMap;
+
+use game_content::worldgen::{
+    BiomeSettings, FieldGraph, RockSettings, VeinHeights, VeinSettings, VeinShare,
+};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, LocalPos};
 
 use crate::column::{COLUMNS, Column, ColumnSampler};
+use crate::fields::Mask;
 use crate::noise::Noise2d;
 use crate::{Biome, WorldGenError, block_id, hash};
 
@@ -29,9 +35,8 @@ use crate::{Biome, WorldGenError, block_id, hash};
 pub(crate) struct Veins(Box<[Kind]>);
 
 struct Kind {
-    block: BlockId,
-    /// What it takes the place of.
-    into: Box<[BlockId]>,
+    /// What it takes the place of, each with what it lays there.
+    into: Box<[(BlockId, BlockId)]>,
     /// Hash of its salt.
     salt: u64,
     cell: i32,
@@ -44,6 +49,8 @@ struct Kind {
     y_scale: f32,
     fill: f32,
     region: Option<(Noise2d, f32)>,
+    /// Where its middle may be.
+    mask: Mask,
     /// The biomes it lies under; every one when empty.
     biomes: Box<[Biome]>,
     /// The farthest one of its blocks is from its middle, along any axis.
@@ -180,6 +187,9 @@ impl Kind {
         {
             return None;
         }
+        if !self.mask.is_at(middle.x, middle.z) {
+            return None;
+        }
         // The land above last: the costliest to ask, and only of those that depend on it.
         if self.heights.under_ground || !self.biomes.is_empty() {
             let above = sampler.estimate(middle.x, middle.z);
@@ -244,33 +254,53 @@ pub(crate) struct Near<'a> {
 }
 
 impl Veins {
-    /// `None` without any kind.
+    /// `None` without any kind. `land`: every block the rock may be, which a kind that says nothing of it goes
+    /// into; `rocks`: what veins become in some of them; `graph`: the settings' own.
     pub(crate) fn new(
         seed: u64,
         veins: &[VeinSettings],
-        default_block: BlockId,
+        land: &[BlockId],
+        rocks: &[RockSettings],
+        graph: &FieldGraph,
         biomes: &[BiomeSettings],
         registry: &BlockRegistry,
     ) -> Result<Option<Self>, WorldGenError> {
+        // By rock, what each vein's block is there.
+        let id = |name: &String| block_id(registry, name);
+        let mut looks: BTreeMap<BlockId, BTreeMap<BlockId, BlockId>> = BTreeMap::new();
+        for rock in rocks {
+            let veins = rock.veins.iter();
+            let veins = veins.map(|(block, look)| Ok((id(block)?, id(look)?)));
+            looks.insert(
+                id(&rock.block)?,
+                veins.collect::<Result<_, WorldGenError>>()?,
+            );
+        }
         let kinds = veins
             .iter()
             .map(|vein| {
-                let into: Box<[BlockId]> = match vein.into.as_slice() {
-                    [] => Box::from([default_block]),
-                    names => names
-                        .iter()
-                        .map(|name| block_id(registry, name))
-                        .collect::<Result<_, _>>()?,
-                };
-                let named = |(i, biome): (usize, &BiomeSettings)| {
+                let own = id(&vein.block)?;
+                let named = vein.into.iter().map(id);
+                let named = named.collect::<Result<Vec<_>, _>>()?;
+                let goes_everywhere = named.is_empty();
+                let taken = if goes_everywhere { land } else { &named };
+                let mut into = Vec::with_capacity(taken.len());
+                for &rock in taken {
+                    match looks.get(&rock).map(|veins| veins.get(&own)) {
+                        Some(Some(&look)) => into.push((rock, look)),
+                        // It goes round this one.
+                        Some(None) if goes_everywhere => {}
+                        Some(None) | None => into.push((rock, own)),
+                    }
+                }
+                let under = |(i, biome): (usize, &BiomeSettings)| {
                     // At most 256 biomes (validated), so the index fits.
                     let number = Biome(u8::try_from(i).unwrap_or(u8::MAX));
-                    let under = vein.biomes.iter().any(|name| biome.is_named(name));
-                    under.then_some(number)
+                    let is_named = vein.biomes.iter().any(|name| biome.is_named(name));
+                    is_named.then_some(number)
                 };
                 Ok(Kind {
-                    block: block_id(registry, &vein.block)?,
-                    into,
+                    into: into.into(),
                     salt: hash::salt(&vein.salt),
                     cell: vein.cell,
                     chance: vein.chance,
@@ -288,7 +318,8 @@ impl Veins {
                         .region
                         .as_ref()
                         .map(|region| (Noise2d::new(seed, &region.noise), region.threshold)),
-                    biomes: biomes.iter().enumerate().filter_map(named).collect(),
+                    mask: Mask::new(seed, graph, vein.mask.as_deref()),
+                    biomes: biomes.iter().enumerate().filter_map(under).collect(),
                     reach: vein.reach(),
                 })
             })
@@ -386,12 +417,13 @@ impl Near<'_> {
                         let is_top = columns
                             .and_then(|columns| columns.get(column))
                             .is_some_and(|column| column.height == at.y);
-                        if vein.kind.into.contains(block)
+                        let mut into = vein.kind.into.iter();
+                        if let Some(&(_, laid_there)) = into.find(|(rock, _)| rock == block)
                             && !is_top
                             && vein.holds(at)
                             && vein.kind.is_filled(self.seed, at)
                         {
-                            *block = vein.kind.block;
+                            *block = laid_there;
                             laid = true;
                         }
                     }

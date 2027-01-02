@@ -15,6 +15,7 @@ mod courses;
 mod features;
 mod fields;
 mod fragments;
+mod geology;
 mod known_biomes;
 mod programs;
 mod rest;
@@ -44,14 +45,18 @@ pub use features::{
     ScatterStack, Span, cover_offsets, decoded_library, stem_states,
 };
 pub use fields::{
-    ClimateFields, CourseValue, FIELD_COORDINATE_LIMIT, FieldGraph, FieldNode, Fractal, GraphNode,
-    KnownCourses, MAX_FIELD_DEPTH, MAX_FIELD_NODES, MAX_FIELD_OCTAVES, MAX_FIELD_VALUE, MOUTH_FAR,
-    NoiseBasis, OverhangSettings, ShapeChange, ShapeName, ShapeOperation, ShapeRanges,
+    AxesBox, ClimateFields, CourseValue, FIELD_COORDINATE_LIMIT, FieldGraph, FieldNode, Fractal,
+    GraphNode, KnownCourses, MAX_FIELD_DEPTH, MAX_FIELD_NODES, MAX_FIELD_OCTAVES, MAX_FIELD_VALUE,
+    MOUTH_FAR, NoiseBasis, OverhangSettings, ShapeChange, ShapeName, ShapeOperation, ShapeRanges,
     ShapeSettings, ShapeSlot, Slots, Warp,
 };
 pub use fragments::{
-    CaveChanges, CourseChanges, FragmentSource, LandPart, MAIN_REALM, WorldgenFragment,
-    fragment_file, merge_worldgen,
+    CaveChanges, CourseChanges, FragmentSource, GeologyChanges, LandPart, MAIN_REALM,
+    WorldgenFragment, fragment_file, merge_worldgen,
+};
+pub use geology::{
+    GeologySettings, MAX_FOLD, MAX_PROVINCES, MAX_ROCK_LAYERS, MAX_ROCKS, ProvinceSettings, ROCK,
+    RockLayer, RockSettings,
 };
 pub use known_biomes::{BiomeNumbers, WorldBiomes};
 pub use programs::grow::{GrowthKit, RootKit, grow_program};
@@ -62,7 +67,7 @@ pub use programs::{
 pub use rest::fluid_rest_hash;
 pub use surface::{MAX_SURFACE_RULES, SurfaceRule, surface_order};
 pub use validate::validate_worldgen;
-use validate::{check_block, check_ground, check_layers};
+use validate::{check_block, check_layers};
 pub use veins::{
     MAX_VEIN_HEIGHTS, MAX_VEIN_REACH, MAX_VEIN_WORK, MAX_VEINS, VEIN_CELLS, VeinHeights,
     VeinRadius, VeinRegion, VeinSettings, VeinShare,
@@ -152,7 +157,7 @@ pub struct WorldgenSettings {
     /// dry, exactly as before seas existed.
     #[serde(default)]
     pub sea: Option<SeaSettings>,
-    /// Solid terrain below the surface layers, by name.
+    /// Solid terrain below the surface layers, by name; where there is a `geology`, its rocks are there.
     pub default_block: String,
     /// Top and filler of columns whose top block is at most `sea_level + 1`, by name.
     pub shore_block: String,
@@ -193,6 +198,9 @@ pub struct WorldgenSettings {
     /// terrain alone, as before caves existed.
     #[serde(default)]
     pub caves: Option<CaveSettings>,
+    /// The rocks under the land, by provinces and layers; left out, the `default_block` alone.
+    #[serde(default)]
+    pub geology: Option<GeologySettings>,
     /// Lodes of blocks laid in the rock (`docs/specs/veins.md`), in this order; left out, none:
     /// the rock is the `default_block` alone.
     #[serde(default)]
@@ -214,6 +222,7 @@ impl WorldgenSettings {
             &self.shape,
             &self.biomes,
             fluid,
+            self.geology.as_ref(),
         )
     }
 
@@ -354,9 +363,9 @@ pub struct BiomeSettings {
     /// A local place: what this biome takes over, and where. Left out, its climate says where it is.
     #[serde(default)]
     pub place: Option<BiomePlace>,
-    /// Block right under air, by name.
+    /// Block right under air, by name, or `"rock"`: the rock of the place.
     pub top: String,
-    /// The next solid blocks under the top one, by name.
+    /// The next solid blocks under the top one, by name, or `"rock"`.
     pub filler: String,
     /// What lies under the top block, from the top down, in place of the filler and of its depth: after it comes
     /// the file's `default_block`. At most 8 layers and 31 blocks. Left out: the filler, as deep as the file's
@@ -438,7 +447,7 @@ pub fn biome_places(biomes: &[BiomeSettings]) -> Vec<(usize, &BiomePlace)> {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GroundLayer {
-    /// By name.
+    /// By name, or `"rock"`.
     pub block: String,
     /// How many blocks of it, 1 to 31.
     pub thick: i32,
@@ -449,7 +458,7 @@ pub struct GroundLayer {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BiomeShore {
-    /// By name.
+    /// By name, or `"rock"`.
     pub block: String,
     /// 0 to 64.
     pub depth: i32,

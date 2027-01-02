@@ -7,7 +7,7 @@
         "S",
     ],
     keys: {
-        "M": (item: "mossholm_survival:cobblestone"),
+        "M": (item: "#mossholm_survival:tool_rock"),
         "S": (item: "mossholm_survival:stick"),
     },
     gives: [(item: "mossholm_survival:stone_shovel")],
