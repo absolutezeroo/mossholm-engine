@@ -14,6 +14,8 @@
     reason = "a drawing and measuring tool: it reads the clock, and its floats reach no world"
 )]
 
+#[path = "worldmap/caves.rs"]
+mod caves;
 #[path = "worldmap/census.rs"]
 mod census;
 #[path = "worldmap/content.rs"]
@@ -27,6 +29,7 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
+use caves::walked;
 use census::{census, climate_census, entrances};
 use content::{Content, load_content, merged};
 use drawing::{draw, image_of};
@@ -71,7 +74,9 @@ worldmap: top-down PNG map of a region of the world generator.
                     climate value over land and over all, each biome's share of the land,
                     and how often two biomes touch (N 1 to 4096)
   --entrances R     no image: list the cave entrances of the (2R + 1)² chunk columns around
-                    --center (each mouth's middle and its top; R 0 to 256)
+                    --center (each mouth's middle and its top; R 0 to 256), then how many mouths there
+                    are, how deep a body can walk from them, whether it comes back, and the ores it
+                    sees on its way
   --report DIR      no image of a layer: draw and measure the whole world (seas, ponds, distance
                     to the sea, heights, biomes, cost) into DIR/report.md and one PNG a world,
                     for each of --seeds and, with --worldgen, the content's settings beside the
@@ -236,7 +241,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         if !(0..=256).contains(&radius) {
             return Err("--entrances takes 0 to 256".into());
         }
-        let text = entrances(&generator, view.center, radius);
+        let veins = settings.veins.iter();
+        let sought: Vec<_> = veins
+            .filter_map(|vein| registry.id_of(&vein.block))
+            .collect();
+        let mut text = entrances(&generator, view.center, radius);
+        text += &walked(&generator, &registry, &sought, view.center, radius);
         std::io::Write::write_all(&mut std::io::stdout(), text.as_bytes())?;
         return Ok(());
     }

@@ -14,7 +14,7 @@ lifted by a slow fold. It is known for each chunk column from nine points, once,
 
 **Spec:** [`geography.md`](geography.md), "Geology (delivery 3)" and "Delivery 3".
 
-**Status:** to be approved by the owner.
+**Status:** approved by the owner on 2027-01-02.
 
 ## Global constraints
 
