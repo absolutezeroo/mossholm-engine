@@ -64,6 +64,16 @@ class Feet(unittest.TestCase):
             # Forward is towards -Z.
             self.assertGreater(-leg.bends * (knee[2] - leg.knee[2]), 0, f"{name} {leg.name}")
 
+    def test_the_hind_knee_of_one_that_kneels_is_forward(self):
+        beast = RIGS["cow"].beast
+        before = beast.gait
+        beast.gait = {**before, "kneels": True}
+        try:
+            self.assertEqual({leg.bends for leg in skeleton.Rig(beast).legs}, {1})
+        finally:
+            beast.gait = before
+        self.assertEqual({leg.bends for leg in skeleton.Rig(beast).legs if leg.back}, {-1})
+
     def test_a_foot_that_is_down_goes_back_as_fast_as_the_body_goes_on(self):
         for name, _, leg in legs():
             stride, duty = 1.6 * leg.long, 0.6
@@ -101,6 +111,13 @@ class Gaits(unittest.TestCase):
         self.assertGreaterEqual(min(down(gaits.WALK, t) for t in moments), 2)
         for gait in (gaits.GALLOP, gaits.ROTARY, gaits.BOUND, gaits.HOP, gaits.DASH):
             self.assertEqual(min(down(gait, t) for t in moments), 0, gait.name)
+
+    def test_what_walks_in_haste_never_leaves_the_ground(self):
+        down = lambda gait, t: sum((t - c) % 1.0 < gait.duty for c in gait.lands.values())
+        for long in (3.0, 10.0, 25.0):
+            for speed in (1.5, 4.0, 9.0):
+                gait, _ = gaits.paced(gaits.HASTENS, long, speed, True)
+                self.assertGreaterEqual(min(down(gait, k / 200) for k in range(200)), 2, f"legs of {long} at {speed}")
 
     def test_a_trot_is_by_diagonals(self):
         lands = gaits.TROT.lands

@@ -1,5 +1,4 @@
-// Appearance of `examples_bank:mark_kiosk`: a plate painted in the colour it has on maps.
+// Appearance of `examples_bank:mark_kiosk`: the kiosk of `examples` in another paint, with the mark on its sign.
 (
-    textures: all("painted_plate"),
-    tint: (faces: [up, down, north, south, east, west], color: "#965ac8"),
+    textures: top_bottom_side(top: "mark_kiosk_top", bottom: "mark_kiosk_bottom", side: "mark_kiosk_side"),
 )

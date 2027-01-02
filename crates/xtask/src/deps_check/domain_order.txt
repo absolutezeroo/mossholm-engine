@@ -311,6 +311,7 @@ domain climate
 domain ground
 domain biome
 domain hash
+domain pieces
 domain noise
 domain density
 domain overview
