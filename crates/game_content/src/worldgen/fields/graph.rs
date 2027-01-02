@@ -11,7 +11,7 @@ use super::shape::ShapeSettings;
 use super::{ClimateFields, CourseValue, FieldNode, Fractal, MAX_FIELD_OCTAVES, NoiseBasis};
 use super::{ShapeChange, ShapeName};
 use crate::ContentError;
-use crate::worldgen::{BiomeSettings, CourseSettings, NoiseSettings, SplinePoint};
+use crate::worldgen::{BiomeSettings, CourseSettings, GeologySettings, NoiseSettings, SplinePoint};
 
 /// The farthest a course is said to be from where it ends ([`CourseValue::Mouth`]), in blocks.
 pub const MOUTH_FAR: f32 = 65_535.0;
@@ -25,6 +25,9 @@ pub struct KnownCourses<'a> {
     /// What changes the shape once they are found.
     pub relief: &'a [ShapeChange],
 }
+
+/// A box of two axes: its middle and its half widths.
+pub type AxesBox = ([f32; 2], [f32; 2]);
 
 /// A resolved node: it reads nodes of smaller index only.
 #[derive(Clone, PartialEq, Debug)]
@@ -70,6 +73,14 @@ pub enum GraphNode {
         spread: [f32; 3],
         fade: f32,
     },
+    /// How much farther the nearest of `others` is than `own`, all boxes of two axes: a middle and half
+    /// widths.
+    Inside {
+        axes: [usize; 2],
+        own: AxesBox,
+        /// At least one.
+        others: Vec<AxesBox>,
+    },
     /// What the nearest fluid is like, between the two bounds.
     Course {
         value: CourseValue,
@@ -90,6 +101,7 @@ impl GraphNode {
             Self::Abs(of) | Self::Clamp { of, .. } | Self::Spline { of, .. } => vec![*of],
             Self::Mix { from, to, by } => vec![*from, *to, *by],
             Self::Near { axes, .. } => axes.to_vec(),
+            Self::Inside { axes, .. } => axes.to_vec(),
         }
     }
 }
@@ -124,18 +136,20 @@ pub struct FieldGraph {
 
 impl FieldGraph {
     /// Resolves `fields` and the slots, or every rule they break. `biomes` are those a field may
-    /// name, `fluid` what it may read of the courses.
+    /// name, `fluid` what it may read of the courses, `geology` the provinces.
     pub fn new(
         fields: &BTreeMap<String, FieldNode>,
         climate: &ClimateFields,
         shape: &ShapeSettings,
         biomes: &[BiomeSettings],
         fluid: KnownCourses<'_>,
+        geology: Option<&GeologySettings>,
     ) -> Result<Self, Vec<ContentError>> {
         let mut builder = Builder {
             fields,
             biomes,
             fluid,
+            geology,
             highest: shape.height.range.1,
             climate: None,
             nodes: Vec::new(),
@@ -298,6 +312,7 @@ struct Builder<'a> {
     fields: &'a BTreeMap<String, FieldNode>,
     biomes: &'a [BiomeSettings],
     fluid: KnownCourses<'a>,
+    geology: Option<&'a GeologySettings>,
     /// The land never stands higher.
     highest: f32,
     /// `None` while the climate itself is resolved, then its axes (`None` for a refused one).

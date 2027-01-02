@@ -7,8 +7,8 @@
 use game_voxel::{BlockRegistry, WORLD_MAX_Y, WORLD_MIN_Y};
 use serde::Deserialize;
 
-use super::validate::{check_land_block, check_noise};
-use super::{BiomeSettings, NoiseSettings, Span};
+use super::validate::{check_field, check_land_block, check_noise};
+use super::{BiomeSettings, FieldGraph, NoiseSettings, Span};
 use crate::ContentError;
 
 /// At most this many kinds of veins, every pack's together.
@@ -46,10 +46,12 @@ pub struct VeinSettings {
     /// Name hashed into the world seed, and what another pack replaces or disables this kind by:
     /// renaming it moves every vein. Unique among every salt of the file.
     pub salt: String,
-    /// What it is made of, by name: a full solid block that needs no support.
+    /// What it is made of, by name: a full solid block that needs no support. In a rock that has its own look of
+    /// it (`geology.rocks`), that one.
     pub block: String,
-    /// The blocks it takes the place of, by name; left out, the `default_block` alone. The block at
-    /// the top of a column always stays.
+    /// The blocks it takes the place of, by name; left out, the `default_block` and every rock of the `geology`, but
+    /// for those of its `rocks` that say nothing of this block: it goes round them. The block at the top of a
+    /// column always stays.
     #[serde(default)]
     pub into: Vec<String>,
     /// Each cube of this many blocks a side tries one vein: 16, 32, 64 or 128.
@@ -79,6 +81,10 @@ pub struct VeinSettings {
     /// out, everywhere.
     #[serde(default)]
     pub region: Option<VeinRegion>,
+    /// A field: only the veins whose middle is where it is above 0. It may read the biomes and the provinces
+    /// (`province(..)`), not the courses. Left out, everywhere.
+    #[serde(default, rename = "where")]
+    pub mask: Option<String>,
     /// Only under these biomes, by name or by tag (`"#ns:tag"`); every one when empty.
     #[serde(default)]
     pub biomes: Vec<String>,
@@ -180,11 +186,13 @@ pub(super) fn salts(veins: &[VeinSettings]) -> impl Iterator<Item = (String, &St
     })
 }
 
-/// Pushes every violation of the veins' rules onto `errors` (salts are checked by
+/// Pushes every violation of the veins' rules onto `errors`; `graph` is the settings' own, `None` when it is refused
+/// (its errors are already listed; salts are checked by
 /// `validate_worldgen` with the file's others).
 pub(super) fn validate(
     veins: &[VeinSettings],
     biomes: &[BiomeSettings],
+    graph: Option<&FieldGraph>,
     registry: &BlockRegistry,
     errors: &mut Vec<ContentError>,
 ) {
@@ -214,6 +222,15 @@ pub(super) fn validate(
                 |what| at(&format!("region.noise.{what}")),
                 &region.noise,
             );
+        }
+        if let (Some(field), Some(graph)) = (&vein.mask, graph)
+            && let Some(node) = check_field(errors, at("where"), field, graph)
+            && graph.rank(node) > 1
+        {
+            errors.push(ContentError::OutOfRange {
+                at: at("where"),
+                expected: "a field with no `course` behind it",
+            });
         }
         for (j, name) in vein.biomes.iter().enumerate() {
             if !biomes.iter().any(|biome| biome.is_named(name)) {
