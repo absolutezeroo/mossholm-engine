@@ -249,8 +249,9 @@ impl CreatedPlayers {
 const HOUR_MS: u32 = 3_600_000;
 
 /// On a player entity: whose it is, and the session its save must carry (the session fence,
-/// INV-29).
+/// INV-29). Whoever has one is in a realm.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+#[require(crate::realm::InRealm)]
 pub struct SessionPlayer {
     pub player: PlayerId,
     pub session: PlayerSession,

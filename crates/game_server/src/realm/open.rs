@@ -1,0 +1,110 @@
+//! The realms that are open, each an entity found by its number, and [`Realms`], by which a system reads or changes
+//! the state of any of them.
+//!
+//! What a plugin begins with its default ([`MainState::init_main`](super::MainState::init_main)) is begun so in every
+//! realm that opens ([`open_realm`]).
+
+use std::any::{TypeId, type_name};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use bevy::ecs::query::{QueryData, ROQueryItem};
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::*;
+use game_persistence::RealmId;
+
+/// On the entity of a realm: which one it is.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+#[component(immutable)]
+pub(super) struct Realm(RealmId);
+
+/// On a player: the realm it is in, where its position is. The main one unless it is said.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[component(immutable)]
+pub struct InRealm(pub RealmId);
+
+/// The entity of each open realm. They are gone through by number, never in the order of their entities: that of
+/// the rows of a tick and of the ids of its items follows, and must not change from one run to the next.
+#[derive(Resource, Default, Debug)]
+pub(super) struct OpenRealms {
+    entities: BTreeMap<RealmId, Entity>,
+    /// Its keys, for a loop that changes what it goes through.
+    numbers: Arc<[RealmId]>,
+}
+
+impl OpenRealms {
+    fn open(&mut self, number: RealmId, entity: Entity) {
+        self.entities.insert(number, entity);
+        self.numbers = self.entities.keys().copied().collect();
+    }
+}
+
+/// How the state of a realm begins: each of the states the plugins gave a default to.
+#[derive(Resource, Default)]
+struct Beginnings(Vec<(TypeId, fn(&mut EntityWorldMut<'_>))>);
+
+/// The state `D` of each open realm, `D` being what a [`Query`] fetches: a tuple of components, or a struct that
+/// derives `QueryData`.
+#[derive(SystemParam)]
+pub(crate) struct Realms<'w, 's, D: QueryData + 'static> {
+    open: Res<'w, OpenRealms>,
+    states: Query<'w, 's, D, With<Realm>>,
+}
+
+impl<'s, D: QueryData> Realms<'_, 's, D> {
+    /// The open realms, in the order they are gone through. It borrows nothing: each is then changed in turn
+    /// ([`Self::get_mut`]).
+    pub(crate) fn numbers(&self) -> Arc<[RealmId]> {
+        Arc::clone(&self.open.numbers)
+    }
+
+    /// The state of `realm`; `None` if it is not open.
+    pub(crate) fn get(&self, realm: RealmId) -> Option<ROQueryItem<'_, 's, D>> {
+        let state = self.states.get(*self.open.entities.get(&realm)?);
+        debug_assert!(state.is_ok(), "{}", lacks::<D>(realm));
+        state.ok()
+    }
+
+    /// As [`Self::get`], to change.
+    pub(crate) fn get_mut(&mut self, realm: RealmId) -> Option<D::Item<'_, 's>> {
+        let state = self.states.get_mut(*self.open.entities.get(&realm)?);
+        debug_assert!(state.is_ok(), "{}", lacks::<D>(realm));
+        state.ok()
+    }
+}
+
+/// A query leaves out a realm that lacks a state, without a word: it is a mistake of whoever opened it.
+fn lacks<D>(realm: RealmId) -> String {
+    format!("{realm:?} is open without all of `{}`", type_name::<D>())
+}
+
+/// The state `T` of a realm that opens begins with its default.
+pub(super) fn begins_with_default<T: Component + Default>(world: &mut World) {
+    let mut beginnings = world.get_resource_or_init::<Beginnings>();
+    let of = TypeId::of::<T>();
+    if beginnings.0.iter().all(|(other, _)| *other != of) {
+        beginnings.0.push((of, |realm| {
+            realm.insert(T::default());
+        }));
+    }
+}
+
+/// The entity of the realm `number`, opened with what its plugins begin with unless it is open already.
+pub fn open_realm(world: &mut World, number: RealmId) -> Entity {
+    let open = world.get_resource_or_init::<OpenRealms>();
+    if let Some(&entity) = open.entities.get(&number) {
+        return entity;
+    }
+    let mut realm = world.spawn(Realm(number));
+    let entity = realm.id();
+    let beginnings = realm.world_scope(|world| {
+        world
+            .get_resource::<Beginnings>()
+            .map(|beginnings| beginnings.0.clone())
+    });
+    for (_, begin) in beginnings.into_iter().flatten() {
+        begin(&mut realm);
+    }
+    world.resource_mut::<OpenRealms>().open(number, entity);
+    entity
+}

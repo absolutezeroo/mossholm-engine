@@ -1,8 +1,11 @@
 //! The main realm's state as systems and apps reach it: changed as a resource is, and never missing unseen.
 
 use bevy::prelude::*;
+use game_persistence::RealmId;
 
-use super::{Main, MainMut, MainRealm, MainState as _};
+use super::{
+    InRealm, Main, MainMut, MainRealm, MainState as _, RealmBlocks, Realms, open_realm, plugin,
+};
 
 #[derive(Component, Default, PartialEq, Debug)]
 struct Count(u32);
@@ -113,4 +116,105 @@ fn a_state_lent_is_not_marked_as_changed() {
     app.update();
     app.update();
     assert_eq!(app.world().resource::<Seen>().0, [Some(2), None]);
+}
+
+const MAIN: RealmId = RealmId::MAIN;
+
+fn realm(number: u32) -> RealmId {
+    RealmId::new(number).unwrap()
+}
+
+/// Each has its own, whatever the order they open in, and they are gone through by number.
+#[test]
+fn a_system_goes_through_the_realms_by_number() {
+    #[derive(Resource, Default)]
+    struct Found(Vec<(RealmId, u32)>);
+    let mut app = App::new();
+    app.init_main::<Count>().init_resource::<Found>();
+    for number in [7, 2] {
+        open_realm(app.world_mut(), realm(number));
+    }
+    app.add_systems(
+        Update,
+        |mut realms: Realms<'_, '_, &'static mut Count>, mut found: ResMut<'_, Found>| {
+            for &number in realms.numbers().iter() {
+                let mut count = realms.get_mut(number).unwrap();
+                count.0 += number.get() + 1;
+                found.0.push((number, count.0));
+            }
+            assert!(realms.get(realm(3)).is_none(), "it is not open");
+        },
+    );
+    app.update();
+    let found = &app.world().resource::<Found>().0;
+    assert_eq!(*found, [(MAIN, 1), (realm(2), 3), (realm(7), 8)]);
+    assert_eq!(app.main_state::<Count>(), Some(&Count(1)));
+}
+
+/// What the main realm was given since is its own; the default is what the others begin with, and once.
+#[test]
+fn a_realm_opens_with_what_the_plugins_begin_with() {
+    let mut app = App::new();
+    app.init_main::<Count>().insert_main(Count(5));
+    let world = app.world_mut();
+    let opened = open_realm(world, realm(1));
+    assert_eq!(world.get::<Count>(opened), Some(&Count(0)));
+    world.entity_mut(opened).insert(Count(9));
+    assert_eq!(open_realm(world, realm(1)), opened, "it is open already");
+    assert_eq!(world.get::<Count>(opened), Some(&Count(9)));
+    assert_eq!(app.main_state::<Count>(), Some(&Count(5)));
+}
+
+/// A query would leave the realm out, and the system would do nothing for it.
+#[test]
+#[cfg(debug_assertions)]
+#[should_panic(expected = "is open without all of")]
+fn a_realm_that_lacks_a_state_is_told() {
+    let mut app = App::new();
+    app.insert_main(Count(1));
+    open_realm(app.world_mut(), realm(1));
+    app.add_systems(Update, |realms: Realms<'_, '_, &'static Count>| {
+        let _ = realms.get(realm(1));
+    });
+    app.update();
+}
+
+/// At the same coordinates in two realms: each stands or falls by the blocks of its own. One whose realm is not open
+/// stays where it is.
+#[test]
+fn players_move_through_the_blocks_of_their_own_realm() {
+    use bevy::time::TimeUpdateStrategy;
+    use game_sim::{
+        Blocks, OneWorldPlugin, SimPlugin, SimPos, TICK_DURATION, VoxelWorld, player_bundle,
+    };
+    use game_voxel::{ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos};
+
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_plugins(SimPlugin.build().disable::<OneWorldPlugin>())
+        .add_plugins(plugin)
+        .insert_resource(TimeUpdateStrategy::ManualDuration(TICK_DURATION))
+        .insert_resource(Blocks(game_content::test_support::shipped_registry()))
+        .insert_main(RealmBlocks(crate::creatures::tests::field()));
+    let world = app.world_mut();
+    let opened = open_realm(world, realm(1));
+    let mut nothing = VoxelWorld::default();
+    for (x, z) in (-1..1).flat_map(|x| (-1..1).map(move |z| (x, z))) {
+        for y in -1..=0 {
+            nothing.insert_chunk(ChunkPos::new(x, y, z), ChunkStorage::default());
+        }
+    }
+    world.entity_mut(opened).insert(RealmBlocks(nothing));
+    // Two blocks over the ground of the main realm.
+    let feet = SubBlockPos::new(0, 2 * SUB_BLOCK_UNITS, 0);
+    let players = [MAIN, realm(1), realm(2)]
+        .map(|realm| world.spawn((player_bundle(feet), InRealm(realm))).id());
+    for _ in 0..60 {
+        app.update();
+    }
+    let [stands, falls, waits] =
+        players.map(|player| app.world().get::<SimPos>(player).unwrap().0.y);
+    assert_eq!(stands, 0);
+    assert!(falls < 0, "{falls}");
+    assert_eq!(waits, feet.y);
 }

@@ -1,5 +1,7 @@
 //! The realms of the server (ADR 0109): each is an entity that carries its own state as components. There is one
-//! so far, the main one ([`MainRealm`]), and what reads its state asks for it here.
+//! in the game so far, the main one ([`MainRealm`]), and what reads its state asks for it here.
+//!
+//! [`Realms`] gives the state of any open realm: by its number, which a player says ([`InRealm`]), or of each in turn.
 //!
 //! [`Main`] and [`MainMut`] are to a realm's component what `Res` and `ResMut` are to a resource. A system that
 //! asks for a state nobody put in does not start, and the failure is told, as for a missing resource; where the
@@ -15,14 +17,18 @@ use bevy::ecs::component::Mutable;
 use bevy::ecs::resource::IsResource;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use game_persistence::RealmId;
 
 mod blocks;
+mod open;
 
 #[cfg(test)]
 mod tests;
 
 pub use blocks::RealmBlocks;
 pub(crate) use blocks::plugin;
+pub(crate) use open::Realms;
+pub use open::{InRealm, open_realm};
 
 /// On the entity of the realm every world has. There is one, made by the first state put in it ([`MainState`]).
 #[derive(Component, Debug)]
@@ -109,7 +115,7 @@ pub trait MainState {
     /// Puts `state` in the main realm, in place of the one it had.
     fn insert_main<T: Component>(&mut self, state: T) -> &mut Self;
 
-    /// Puts the default state in the main realm, unless it has one.
+    /// Puts the default state in the main realm, unless it has one; and in each realm that opens ([`open_realm`]).
     fn init_main<T: Component + Default>(&mut self) -> &mut Self;
 
     /// Takes the state out of the main realm, a new one if it has none, for whoever changes it with much else of the
@@ -140,6 +146,7 @@ impl MainState for World {
     }
 
     fn init_main<T: Component + Default>(&mut self) -> &mut Self {
+        open::begins_with_default::<T>(self);
         if self.main_state::<T>().is_none() {
             self.insert_main(T::default());
         }
@@ -191,7 +198,8 @@ fn main_realm(world: &mut World) -> Entity {
     if let Some(realm) = world.get_resource::<MainRealmEntity>() {
         return realm.0;
     }
-    let realm = world.spawn(MainRealm).id();
+    let realm = open_realm(world, RealmId::MAIN);
+    world.entity_mut(realm).insert(MainRealm);
     world.insert_resource(MainRealmEntity(realm));
     realm
 }

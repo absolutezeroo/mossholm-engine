@@ -202,7 +202,7 @@ right for any realm. The game still opens one: a second is opened by the tests a
 | `InRealm(RealmId)`, on each player; required by the player's component, the main one by default | whose state is theirs |
 | `Realms<D>`, a parameter: `get(number)`, `get_mut(number)`, `numbers()` | takes the place of several `Main` and `MainMut`: one query for all that a system reads of a realm, `D` being a tuple or a `#[derive(QueryData)]` |
 | `RealmChunk { realm, pos }`, ordered by realm, then as `ChunkPos` | the keys of what stays the server's. In the main realm the order is today's, which that of `ChunkKey` is not |
-| `add_realm_state::<T>()`, for the plugins, in place of `init_main` | each says once how its state begins; opening a realm runs them all |
+| `open_realm`, and `init_main`, which notes how a state begins | a realm that opens begins with every default the plugins gave; what begins otherwise (the generator, the rules the queues follow) is added with its line below |
 
 **A state that is missing.** `Main` fails before the system starts. A query leaves the realm out without a word, so the
 guard moves to the opening: one test opens a second realm and compares the components of the two entities
@@ -223,12 +223,13 @@ one realm it is today's order to the bit.
 
 **Order**, each line one commit or more, each pushed alone, as in R2:
 
-1. The rows: what the table above says "R3" of, but for the migration. It ships with the first change in which the
+1. **Written**: the rows, what the table above says "R3" of, but for the migration. It ships with the first change in which the
    game itself writes a row of another realm (R5): the tests of R3 write theirs in folders of their own, and a migration
    that changes nothing would close worlds to older builds for no reason.
-2. The parameters above, `InRealm`, the test of the two entities.
+2. **Written**: the parameters above and `InRealm`. The test of the two entities comes with the last state that a realm
+   begins otherwise than with its default (line 9).
 3. `ChunkSaves`, `ChunkGeneration`, `WorldLoads`, `Ways`: their keys.
-4. Blocks: movement, edits, `BlockUpdates`, block data, work, fluids, sky.
+4. Blocks: movement (**written**), edits, `BlockUpdates`, block data, work, fluids, sky.
 5. Streaming: who holds a chunk, residency, unloading, messages, the far view.
 6. Things: containers, works, movers, lying stacks, what is owed.
 7. Creatures, spawns, flights, effects.

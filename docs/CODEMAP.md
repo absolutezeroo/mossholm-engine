@@ -1427,7 +1427,7 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
   - uses: `game_protocol::player`, `error`
   - used by: `batch`, `database::permissions`, `writer::load::player`, `game_server::commands::permissions`, `game_server::joining::join`, `game_server::joining::join::steps`, `game_server::rights`, `game_server::roles::role`, `game_server::world::save::players`, `game_server::world::save::record`
 - **`player`** `crates/game_persistence/src/player.rs`: Players in the world database (`reports/Player persistence S4c.md`, step S4c-1; ADR 0006 amendment "player persistence design"): the rows of the `player`, `player_identity` and `player_state` tables (migration `20261211120000_players`) as types, and their decoding.
-  - uses: `game_voxel::spatial::fixed`, `game_protocol::player`, `error`
+  - uses: `game_voxel::spatial::fixed`, `game_protocol::player`, `error`, `realm`
   - used by: `creature`, `database::players`, `error`, `player::batch`, `player::cooldown`, `player::gauge`, `player::mode`, `player::status`, `writer::load`, `writer::load::manual`, `writer::load::player`, `game_server::commands::console` and 9 more
 - **`player::batch`** `crates/game_persistence/src/player/batch.rs`: What one server tick saves of its players (the player part of `crate::TickBatch`; ADR 0006 amendment "player persistence design"): new players, joins and saves.
   - uses: `game_protocol::player`, `player`
@@ -1453,7 +1453,7 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
 - **`probe::stacks`** `crates/game_persistence/src/probe/stacks.rs`: How large the stacks of a world are and who holds them, for a check of what other packs would make of them: read only, by item, never a stack's data.
   - uses: `game_protocol::item`, `error`, `item`, `probe`
 - **`realm`** `crates/game_persistence/src/realm.rs`: `RealmId`: which of a world's realms a row is of (ADR 0109).
-  - used by: `chunk::key`, `database::creatures`, `database::items`, `item`, `request`, `writer`, `writer::load`, `writer::load::container`, `game_server::creatures::kept`, `game_server::far::build`, `game_server::far::surface`, `game_server::inventory::actions::crafting` and 17 more
+  - used by: `chunk::key`, `database::creatures`, `database::items`, `item`, `player`, `request`, `writer`, `writer::load`, `writer::load::container`, `game_server::creatures::kept`, `game_server::far::build`, `game_server::far::surface` and 19 more
 - **`request`** `crates/game_persistence/src/request.rs`: What the server asks of its world database (`Request`) and what comes back (`Reply`).
   - uses: `game_voxel::registry`, `game_protocol::item`, `batch`, `chunk::batch`, `chunk::key`, `chunk::sky`, `creature`, `error`, `item::owed`, `meta`, `mod_data`, `realm`
   - used by: `database`, `database::rename`, `database::rewrite`, `error`, `probe`, `writer`, `game_server::cheats`, `game_server::inventory::ids`, `game_server::opening::check`, `game_server::opening::database`, `game_server::opening::missing_content::removal`, `game_server::opening::prefill` and 9 more
@@ -3861,7 +3861,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::block_id`, `game_voxel::cell`, `game_voxel::chunk::fluids`, `game_voxel::chunk::supports`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::blocks::ids`, `game_content::missing`, `game_persistence::chunk::key`, `game_persistence::error`, `game_persistence::meta`, `game_persistence::probe`, `game_persistence::probe::backup`, `game_persistence::realm`, `game_persistence::request`, `game_worldgen`, `opening::missing_content::backup`, `opening::missing_content::marker`, `opening::new_land`, `world::acquire::restore`, `world::database`, `world::folder`, `world::started`
   - used by: `opening::check::stacks`
 - **`opening::check::stacks`** `crates/game_server/src/opening/check/stacks.rs`: Which stacks of a world are larger than the packs it is to play with let one be, and how many more slots they would take cut to size.
-  - uses: `game_content::items`, `game_content::renamed`, `game_persistence::error`, `game_persistence::item`, `game_persistence::probe`, `game_persistence::realm`, `inventory::inside`, `opening::check`, `world::database`
+  - uses: `game_content::items`, `game_content::renamed`, `game_persistence::error`, `game_persistence::item`, `game_persistence::probe`, `inventory::inside`, `opening::check`, `world::database`
 - **`opening::database`** `crates/game_server/src/opening/database.rs`: The world's database (`<world folder>/world.sqlite`, `reports/Persistence.md` step S4a-2, ADR 0006 amendment of 2026-12-10), opened right after the world folder, before the registry exists: `open_world_database` starts its writer thread (`game_persistence`), resolves the world's block ids from its name table (ADR 0009), records the content hash (ADR 0012) in `world_meta` and reads the world's clock there (ADR 0052).
   - uses: `game_voxel::registry`, `game_content::blocks::components::fluid`, `game_content::blocks::ids`, `game_content::content_hash`, `game_content::pack`, `game_content::worldgen`, `game_protocol::player`, `game_persistence::error`, `game_persistence::meta`, `game_persistence::mod_data`, `game_persistence::request`, `game_persistence::writer`, `game_worldgen`, `between_players`, `creatures`, `danger`, `inventory::ids`, `inventory::lying::owed`, `lying`, `mechanisms::rules`, `mechanisms::timed`, `opening::database::origin`, `opening::new_land`, `opening::renamed`, `session::ids`, `skies::day`, `skies::weather`, `world::clock`, `world::database`, `world::folder`, `world::folder::meta`, `world::preview`, `world::save`, `world::started`
   - used by: `(crate root)`, `opening::database::origin`, `opening::missing_content`, `opening::missing_content::backup`, `opening::missing_content::error`, `opening::missing_content::removal`, `opening::new_land`, `opening::prefill`, `opening::scatter`, `opening::scene`, `opening::spawn_repair`, `startup` and 2 more
@@ -3920,10 +3920,14 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_sim`
   - used by: `edit::limiter`, `inventory::requests`
 - **`realm`** `crates/game_server/src/realm.rs`: The realms of the server (ADR 0109): each is an entity that carries its own state as components.
+  - uses: `game_persistence::realm`, `realm::open`
   - used by: `between_players`, `commands::body`, `commands::creature`, `commands::danger`, `commands::fluid`, `commands::particle`, `commands::pvp`, `commands::sound`, `commands::time`, `commands::weather`, `commands::why`, `creatures` and 71 more
 - **`realm::blocks`** `crates/game_server/src/realm/blocks.rs`: `RealmBlocks`: the blocks of a realm, and the two systems of the simulation that go through them, which a game with a single world has from `game_sim` itself (`game_sim::OneWorldPlugin`).
-  - uses: `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `realm`
+  - uses: `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `realm`, `realm::open`
   - used by: `(crate root)`, `commands::body`, `commands::creature`, `commands::fluid`, `creatures`, `creatures::harmed`, `creatures::kept`, `creatures::spawns`, `creatures::touched`, `creatures::ways`, `drawing::asked`, `edit::systems` and 25 more
+- **`realm::open`** `crates/game_server/src/realm/open.rs`: The realms that are open, each an entity found by its number, and `Realms`, by which a system reads or changes the state of any of them.
+  - uses: `game_persistence::realm`
+  - used by: `realm`, `realm::blocks`
 - **`rights`** `crates/game_server/src/rights.rs`: What a link may do (ADR 0031): the rights that its role and its grants give it on this server, and what they come to for its player.
   - uses: `game_content::modes`, `game_protocol::player`, `game_persistence::permission`, `game_persistence::player`, `game_sim::physics::player`, `command::spec`, `roles::capability`, `roles::role`
   - used by: `commands`, `config::settings`, `config::settings::checks`, `creatures::touched`, `drawing`, `edit::systems`, `item_use`, `joining::abilities`, `joining::join`, `joining::join::steps`, `joining::pre_game`, `scripts::tell` and 3 more
