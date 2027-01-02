@@ -33,7 +33,7 @@
 // (S4b-9) now back the saves: both caps can be raised and the quota can follow the player's
 // resident chunks (`PlayerId`) rather than the connection, as `docs/ROADMAP.md` schedules.
 
-use crate::realm::{MainMut, RealmBlocks};
+use crate::realm::{MainMut, MainState as _, RealmBlocks};
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::ecs::system::SystemParam;
@@ -78,7 +78,7 @@ pub struct ModifiedCaps {
 }
 
 /// Which loaded chunks may be unloaded, and since when nobody wants them.
-#[derive(Resource, Default, Debug)]
+#[derive(Component, Default, Debug)]
 pub struct ChunkResidency {
     /// Never unloaded: the spawn area.
     pinned: BTreeSet<ChunkPos>,
@@ -229,12 +229,12 @@ impl ChunkResidency {
 #[derive(SystemParam)]
 pub(crate) struct LoadedChunks<'w, 's> {
     pub world: MainMut<'w, 's, RealmBlocks>,
-    pub messages: ResMut<'w, ChunkMessages>,
-    pub residency: ResMut<'w, ChunkResidency>,
+    pub messages: MainMut<'w, 's, ChunkMessages>,
+    pub residency: MainMut<'w, 's, ChunkResidency>,
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.init_resource::<ChunkResidency>()
+    app.init_main::<ChunkResidency>()
         .init_resource::<ChunkHolders>()
         .add_systems(
             Update,
@@ -276,12 +276,12 @@ pub(crate) fn unload_idle_chunks(
     streams: Query<'_, '_, &ChunkStream>,
     holders: Res<'_, ChunkHolders>,
     chunks: LoadedChunks<'_, '_>,
-    mut stale: ResMut<'_, StaleChunks>,
+    mut stale: MainMut<'_, '_, StaleChunks>,
     tick: Res<'_, Tick>,
     limits: Res<'_, WorldLimits>,
     mut saves: ResMut<'_, ChunkSaves>,
     mut updates: Option<ResMut<'_, crate::mechanisms::BlockUpdates>>,
-    mut sky: Option<ResMut<'_, super::ServerSky>>,
+    mut sky: Option<MainMut<'_, '_, super::ServerSky>>,
     generation: Res<'_, ChunkGeneration>,
     clock: Option<Res<'_, super::WorldClock>>,
     mut lying: Option<ResMut<'_, crate::lying::Lying>>,

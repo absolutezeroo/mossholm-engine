@@ -3,6 +3,7 @@
 use game_content::assets::AssetManifest;
 use game_net::{IntentChannel, PreGameChannel};
 use game_protocol::{AssetSet, PreGameToClient, PreGameToServer, RefusalReason};
+use game_server::MainState as _;
 use game_server::{
     ContentSnapshot, IntentLimits, LinkPhase, PreGameViolations, Sessions, SpawnPoint,
 };
@@ -167,7 +168,7 @@ fn no_entity_is_replicated_to_a_link_before_ready() {
         handshake: Handshake::Silent,
         ..NetOptions::default()
     });
-    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let spawn = net.server.world().main_state::<SpawnPoint>().unwrap().0;
     net.server
         .world_mut()
         .spawn((SimPos(spawn), Replicate::to_clients(NetworkTarget::All)));

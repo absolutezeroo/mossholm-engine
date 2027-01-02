@@ -288,7 +288,7 @@ fn placing_app(world: VoxelWorld, registry: BlockRegistry, spawn: SubBlockPos) -
         .insert_resource(Blocks(registry))
         .init_resource::<Bodies>()
         .insert_resource(ChunkGeneration::default())
-        .insert_resource(SpawnPoint(spawn))
+        .insert_main(SpawnPoint(spawn))
         .insert_resource(JoinLimits::default())
         .insert_resource(Tick(5))
         .add_systems(Update, place_players);

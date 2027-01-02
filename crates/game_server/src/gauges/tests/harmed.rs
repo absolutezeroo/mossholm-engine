@@ -58,7 +58,7 @@ impl Game {
         app.insert_resource(bodies)
             .insert_resource(names)
             .insert_resource(GaugeRules(Gauges::new(&loaded.gauges)))
-            .insert_resource(SpawnPoint(SPAWN))
+            .insert_main(SpawnPoint(SPAWN))
             .insert_resource(Tick(0))
             .add_observer(leave_all)
             .add_systems(Update, come_back);

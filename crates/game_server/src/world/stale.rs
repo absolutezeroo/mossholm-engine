@@ -30,7 +30,7 @@ pub(crate) const MAX_ENCODES_PER_TICK: usize = 16;
 
 /// The loaded chunks changed since their cached bytes were encoded. Bounded by the loaded
 /// chunks. A chunk marked for nothing is only encoded once more.
-#[derive(Resource, Default, Debug)]
+#[derive(Component, Default, Debug)]
 pub(crate) struct StaleChunks {
     chunks: BTreeSet<ChunkPos>,
     /// A chunk could not be encoded: told once per run, not at every tick it is tried again.

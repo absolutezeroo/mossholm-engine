@@ -24,23 +24,19 @@ fn idle_unmodified_chunks_are_unloaded_after_the_delay_and_regenerated_identical
     let mut app = app(ChunkGenerator::new(Arc::new(shipped_generator())), limits);
     let home = ChunkPos::new(0, 2, 0);
     let pinned = ChunkPos::new(0, 2, 1);
-    app.insert_resource(ChunkResidency::pinned([pinned].into_iter().collect()));
+    app.insert_main(ChunkResidency::pinned([pinned].into_iter().collect()));
     let stream = add_stream(&mut app, SMALL, home);
     let first = SMALL.wanted(home);
     tick_until(&mut app, |app| loaded(app).len() == first.len());
-    let original = app.world().resource::<ChunkMessages>().clone();
+    let original = app.world().main_state::<ChunkMessages>().unwrap().clone();
 
     // An edit in `home`: the block changes, the cached message is re-encoded at revision 1.
     let edited_block = home.block(LocalPos::new(1, 2, 3).unwrap());
-    app.world_mut()
-        .resource_scope(|world, mut messages: Mut<'_, ChunkMessages>| {
-            // As the edit handler does: marked modified first, then the cache bumped.
-            world.resource_mut::<ChunkResidency>().mark_modified(home);
-            let mut voxels = world.main_state_mut::<RealmBlocks>().unwrap();
-            voxels.set_block(edited_block, BlockId(1));
-            crate::edit::bump_cached_chunk(&mut messages, &voxels, home)
-        })
-        .unwrap();
+    // As the edit handler does: marked modified first, then the cache bumped.
+    let world = app.world_mut();
+    let mut residency = world.main_state_mut::<ChunkResidency>().unwrap();
+    residency.mark_modified(home);
+    set_and_bump(world, edited_block, BlockId(1)).unwrap();
 
     // Far away: the old cylinder is not even in the retained one.
     let far = ChunkPos::new(40, 2, 0);
@@ -66,10 +62,10 @@ fn idle_unmodified_chunks_are_unloaded_after_the_delay_and_regenerated_identical
     let world = app.world().main_state::<RealmBlocks>().unwrap();
     assert_eq!(world.block(edited_block), Some(BlockId(1)), "edited: kept");
     assert!(world.chunk(pinned).is_some(), "pinned: kept");
-    let messages = app.world().resource::<ChunkMessages>();
+    let messages = app.world().main_state::<ChunkMessages>().unwrap();
     assert_eq!(messages.revision(home), Some(ChunkRevision(1)));
     assert!(unwanted.iter().all(|&p| !messages.0.contains_key(&p)));
-    assert!(app.world().resource::<ChunkResidency>().unloaded >= unwanted.len() as u64);
+    assert!(app.world().main_state::<ChunkResidency>().unwrap().unloaded >= unwanted.len() as u64);
 
     // Back home: regenerated, identical bytes; the edit is still there.
     move_stream(&mut app, stream, home);
@@ -77,7 +73,7 @@ fn idle_unmodified_chunks_are_unloaded_after_the_delay_and_regenerated_identical
         let world = app.world().main_state::<RealmBlocks>().unwrap();
         first.iter().all(|&p| world.chunk(p).is_some())
     });
-    let messages = app.world().resource::<ChunkMessages>();
+    let messages = app.world().main_state::<ChunkMessages>().unwrap();
     for &pos in &unwanted {
         assert_eq!(messages.0.get(&pos), original.0.get(&pos), "{pos:?}");
     }
@@ -137,7 +133,10 @@ fn an_idle_chunk_waits_for_its_saves_before_it_is_unloaded() {
             .iter()
             .all(|&pos| saves.needs_first_save(pos) || saves.is_unconfirmed(pos))
     );
-    assert_eq!(app.world().resource::<ChunkResidency>().unloaded, 0);
+    assert_eq!(
+        app.world().main_state::<ChunkResidency>().unwrap().unloaded,
+        0
+    );
 
     // The writer commits: the confirmed chunks are unloaded.
     blocker.release();
@@ -157,31 +156,30 @@ fn an_idle_chunk_waits_for_its_saves_before_it_is_unloaded() {
 /// first, in that player's quota, cache bumped, the edit journaled). Returns the chunk's new
 /// revision.
 fn edit_cell(app: &mut App, cell: BlockPos, block: BlockId) -> ChunkRevision {
-    let chunk = cell.chunk();
-    app.world_mut()
-        .resource_scope(|world, mut messages: Mut<'_, ChunkMessages>| {
-            world
-                .resource_mut::<ChunkResidency>()
-                .mark_modified_by(chunk, Some(game_protocol::PlayerId::FIRST));
-            let revision = {
-                let mut voxels = world.main_state_mut::<RealmBlocks>().unwrap();
-                voxels.set_block(cell, block);
-                crate::edit::bump_cached_chunk(&mut messages, &voxels, chunk)
-            }?;
-            world.resource_mut::<ChunkSaves>().record(
-                [EditRecord {
-                    pos: cell,
-                    revision,
-                    block,
-                    second: game_voxel::BlockId::AIR,
-                    fluid: game_voxel::BlockId::AIR,
-                }],
-                DEFAULT_CHECKPOINT_EDITS,
-                Tick(0),
-            );
-            Some(revision)
-        })
-        .unwrap()
+    let world = app.world_mut();
+    let mut residency = world.main_state_mut::<ChunkResidency>().unwrap();
+    residency.mark_modified_by(cell.chunk(), Some(game_protocol::PlayerId::FIRST));
+    let revision = set_and_bump(world, cell, block).unwrap();
+    world.resource_mut::<ChunkSaves>().record(
+        [EditRecord {
+            pos: cell,
+            revision,
+            block,
+            second: game_voxel::BlockId::AIR,
+            fluid: game_voxel::BlockId::AIR,
+        }],
+        DEFAULT_CHECKPOINT_EDITS,
+        Tick(0),
+    );
+    revision
+}
+
+/// `cell` set to `block`, and the message of its chunk brought up to date: its new revision.
+fn set_and_bump(world: &mut World, cell: BlockPos, block: BlockId) -> Option<ChunkRevision> {
+    let mut chunks = world.query::<(&mut ChunkMessages, &mut RealmBlocks)>();
+    let (mut messages, mut voxels) = chunks.single_mut(world).unwrap();
+    voxels.set_block(cell, block);
+    crate::edit::bump_cached_chunk(&mut messages, &voxels, cell.chunk())
 }
 
 /// An edited chunk nobody wants unloads once its edits are confirmed on disk,
@@ -233,7 +231,8 @@ fn an_edited_chunk_unloads_once_its_edits_are_on_disk_and_loads_back_edited() {
     assert_eq!(app.world().resource::<ChunkSaves>().journal_rows(centre), 1);
     let quota = |app: &App| {
         app.world()
-            .resource::<ChunkResidency>()
+            .main_state::<ChunkResidency>()
+            .unwrap()
             .modified_by(game_protocol::PlayerId::FIRST)
     };
     assert_eq!(quota(&app), 1, "in its first editor's quota");
@@ -254,7 +253,13 @@ fn an_edited_chunk_unloads_once_its_edits_are_on_disk_and_loads_back_edited() {
     // The writer commits: the edited chunk unloads and leaves the modified set.
     blocker.release();
     tick_until(&mut app, |app| loaded(app).is_empty());
-    assert_eq!(app.world().resource::<ChunkResidency>().modified_len(), 0);
+    assert_eq!(
+        app.world()
+            .main_state::<ChunkResidency>()
+            .unwrap()
+            .modified_len(),
+        0
+    );
     // Unloaded, it is out of the player's quota too.
     assert_eq!(quota(&app), 0);
 
@@ -268,7 +273,10 @@ fn an_edited_chunk_unloads_once_its_edits_are_on_disk_and_loads_back_edited() {
         Some(edited)
     );
     assert_eq!(
-        app.world().resource::<ChunkMessages>().revision(centre),
+        app.world()
+            .main_state::<ChunkMessages>()
+            .unwrap()
+            .revision(centre),
         Some(revision)
     );
     drop(app);
@@ -308,7 +316,8 @@ fn a_modified_chunk_never_unloads_after_the_saves_halted() {
         let stream = add_stream(&mut app, SMALL, centre);
         tick_until(&mut app, |app| loaded(app).len() == wanted.len());
         app.world_mut()
-            .resource_mut::<ChunkResidency>()
+            .main_state_mut::<ChunkResidency>()
+            .unwrap()
             .mark_modified(centre);
         let mut saves = app.world_mut().resource_mut::<ChunkSaves>();
         saves.mark_on_disk(centre, 0);

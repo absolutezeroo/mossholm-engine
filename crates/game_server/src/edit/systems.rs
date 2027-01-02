@@ -7,7 +7,7 @@
 //! after each of them ([`another_tick_follows`]), or the one a player made at the first would
 //! come after the last (ADR 0070). What follows from them is still settled once a frame.
 
-use crate::realm::{Main, RealmBlocks};
+use crate::realm::{Main, MainMut, RealmBlocks};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_net::{Act, PlayerAction, WorldChannel};
@@ -470,9 +470,9 @@ impl Standings<'_, '_> {
 /// What follows the world's changes: the chunks whose bytes are to be made again, the open sky, the
 /// far view's surface, and the saves.
 #[derive(SystemParam)]
-pub(crate) struct Followers<'w> {
-    stale: ResMut<'w, StaleChunks>,
-    sky: ResMut<'w, ServerSky>,
+pub(crate) struct Followers<'w, 's> {
+    stale: MainMut<'w, 's, StaleChunks>,
+    sky: MainMut<'w, 's, ServerSky>,
     surface: Option<ResMut<'w, ServerSurface>>,
     saves: ResMut<'w, ChunkSaves>,
     data: Option<ResMut<'w, BlockData>>,
@@ -487,11 +487,11 @@ pub(crate) struct Followers<'w> {
 /// What lies in the world, for the blocks that count it, and what each item is; and the areas mods protect,
 /// for the blocks that move a fluid by themselves and for what creatures do to blocks.
 #[derive(SystemParam)]
-pub(crate) struct LiesAround<'w> {
+pub(crate) struct LiesAround<'w, 's> {
     lying: Option<ResMut<'w, Lying>>,
     items: Option<Res<'w, Items>>,
     areas: Option<Res<'w, Areas>>,
-    spawn: NearSpawn<'w>,
+    spawn: NearSpawn<'w, 's>,
     works: Option<ResMut<'w, CreatureWorks>>,
     creatures: Option<Res<'w, CreatureLimits>>,
 }
@@ -508,13 +508,13 @@ pub(crate) fn settle_edits(
     mut updates: ResMut<'_, BlockUpdates>,
     world_limits: Res<'_, WorldLimits>,
     limits: Res<'_, MechanismLimits>,
-    followers: Followers<'_>,
+    followers: Followers<'_, '_>,
     tick: Res<'_, Tick>,
     holders: Res<'_, ChunkHolders>,
     standings: Standings<'_, '_>,
     clock: Res<'_, WorldClock>,
     mut trace: ResMut<'_, MechanismTrace>,
-    mut around: LiesAround<'_>,
+    mut around: LiesAround<'_, '_>,
 ) {
     let LoadedChunks {
         mut world,
@@ -732,7 +732,7 @@ pub(crate) fn settle_edits(
 pub(crate) fn send_edit_results(
     mut frame: ResMut<'_, FrameEdits>,
     world: Main<'_, '_, RealmBlocks>,
-    mut stale: ResMut<'_, StaleChunks>,
+    mut stale: MainMut<'_, '_, StaleChunks>,
     mut saves: ResMut<'_, ChunkSaves>,
     mut senders: Query<
         '_,

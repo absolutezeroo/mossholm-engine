@@ -416,8 +416,8 @@ fn an_optional_checkpoint_rides_with_its_chunks_edit_of_the_tick() {
         })
         .insert_resource(Tick(0))
         .init_main::<RealmBlocks>()
-        .init_resource::<StaleChunks>()
-        .insert_resource(messages_with(pos, 1, 4));
+        .init_main::<StaleChunks>()
+        .insert_main(messages_with(pos, 1, 4));
     let cell = pos.block(LocalPos::new(3, 1, 1).unwrap());
     let other = pos.block(LocalPos::new(4, 1, 1).unwrap());
 
@@ -435,7 +435,7 @@ fn an_optional_checkpoint_rides_with_its_chunks_edit_of_the_tick() {
     // Tick 1: an edit to revision 2, not due; its journal is a tick old, so the age rule
     // adds the chunk's checkpoint to the same batch.
     app.insert_resource(Tick(1))
-        .insert_resource(messages_with(pos, 2, 4));
+        .insert_main(messages_with(pos, 2, 4));
     app.world_mut().resource_mut::<ChunkSaves>().record(
         [record(other, 2)],
         DEFAULT_CHECKPOINT_EDITS,

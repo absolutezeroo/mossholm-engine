@@ -126,7 +126,7 @@ fn the_block_aimed_at_or_named_is_told_of() {
 #[test]
 fn the_light_for_creatures_is_told_last() {
     let (mut app, link, _) = owner_app();
-    app.init_resource::<ServerSky>();
+    app.init_main::<ServerSky>();
     let said = said(&command(&mut app, link, "why 8 9 6"));
     assert!(
         said.ends_with("; light for creatures at 8 10 6: 15"),

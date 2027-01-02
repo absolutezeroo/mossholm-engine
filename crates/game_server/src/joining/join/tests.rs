@@ -1,6 +1,7 @@
 //! The pure parts of joins. The joins themselves run
 //! against the real server and client in `tests/connection/players.rs`.
 
+use crate::realm::MainState as _;
 use game_persistence::{DbError, PlayerLookup, StoredPlayer};
 use game_protocol::{MoveInput, RefusalReason};
 use game_sim::{MoveAbilities, MoveState};
@@ -20,7 +21,7 @@ fn joining_app(identity: &IdentityKey) -> (App, game_persistence::ManualPlayerLo
     app.insert_resource(Tick(0))
         .insert_resource(JoinLimits::default())
         .init_resource::<game_sim::Bodies>()
-        .insert_resource(SpawnPoint(SubBlockPos::new(0, 0, 0)))
+        .insert_main(SpawnPoint(SubBlockPos::new(0, 0, 0)))
         .insert_resource(EditLimits::default())
         .insert_resource(StreamingLimits::default())
         .insert_resource(WorldLimits::default())
