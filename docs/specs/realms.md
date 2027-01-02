@@ -556,7 +556,7 @@ told when it does not open. It is the block's state that leads, so that a block 
 
 | Question | Answer |
 |---|---|
-| Who is in it | A player whose body touches it, as for `hurts`: in its cell if nothing of it stops a body, else against it or on it. Not the dead, nor who goes through blocks, nor who waits for its land. Creatures and things stay (`MS-42`) |
+| Who is in it | A player whose body touches it, as for `hurts`: in its cell if nothing of it stops a body, else against it or on it. Not the dead, nor who goes through blocks, nor who waits for its land. Creatures and things stay (`MS-45`) |
 | Where | `"pack:name"`, `"main"`, or `"back"` (the way back). In the realm it names, it leads back: one block laid on both sides does for both ways. Where one is already, it does nothing |
 | A realm made on demand | `for: player` (key `player/<number>`) or `for: everyone` (key `everyone`): the server makes the key, and a script of the pack finds the same realm by it. The first is made for that player alone, in the transaction that makes it; a script of the pack may let others in (`realms.open`), and no block puts them out. The block must be of the realm's own pack, which alone may have one made. For a group, whose key only a script knows, a script sends them |
 | When | `after_ms` in it at one go, 0 to 60 s |

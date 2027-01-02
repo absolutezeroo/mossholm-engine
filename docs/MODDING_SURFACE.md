@@ -382,14 +382,14 @@ What is written here was read in the two references and in the code on 2026-12-3
   `/held take` takes it, whatever becomes of the pack.
   A block leads there: its `leads_to` names a realm of any pack, `"main"` or `"back"`, for who is in its cell or on it, after `after_ms`; it is of a state, so that a signal
   or a hand puts it out of use. In the realm it names, it leads back. To a realm made on demand, a block of its own pack alone, `for: player` or `for: everyone`. Players alone go, who walked into it and not who it was laid on, and where one comes in the
-  realm: a block leads to no place of it, nor to the block of the same kind that is nearest, and nothing is shown while one waits in it (`MS-42`).
+  realm: a block leads to no place of it, nor to the block of the same kind that is nearest, and nothing is shown while one waits in it (`MS-45`).
 - **What it lends** to whoever is in it, and takes back as they leave: a `mode`, which they may not change there, a set of slots
   (`inventory`), and `statuses`, by which it gives a flight, another weight, another speed. Never a command nor a role.
 - **Other packs**: each may add realms, with the blocks, skies and dangers of the packs it depends on, and have creatures come in those
   of another (`realms` of `world/spawns/`; without it, in the main land alone), or change what its land is made of (`realms` of
   `world/worldgen/`, for the worlds where it was never opened). None takes one away: people may be in it. Nor does one change the sky, the
   hour, the danger, the rules, what it lends, the arrival or the guards of a realm of another pack: there is no file of changes for them yet
-  (`MS-42`). A server names packs that guard every realm (`realm_guards`), whoever wrote it.
+  (`MS-45`). A server names packs that guard every realm (`realm_guards`), whoever wrote it.
 - **Scripts**: a pack that says it knows of realms (as **Data** says) hears of what happens in every realm, is asked before it there, and
   reads and changes it: a place says its realm by a number, left out in the main one, that no other realm ever has. The module `realms` says
   which there are, which are open, their names and who is in one; `time` and `weather` take a realm, last. `players.send` has a player go to one or
@@ -401,7 +401,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   the other packs there is the main realm alone: nothing of another is told to them, read nor changed by them, and a block that names one of their
   scripts is placed in no other, for it would do nothing there. What is made together in one call is in one realm. Of `time` and
   `weather`, the events are of the main realm alone. Nobody builds in a realm before a player is there: its file says what it is made of, and may draw its rooms (what a chest has in it is
-  a script's to put there, as the first player comes). Who a block sends is asked about and told of as the others; that a block did is not said (`MS-42`).
+  a script's to put there, as the first player comes). Who a block sends is asked about and told of as the others; that a block did is not said (`MS-45`).
 - **Shown**: the sky of packs; the loading screen, with the name of the realm in the player's language: the key `<pack>.realm.<name>` of any pack's
   language file. Who asked for a realm that does not take them is told so, in words of the engine's language file.
 - **Kept**: a realm keeps the land it was made with and how far it goes, as the world does; without its pack it is kept, and does not open:
@@ -419,7 +419,7 @@ What is written here was read in the two references and in the code on 2026-12-3
   A land made for each who asks, and ended: `content/examples_realms/world/realms/trial.ron`, its rooms
   `content/examples_realms/world/realm_plans/trial.ron`, its script `content/examples_realms/scripts/trial.luau`, that script played
   `content/examples_realms/tests/trial.ron`. What leads there: `content/examples_realms/blocks/quarry_gate.ron`, `content/examples_realms/blocks/trial_gate.ron`, put out by hand
-- **Holes**: `MS-42`
+- **Holes**: `MS-45`
 
 ### Screens and menus
 
