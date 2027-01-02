@@ -56,6 +56,13 @@
       "rounds": 0,
       "rules": 3
     },
+    "andesite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "ca7f49266a1bce8d548ff3d3dd569fc9be97d20826c7392b0f8df2c2ee4825ca",
+      "rounds": 1,
+      "rules": 5
+    },
     "andesite_coal_ore": {
       "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
       "once": "the same lodes the owner chose in stone, looked at in each rock",
@@ -323,6 +330,13 @@
       "rounds": 0,
       "rules": 3
     },
+    "calcite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "f57a7af9398b4f7ade3be7cdfb2faa3370cdc3ad05f943fc75b9cda5f0e9a09d",
+      "rounds": 1,
+      "rules": 5
+    },
     "calcite_coal_ore": {
       "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
       "once": "the same lodes the owner chose in stone, looked at in each rock",
@@ -393,6 +407,48 @@
       "rounds": 1,
       "rules": 5
     },
+    "chiseled_andesite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "051f90d73cfe1f1594cb5689ad1d685b29cb07da7fdfb4f12b418ba2071767dc",
+      "rounds": 1,
+      "rules": 5
+    },
+    "chiseled_calcite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "e2613c9bed21f32101366529d0079c361e377de4fb9a1e0c2250eec6973d225d",
+      "rounds": 1,
+      "rules": 5
+    },
+    "chiseled_diorite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "a2feffc8696165a258fa117c53d326425fb665f94378c706648c8df1321418f7",
+      "rounds": 1,
+      "rules": 5
+    },
+    "chiseled_granite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "3d500b250727c62ba96b54b0801c7b1fec62e5331aef4a5169326fdadc38bd75",
+      "rounds": 1,
+      "rules": 5
+    },
+    "chiseled_stone": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "b7080df195d32558537cfe413e61139630737234ed60dddd32774b710b253a2c",
+      "rounds": 1,
+      "rules": 5
+    },
+    "chiseled_tuff": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "fcb6da0f72328c7991f9d6fdd5a966e2e1317e981061e6002423651a898abee8",
+      "rounds": 1,
+      "rules": 5
+    },
     "clay": {
       "notes": "Seen large, laid 8 by 8, in a small place, beside Faithful's. Mended: all were two or three times as contrasted as Faithful's; packed ice was a paved floor, mud coffee beans, blue ice pebbles; the crack of ice made a grid of sparks, blue ice a white comma counted on each block; ice had lost its clearness. directional_bias, meant: drifts of snow, strokes of clay and folds of mud lie level; to be looked at on a large wall in the game. Clay is less even than Faithful's once laid again, the owner prefers it.",
       "once": "drawn four times outside of the studio before its first sheet, then shown to the owner beside Faithful's; they love it",
@@ -427,6 +483,41 @@
       "picture": "14b8f2131374a0172604fcccea71d959169d8b35ec4ea8615f5e1ba3dfc0ff49",
       "rounds": 1,
       "rules": 3
+    },
+    "cobbled_andesite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "5ad27d3b768e3708ca72fbd0767d74657852fcae175832e48a5d5b9439895b56",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cobbled_calcite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "25a6b8535262cdb6600e14af86cdd3850daa81d3b37471bc118c7973f13e9a57",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cobbled_diorite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "88802fc339fe5f0b72c3fe7283d413f65094571b8346b9d9bdbef6c0afc7aca7",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cobbled_granite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "2e8f882b5c71bff75431b3d1c4f4aff09437e7b7de49cd1df8927edc055035bb",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cobbled_tuff": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "ffc3386b1d08145d06bd9c9d116af55ef158bd66c410665949d74d7eaa61853e",
+      "rounds": 1,
+      "rules": 5
     },
     "cobblestone": {
       "notes": "Seen on the sheet, and standing in Python as pistons, a circuit and machines: front, way and on or off are read at once. Mended: soft stones in the panels, the flat arrow, halos of too many tones, the lamp (a gem, now leaded glass) and the block of signal (hanks of wire, now one matter). excessive_contrast of cobblestone is meant: round stones stand in the shade between them, as deep as its kind goes.",
@@ -596,6 +687,48 @@
       "rounds": 1,
       "rules": 5
     },
+    "cracked_andesite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "25358c346b9376a9473c1aeede75f82032d663a2f6a9e33beb549c786aab6250",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cracked_calcite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "369fa949e70780c45327f56bdcc341e0f6055a46ab178fd8b53ffe39012c8491",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cracked_diorite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "0387c39d6374ca37467fbe771cda81c37b0f8a45c40eac973a195711aa7ed869",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cracked_granite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "a07905252d282fdf42f639dc97324eb09377d79c1e2554d39d5692e61b104a4c",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cracked_stone_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "a95da8597b716f9e3f0381882f8e87c3af34ad3071c5dade51de93353044c786",
+      "rounds": 1,
+      "rules": 5
+    },
+    "cracked_tuff_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "ad88fd47a04b733a5f6070208f8338fc9d1c4812927dc687f839060d7ab4a962",
+      "rounds": 1,
+      "rules": 5
+    },
     "crafting_table_front": {
       "notes": "Seen on the sheet and standing in a room: a bench with legs, a strapped chest, books that go on from block to block, soft wool. Mended: uneven squares of the bench, straps like prison bars, tools lost on the wood, wool like marble.",
       "once": "drawn twice in scratch sheets and shown to the owner in a 3D room beside Faithful's before this sheet",
@@ -657,6 +790,13 @@
       "picture": "ddde639146c9a7b8db7f5f04e145e426933785c8d56cae02e9b8fd91e35e9e1e",
       "rounds": 0,
       "rules": 3
+    },
+    "diorite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "1c277b12b66bf01678be415250d2469c2a5000eb96ff80a303719afe0cb0cfab",
+      "rounds": 1,
+      "rules": 5
     },
     "diorite_coal_ore": {
       "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
@@ -897,6 +1037,13 @@
       "picture": "a9395c3464256813fac510d0c127dc371a16700de5c979541ffb6d0a525d7334",
       "rounds": 0,
       "rules": 3
+    },
+    "granite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "1ea3ef974d25015ede52748de70a52c0ce84adaf12d8d501cc1bc193f353fa63",
+      "rounds": 1,
+      "rules": 5
     },
     "granite_coal_ore": {
       "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",
@@ -1200,12 +1347,89 @@
       "rounds": 1,
       "rules": 3
     },
+    "mossy_andesite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "6fe33e34c7f40ee6dd4562d6185a6d72891720451a6427c5f27f0c314fd5f084",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_calcite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "8eeb0b92484e82ff27bdc398b5cf4bc6e5c50b3dfda71bd634341cede0551644",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_cobbled_andesite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "66b156257c47b52ae1afd10db6bc3a69efa8c1bfe9b8b8714c0da26420f07a43",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_cobbled_calcite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "de1f64c7258e42be7c60b190c0be85ad2ff620d1ac7ff98aa2a2a1ebfd10e240",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_cobbled_diorite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "dce5224d288ec8c40d4e4bdeabf0818c54ae7537a0e8f6b8b9a5337f0ef2c620",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_cobbled_granite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "39920efb64968c554885eeb9191b196473f8d1ba0f2e095b14aa0a9538167ff8",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_cobbled_tuff": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "f106ea217e1a5e3af4980fdd101dbfb5f36866415bbb1b6ab3977782d9aef1ed",
+      "rounds": 1,
+      "rules": 5
+    },
     "mossy_cobblestone": {
       "notes": "Seen on the sheet, as walls and standing in two scenes. Mended: sandstone in long strokes was planks, moss and dripstone made columns, amethyst was a zebra, copper was crumpled, lone pixels, a seam in bedrock. inconsistent_density of mossy cobblestone is meant: tufts are finer than stones. directional_bias of amethyst is meant: crystals stand.",
       "once": "drawn three times in scratch sheets and shown to the owner in 3D beside Faithful's before this sheet",
       "picture": "e0dcd38831f1ce80927c90e30182fbd09ba187f4764c5a898870dbc77b2930a3",
       "rounds": 2,
       "rules": 3
+    },
+    "mossy_diorite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "b52fb0d2451d85b80764e07df0564d1f19a82027b8b68542c8fedfb9f561ddd8",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_granite_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "13404401c029e82ada7f52c5690e2a3ab99fd31fa084555591beaf6ddcbe7f0f",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_stone_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "751b1190c4d7ed4dcf94f9b42b2cbf0de2b456d97f7273b391bf36f34e2e96eb",
+      "rounds": 1,
+      "rules": 5
+    },
+    "mossy_tuff_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "0d864137d77d0352899e5387a254be8067bfa4524f30c091063895911c63565c",
+      "rounds": 1,
+      "rules": 5
     },
     "mud": {
       "notes": "Seen large, laid 8 by 8, in a small place, beside Faithful's. Mended: all were two or three times as contrasted as Faithful's; packed ice was a paved floor, mud coffee beans, blue ice pebbles; the crack of ice made a grid of sparks, blue ice a white comma counted on each block; ice had lost its clearness. directional_bias, meant: drifts of snow, strokes of clay and folds of mud lie level; to be looked at on a large wall in the game. Clay is less even than Faithful's once laid again, the owner prefers it.",
@@ -1440,6 +1664,48 @@
       "picture": "687122ef319d6be2e07bcf2298c49ffe503900b4a0d84ddebfdfbf086102115f",
       "rounds": 1,
       "rules": 3
+    },
+    "polished_andesite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "c222321bd4fe000b58707b6a32c33d3f195cffe4d01b2adb4c0566c50f0c161b",
+      "rounds": 1,
+      "rules": 5
+    },
+    "polished_calcite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "ac593baf3097a5f3bc449539bb8ac73af5448d9093454fd51468d048b3315328",
+      "rounds": 1,
+      "rules": 5
+    },
+    "polished_diorite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "b5bdef5d6a3bdc801521c9f1f8b8ec0a7410de68c09a1a5f351418dbb18af987",
+      "rounds": 1,
+      "rules": 5
+    },
+    "polished_granite": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "b8ff1bbaafa54841115e340f99de06f4e901022f1081d0a767ca0a2015b8f79a",
+      "rounds": 1,
+      "rules": 5
+    },
+    "polished_stone": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "298dee1df7b1ad39d726aba483ba4d23a0de41c6bfd55f506689f71c7fc323a9",
+      "rounds": 1,
+      "rules": 5
+    },
+    "polished_tuff": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "01b10a1f59baaeaff78fe173c72a7a91106980f81a5f19038a0526e12f6ceb6d",
+      "rounds": 1,
+      "rules": 5
     },
     "pork": {
       "notes": "Meats read by their cut in white, raw from cooked at a glance. stacked_tones: the rim of fat, the strings and the thickness below follow the cut, as they do on a real one. stuttering_curve: the kelp waves at its edge, and the shank leaves the leg at a step.",
@@ -1807,6 +2073,13 @@
       "rounds": 1,
       "rules": 5
     },
+    "stone_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "e5b76fd5d22f5d25ee1c94ced74185624c898beb7d93ca844c9a9fe41b33b1f1",
+      "rounds": 1,
+      "rules": 5
+    },
     "stone_hoe": {
       "notes": "Each matter reads by its build, in white too; pickaxe points now go on from the arms, shovels lost their spoon shape, no crumbs left.",
       "once": "the owner saw every one beside the old and accepted them",
@@ -1914,6 +2187,13 @@
       "picture": "659d24e02f66723a513aa54f03b93ad6023a071d4913c130aa453e1cf0f4e08a",
       "rounds": 0,
       "rules": 3
+    },
+    "tuff_bricks": {
+      "notes": "Each rock is known by its own grain under the chisel, bricks go on over the edge of the block, cracks and figures read at sixteen blocks. Mended before: black joints of granite, moss counted on the white rocks, carved lines swept away. Meant: too_alike, the same courses and frames in six rocks, which their colour and their grain part; excessive_contrast, the joints and the moss against pale or lit stones are what parts them; directional_bias, courses lie level; inconsistent_density, small tufts on small stones.",
+      "once": "drawn over many rounds in scratch sheets; the owner saw the board of all forty-two and accepted it",
+      "picture": "cd2acbe4ad55e00ce4e3cb2a10fd1f737bb5b9ccf9522b126782aabc830ef138",
+      "rounds": 1,
+      "rules": 5
     },
     "tuff_coal_ore": {
       "notes": "the lodes of stone mirrored and moved in each rock, accepted by the owner; coal in smaller heaps in the pale rocks and the andesite, where one patch was counted. directional_bias: iron lies in level leaves. lost_at_distance: iron and copper are told from the rock by their hue. excessive_contrast: coal is black and these rocks are white",

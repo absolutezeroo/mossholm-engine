@@ -1,0 +1,7 @@
+// Block `mossholm_survival:cracked_stone_bricks`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// `stone_bricks` that too much heat split.
+// `color` is only the map colour; the in-game look is in assets/blocks/cracked_stone_bricks.ron.
+(
+    color: (111, 112, 113), tags: ["mossholm_survival:rock"],
+    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
+)

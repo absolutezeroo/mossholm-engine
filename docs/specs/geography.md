@@ -224,6 +224,11 @@ rock      = the layer of the province at height (y - fold(x, z))
 - **Rock of the place**: surface rules and soils may say `rock`, so a cliff shows what is under it, also from afar.
 - **Veins need nothing new**: `into` already names the blocks a vein may replace, so a vein in granite alone follows the
   granite. Each ore has few host rocks (about ten pairs, not every pair), drawn as an overlay on the rock's texture.
+- **What is ready, and what stands in the way** (2027-01-02): andesite, diorite, granite, calcite and tuff are blocks of the
+  pack, with their dressed forms and recipes; nothing places them. Two things come before they are met underground. The
+  recipes that take `cobblestone` (tools, furnace, signals) must take a tag of every rock's cobbles, or who lives on granite
+  has no pickaxe. And the looks use 245 of the 256 texture layers (`MAX_TEXTURE_LAYERS`, ADR 0022): the twenty ores of these
+  five rocks do not fit. Either an ore is drawn as an overlay that the shader lays on the rock, or the cap is raised.
 - **Caves**: cave terms and pools gain a `where`, cave biomes a `provinces` and a `within`. That gives limestone its
   cavities, flooded caves where a field says water is, ice caves under a glacier. The proofs keep working because a field's
   bounds are known.

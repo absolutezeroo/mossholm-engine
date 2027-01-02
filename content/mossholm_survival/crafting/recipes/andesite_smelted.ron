@@ -1,0 +1,7 @@
+// The recipe `mossholm_survival:andesite_smelted` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:smelting"],
+    takes: [(item: "mossholm_survival:cobbled_andesite")],
+    gives: [(item: "mossholm_survival:andesite")],
+    group: "building",
+)

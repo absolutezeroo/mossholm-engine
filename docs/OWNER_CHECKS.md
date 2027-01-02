@@ -531,7 +531,12 @@ In the game, stone first, for it is what one sees most: in a cave by torchlight,
 four ores in it: is each known at a glance, copper from iron above all, at ten blocks in the dark? Do the stone spikes match the
 stone? Gold, copper and iron shine now and then, each block
 at its own time (`gold_ore.mossmeta` and the others; a film: `target/pixel_art/film_gold_ore_and_more.gif`): a shine, or a blink? Too often in a wall full of ore (the first `ms`
-of each)? In the dark it must not show: it is drawn on the metal, which the torch lights. Andesite, diorite, granite, calcite and tuff have no block yet. To go back: revert the commits "Draw the six rocks again, as reliefs" and "Draw the six rocks".
+of each)? In the dark it must not show: it is drawn on the metal, which the torch lights. To go back: revert the commits "Draw the six rocks again, as reliefs" and "Draw the six rocks".
+
+**Andesite, diorite, granite, calcite and tuff are blocks, and the six rocks are dressed** (`tools/pixel_art/art/masonry.py`; cobbled, mossy, polished, bricks, cracked, chiseled): the board was accepted in
+Python, nothing was seen in the game. In creative, tab Building, each rock in a row: are the five drawn in the bar, each told from the others? Build a house of the bricks of one: do they go on over the corner and
+from block to block? A chiseled block on a side, on top: is its figure upright? In survival, with the blocks given by a command: break granite (it gives its cobbles), cook these back, polish (four in a square), make
+bricks (four polished), chisel (two polished, one over the other), crack (cook the bricks), add a block of moss. Nothing places the five rocks underground yet.
 
 **Earth, coarse earth, podzol, grass, sand and gravel are ours** (`tools/pixel_art/art/soils.py`), looked at in Python only. Beside Faithful's: `target/pixel_art/soils_before_after.png`, and for earth `dirt_before_after.png` (the third), for coarse earth (A) and podzol (B) `forest_before_after.png`, where they were made.
 In the game, grass first, in two biomes of another green: from a hill, does one count the blocks? Is its fringe one with its top? A beach: sand, or paste? Gravel turns on its top alone

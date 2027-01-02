@@ -1,0 +1,7 @@
+// Block `mossholm_survival:chiseled_diorite`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// `diorite` cut flat, and a figure carved in it.
+// `color` is only the map colour; the in-game look is in assets/blocks/chiseled_diorite.ron.
+(
+    color: (186, 187, 188), tags: ["mossholm_survival:rock"],
+    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
+)

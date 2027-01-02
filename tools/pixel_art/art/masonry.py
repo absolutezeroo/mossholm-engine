@@ -1,7 +1,7 @@
 """What masons make of the rocks: each dressed block is still its rock, whose crystals, beds or ash show in every brick.
 
 A face is numbers of tones of the rock itself, one darker added for the joints. What the tool did is laid on them pixel by pixel, not by a light on a relief: an edge that
-was cut is one line, pale above and at the left, dark under and at the right. Studies, until the owner chooses."""
+was cut is one line, pale above and at the left, dark under and at the right."""
 import math
 import random
 
@@ -9,7 +9,7 @@ import numpy as np
 
 import materials
 import relief as R
-from art.machines import FIELD
+from art.machines import BLOCKS, FIELD
 from art.rocks import ROCKS
 from drawing.face import Face, cut, merged, over, picture, small
 from drawing.paths import arc, smooth, traced
@@ -218,6 +218,11 @@ def form(rock, what, seed=None):
     return FORMS[what](rock, seed).image()
 
 
-ALL = ("cobbled", "mossy_cobbled", "polished", "bricks", "cracked_bricks", "mossy_bricks", "chiseled")
-PICTURES = {f"study_{rock}_{what}": Picture(None, lambda rock=rock, what=what: form(rock, what), "face" if what in ("polished", "chiseled") else "block", beside=(rock, "oak_planks"))
-            for rock in ROCKS for what in ALL}
+# The name each form gives its block. The pack's own cobblestone and mossy cobblestone are stone's.
+NAMES = {
+    "cobbled": "cobbled_{}", "mossy_cobbled": "mossy_cobbled_{}", "polished": "polished_{}", "chiseled": "chiseled_{}",
+    "bricks": "{}_bricks", "cracked_bricks": "cracked_{}_bricks", "mossy_bricks": "mossy_{}_bricks",
+}
+MADE = {NAMES[what].format(rock): (rock, what) for rock in ROCKS for what in NAMES if (rock, what) not in (("stone", "cobbled"), ("stone", "mossy_cobbled"))}
+PICTURES = {name: Picture(f"{BLOCKS}{name}.png", lambda rock=rock, what=what: form(rock, what), "face" if what in ("polished", "chiseled") else "block",
+                          beside=(f"{BLOCKS}{rock}.png", f"{BLOCKS}oak_planks.png")) for name, (rock, what) in MADE.items()}

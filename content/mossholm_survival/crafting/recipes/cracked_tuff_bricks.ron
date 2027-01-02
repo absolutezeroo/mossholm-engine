@@ -1,0 +1,7 @@
+// The recipe `mossholm_survival:cracked_tuff_bricks` (ADR 0092). Format: `RecipeFile` in crates/game_content/src/recipes.rs.
+(
+    at: ["mossholm_survival:smelting"],
+    takes: [(item: "mossholm_survival:tuff_bricks")],
+    gives: [(item: "mossholm_survival:cracked_tuff_bricks")],
+    group: "building",
+)

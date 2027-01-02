@@ -661,6 +661,44 @@ fn the_shipped_recipes_load_and_are_made() {
     }
 }
 
+/// Each rock of the survival pack gives the same dressed blocks, by the same recipes: one forgotten for
+/// one rock alone would be met only by who builds with it.
+#[test]
+fn every_shipped_rock_is_dressed_alike() {
+    let items = shipped().items;
+    let recipes = shipped_recipes();
+    let item = |name: &str| {
+        let full = format!("mossholm_survival:{name}");
+        items.id_of(&full).unwrap_or_else(|| panic!("no {full}"))
+    };
+    let made = |from: &str, to: &str| {
+        recipes.recipes().iter().any(|recipe| {
+            let takes = |ingredient: &Ingredient| ingredient.items.contains(&item(from));
+            recipe.ingredients.iter().any(takes)
+                && recipe.gives.iter().any(|&(given, _)| given == item(to))
+        })
+    };
+    for rock in ["stone", "andesite", "diorite", "granite", "calcite", "tuff"] {
+        let cobbles = if rock == "stone" {
+            "cobblestone".to_owned()
+        } else {
+            format!("cobbled_{rock}")
+        };
+        let (polished, bricks) = (format!("polished_{rock}"), format!("{rock}_bricks"));
+        for (from, to) in [
+            (&cobbles, rock.to_owned()),
+            (&cobbles, format!("mossy_{cobbles}")),
+            (&rock.to_owned(), polished.clone()),
+            (&polished, bricks.clone()),
+            (&polished, format!("chiseled_{rock}")),
+            (&bricks, format!("cracked_{bricks}")),
+            (&bricks, format!("mossy_{bricks}")),
+        ] {
+            assert!(made(from, &to), "nothing makes {to} of {from}");
+        }
+    }
+}
+
 /// What the content report says of these recipes, all made by hand.
 fn notes(recipes: &[(&str, &str)]) -> Vec<String> {
     let texts: Vec<(&str, String)> = recipes

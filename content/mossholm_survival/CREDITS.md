@@ -64,6 +64,14 @@ Our own, no third-party pixels, in `assets/textures/blocks/`, drawn by `tools/pi
 And by `tools/pixel_art/art/rocks.py`:
 - `stone.png`, `andesite.png`, `diorite.png`, `granite.png`, `calcite.png`, `tuff.png`
 
+And by `tools/pixel_art/art/masonry.py`, what masons make of the six rocks (stone's own cobblestone is with the machines, its mossy one with the quarry):
+- `polished_stone.png`, `chiseled_stone.png`, `stone_bricks.png`, `cracked_stone_bricks.png`, `mossy_stone_bricks.png`
+- `cobbled_andesite.png`, `mossy_cobbled_andesite.png`, `polished_andesite.png`, `chiseled_andesite.png`, `andesite_bricks.png`, `cracked_andesite_bricks.png`, `mossy_andesite_bricks.png`
+- `cobbled_diorite.png`, `mossy_cobbled_diorite.png`, `polished_diorite.png`, `chiseled_diorite.png`, `diorite_bricks.png`, `cracked_diorite_bricks.png`, `mossy_diorite_bricks.png`
+- `cobbled_granite.png`, `mossy_cobbled_granite.png`, `polished_granite.png`, `chiseled_granite.png`, `granite_bricks.png`, `cracked_granite_bricks.png`, `mossy_granite_bricks.png`
+- `cobbled_calcite.png`, `mossy_cobbled_calcite.png`, `polished_calcite.png`, `chiseled_calcite.png`, `calcite_bricks.png`, `cracked_calcite_bricks.png`, `mossy_calcite_bricks.png`
+- `cobbled_tuff.png`, `mossy_cobbled_tuff.png`, `polished_tuff.png`, `chiseled_tuff.png`, `tuff_bricks.png`, `cracked_tuff_bricks.png`, `mossy_tuff_bricks.png`
+
 And by `tools/pixel_art/art/lodes.py`, the four ores in each rock (the iron, copper and gold of the five others than stone wait for their blocks, out of the pack):
 - `coal_ore.png`, `iron_ore.png`, `copper_ore.png`, `gold_ore.png`
 - `andesite_coal_ore.png`, `andesite_iron_ore.png`, `andesite_copper_ore.png`, `andesite_gold_ore.png`

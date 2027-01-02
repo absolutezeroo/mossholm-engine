@@ -1,0 +1,7 @@
+// Block `mossholm_survival:chiseled_calcite`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// `calcite` cut flat, and a figure carved in it.
+// `color` is only the map colour; the in-game look is in assets/blocks/chiseled_calcite.ron.
+(
+    color: (224, 224, 218), tags: ["mossholm_survival:rock"],
+    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
+)

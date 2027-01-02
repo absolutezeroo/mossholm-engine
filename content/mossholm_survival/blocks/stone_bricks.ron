@@ -1,0 +1,7 @@
+// Block `mossholm_survival:stone_bricks`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Courses of dressed `stone`.
+// `color` is only the map colour; the in-game look is in assets/blocks/stone_bricks.ron.
+(
+    color: (115, 116, 117), tags: ["mossholm_survival:rock"],
+    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
+)

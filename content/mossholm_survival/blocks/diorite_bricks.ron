@@ -1,0 +1,7 @@
+// Block `mossholm_survival:diorite_bricks`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Courses of dressed `diorite`.
+// `color` is only the map colour; the in-game look is in assets/blocks/diorite_bricks.ron.
+(
+    color: (180, 180, 181), tags: ["mossholm_survival:rock"],
+    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
+)
